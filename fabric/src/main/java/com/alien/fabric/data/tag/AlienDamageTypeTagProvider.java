@@ -103,8 +103,12 @@ public class AlienDamageTypeTagProvider extends FabricTagProvider<DamageType> {
         getOrCreateTagBuilder(AlienDamageTypesTags.ACID_RAIN)
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "acid_rain"));
 
+        // [stated] Oct 19 - irradiated xenos "are immune to cold": avp_human's cryo counts as cryo fuel too - its
+        // cryofluid, and the cryo vapor of the chem thrower and the distributor. Optional, so this loads without it.
         getOrCreateTagBuilder(AlienDamageTypesTags.CRYO_FUEL)
-            .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "cryo_fuel"));
+            .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "cryo_fuel"))
+            .addOptional(ResourceLocation.fromNamespaceAndPath("avp_human", "cryofluid"))
+            .addOptional(ResourceLocation.fromNamespaceAndPath("avp_human", "cryo_vapor"));
 
         getOrCreateTagBuilder(AlienDamageTypesTags.ROCKET_FLAMES)
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "rocket_flames"));

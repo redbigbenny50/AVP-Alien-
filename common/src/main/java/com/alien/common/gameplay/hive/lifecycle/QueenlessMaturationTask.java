@@ -130,6 +130,14 @@ public final class QueenlessMaturationTask {
             return;
         }
 
+        // Oct 10 - A QUEEN SAVED IN AN UNLOADED CHUNK IS STILL THE QUEEN. countCaste only sees LOADED queens (plus the
+        // bank), so with her chamber unloaded and the leader standing in a loaded edge chunk, this read the hive as
+        // queenless and began maturing a replacement - a second queen for a hive that already has one. founderId is
+        // the hive's own record of a living queen (cleared the moment she dies), so it is trusted over the headcount.
+        if (location.founderId() != null) {
+            return;
+        }
+
         // Leader UUID changed since last observation — either first tag or post-transition. Reset and wait.
         if (!leaderId.equals(location.queenlessLeaderSnapshot())) {
             location.setQueenlessLeaderSnapshot(leaderId);

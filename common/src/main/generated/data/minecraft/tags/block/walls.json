@@ -1,5 +1,7 @@
 {
   "values": [
+    "avp_alien:basalt_wall",
+    "avp_alien:netherrack_wall",
     "avp_alien:resin_brick_wall",
     "avp_alien:smooth_resin_wall",
     "avp_alien:aberrant_resin_brick_wall",

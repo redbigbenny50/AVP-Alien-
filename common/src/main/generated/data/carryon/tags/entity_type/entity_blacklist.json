@@ -1,0 +1,361 @@
+{
+  "values": [
+    {
+      "id": "#avp_predator:predators",
+      "required": false
+    },
+    "#avp_alien:ovomorphs",
+    {
+      "id": "avp_alien:aberrant_carrier",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_chrysalis",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_crusher",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_empress",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_harbinger",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_praetorian",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_predalien",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_queen",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_ravager",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_razor_claw",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_royal_cocoon",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_spitter",
+      "required": false
+    },
+    {
+      "id": "avp_alien:carrier",
+      "required": false
+    },
+    {
+      "id": "avp_alien:chrysalis",
+      "required": false
+    },
+    {
+      "id": "avp_alien:crusher",
+      "required": false
+    },
+    {
+      "id": "avp_alien:empress",
+      "required": false
+    },
+    {
+      "id": "avp_alien:empress_ovipositor",
+      "required": false
+    },
+    {
+      "id": "avp_alien:harbinger",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_carrier",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_chrysalis",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_crusher",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_empress",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_harbinger",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_praetorian",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_predalien",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_queen",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_ravager",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_razor_claw",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_royal_cocoon",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_spitter",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_carrier",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_chrysalis",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_crusher",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_empress",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_harbinger",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_praetorian",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_predalien",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_queen",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_ravager",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_razor_claw",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_royal_cocoon",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_spitter",
+      "required": false
+    },
+    {
+      "id": "avp_alien:ovipositor",
+      "required": false
+    },
+    {
+      "id": "avp_alien:praetorian",
+      "required": false
+    },
+    {
+      "id": "avp_alien:predalien",
+      "required": false
+    },
+    {
+      "id": "avp_alien:queen",
+      "required": false
+    },
+    {
+      "id": "avp_alien:ravager",
+      "required": false
+    },
+    {
+      "id": "avp_alien:razor_claw",
+      "required": false
+    },
+    {
+      "id": "avp_alien:royal_cocoon",
+      "required": false
+    },
+    {
+      "id": "avp_alien:spitter",
+      "required": false
+    },
+    {
+      "id": "gigeresque:alien",
+      "required": false
+    },
+    {
+      "id": "gigeresque:aquatic_alien",
+      "required": false
+    },
+    {
+      "id": "gigeresque:baphomorph",
+      "required": false
+    },
+    {
+      "id": "gigeresque:draconictemplebeast",
+      "required": false
+    },
+    {
+      "id": "gigeresque:engineer_hologram",
+      "required": false
+    },
+    {
+      "id": "gigeresque:hammerpede",
+      "required": false
+    },
+    {
+      "id": "gigeresque:hellmorph_runner",
+      "required": false
+    },
+    {
+      "id": "gigeresque:moonlighthorrortemplebeast",
+      "required": false
+    },
+    {
+      "id": "gigeresque:neomorph",
+      "required": false
+    },
+    {
+      "id": "gigeresque:ravenoustemplebeast",
+      "required": false
+    },
+    {
+      "id": "gigeresque:runner_alien",
+      "required": false
+    },
+    {
+      "id": "gigeresque:spitter",
+      "required": false
+    },
+    {
+      "id": "gigeresque:stalker",
+      "required": false
+    },
+    {
+      "id": "minecraft:area_effect_cloud",
+      "required": false
+    },
+    {
+      "id": "minecraft:camel",
+      "required": false
+    },
+    {
+      "id": "minecraft:donkey",
+      "required": false
+    },
+    {
+      "id": "minecraft:elder_guardian",
+      "required": false
+    },
+    {
+      "id": "minecraft:end_crystal",
+      "required": false
+    },
+    {
+      "id": "minecraft:ender_dragon",
+      "required": false
+    },
+    {
+      "id": "minecraft:ghast",
+      "required": false
+    },
+    {
+      "id": "minecraft:giant",
+      "required": false
+    },
+    {
+      "id": "minecraft:hoglin",
+      "required": false
+    },
+    {
+      "id": "minecraft:horse",
+      "required": false
+    },
+    {
+      "id": "minecraft:iron_golem",
+      "required": false
+    },
+    {
+      "id": "minecraft:llama",
+      "required": false
+    },
+    {
+      "id": "minecraft:mule",
+      "required": false
+    },
+    {
+      "id": "minecraft:panda",
+      "required": false
+    },
+    {
+      "id": "minecraft:polar_bear",
+      "required": false
+    },
+    {
+      "id": "minecraft:ravager",
+      "required": false
+    },
+    {
+      "id": "minecraft:skeleton_horse",
+      "required": false
+    },
+    {
+      "id": "minecraft:sniffer",
+      "required": false
+    },
+    {
+      "id": "minecraft:spider",
+      "required": false
+    },
+    {
+      "id": "minecraft:strider",
+      "required": false
+    },
+    {
+      "id": "minecraft:trader_llama",
+      "required": false
+    },
+    {
+      "id": "minecraft:warden",
+      "required": false
+    },
+    {
+      "id": "minecraft:wither",
+      "required": false
+    },
+    {
+      "id": "minecraft:zoglin",
+      "required": false
+    },
+    {
+      "id": "minecraft:zombie_horse",
+      "required": false
+    }
+  ]
+}

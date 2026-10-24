@@ -141,7 +141,9 @@ public class CocoonAnimationStateTracker<T extends Xenomorph> {
         // client net state instead of the cocoon manager. Real cocooning always wins: if the manager says
         // anything but NONE/PENDING the switch below runs exactly as before.
         if (state == CocoonState.NONE || state == CocoonState.PENDING) {
-            var netted = PredatorNetProxy.isNetted(xenomorph);
+            // [stated] Oct 20 - a resonator sleeper goes down the same way: molt enter, molt loop, and its emerge on
+            // waking ("when they go into a molt and then their emerge when they are waking up").
+            var netted = PredatorNetProxy.isNetted(xenomorph) || xenomorph.isResonanceAsleep();
 
             if (netted) {
                 if (!nettedPrevious) {
@@ -240,11 +242,7 @@ public class CocoonAnimationStateTracker<T extends Xenomorph> {
             return;
         }
 
-        AzCommand.<Xenomorph>replay()
-            .play(AzAlienAnimationUtil.BODY, emergeAnimationSelector.apply(xenomorph), AzPlayBehaviors.PLAY_ONCE)
-            .setReverseAnimation(AzAlienAnimationUtil.BODY, !clipIsEnterOriented)
-            .build()
-            .dispatchForEntity(xenomorph);
+        playOnce(xenomorph, emergeAnimationSelector.apply(xenomorph), !clipIsEnterOriented);
     }
 
     private void playLoop(T xenomorph) {
@@ -256,9 +254,30 @@ public class CocoonAnimationStateTracker<T extends Xenomorph> {
 
     /** Emerging: the mirror of {@link #playEnter} - the entity unwrapping itself. */
     private void playEmerge(T xenomorph) {
+        playOnce(xenomorph, emergeAnimationSelector.apply(xenomorph), enterAnimationSelector == null && clipIsEnterOriented);
+    }
+
+    /**
+     * ⚠⚠ Oct 19 (his report: a xeno coming out of a cocoon "play[s] the walking animation backwards ... instead of legs
+     * moving forward they move backwards"). The reversed molt clip used to be played with setReverseAnimation - which
+     * in BLib flips the WHOLE BODY TRACK and leaves it flipped (AzAnimationTrack.setReversing stores it on the track's
+     * properties). Nothing ever set it back, so every clip played on that track afterwards - walk, run, idle, attacks -
+     * ran backwards for the rest of that mob's life. Any caste whose emerge (or enter) is a reversed clip was hit: the
+     * drone straight out of a chestburster cocoon, and every adolescent-to-drone molt before it. Now the direction is
+     * set on THIS ONE CLIP (a per-clip reverse, which BLib uses only for that clip and then forgets), and the track is
+     * explicitly put back to forwards at the same time, in case anything else ever flips it. (A mob already stuck
+     * walking backwards in a running world comes right as soon as it is reloaded - the track flag is not saved.)
+     */
+    private static void playOnce(Xenomorph xenomorph, String clip, boolean reversed) {
         AzCommand.<Xenomorph>replay()
-            .play(AzAlienAnimationUtil.BODY, emergeAnimationSelector.apply(xenomorph), AzPlayBehaviors.PLAY_ONCE)
-            .setReverseAnimation(AzAlienAnimationUtil.BODY, enterAnimationSelector == null && clipIsEnterOriented)
+            .setReverseAnimation(AzAlienAnimationUtil.BODY, false)
+            .playSequence(
+                AzAlienAnimationUtil.BODY,
+                sequence -> sequence.queue(
+                    clip,
+                    properties -> properties.withPlayBehavior(AzPlayBehaviors.PLAY_ONCE).withShouldReverse(reversed)
+                )
+            )
             .build()
             .dispatchForEntity(xenomorph);
     }

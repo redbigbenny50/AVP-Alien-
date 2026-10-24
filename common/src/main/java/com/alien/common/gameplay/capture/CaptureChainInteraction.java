@@ -39,12 +39,10 @@ public final class CaptureChainInteraction {
         if (!player.level().isClientSide && player.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
             // Sneak on a chained mob: break the chain and drop the capture chain back (lead-style release).
             if (player.isShiftKeyDown() && MobChainManager.isLinked(mob)) {
+                // Oct 22 - it comes back as the metal it went on as.
+                var linkMetal = MobChainManager.metalOf(mob);
                 MobChainManager.unlink(mob);
-                net.minecraft.world.level.block.Block.popResource(
-                    serverLevel,
-                    mob.blockPosition(),
-                    new net.minecraft.world.item.ItemStack(com.alien.common.registry.init.item.AlienItems.CAPTURE_CHAIN.get())
-                );
+                net.minecraft.world.level.block.Block.popResource(serverLevel, mob.blockPosition(), CaptureChainMetal.stack(linkMetal));
                 return InteractionResult.SUCCESS;
             }
             // Already holding a different mob: chain the two together, consuming one capture chain.
@@ -68,7 +66,8 @@ public final class CaptureChainInteraction {
                     }
                     return InteractionResult.SUCCESS;
                 }
-                MobChainManager.link(heldOther, mob);
+                // Oct 22 - the chain in hand is the one that joins them, so the link takes its metal.
+                MobChainManager.link(heldOther, mob, CaptureChainMetal.of(player.getItemInHand(hand)));
                 CaptureHoldManager.release(heldOther);
                 if (!player.getAbilities().instabuild) {
                     player.getItemInHand(hand).shrink(1);
@@ -79,7 +78,7 @@ public final class CaptureChainInteraction {
             if (CaptureHoldManager.isHeldBy(mob, player)) {
                 CaptureHoldManager.release(mob); // toggle off — let the mob go
             } else {
-                CaptureHoldManager.hold(mob, player); // grab
+                CaptureHoldManager.hold(mob, player, CaptureChainMetal.of(player.getItemInHand(hand))); // grab
             }
         }
         return InteractionResult.sidedSuccess(player.level().isClientSide);

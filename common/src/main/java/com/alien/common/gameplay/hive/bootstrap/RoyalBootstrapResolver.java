@@ -36,7 +36,15 @@ public final class RoyalBootstrapResolver {
 
     private static final int MAX_PLAYER_DISTANCE_CHUNKS = 24;
 
-    private static final int OVERWORLD_MAX_Y = -24;
+    /**
+     * Ceiling of the overworld search, in blocks above the terrain floor - y -24 in a vanilla-shaped world.
+     * <p>
+     * ⚠ Oct 23 - held relative to the TERRAIN floor (HiveWorldHeight) rather than as a raw y, so an overworld-type
+     * dimension whose floor sits elsewhere (a flat copy of the overworld under Higher Heights, layers at y -2032) is
+     * searched where its ground actually is. Identical in every world whose floor is -64.
+     * </p>
+     */
+    private static final int OVERWORLD_MAX_ABOVE_TERRAIN_BOTTOM = 40;
 
     private static final int REQUIRED_AIR_HEIGHT = 6;
 
@@ -115,7 +123,9 @@ public final class RoyalBootstrapResolver {
     private static BlockPos findUndergroundPosition(ServerLevel level, ChunkPos chunk) {
         var x = chunk.getMinBlockX() + 8;
         var z = chunk.getMinBlockZ() + 8;
-        var minY = level.getMinBuildHeight() + 2;
+        // ⚠ Oct 23 - the TERRAIN floor, not the build floor: under a height mod the build floor is two thousand blocks
+        // of void below the bedrock, which this loop used to walk block by block on every attempt.
+        var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) + 2;
         var maxY = maxSearchY(level);
 
         for (var y = maxY; y >= minY; y--) {
@@ -129,13 +139,24 @@ public final class RoyalBootstrapResolver {
     }
 
     private static int maxSearchY(ServerLevel level) {
-        if (level.dimension() == Level.OVERWORLD) {
-            return Math.min(OVERWORLD_MAX_Y, level.getMaxBuildHeight() - REQUIRED_AIR_HEIGHT - 1);
+        var terrainTop = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainTop(level);
+        if (com.alien.common.gameplay.hive.dimension.HiveWorldHeight.isOverworldLike(level)) {
+            return Math.min(
+                com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) + OVERWORLD_MAX_ABOVE_TERRAIN_BOTTOM,
+                terrainTop - REQUIRED_AIR_HEIGHT - 1
+            );
         }
         if (level.dimension() == Level.NETHER) {
-            return level.getMaxBuildHeight() - REQUIRED_AIR_HEIGHT - 8;
+            // 🚨 Oct 23 - UNDER THE ROOF, NOT ON IT. This was the BUILD top (256 in a vanilla nether), so the search
+            // began
+            // up in the empty air ABOVE the bedrock roof - and the first "floor with room above it" walking down from
+            // there is the roof's own top surface at y 128. Every nether bootstrap attempt found that spot first. It is
+            // now capped at the roof (logical height), so the search starts inside the caverns as the message promises
+            // ("echoes from below").
+            var roof = Math.min(level.getMinBuildHeight() + level.dimensionType().logicalHeight(), terrainTop);
+            return roof - REQUIRED_AIR_HEIGHT - 8;
         }
-        return Math.min(48, level.getMaxBuildHeight() - REQUIRED_AIR_HEIGHT - 1);
+        return Math.min(48, terrainTop - REQUIRED_AIR_HEIGHT - 1);
     }
 
     private static boolean isSpawnSpace(ServerLevel level, BlockPos pos) {

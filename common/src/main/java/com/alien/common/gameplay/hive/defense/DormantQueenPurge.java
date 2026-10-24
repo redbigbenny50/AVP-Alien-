@@ -184,6 +184,13 @@ public final class DormantQueenPurge {
             if (!candidate.isAlive() || !Boolean.TRUE.equals(candidate.isHibernating.get())) {
                 continue;
             }
+            // ⚠ Oct 23 - NOT A LEGACY SLEEPER. Old-world queens now really sleep (isHibernating), which made every one
+            // lying inside a rival hive's claim a purge target overnight - on an old server with many queens, a wave of
+            // executions nobody asked for. [stated] old queens "stay asleep unless woken with the command or directly
+            // hit"; once woken she is an ordinary queen again and this applies to her as to any other.
+            if (candidate.isLegacyDormant()) {
+                continue;
+            }
             if (java.util.Objects.equals(candidate.getVariant(), ourVariant)) {
                 continue; // her own strain adopts her or moves her along - never this
             }
@@ -270,7 +277,10 @@ public final class DormantQueenPurge {
             quarry.getZ() + Math.sin(angle) * ARRIVAL_SPREAD
         );
         // Her pocket is small and carved; if the ring lands in stone, arrive on top of her instead of inside a wall.
-        return level.getBlockState(spot).isAir() ? spot : quarry.blockPosition();
+        // Oct 10 - room for the whole body, not just the feet: a ring spot with air at the feet but stone at head
+        // height
+        // put a member's head in the wall.
+        return level.getBlockState(spot).isAir() && level.getBlockState(spot.above()).isAir() ? spot : quarry.blockPosition();
     }
 
     /** The return leg: back to the hive floor at its centre, the "dig back to the hive/vent" half of the order. */

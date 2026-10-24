@@ -116,7 +116,8 @@ public class EnglishLanguageProvider extends FabricLanguageProvider {
         EnUsSoundEventProvider.CONSUMER.accept(builder);
 
         // Jukebox Sounds
-        builder.add("jukebox_song.avp.alien_music_1", "Rotch Gwylt - Silver Smile");
+        // Oct 23 - the key was "jukebox_song.avp.alien_music_1", but the song asks for avp_alien.
+        builder.add("jukebox_song.avp_alien.alien_music_1", "Rotch Gwylt - Silver Smile");
 
         // Advancements
         EnUsAdvancementProvider.CONSUMER.accept(builder);

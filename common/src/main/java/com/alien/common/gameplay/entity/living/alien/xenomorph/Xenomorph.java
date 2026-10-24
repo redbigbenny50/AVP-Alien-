@@ -28,6 +28,7 @@ import com.blib.api.common.goap.v1.GOAPUser;
 import com.blib.api.common.pathfinding.v1.cache.TerrainCacheRegistry;
 import com.blib.api.common.pathfinding.v1.evaluator.PathBlockBreakingConfig;
 import com.blib.api.common.pathfinding.v1.evaluator.PathCrawlConfig;
+import com.blib.api.common.pathfinding.v1.evaluator.PathLeapConfig;
 import com.blib.api.common.pathfinding.v1.evaluator.PathWaterConfig;
 import com.blib.api.common.pathfinding.v1.evaluator.TerrainEvaluatorConfig;
 import com.blib.api.common.pathfinding.v1.feature.PathfindingProfile;
@@ -292,7 +293,10 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             .withEntitySize(pathConfig.entityWidth(), pathConfig.entityHeight())
             .withCrawlConfig(crawlConfig)
             .withWaterConfig(waterConfig)
-            .withBlockBreakingConfig(ownHiveSafeBreakingConfig())
+            .withBlockBreakingConfig(ownHiveSafeBreakingConfig(pathConfig))
+            .withLeapConfig(leapConfig())
+            // Oct 18: dig a blocked step up, so a xeno tunnels a staircase toward a target above it.
+            .withStepUpBlockBreaking(true)
             .withMaxFallDistance(14)
             .withCanOpenDoors(pathConfig.canOpenDoors())
             .build();
@@ -473,16 +477,77 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
      * untouched. The check is per-entity, so each mob carries its own policy instead of the old shared static one.
      * </p>
      */
-    private PathBlockBreakingConfig ownHiveSafeBreakingConfig() {
+    private PathBlockBreakingConfig ownHiveSafeBreakingConfig(XenomorphPathConfig pathConfig) {
         return new PathBlockBreakingConfig(
             PATH_BLOCK_BREAKING_CONFIG.enabled(),
-            PATH_BLOCK_BREAKING_CONFIG.maxBlocksPerEdge(),
+            bodyBreakLimit(pathConfig),
             PATH_BLOCK_BREAKING_CONFIG.maxHardness(),
             PATH_BLOCK_BREAKING_CONFIG.flatCostPerBlock(),
             PATH_BLOCK_BREAKING_CONFIG.costPerHardness(),
             PATH_BLOCK_BREAKING_CONFIG.damagePerTick(),
             (level, pos, state) -> canPathBreakBlock(level, pos, state) && !isOwnHiveResin(pos, state)
         );
+    }
+
+    /**
+     * Oct 18 - THE PER-STEP DIG LIMIT FITS THE BODY. It was a flat 2 for every caste, and BLib counts every block the
+     * body overlaps, so nothing taller than a runner could dig through even a level wall, and a step UP (the body's
+     * space at the higher cell plus the headroom it rises through) could never fit. Now: the body's columns times its
+     * height plus the headroom row - a drone or warrior 3, a praetorian 5, a crusher 12.
+     * <p>
+     * ⚠ Capped at {@link #MAX_BLOCKS_PER_STEP} so the 6-tall royals (queen, empress, harbinger) still cannot bulldoze a
+     * staircase or a tunnel. ⚠ This also lets tall castes tunnel through LEVEL walls they could not before - the same
+     * break rules (hardness, own-hive resin, liquids) still decide every block.
+     */
+    private static int bodyBreakLimit(XenomorphPathConfig pathConfig) {
+        var columns = Math.max(1, pathConfig.entityWidth());
+        return Math.min(MAX_BLOCKS_PER_STEP, columns * columns * (Math.max(1, pathConfig.entityHeight()) + 1));
+    }
+
+    private static final int MAX_BLOCKS_PER_STEP = 12;
+
+    /**
+     * Oct 18 - HOW FAR EACH CASTE LEAPS ACROSS A GAP, for BLib's planned leap. [stated] "Runners furthest (6/9),
+     * drone/warrior 4/7, heavy castes 3/5"; the predalien "can jump further than a normal praetorian" so it leaps with
+     * the drones; and the boiler never leaps - "they run quickly following sound ... they would either fall or stop at
+     * the edge". Standing gap / running gap, in blocks.
+     * <p>
+     * ⚠ NAMED, NOT DEFAULTED: juveniles (adolescents, chestbursters) are Xenomorphs too, and a new caste should not
+     * leap until someone decides it does - so anything not listed gets no leap at all.
+     */
+    private PathLeapConfig leapConfig() {
+        if (
+            this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.runner.Runner
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.prowler.Prowler
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.burster.Burster
+        ) {
+            return PathLeapConfig.of(6, 9);
+        }
+
+        if (
+            this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.drone.Drone
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.warrior.Warrior
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.spitter.Spitter
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.predalien.Predalien
+        ) {
+            return PathLeapConfig.of(4, 7);
+        }
+
+        if (
+            this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.praetorian.Praetorian
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.crusher.Crusher
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.harbinger.Harbinger
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.carrier.Carrier
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.ravager.Ravager
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.razor_claw.RazorClaw
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.chrysalis.Chrysalis
+        ) {
+            return PathLeapConfig.of(3, 5);
+        }
+
+        return PathLeapConfig.DISABLED;
     }
 
     /** Resin standing inside a claim of this xenomorph's own lineage. O(1) per call: one chunk lookup. */

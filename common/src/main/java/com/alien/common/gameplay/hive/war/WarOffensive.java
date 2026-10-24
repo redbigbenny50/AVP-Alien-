@@ -218,10 +218,24 @@ public final class WarOffensive {
      * throne.
      */
     private static BlockPos arrivalPoint(ServerLevel level, HiveLocation target) {
+        // Oct 10 - ⭐ LAND ON A CLEAR SPOT AT THE VENT, NOT INSIDE ITS WALL. [tester] two hives at war: "I didnt see
+        // much actually going on ... I have no idea if these ladies are just invisible", while the defending hive's
+        // xenomorphs kept appearing "only to die en masse" - in the log, waves of 12-13 vent defenders banked at once
+        // as
+        // "could not reach the intruders". The wave was teleported to vent.above(): for a vent set into a wall that
+        // block is wall, so the attackers arrived inside solid resin - out of sight, unreachable, suffocating - and the
+        // defenders called out against them could never get at them and were banked back, all at the same moment.
+        // The same clear-mouth search the defenders emerge through is used now; a vent with no clear mouth is skipped.
         var vents = target.ventManager().ventsOfKind(VentKind.values());
         for (var vent : vents) {
-            if (level.hasChunkAt(vent)) {
-                return vent.above();
+            if (!level.hasChunkAt(vent)) {
+                continue;
+            }
+
+            var mouth = com.alien.common.gameplay.hive.vent.HiveVents.emergencePosNear(level, vent);
+
+            if (mouth != null) {
+                return mouth;
             }
         }
         var centre = target.centerPos();

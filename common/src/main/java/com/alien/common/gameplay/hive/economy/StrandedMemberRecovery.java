@@ -38,6 +38,9 @@ public final class StrandedMemberRecovery {
 
     private static final int CHECK_INTERVAL_TICKS = 40;
 
+    /** Oct 10 - hit within this many ticks counts as still fighting. */
+    private static final int RECENTLY_HURT_TICKS = 200;
+
     private static final Map<Alien, Progress> PROGRESS = new WeakHashMap<>();
 
     private StrandedMemberRecovery() {}
@@ -156,6 +159,17 @@ public final class StrandedMemberRecovery {
         // ⚠ Anything with a JOB is legitimately out there - a hunting party, a convoy, a carrier mid-haul. Banking one
         // of those would delete a working unit and look exactly like a despawn.
         if (alien.partyMembership() != null || alien.isMarkedForReserveReturn()) {
+            return false;
+        }
+        // Oct 10 - A XENOMORPH IN A FIGHT IS NOT STRANDED. [tester log] vent defenders fighting on the surface above
+        // their hive were "recovered" - "no progress toward home for 90s, banked into reserves" - 66 times in one
+        // session, warriors, crushers and praetorians alike: a defender holding its ground makes no progress toward
+        // home by definition. Anything with a live target, or hit in the last 10 s, is left alone.
+        var target = alien.getTarget();
+        if (target != null && target.isAlive()) {
+            return false;
+        }
+        if (alien.getLastHurtByMob() != null && alien.tickCount - alien.getLastHurtByMobTimestamp() < RECENTLY_HURT_TICKS) {
             return false;
         }
 

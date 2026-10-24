@@ -238,8 +238,8 @@ public class DigToTargetGoal extends Goal {
                     if (
                         rayTraceResult.getType() == HitResult.Type.MISS
                             || targetBlockPositions.contains(rayTraceResult.getBlockPos())
-                            || rayTraceResult.getBlockPos().getY() > 320
-                    ) { // TODO: The max y level mobs can mine up to
+                            || rayTraceResult.getBlockPos().getY() >= mob.level().getMaxBuildHeight()
+                    ) { // ⚠ Oct 23 - the world's own top, not a hard-coded 320: a height mod raises it
                         continue;
                     }
 
@@ -341,7 +341,8 @@ public class DigToTargetGoal extends Goal {
 
     /** Adds a position if it is in reach and diggable - the same rules the ray path applies. */
     private void considerBlock(BlockPos pos) {
-        if (targetBlockPositions.contains(pos) || pos.getY() > 320) {
+        // ⚠ Oct 23 - the world's own top, not a hard-coded 320 (a height mod raises it). Vanilla: 320, as before.
+        if (targetBlockPositions.contains(pos) || pos.getY() >= mob.level().getMaxBuildHeight()) {
             return;
         }
 

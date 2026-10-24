@@ -43,6 +43,8 @@
     "avp_alien:irradiated_resin_bone_slab",
     "avp_alien:irradiated_resin_etched_slab",
     "avp_alien:irradiated_resin_stretched_slab",
-    "avp_alien:irradiated_resin_tendril_slab"
+    "avp_alien:irradiated_resin_tendril_slab",
+    "avp_alien:basalt_slab",
+    "avp_alien:netherrack_slab"
   ]
 }

@@ -9868,6 +9868,368 @@
 					"position": [0, 0.4, 0]
 				}
 			}
+		},
+		"molt.loop": {
+			"bones": {
+				"gTail1": {
+					"position": {
+						"vector": [
+							0,
+							0,
+							1
+						]
+					},
+					"rotation": {
+						"vector": [
+							-98.49161,
+							-1.60814,
+							-23.05669
+						]
+					}
+				},
+				"gTail2": {
+					"rotation": {
+						"vector": [
+							-27.51809,
+							13.61108,
+							3.55955
+						]
+					}
+				},
+				"gTail3": {
+					"rotation": {
+						"vector": [
+							-15.71324,
+							22.54955,
+							6.89902
+						]
+					}
+				},
+				"gTail4": {
+					"rotation": {
+						"vector": [
+							-34.3569,
+							7.13136,
+							10.29284
+						]
+					}
+				},
+				"gTail5": {
+					"rotation": {
+						"vector": [
+							-47.94586,
+							6.81703,
+							-1.36499
+						]
+					}
+				},
+				"gTail6": {
+					"rotation": {
+						"vector": [
+							-27.96655,
+							15.22575,
+							-12.90204
+						]
+					}
+				},
+				"gTail7": {
+					"rotation": {
+						"vector": [
+							-16.02562,
+							17.80695,
+							-8.62327
+						]
+					}
+				},
+				"gTail8": {
+					"rotation": {
+						"vector": [
+							-13.09474,
+							15.24452,
+							-7.84876
+						]
+					}
+				},
+				"gTail9": {
+					"rotation": {
+						"vector": [
+							-17.48747,
+							11.76873,
+							-4.24275
+						]
+					}
+				},
+				"gTail10": {
+					"rotation": {
+						"vector": [
+							-51.57827,
+							-0.12402,
+							-19.86345
+						]
+					}
+				},
+				"gTail11": {
+					"rotation": {
+						"vector": [
+							-47.08325,
+							-3.90983,
+							3.00633
+						]
+					}
+				},
+				"gTail12": {
+					"rotation": {
+						"vector": [
+							-35,
+							0,
+							0
+						]
+					}
+				},
+				"gTailBlade": {
+					"rotation": {
+						"vector": [
+							-15,
+							0.49,
+							0
+						]
+					}
+				},
+				"gMain": {
+					"position": {
+						"vector": [
+							0,
+							-10,
+							0
+						]
+					}
+				},
+				"gLowerBody": {
+					"rotation": {
+						"vector": [
+							22.5,
+							0,
+							0
+						]
+					}
+				},
+				"gChest": {
+					"rotation": {
+						"vector": [
+							20,
+							0,
+							0
+						]
+					}
+				},
+				"gRightShoulder": {
+					"rotation": {
+						"vector": [
+							-26.02406,
+							-7.30111,
+							15.9477
+						]
+					}
+				},
+				"gRightBicep": {
+					"rotation": {
+						"vector": [
+							0,
+							0,
+							-15
+						]
+					}
+				},
+				"gRightHand": {
+					"rotation": {
+						"vector": [
+							0,
+							0,
+							-27.5
+						]
+					}
+				},
+				"gLeftShoulder": {
+					"rotation": {
+						"vector": [
+							-46.02406,
+							7.30111,
+							-15.9477
+						]
+					}
+				},
+				"gLeftBicep": {
+					"rotation": {
+						"vector": [
+							0,
+							0,
+							15
+						]
+					}
+				},
+				"gLeftHand": {
+					"rotation": {
+						"vector": [
+							0,
+							0,
+							27.5
+						]
+					}
+				},
+				"gRightLowerDorsalTube": {
+					"rotation": {
+						"vector": [
+							-20,
+							0,
+							0
+						]
+					}
+				},
+				"gLeftLowerDorsalTube": {
+					"rotation": {
+						"vector": [
+							-20,
+							0,
+							0
+						]
+					}
+				},
+				"gRightUpperDorsalTube": {
+					"rotation": {
+						"vector": [
+							-20,
+							0,
+							0
+						]
+					}
+				},
+				"gLeftUpperDorsalTube": {
+					"rotation": {
+						"vector": [
+							-20,
+							0,
+							0
+						]
+					}
+				},
+				"gNeck": {
+					"rotation": {
+						"vector": [
+							40,
+							0,
+							0
+						]
+					}
+				},
+				"gHead": {
+					"rotation": {
+						"vector": [
+							2.5,
+							0,
+							0
+						]
+					}
+				},
+				"gLeftLeg": {
+					"rotation": {
+						"vector": [
+							-96.82237,
+							-10.02314,
+							-0.07288
+						]
+					}
+				},
+				"gLeftShin": {
+					"rotation": {
+						"vector": [
+							75,
+							0,
+							0
+						]
+					}
+				},
+				"gLeftAnkle": {
+					"rotation": {
+						"vector": [
+							15,
+							0,
+							0
+						]
+					}
+				},
+				"gLeftFoot": {
+					"rotation": {
+						"vector": [
+							7.5,
+							0,
+							0
+						]
+					}
+				},
+				"gRightLeg": {
+					"rotation": {
+						"vector": [
+							-96.82237,
+							10.02314,
+							0.07288
+						]
+					}
+				},
+				"gRightShin": {
+					"rotation": {
+						"vector": [
+							75,
+							0,
+							0
+						]
+					}
+				},
+				"gRightAnkle": {
+					"rotation": {
+						"vector": [
+							15,
+							0,
+							0
+						]
+					}
+				},
+				"gRightFoot": {
+					"rotation": {
+						"vector": [
+							7.5,
+							0,
+							0
+						]
+					}
+				},
+				"gRightForearm": {
+					"rotation": {
+						"vector": [
+							0,
+							0,
+							0
+						]
+					}
+				},
+				"gLeftForearm": {
+					"rotation": {
+						"vector": [
+							0,
+							0,
+							0
+						]
+					}
+				},
+				"root": {
+					"position": {
+						"vector": [
+							0,
+							0.4,
+							0
+						]
+					}
+				}
+			}
 		}
 	}
 }

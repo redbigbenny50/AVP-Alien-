@@ -63,7 +63,7 @@
     "avp_alien:prowler_tail": {
       "render_offset": [
         0.0,
-        0.45,
+        0.14,
         0.0
       ],
       "root_bone": "gTail1"

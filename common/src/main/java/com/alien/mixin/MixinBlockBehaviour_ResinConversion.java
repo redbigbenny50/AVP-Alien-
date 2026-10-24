@@ -47,7 +47,10 @@ public class MixinBlockBehaviour_ResinConversion {
         }
 
         if (BlockPosUtil.isFireAdjacent(level, blockPos)) {
-            level.setBlock(blockPos, Blocks.BASALT.defaultBlockState(), 3);
+            // [stated] Oct 20 - in its own shape: a stair stays a stair, a slab a slab, a wall a wall.
+            level.setBlock(blockPos, com.alien.common.gameplay.block.resin.BurntResin.burnt(blockState), 3);
+            // [stated] Oct 20 - burnt here after the resin was already gone, so Level.setBlock cannot see it was resin.
+            com.alien.common.gameplay.hive.structure.HiveBurnCooldown.onConverted(level, blockPos);
         }
     }
 
@@ -88,7 +91,7 @@ public class MixinBlockBehaviour_ResinConversion {
                     // Frozen veins and webs simply perish rather than petrifying into a full block.
                     level.destroyBlock(blockPos, false);
                 } else {
-                    level.setBlock(blockPos, Blocks.NETHERRACK.defaultBlockState(), 3);
+                    level.setBlock(blockPos, com.alien.common.gameplay.block.resin.BurntResin.frozen(blockState), 3);
                 }
 
                 return;

@@ -138,6 +138,13 @@ public final class HiveVents {
      */
     @Nullable
     public static BlockPos emergencePosNear(Level level, BlockPos vent) {
+        // 🚨 Oct 23 - A VENT IN AN UNLOADED CHUNK HAS NO EXIT. Duct travel, egg drop-off, host delivery and the breach
+        // reserves all ask this for a vent anywhere in the hive, and reading the ~40 blocks around it loaded (or
+        // generated) its chunk synchronously - then teleported a xenomorph into a chunk the server was not running.
+        // Every caller already handles null.
+        if (!level.hasChunkAt(vent)) {
+            return null;
+        }
         var candidates = new ArrayList<BlockPos>();
         var forward = towardChunkCenter(vent);
         if (forward != null) {
@@ -162,6 +169,10 @@ public final class HiveVents {
             candidates.add(vent.below(down));
         }
         for (var pos : candidates) {
+            // The ring around the vent can cross into the next chunk; a cell there is skipped, never loaded.
+            if (!level.hasChunkAt(pos) || !level.hasChunkAt(pos.below())) {
+                continue;
+            }
             if (
                 passable(level, pos)
                     && passable(level, pos.above())
@@ -256,6 +267,11 @@ public final class HiveVents {
         var exit = nearestVent(vents, target, LEG_SEARCH_RADIUS_CHUNKS, interiorOnly);
 
         if (entry == null || exit == null || entry.equals(exit)) {
+            return Optional.empty();
+        }
+        // Oct 23 - no leg out through a vent in an unloaded chunk: it has no exit (see emergencePosNear), so the
+        // traveller would walk to the entry for nothing. It walks the whole way instead, as it does with no vents.
+        if (!traveller.level().hasChunkAt(exit)) {
             return Optional.empty();
         }
 

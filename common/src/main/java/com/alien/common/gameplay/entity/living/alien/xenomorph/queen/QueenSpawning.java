@@ -19,6 +19,13 @@ public class QueenSpawning {
 
     private static final int MAX_OVERWORLD_Y_LEVEL = -24;
 
+    /**
+     * ⚠ Oct 23 - {@link #MAX_OVERWORLD_Y_LEVEL} held relative to the TERRAIN floor in overworld-type dimensions: y -24
+     * is 40 above a vanilla floor of -64, and an overworld-type world whose floor sits elsewhere (a flat copy under
+     * Higher Heights, layers at y -2032) keeps the same 40. Identical in every world whose floor is -64.
+     */
+    private static final int MAX_OVERWORLD_ABOVE_TERRAIN_BOTTOM = MAX_OVERWORLD_Y_LEVEL - (-64);
+
     public static final SpawnPlacements.SpawnPredicate<Queen> PREDICATE = (
         entityType,
         serverLevelAccessor,
@@ -46,6 +53,9 @@ public class QueenSpawning {
 
         if (serverLevel.dimension() == Level.NETHER) {
             maxYLevelForDimension = serverLevel.dimensionType().logicalHeight();
+        } else if (com.alien.common.gameplay.hive.dimension.HiveWorldHeight.isOverworldLike(serverLevel)) {
+            maxYLevelForDimension = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(serverLevel)
+                + MAX_OVERWORLD_ABOVE_TERRAIN_BOTTOM;
         } else {
             maxYLevelForDimension = MAX_OVERWORLD_Y_LEVEL;
         }

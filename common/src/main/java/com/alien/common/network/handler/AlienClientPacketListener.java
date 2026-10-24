@@ -53,6 +53,7 @@ public final class AlienClientPacketListener {
             CaptureHoldClientState.remove(payload.mobId());
         } else {
             CaptureHoldClientState.put(payload.mobId(), payload.holderId());
+            CaptureHoldClientState.putMetal(payload.mobId(), payload.metal());
         }
     }
 

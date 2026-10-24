@@ -147,7 +147,14 @@ public final class SurfacePartyDispatch {
     }
 
     private static BlockPos findSurfaceSpawnPos(ServerLevel level, HiveLocation location, HiveConfig config) {
+        // 🚨 Oct 23 - ONLY LOADED GROUND. This ran while just ONE of the hive's chunks was loaded, picked a random
+        // chunk
+        // out of the WHOLE claim and sampled the surface in every chunk up to SPAWN_SEARCH_RADIUS_CHUNKS around it - a
+        // heightmap read per chunk, and each one loaded (or generated, for a rim chunk nobody had visited) that chunk
+        // synchronously on the server thread. With C2ME and a heavy worldgen pack, one dusk could freeze the server for
+        // many seconds. The party now emerges from ground that is already loaded, or waits for another night.
         var claimed = new ArrayList<>(location.claimedChunks());
+        claimed.removeIf(chunk -> !level.hasChunk(chunk.x, chunk.z));
         if (claimed.isEmpty()) {
             return null;
         }
@@ -186,6 +193,9 @@ public final class SurfacePartyDispatch {
                     }
                     var x = originBlock.getX() + dx * 16 + level.random.nextInt(16);
                     var z = originBlock.getZ() + dz * 16 + level.random.nextInt(16);
+                    if (!level.hasChunk(x >> 4, z >> 4)) {
+                        continue; // Oct 23 - never sample a chunk that is not loaded
+                    }
                     var surfaceY = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.surfaceY(level, profile, x, z, nearY);
                     if (surfaceY == com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.NO_SURFACE) {
                         continue;

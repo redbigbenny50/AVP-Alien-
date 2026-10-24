@@ -100,6 +100,9 @@ public class AlienClient {
         // Engine workspace: add hive-specific inspector sections under the generic faction inspector so picking an AVP
         // faction in the FactionBrowser reveals biomass/jelly/caste/territory/leadership/vigilance data.
         BLibEngine.registerInspectorSections();
+
+        // ReMorphed / Walkers: animate our mobs when a player is morphed into one. Does nothing without Walkers.
+        com.alien.compatibility.walkers.client.WalkersShapeAnimations.register();
     }
 
     private static void registerArmorRenderers() {
@@ -364,6 +367,39 @@ public class AlienClient {
     }
 
     private static void registerBlockEntityRenderers() {
+        // [stated] Oct 23 - the resin and chitin signs, drawn by vanilla's own sign renderers under our two types.
+        MOD.registries()
+            .registerBlockEntityRenderer(
+                com.alien.common.registry.init.AlienSigns.SIGN_BLOCK_ENTITY,
+                net.minecraft.client.renderer.blockentity.SignRenderer::new
+            );
+        MOD.registries()
+            .registerBlockEntityRenderer(
+                com.alien.common.registry.init.AlienSigns.HANGING_SIGN_BLOCK_ENTITY,
+                net.minecraft.client.renderer.blockentity.HangingSignRenderer::new
+            );
+        // ⚠ The sign texture sheet's lookup tables are filled once, from WoodType.values(), the first time vanilla's
+        // Sheets class loads. Our sign types register during mod setup, which is normally earlier - but if anything
+        // touched Sheets first, ours would have no texture and the renderer would fail on them. Filled in here if
+        // missing; a no-op when they are already there.
+        for (var set : com.alien.common.registry.init.AlienSigns.all()) {
+            var woodType = set.woodType();
+            net.minecraft.client.renderer.Sheets.SIGN_MATERIALS.putIfAbsent(
+                woodType,
+                new net.minecraft.client.resources.model.Material(
+                    net.minecraft.client.renderer.Sheets.SIGN_SHEET,
+                    net.minecraft.resources.ResourceLocation.withDefaultNamespace("entity/signs/" + woodType.name())
+                )
+            );
+            net.minecraft.client.renderer.Sheets.HANGING_SIGN_MATERIALS.putIfAbsent(
+                woodType,
+                new net.minecraft.client.resources.model.Material(
+                    net.minecraft.client.renderer.Sheets.SIGN_SHEET,
+                    net.minecraft.resources.ResourceLocation.withDefaultNamespace("entity/signs/hanging/" + woodType.name())
+                )
+            );
+        }
+
         // ⚠ ONE registration for all four strains - they share a block entity type, and the renderer picks the
         // texture off whichever block it finds itself in.
         MOD.registries()

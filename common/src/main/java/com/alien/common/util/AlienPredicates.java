@@ -140,8 +140,9 @@ public class AlienPredicates {
         if (isCapturedHost(potentialTarget)) {
             return false;
         }
-        // Target must still be valid...
-        return isValidTarget(alien.getVariant(), potentialTarget)
+        // Target must still be valid - OR be a host this alien no longer spares (HostMercy: it struck this alien, or
+        // attacked a royal of its lineage)...
+        return (isValidTarget(alien.getVariant(), potentialTarget) || isUnsparedHost(alien, potentialTarget))
             // AND is not an alien OR if it is an alien, is an enemy alien.
             // We add this check here because the target alien might change strain or hive membership mid-targeting.
             && (!(potentialTarget instanceof Alien targetedAlien) || areAliensEnemies(alien, targetedAlien))
@@ -227,9 +228,14 @@ public class AlienPredicates {
         // valid target - an iron golem beating on the queen dies, ignore-list or not. The validity/ally rules
         // in canContinueTargeting still apply on top of this, so friendly fire from the alien's own side never
         // escalates into a civil war; only the tier gating below is bypassed.
+        // Oct 17: a target ABOVE (shooting down from a ledge) is remembered for 25 s, not 10 - otherwise it reads as
+        // "too high to hunt" again between its own shots. See ChaseGiveUp.ELEVATED_PERSIST_TICKS.
+        var grudgeTicks = com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.isElevated(alien, potentialTarget)
+            ? com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.ELEVATED_PERSIST_TICKS
+            : RETALIATION_GRUDGE_TICKS;
         if (
             potentialTarget == alien.getLastHurtByMob()
-                && alien.tickCount - alien.getLastHurtByMobTimestamp() < RETALIATION_GRUDGE_TICKS
+                && alien.tickCount - alien.getLastHurtByMobTimestamp() < grudgeTicks
         ) {
             return true;
         }
@@ -463,6 +469,25 @@ public class AlienPredicates {
     }
 
     public static boolean isValidTarget(AlienVariant selfVariant, @NotNull LivingEntity potentialTarget) {
+        return isValidIgnoringEmbryo(potentialTarget)
+            // AND *shouldn't* attack entities with an embryo inside them.
+            && (!AlienPredicates.hasEmbryo(potentialTarget) || doesTargetHaveEnemyVariantEmbryo(selfVariant, potentialTarget));
+    }
+
+    /**
+     * {@return whether this host has lost the hive's mercy with this alien} Oct 17 - [stated] "any host that hits an
+     * alien gets attacked. any host that attacks an alien queen their ignore is lifted and the whole hive attacks." ⚠
+     * Every OTHER validity rule still applies - only the embryo exemption is set aside; a parasite still on its face
+     * keeps it spared.
+     */
+    private static boolean isUnsparedHost(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
+        return hasEmbryo(potentialTarget)
+            && isValidIgnoringEmbryo(potentialTarget)
+            && com.alien.common.gameplay.entity.living.alien.HostMercy.isLifted(alien, potentialTarget);
+    }
+
+    /** Every validity rule except the embryo exemption. */
+    private static boolean isValidIgnoringEmbryo(@NotNull LivingEntity potentialTarget) {
         // Pacifist list (bats, creepers, anything modpacks add) is data-driven via the tag.
         return !potentialTarget.getType().is(AlienEntityTypeTags.IGNORED_BY_XENOMORPHS)
             // AND the target must be alive in order for it to be killed (duh).
@@ -471,8 +496,6 @@ public class AlienPredicates {
             && potentialTarget.attackable()
             // AND can't attack immortal players.
             && (!(potentialTarget instanceof Player) || !BLibEntityPredicates.isInvulnerable(potentialTarget))
-            // AND *shouldn't* attack entities with an embryo inside them.
-            && (!AlienPredicates.hasEmbryo(potentialTarget) || doesTargetHaveEnemyVariantEmbryo(selfVariant, potentialTarget))
             // AND *shouldn't* attack entities with a parasite attached.
             && !AlienPredicates.isParasiteAttached(potentialTarget);
     }

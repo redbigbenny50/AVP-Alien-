@@ -5,17 +5,21 @@
   "refmap": "${mod_id}.refmap.json",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "WoodTypeInvoker",
     "MixinBlockBehaviour_HiveBreachFlag",
-    "MixinEntity_ForceMountAccessor",
     "MixinBlockBehaviour_ResinConversion",
     "MixinBlockBehaviour_XenomorphsIgnoreLeaves",
     "MixinBlockEntity_WideDiag",
+    "MixinBlockItem_PlayerPlacedResin",
+    "MixinEntity_ForceMountAccessor",
     "MixinFishingHook_NoRoyalPull",
     "MixinGameRulesAccessor",
     "MixinGameRulesBooleanValueAccessor",
     "MixinHurtingItem_PointBlankHit",
+    "MixinItemStack_EggCarrying",
     "MixinItem_ChorusEmbryo",
     "MixinItem_GigeresqueSurgeryKit",
+    "MixinLevel_BurntResinHold",
     "MixinLevel_WideDiag",
     "MixinLivingEntity_BloodLoss",
     "MixinLivingEntity_ChitinousAura",
@@ -29,6 +33,7 @@
     "MixinNaturalSpawner_HiveSlabSpawnDeny",
     "MixinNuclearExplosionUtil_HiveStrike",
     "MixinPersistentEntitySectionManager_ConvoyUnload",
+    "MixinPlayer_EggCarrying",
     "MixinPlayer_HostCapture",
     "MixinPotionBrewingMix_UnwrapHolder",
     "MixinPotionBrewing_UnwrapHolder",
@@ -36,15 +41,20 @@
     "MixinServerLevel_GatedEntitySpawnDeny",
     "MixinSpawnEggItem_GatedEntityDeny",
     "MixinSummonCommand_GatedEntityDeny",
-    "MixinVillagerHostilesSensor_RunAwayFromAVPMonsters"
+    "MixinVillagerHostilesSensor_RunAwayFromAVPMonsters",
+    "MixinAlienEmbryoUtil_BirthBlood",
+    "MixinShapedRecipe_CaptureChainMetal"
   ],
   "client": [
     "client.MixinLocalPlayer_NoBlockingMovementPenalty",
     "client.MixinMinecraft_HostStruggle",
+    "client.MixinMinecraft_WalkersShapes",
     "client.MixinMinecraft_ShieldAbility",
     "client.MixinEntity_XenoVision",
     "client.MixinEntityRenderer_CaptureChainLeash",
-    "client.MixinKeyboardInput_HuggerLock"
+    "client.MixinKeyboardInput_HuggerLock",
+    "client.MixinAzEntityModelRenderer_ResonanceTilt",
+    "client.MixinHumanoidModel_EggCarryPose"
   ],
   "server": [],
   "injectors": {

@@ -90,11 +90,12 @@ public class AcidBlockDamageUtil {
                         break;
                     }
 
-                    var frozenBlock = blockStateBeforeDamage.is(AlienBlockTags.NETHER_RESIN)
-                        ? Blocks.NETHERRACK
-                        : Blocks.BLUE_ICE;
+                    // [stated] Oct 20 - nether resin freezes to netherrack in its own shape (BurntResin).
+                    var frozenState = blockStateBeforeDamage.is(AlienBlockTags.NETHER_RESIN)
+                        ? com.alien.common.gameplay.block.resin.BurntResin.frozen(blockStateBeforeDamage)
+                        : Blocks.BLUE_ICE.defaultBlockState();
 
-                    level.setBlockAndUpdate(blockPos, frozenBlock.defaultBlockState());
+                    level.setBlockAndUpdate(blockPos, frozenState);
                 }
             }
         }

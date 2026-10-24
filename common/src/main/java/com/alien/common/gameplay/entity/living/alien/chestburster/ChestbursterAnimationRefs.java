@@ -15,5 +15,10 @@ public class ChestbursterAnimationRefs {
 
     public static final String LOOK_HEAD_ANIMATION_NAME = "look";
 
-    public static final String SLITHER_TAIL_ANIMATION_NAME = "slither3(justtail)";
+    /**
+     * [stated] Oct 19 - the head and tail slithers are now ONE clip, "slither" (tail and body). It still plays on the
+     * tail track over the head track's idle: BLib applies tracks in the order they are registered, the tail track last,
+     * so on any bone both touch the slither wins and the head and neck keep the idle and head-look.
+     */
+    public static final String SLITHER_TAIL_ANIMATION_NAME = "slither";
 }

@@ -60,10 +60,27 @@ public class MixinBlockBehaviour_HiveBreachFlag {
         // ⚠⚠ THE HIVE'S OWN BUILDING IS NOT A BREACH. Stamping and carving replace blocks, so resin going to air
         // during them would otherwise flag a breach the hive then sends a crew to repair - which stamps again.
         if (com.alien.common.gameplay.hive.structure.HiveBuildSuppression.isSuppressed()) {
+            // Oct 9 - the hive building over a player's resin still ends that block: forget it was theirs.
+            if (blockState.is(AlienBlockTags.RESIN) && newBlockState.getBlock() != blockState.getBlock()) {
+                com.alien.common.gameplay.level.saveddata.PlayerPlacedResinData.getOrCreate(serverLevel).consume(blockPos);
+            }
+
             return;
         }
 
         if (!blockState.is(AlienBlockTags.RESIN)) {
+            return;
+        }
+
+        // ⭐ Oct 9 - A PLAYER'S RESIN IS NOT THE HIVE'S WALL. [stated] "when they place resin blocks in a hive then try
+        // removing it they replace it. it should not do that for player placed blocks of any type even resin."
+        // Resin a player placed is remembered (MixinBlockItem_PlayerPlacedResin); when it goes, it is just gone.
+        // Checked after the resin tag (so the hot path stays one tag lookup for every other block in the world), and
+        // only when the block actually changed - a resin-for-resin swap leaves the record in place.
+        if (
+            newBlockState.getBlock() != blockState.getBlock()
+                && com.alien.common.gameplay.level.saveddata.PlayerPlacedResinData.getOrCreate(serverLevel).consume(blockPos)
+        ) {
             return;
         }
 

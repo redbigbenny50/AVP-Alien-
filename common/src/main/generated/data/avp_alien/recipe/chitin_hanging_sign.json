@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "C": {
+      "tag": "c:chains"
+    },
+    "M": {
+      "item": "avp_alien:chitin_block"
+    }
+  },
+  "pattern": [
+    "C C",
+    "MMM",
+    "MMM"
+  ],
+  "result": {
+    "count": 6,
+    "id": "avp_alien:chitin_hanging_sign"
+  }
+}

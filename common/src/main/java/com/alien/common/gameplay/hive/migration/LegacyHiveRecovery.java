@@ -419,6 +419,29 @@ public final class LegacyHiveRecovery {
         return killed[0];
     }
 
+    /**
+     * A legacy queen was killed or discarded while her hive still waited for her to wake: that wait is over. Recorded
+     * as "no longer asleep" so {@link #isAwaitingLegacyWake} stops shielding her hive from natural decay - it then dies
+     * with her, and its boss bar goes with it. Called from {@code Queen.remove} for KILLED and DISCARDED only.
+     */
+    public static void onLegacyQueenGone(Queen queen) {
+        var server = queen.level().getServer();
+        if (server == null) {
+            return;
+        }
+
+        LegacyHiveRecoveryData.getOrCreate(server)
+            .ifSome(data -> {
+                if (data.isLegacyQueen(queen.getUUID()) && !data.isAwakenedLegacyQueen(queen.getUUID())) {
+                    data.rememberAwakenedLegacyQueen(queen.getUUID());
+                    Alien.LOGGER.info(
+                        "Legacy hive recovery: legacy queen {} is gone - her sleeping hive is released to natural decay",
+                        queen.getUUID()
+                    );
+                }
+            });
+    }
+
     public static void onLegacyQueenAwakened(Queen queen) {
         if (queen.level().isClientSide || queen.level().getServer() == null) {
             return;

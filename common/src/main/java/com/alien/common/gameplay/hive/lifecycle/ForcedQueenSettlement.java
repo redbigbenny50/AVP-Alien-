@@ -3,7 +3,6 @@ package com.alien.common.gameplay.hive.lifecycle;
 import com.alien.Alien;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen;
-import com.alien.common.gameplay.entity.living.alien.xenomorph.queen.QueenLifecyclePhase;
 import com.alien.common.gameplay.hive.location.HiveLocationRegistry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -66,7 +65,13 @@ public final class ForcedQueenSettlement {
         // Oct 3: and chained, held, or in her release grace outside a slab - the same rule the founding service
         // applies,
         // asked up front so a refused queen is never offered the settlement in the first place.
-        if (queen instanceof Queen realQueen && !QueenCaptivity.mayFound(realQueen)) {
+        //
+        // ⚠ Oct 23 - [stated] the jelly SKIPS the release/arrival grace ("yes skip it"). That grace keeps a queen who
+        // just spawned, molted or was freed from founding for five minutes, so she cannot drop a hive into somebody
+        // else's territory before anyone can react. The jelly is a deliberate player act, and force() still refuses
+        // inside a live claim and anywhere the spacing rules forbid - which is what the grace was protecting. So only
+        // the two real states are asked here: held (chained, inhibited, on a capture chain) or downed.
+        if (queen instanceof Queen realQueen && QueenCaptivity.isHeld(realQueen)) {
             return false;
         }
 
@@ -77,22 +82,31 @@ public final class ForcedQueenSettlement {
             return false;
         }
 
-        // Same test HiveManager makes privately: does any location already name her as its founder.
+        return !hasLiveHive(queen);
+    }
+
+    /**
+     * Does a LIVE hive name her as its founder. A dead hive's record can still carry her id after it was destroyed; she
+     * is homeless all the same.
+     */
+    private static boolean hasLiveHive(Xenomorph queen) {
         var uuid = queen.getUUID();
         for (var location : HiveLocationRegistry.INSTANCE.all()) {
-            if (uuid.equals(location.founderId())) {
-                return false;
+            if (uuid.equals(location.founderId()) && location.isAlive()) {
+                return true;
             }
         }
-
-        // An empress has no phase machine at all - her founding runs through a descent instead - so there is no
-        // "already past it" state to exclude. If she has no hive, she can be forced.
-        if (!(queen instanceof Queen realQueen)) {
-            return true;
-        }
-
-        return realQueen.getLifecyclePhaseManager().getPhase() != QueenLifecyclePhase.FOUNDING_HANDOFF;
+        return false;
     }
+
+    /*
+     * ⚠ Oct 22 (tester: "She is past the point where her hive site can be chosen" - on a superflat, and again after he
+     * raised her to Y 99). This used to refuse ANY queen in FOUNDING_HANDOFF, on the assumption that the founding
+     * systems would found her on their own. A queen can sit in that phase with NO hive - waiting on a founding that a
+     * flat world, a refused site or an interrupted settlement never delivers - and that stranded queen is exactly who
+     * the jelly is for. The phase is no longer the test: a queen with no live hive of her own can be forced, whatever
+     * phase she is in. Rule 1 (somebody else's territory) is still enforced in force(), so this cannot overlap hives.
+     */
 
     /**
      * Drops her into the handoff where she stands and founds there.
@@ -101,7 +115,21 @@ public final class ForcedQueenSettlement {
      */
     public static @Nullable String force(ServerLevel level, Xenomorph queen, @Nullable Player player) {
         if (!isForceable(queen)) {
-            return "She is past the point where her hive site can be chosen";
+            // Oct 22 - say WHICH reason, so a refusal is never a mystery again.
+            // ⚠ Oct 23 - [stated] "it says free her first but shes not captured". QueenCaptivity.mayFound() refuses for
+            // THREE different reasons - captive, downed, or inside the release/arrival grace - and every one of them
+            // was reported as captivity. The grace is the common one: a queen from a spawn egg, a command, a molt or a
+            // fresh release, outside every hive's slab, may not found for five minutes. Each reason now says itself.
+            if (queen instanceof Queen royal && QueenCaptivity.isCaptive(royal)) {
+                return "She is held captive - free her first";
+            }
+            if (queen instanceof Queen royal && royal.isIncapacitated()) {
+                return "She is downed - let her recover first";
+            }
+            if (hasLiveHive(queen)) {
+                return "She already rules a hive";
+            }
+            return "She is in no state to found a hive right now";
         }
 
         var pos = queen.blockPosition();
@@ -124,6 +152,10 @@ public final class ForcedQueenSettlement {
         // ⚠ TWO DIFFERENT MACHINES. A queen is dropped into the terminal phase of her lifecycle; an empress has no
         // lifecycle, so all that is needed is to abandon any descent she is mid-way through before founding here.
         if (queen instanceof Queen realQueen) {
+            // ⚠ Oct 23 - the jelly skips her release/arrival grace (see isForceable). It is cleared HERE, after every
+            // refusal above has passed and before the founding call, because the founding service asks the same gate
+            // and would otherwise refuse her a second time. A refused jelly leaves her grace exactly as it was.
+            realQueen.startCaptiveGrace(0, false);
             realQueen.getLifecyclePhaseManager().forceHandoffWhereStanding();
         } else if (queen instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress empress) {
             empress.clearDescent();

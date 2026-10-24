@@ -29,6 +29,7 @@ public class OvomorphRenderer extends AzEntityRenderer<Ovomorph> {
             AzEntityRendererConfig.builder(OvomorphRenderer::modelLocation, OvomorphRenderer::textureLocation)
                 .setRenderType(OvomorphRenderer::getEggRenderType)
                 .setAnimatorProvider(OvomorphAnimator::new)
+                .addRenderLayer(new com.alien.client.render.layer.OvomorphTieLayer())
                 .setShadowRadius(0.4F)
                 .build(),
             context

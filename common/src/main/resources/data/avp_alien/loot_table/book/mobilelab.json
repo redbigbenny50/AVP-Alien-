@@ -1,0 +1,78 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "bonus_rolls": 0,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "functions": [
+            {
+              "function": "minecraft:set_book_cover",
+              "title": "Expedition 92 - Day 26",
+              "author": "Dr. Sora Matsushita",
+              "generation": 3
+            },
+            {
+              "function": "minecraft:set_written_book_pages",
+              "pages": [
+                {
+                  "raw": "After much effort we have obtained a sample of royal jelly. It's properties are quite remarkable it seems to act as a  genetic activator and a chemical penetrant.\n\nUsing jelly as a base allows any chemical to gain the ability to affect even the most resistant of creature."
+                },
+                {
+                  "raw": "We were able to apply poison from a simple potatoe using the jelly to a infant stage of the xenomorph. The effect seems to be the creature is incapable of growing further. This poison jelly as we call it is just the start of our experiments."
+                }
+              ],
+              "mode": "replace_all"
+            }
+          ],
+          "name": "minecraft:written_book",
+          "weight": 10
+        }
+      ],
+      "rolls": 1,
+      "functions": []
+    },
+    {
+      "bonus_rolls": 0,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "functions": [
+            {
+              "function": "minecraft:set_book_cover",
+              "title": "Expedition 92 - Day 10",
+              "author": "Dr. Sora Matsushita",
+              "generation": 3,
+              "conditions": []
+            },
+            {
+              "function": "minecraft:set_written_book_pages",
+              "pages": [
+                {
+                  "raw": "I sent the excavation team to a deep ravine and they discovered, in their words, leather melons.\n\n\nUpon seeing these melons for myself I instantly knew what it was and directed to be brought one. I, of course, recognised it."
+                },
+                {
+                  "raw": "After the creature had successfully attached itself to the worker I had him carried to my lab to help him during the birthing process.\n\nI expect great things on this world."
+                }
+              ],
+              "mode": "replace_all"
+            },
+            {
+              "function": "minecraft:set_count",
+              "count": {
+                "type": "minecraft:uniform",
+                "min": 0,
+                "max": 1
+              },
+              "add": false
+            }
+          ],
+          "name": "minecraft:written_book",
+          "weight": 5
+        }
+      ],
+      "rolls": 1
+    }
+  ]
+}

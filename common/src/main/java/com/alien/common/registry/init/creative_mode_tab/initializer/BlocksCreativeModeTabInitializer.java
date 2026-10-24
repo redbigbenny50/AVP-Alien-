@@ -138,6 +138,18 @@ public class BlocksCreativeModeTabInitializer {
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_SLAB);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_STAIRS);
+        // [stated] Oct 20 - what burnt and frozen resin becomes.
+        // [stated] Oct 23 - resin and chitin signs, each material's sign then its hanging sign.
+        for (var set : com.alien.common.registry.init.AlienSigns.all()) {
+            CreativeModeTabUtil.accept(output, set.signItem());
+            CreativeModeTabUtil.accept(output, set.hangingSignItem());
+        }
+        CreativeModeTabUtil.accept(output, com.alien.common.registry.init.block.BurntResinBlocks.BASALT_STAIRS);
+        CreativeModeTabUtil.accept(output, com.alien.common.registry.init.block.BurntResinBlocks.BASALT_SLAB);
+        CreativeModeTabUtil.accept(output, com.alien.common.registry.init.block.BurntResinBlocks.BASALT_WALL);
+        CreativeModeTabUtil.accept(output, com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_STAIRS);
+        CreativeModeTabUtil.accept(output, com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_SLAB);
+        CreativeModeTabUtil.accept(output, com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_WALL);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_BONE);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_BONE_SLAB);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_BONE_STAIRS);

@@ -450,6 +450,10 @@ public final class EmpressEmergenceRitual {
     }
 
     private static void finish(Empress empress, EmergenceState state) {
+        // Oct 10 - she arrives mortal and awake whatever the cocoon carried over (see GrowthManager's blacklist).
+        empress.setInvulnerable(false);
+        empress.setNoAi(false);
+
         clearTheOldClutch(empress);
 
         var faction = Alien.MOD.factions().get(state.lineageFactionId());

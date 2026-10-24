@@ -59,6 +59,14 @@ public final class PopulationPressureDecayTask {
                 continue;
             }
 
+            // Oct 10 - NO ATTRITION WHILE UNLOADED. The shave below compares the hive's headcount with its land, and an
+            // unloaded hive's headcount only sees its bank - so a hive left during the post-siege window could be
+            // shaved
+            // back to its founding core with nobody there, because every member saved in its chunks read as missing.
+            if (!com.alien.common.gameplay.hive.lifecycle.LocationDormancyTask.anyClaimedChunkLoaded(level, location)) {
+                continue;
+            }
+
             // Heal before shaving: any built chunk that lost its claim (old amputation bug, or a future release
             // path touching structure) gets it back on the same cadence decay runs. The structure IS the claim.
             HiveLocationClaims.reclaimStructureChunks(level, location, level.getGameTime());

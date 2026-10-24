@@ -78,6 +78,21 @@ public final class LocationDormancyTask {
     private LocationDormancyTask() {}
 
     /**
+     * Oct 10 - {@return whether any chunk this hive claims is loaded right now} A population count made while none is
+     * says nothing about the hive - its members are saved in those chunks and simply are not being counted - so every
+     * decision that kills or shrinks a hive by headcount asks this first.
+     */
+    public static boolean anyClaimedChunkLoaded(ServerLevel level, HiveLocation location) {
+        for (var chunk : location.claimedChunks()) {
+            if (level.getChunkSource().hasChunk(chunk.x, chunk.z)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Reused snapshot buffer for the per-tick faction scan. The scan runs only on the single server thread, so one
      * static scratch list per scan is safe; clear+addAll keeps the same iterate-a-snapshot semantics (the loop body may
      * mutate the live faction registry) while allocating nothing once the backing array has grown - this scan used to
@@ -192,6 +207,24 @@ public final class LocationDormancyTask {
         // vents are briefly buried should recover - but a hive with NO LOADED MEMBERS that has been unable to field
         // a single defender for STRANDED_BANK_TICKS has no way back on its own.
         var loadedNow = CastePopulation.countLoadedCaste(location, AlienEntityTypeTags.XENOMORPHS);
+
+        // Oct 10 - ⭐ AN UNLOADED HIVE IS NOT AN EMPTY HIVE, AND A HIVE WITH A QUEEN IS NOT DEAD.
+        // [tester] went to the Nether; back home, "the hive territory itself entirely gone ... in her place found a
+        // sleeping queen" who, once woken, "began to tear down the surrounding hive to supposedly make her own". Log:
+        // a full-size, 131-chunk hive removed with reason=natural_decay while every one of its chunks was unloaded.
+        // This rule counts LOADED members plus the bank - but with the whole hive unloaded, every member still saved
+        // in its chunks (the queen first of all) counts as nothing, so a hive that merely had nobody nearby read as
+        // zero for 30 s and was executed. Its queen survived in her chamber, orphaned; the lifecycle put her to sleep
+        // and, when woken, she founded a brand-new hive over the ruins of her own.
+        // 1. The zero-population rule now PAUSES while none of the hive's chunks is loaded - exactly like the
+        // no-contact rule below - and starts its 30 s count afresh when the hive is loaded again.
+        // 2. A hive whose founding queen is alive (founderId is cleared the moment she dies) is never killed by it at
+        // all: "I killed every member" still ends a hive, because killing the queen is part of that.
+        var anyClaimedChunkLoaded = anyClaimedChunkLoaded(level, location);
+
+        if (!anyClaimedChunkLoaded || location.founderId() != null) {
+            ZERO_POP_SINCE_TICK.remove(location);
+        }
         // ⭐ Oct 2 - A STRANDED BANK NO LONGER COUNTS AS AN EMPTY HIVE. [stated] ruling: rescue it instead of killing it
         // -
         // a fresh vent mouth so it can deploy again, or, inside an empress network, its members adopted into the
@@ -200,7 +233,9 @@ public final class LocationDormancyTask {
         // handed to a sibling is genuinely empty afterwards and decays through the ordinary zero-population rule.
         var strandedBank = false;
 
-        boolean zeroNow = (CastePopulation.totalReliableXenomorphPopulation(location) == 0 || strandedBank)
+        boolean zeroNow = anyClaimedChunkLoaded
+            && location.founderId() == null
+            && (CastePopulation.totalReliableXenomorphPopulation(location) == 0 || strandedBank)
             && location.ageInTicks() >= HiveLocationRegistry.INSTANCE.config().locationBootstrapGraceTicks();
         if (zeroNow) {
             var since = ZERO_POP_SINCE_TICK.putIfAbsent(location, currentTick);
@@ -214,15 +249,8 @@ public final class LocationDormancyTask {
         }
 
         // Rule 3: no-contact safety net.
-        var anyChunkLoaded = false;
+        var anyChunkLoaded = anyClaimedChunkLoaded;
         var memberInTerritory = false;
-
-        for (var chunk : location.claimedChunks()) {
-            if (level.getChunkSource().hasChunk(chunk.x, chunk.z)) {
-                anyChunkLoaded = true;
-                break;
-            }
-        }
 
         if (anyChunkLoaded) {
             for (var memberIds : location.loadedMembersByType().values()) {
@@ -247,7 +275,11 @@ public final class LocationDormancyTask {
             return false;
         }
 
-        if (memberInTerritory) {
+        // Oct 10 - THE NO-CONTACT NET IS FOR ABANDONED HIVES, AND A HIVE WITH A LIVING QUEEN IS NOT ABANDONED. With one
+        // edge chunk loaded (a player near the border) and the queen's own chunks unloaded, she is not "in territory"
+        // as far as this loop can see, so the counter ran against a perfectly healthy hive. It now only runs for a hive
+        // whose queen is gone.
+        if (memberInTerritory || location.founderId() != null) {
             if (location.noContactTicksAccrued() != 0L) {
                 location.setNoContactTicksAccrued(0L);
             }

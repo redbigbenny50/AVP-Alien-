@@ -1,5 +1,7 @@
 package com.alien.common.gameplay.entity.acid;
 
+import com.alien.common.gameplay.entity.living.alien.Alien;
+import com.alien.common.model.alien.variant.AlienVariant;
 import com.alien.common.property.AlienProperties;
 import com.alien.common.property.AlienPropertyAccess;
 import com.alien.common.registry.key.AlienDamageTypeKeys;
@@ -17,13 +19,41 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.Objects;
 
+/**
+ * What a pool of alien blood does to whatever stands in it.
+ * <ul>
+ * <li>ACID (normal, aberrant, nether): every 10 ticks, acid damage. Boots soak it and wear (acid-immune boots stop it
+ * whole); acid-immune mobs - every alien - are never touched. Nether blood also sets them alight.</li>
+ * <li>IRRADIATED blood is not an acid: it never burns and never eats boots - it FREEZES, as powder snow does.</li>
+ * </ul>
+ * <h2>⚠⚠ Oct 19 - irradiated blood froze nothing</h2> [stated] "Acid immune should not protect from irradiated blood".
+ * Two faults, both fixed:
+ * <ol>
+ * <li>It ran behind the acid immunities, so acid-immune boots (chitin, the predator suit) and every alien - all are in
+ * {@code acid_immune} - walked through it untouched. The freeze now ignores acid immunity entirely. Only the irradiated
+ * strain itself shrugs it off ([stated] irradiated xenos are immune to cold), and creative players.</li>
+ * <li>It set "in powder snow" only once every 10 ticks. Vanilla clears that flag every tick, adds one tick of frost
+ * while it is set and melts two while it is not - so one tick on, nine off, the frost never built at all, on ANYONE.
+ * The freeze now runs every tick a mob stands in it, exactly as powder snow does. The acid damage keeps its 10-tick
+ * beat.</li>
+ * </ol>
+ */
 public class AcidEntityDamageUtil {
 
     public static void damageEntities(Acid acid) {
         var level = acid.level();
 
         // Entity damage should only be done server-side.
-        if (level.isClientSide || acid.isInWater() || acid.tickCount % 10 != 0) {
+        if (level.isClientSide || acid.isInWater()) {
+            return;
+        }
+
+        // Irradiated blood freezes every tick - see the class notes.
+        if (acid.isIrradiated()) {
+            freezeEntities(acid);
+        }
+
+        if (acid.tickCount % 10 != 0) {
             return;
         }
 
@@ -50,7 +80,27 @@ public class AcidEntityDamageUtil {
             .forEach(entity -> damageEntity(acid, entity));
     }
 
+    /** Irradiated blood: powder snow's freeze on everything standing in it, every tick, whatever its acid immunity. */
+    private static void freezeEntities(Acid acid) {
+        for (var entity : acid.level().getEntities(acid, acid.getBoundingBox(), BLibEntityPredicates::isAlive)) {
+            if (entity instanceof Player player && BLibEntityPredicates.isInvulnerable(player)) {
+                continue;
+            }
+
+            if (entity instanceof Alien alien && alien.getVariant() == AlienVariant.IRRADIATED) {
+                continue;
+            }
+
+            entity.setIsInPowderSnow(true);
+        }
+    }
+
     private static void damageEntity(Acid acid, Entity entity) {
+        // Irradiated blood does no acid damage at all; its freeze is freezeEntities, above.
+        if (acid.isIrradiated()) {
+            return;
+        }
+
         if (entity instanceof LivingEntity livingEntity) {
             var itemStack = livingEntity.getItemBySlot(EquipmentSlot.FEET);
 
@@ -58,7 +108,7 @@ public class AcidEntityDamageUtil {
                 return;
             }
 
-            if (!itemStack.isEmpty() && !acid.isIrradiated()) {
+            if (!itemStack.isEmpty()) {
                 damageFootwear(acid, itemStack);
                 return;
             }
@@ -76,12 +126,7 @@ public class AcidEntityDamageUtil {
             entity.igniteForTicks(5 * 20);
         }
 
-        if (acid.isIrradiated()) {
-            entity.setIsInPowderSnow(true);
-        }
-
-        if (!acid.isIrradiated())
-            entity.hurt(damageSource, damage * acid.getMultiplier());
+        entity.hurt(damageSource, damage * acid.getMultiplier());
     }
 
     private static void damageFootwear(Acid acid, ItemStack itemStack) {

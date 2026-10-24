@@ -151,6 +151,13 @@ public class AnchorBlockEntityRenderer implements BlockEntityRenderer<AnchorBloc
             return;
         }
 
+        // Oct 10 - only the mob actually bound here: a network id the client was later given for another entity must
+        // not draw this anchor's chain to it.
+        var boundUuid = entity.getBoundMobId();
+        if (boundUuid != null && !boundUuid.equals(mob.getUUID())) {
+            return;
+        }
+
         BlockPos pos = entity.getBlockPos();
         Vec3 origin = new Vec3(pos.getX(), pos.getY(), pos.getZ());
 
@@ -162,7 +169,15 @@ public class AnchorBlockEntityRenderer implements BlockEntityRenderer<AnchorBloc
             .getPosition()
             .subtract(origin);
 
-        ChainRenderer.render(poseStack, source, start, end, cameraLocal, packedLight);
+        ChainRenderer.render(
+            poseStack,
+            source,
+            start,
+            end,
+            cameraLocal,
+            packedLight,
+            com.alien.common.gameplay.capture.CaptureChainMetal.chainTexture(entity.getChainMetal())
+        );
     }
 
     // ---- queen shackle attach points -----------------------------------------------------------------------------

@@ -34,6 +34,23 @@ public final class ChaseGiveUp {
     /** A target that hurt the xenomorph this recently is never ignored. */
     private static final int RECENT_HURT_TICKS = 5 * 20;
 
+    /**
+     * Oct 17 - TARGETS ABOVE GET 25 SECONDS, NOT TWO FAILED SEARCHES. [stated] a tester filmed xenos under a player on
+     * a ledge: they never try to reach him, "just sits there then gives up even when attacked"; his ruling: "extend the
+     * give up for targets above them ... maybe 20s or 25". A target this high above is exactly the one whose searches
+     * fail (no route up yet), so the old rule dropped it in seconds. Now it is chased until the searches have been
+     * failing for {@link #ELEVATED_PERSIST_TICKS}, and its hits keep it engaged for as long.
+     */
+    public static final double ELEVATED_ABOVE = 2.0;
+
+    /** How long a target above is pursued through failed searches, and how long its hits keep it engaged. */
+    public static final int ELEVATED_PERSIST_TICKS = 25 * 20;
+
+    /** {@return whether the target stands more than a step above this alien} Shared with AlienPredicates. */
+    public static boolean isElevated(@NotNull Alien alien, @NotNull LivingEntity target) {
+        return target.getY() - alien.getY() > ELEVATED_ABOVE;
+    }
+
     private static final Map<Alien, State> STATES = new WeakHashMap<>();
 
     private ChaseGiveUp() {}
@@ -55,7 +72,12 @@ public final class ChaseGiveUp {
 
         state.failures++;
 
-        if (state.failures < FAILURES_TO_GIVE_UP || hurtByRecently(alien, target)) {
+        if (state.failures < FAILURES_TO_GIVE_UP || isEngaged(alien, target)) {
+            return;
+        }
+
+        // A target above: only once the searches have been failing for 25 s.
+        if (isElevated(alien, target) && now - state.firstFailureTick < ELEVATED_PERSIST_TICKS) {
             return;
         }
 
@@ -82,11 +104,49 @@ public final class ChaseGiveUp {
             return false;
         }
 
-        return state.ignoredTarget.equals(target.getUUID()) && !hurtByRecently(alien, target);
+        return state.ignoredTarget.equals(target.getUUID()) && !isEngaged(alien, target);
+    }
+
+    /** Oct 10 - within this many blocks a xenomorph is in the fight, whatever its path search says. */
+    private static final double ENGAGED_DISTANCE_SQR = 4.5 * 4.5;
+
+    /**
+     * Oct 10 - ⭐ A TARGET THE PACK IS ACTUALLY FIGHTING IS NOT "UNREACHABLE".
+     * <p>
+     * [tester] vent defenders "despite actively being attacked ... quickly forgot the current attacker while single
+     * individuals remained persistent and were quickly dispatched". The give-up rule only excused a xenomorph that had
+     * itself been hit in the last 5 s. In a GROUP, most members are not the one being hit, and their path searches fail
+     * for the very reason they are in a group - the attacker is boxed in by their own packmates, so there is no free
+     * cell to path to. Two failed searches and they dropped the attacker for 10 s, while the lone xenomorph (clear
+     * path, or the one taking the hits) kept fighting and died alone.
+     * <p>
+     * Engaged now means ANY of: it was hit by the target recently, it hit the target recently, it is within melee reach
+     * of the target, or the target was hit by any xenomorph in the last 5 s - if a packmate is landing blows, the
+     * target is plainly reachable, and the pack stays on it.
+     */
+    public static boolean isEngaged(@NotNull Alien alien, @NotNull LivingEntity target) {
+        if (hurtByRecently(alien, target)) {
+            return true;
+        }
+
+        if (alien.getLastHurtMob() == target && alien.tickCount - alien.getLastHurtMobTimestamp() < RECENT_HURT_TICKS) {
+            return true;
+        }
+
+        // Level with it as well as close: a target perched just overhead (a pillar, a ledge) is near but NOT reachable,
+        // and must still be given up on.
+        if (alien.distanceToSqr(target) <= ENGAGED_DISTANCE_SQR && Math.abs(alien.getY() - target.getY()) <= 2.0) {
+            return true;
+        }
+
+        return target.getLastHurtByMob() instanceof Alien
+            && target.tickCount - target.getLastHurtByMobTimestamp() < RECENT_HURT_TICKS;
     }
 
     private static boolean hurtByRecently(Alien alien, LivingEntity target) {
-        return alien.getLastHurtByMob() == target && alien.tickCount - alien.getLastHurtByMobTimestamp() < RECENT_HURT_TICKS;
+        // A target above shooting down keeps the xenomorph engaged for 25 s between hits, not 5.
+        var window = isElevated(alien, target) ? ELEVATED_PERSIST_TICKS : RECENT_HURT_TICKS;
+        return alien.getLastHurtByMob() == target && alien.tickCount - alien.getLastHurtByMobTimestamp() < window;
     }
 
     private static final class State {

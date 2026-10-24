@@ -107,7 +107,16 @@ public class MiscellaneousRecipeProvider {
         // Capture chain: three vanilla chains stacked in a column.
         builder.shaped()
             .withCategory(RecipeCategory.TOOLS)
-            .define('C', Items.CHAIN)
+            // Oct 22 - [stated] any chain: vanilla's, avp_human's five metals, or another mod's - through the shared
+            // c:chains tag (vanilla's chain is in it on both loaders). The result takes the TOP chain's metal - see
+            // MixinShapedRecipe_CaptureChainMetal.
+            .define(
+                'C',
+                net.minecraft.tags.TagKey.create(
+                    net.minecraft.core.registries.Registries.ITEM,
+                    net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c", "chains")
+                )
+            )
             .pattern("C")
             .pattern("C")
             .pattern("C")

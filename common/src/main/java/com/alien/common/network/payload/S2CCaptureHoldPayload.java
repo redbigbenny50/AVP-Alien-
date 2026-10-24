@@ -18,8 +18,14 @@ import org.jetbrains.annotations.NotNull;
  */
 public record S2CCaptureHoldPayload(
     int mobId,
-    int holderId
+    int holderId,
+    int metal
 ) implements CustomPacketPayload {
+
+    /** Oct 22 - the chain's metal (see CaptureChainMetal); 0 = the original look. */
+    public S2CCaptureHoldPayload(int mobId, int holderId) {
+        this(mobId, holderId, 0);
+    }
 
     public static final ResourceLocation PAYLOAD_ID = Alien.MOD.resources().createLocation("capture_hold");
 
@@ -30,6 +36,8 @@ public record S2CCaptureHoldPayload(
         S2CCaptureHoldPayload::mobId,
         StreamCodecs.INT,
         S2CCaptureHoldPayload::holderId,
+        StreamCodecs.INT,
+        S2CCaptureHoldPayload::metal,
         S2CCaptureHoldPayload::new
     );
 

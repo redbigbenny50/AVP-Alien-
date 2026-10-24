@@ -150,6 +150,9 @@ public final class HiveLocationLoadedTickTask {
         // ⭐ CORRIDOR AND WALL REPAIR. Paced deliberately: a few blocks a second, so a hive visibly seals a hole rather
         // than snapping it shut, and a heavily damaged hive can never spike the tick. Costs one isEmpty check when
         // there is nothing to fix, which is the normal case.
+        // [stated] Oct 20 - the burnt-resin repair cooldown counts down here, paused while fighting in the claim.
+        com.alien.common.gameplay.hive.structure.HiveBurnCooldown.tick(serverLevel, location, cadenceTick);
+
         if (cadenceTick % LOOSE_REPAIR_INTERVAL_TICKS == 0) {
             com.alien.common.gameplay.hive.structure.HiveStructureUpkeep
                 .repairLooseCells(serverLevel, location, LOOSE_REPAIR_BLOCKS_PER_PASS);

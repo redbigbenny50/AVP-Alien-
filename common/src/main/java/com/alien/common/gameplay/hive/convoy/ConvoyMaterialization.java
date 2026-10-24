@@ -373,7 +373,11 @@ final class ConvoyMaterialization {
         Set<BlockPos> usedSpawnPositions,
         boolean requireClearApproach
     ) {
-        var minY = level.getMinBuildHeight() + 1;
+        // ⚠ Oct 23 - stops at the TERRAIN floor (HiveWorldHeight.searchFloor), not the build floor. Under a height mod
+        // a column with no spawn spot was walked two thousand blocks down through the void - per column, across a
+        // whole search square, on the server thread. The top stays the build top: a player's base in the sky above the
+        // terrain is still a place a convoy can arrive. Identical without a height mod.
+        var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.searchFloor(level, origin.getY());
         var maxY = level.getMaxBuildHeight() - 2;
         var startY = Math.clamp(origin.getY() + SPAWN_SEARCH_BLOCKS_ABOVE_ORIGIN, minY, maxY);
 
@@ -419,7 +423,11 @@ final class ConvoyMaterialization {
         BlockPos origin,
         @Nullable Set<BlockPos> usedSpawnPositions
     ) {
-        var minY = level.getMinBuildHeight() + 1;
+        // ⚠ Oct 23 - stops at the TERRAIN floor (HiveWorldHeight.searchFloor), not the build floor. Under a height mod
+        // a column with no spawn spot was walked two thousand blocks down through the void - per column, across a
+        // whole search square, on the server thread. The top stays the build top: a player's base in the sky above the
+        // terrain is still a place a convoy can arrive. Identical without a height mod.
+        var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.searchFloor(level, origin.getY());
         var maxY = level.getMaxBuildHeight() - 2;
         var startY = Math.clamp(origin.getY() + SPAWN_SEARCH_BLOCKS_ABOVE_ORIGIN, minY, maxY);
 
@@ -436,6 +444,11 @@ final class ConvoyMaterialization {
     }
 
     private static boolean isValidGroundSpawnPos(EntityType<?> entityType, ServerLevel level, BlockPos pos) {
+        // Oct 23 - a raid wave's spot search fans out around the target; a cell in an unloaded chunk is never a
+        // spawn spot, and checking it must not load the chunk.
+        if (!level.hasChunkAt(pos) || !level.hasChunkAt(pos.below())) {
+            return false;
+        }
         if (!level.getWorldBorder().isWithinBounds(pos)) {
             return false;
         }

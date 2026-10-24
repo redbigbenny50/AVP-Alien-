@@ -50,6 +50,14 @@ public final class CaptureChainLeashRenderer {
 
         int light = LevelRenderer.getLightColor(entity.level(), entity.blockPosition());
 
-        ChainRenderer.render(poseStack, buffer, start, end, camLocal, light);
+        ChainRenderer.render(
+            poseStack,
+            buffer,
+            start,
+            end,
+            camLocal,
+            light,
+            com.alien.common.gameplay.capture.CaptureChainMetal.chainTexture(CaptureHoldClientState.metalOf(entity))
+        );
     }
 }

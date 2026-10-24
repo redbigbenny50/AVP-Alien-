@@ -43,6 +43,8 @@
     "avp_alien:irradiated_resin_bone_stairs",
     "avp_alien:irradiated_resin_etched_stairs",
     "avp_alien:irradiated_resin_stretched_stairs",
-    "avp_alien:irradiated_resin_tendril_stairs"
+    "avp_alien:irradiated_resin_tendril_stairs",
+    "avp_alien:basalt_stairs",
+    "avp_alien:netherrack_stairs"
   ]
 }

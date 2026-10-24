@@ -79,7 +79,9 @@ public final class HiveSupportPillars {
             return; // an End-style hive is a player-built fortress on an island - nothing here to prop, and no floor
         }
         int topY = location.hiveFloorY() - 1;
-        int bottomY = level.getMinBuildHeight() + 1;
+        // ⚠ Oct 23 - the TERRAIN floor (HiveWorldHeight), not the build floor: a pier never grows down into the void a
+        // height mod opens under the bedrock. Identical without one.
+        int bottomY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) + 1;
         if (topY <= bottomY) {
             return;
         }

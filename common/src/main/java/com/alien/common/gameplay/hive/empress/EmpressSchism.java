@@ -233,7 +233,8 @@ public final class EmpressSchism {
         );
 
         var deepestAllowed = surface - MIN_COVER_BLOCKS;
-        var floor = level.getMinBuildHeight() + 1;
+        // ⚠ Oct 23 - the TERRAIN floor (HiveWorldHeight), not the build floor - identical without a height mod.
+        var floor = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) + 1;
 
         // A world with no room at all - superflat with a couple of layers - still gets a legal anchor rather than a
         // tower: the lowest buildable block.

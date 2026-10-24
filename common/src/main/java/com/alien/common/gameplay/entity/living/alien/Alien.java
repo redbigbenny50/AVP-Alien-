@@ -117,6 +117,31 @@ public abstract class Alien extends Monster implements DataUser {
     /** Born of an irradiated host - see {@code AlienDataSyncKeys.ALIEN_IS_BOILER_DESTINED}. */
     public final DataAccessor<Boolean> isBoilerDestined;
 
+    /** [stated] Oct 21 - the host blood it was born covered in, and how long it has left. See setBirthBlood. */
+    public final DataAccessor<Integer> birthBlood;
+
+    public final DataAccessor<Integer> birthBloodTicks;
+
+    /** [stated] Oct 21 - the birth blood dries and fades away over two minutes. */
+    public static final int BIRTH_BLOOD_TICKS = 2 * 60 * 20;
+
+    /** [stated] Oct 20 - asleep in a resonator's field. See Resonance. */
+    public final DataAccessor<Boolean> resonanceAsleep;
+
+    /**
+     * When the current unbroken resonator exposure began, and the last pulse that reached it (game time; not saved).
+     */
+    private long resonanceExposureStart;
+
+    private long resonanceLastPulse;
+
+    /** Client: 0..SLEEP_TILT_TICKS, how far it has rolled onto its side. */
+    private int resonanceTiltTicks;
+
+    public static final int SLEEP_TILT_TICKS = 20;
+
+    private static final String NBT_RESONANCE_SLEPT = "ResonanceSlept";
+
     public final DataAccessor<Float> moltAlpha;
 
     public final DataAccessor<Boolean> isMovingHorizontally;
@@ -177,6 +202,9 @@ public abstract class Alien extends Monster implements DataUser {
         this.isWithered = new DataAccessor<>(this, AlienDataSyncKeys.ALIEN_IS_WITHERED.get());
         this.rescueChannelProgress = new DataAccessor<>(this, AlienDataSyncKeys.RESCUE_CHANNEL_PROGRESS.get());
         this.isBoilerDestined = new DataAccessor<>(this, AlienDataSyncKeys.ALIEN_IS_BOILER_DESTINED.get());
+        this.resonanceAsleep = new DataAccessor<>(this, AlienDataSyncKeys.ALIEN_RESONANCE_ASLEEP.get());
+        this.birthBlood = new DataAccessor<>(this, AlienDataSyncKeys.ALIEN_BIRTH_BLOOD.get());
+        this.birthBloodTicks = new DataAccessor<>(this, AlienDataSyncKeys.ALIEN_BIRTH_BLOOD_TICKS.get());
         this.moltAlpha = new DataAccessor<>(this, AlienDataSyncKeys.ALIEN_MOLT_ALPHA.get());
         this.isMovingHorizontally = new DataAccessor<>(this, BLibDataSyncKeys.ENTITY_IS_MOVING_HORIZONTALLY.get());
         this.isMovingQuickly = new DataAccessor<>(this, AlienDataSyncKeys.ALIEN_IS_MOVING_QUICKLY.get());
@@ -441,6 +469,136 @@ public abstract class Alien extends Monster implements DataUser {
      * Boiler destiny - the irradiated-host birthright. Read by {@code GrowthManager.canBecomeBoiler} at the adolescent
      * -> adult transition; rides every growth step until then.
      */
+    // --- [stated] Oct 21 - birth blood ------------------------------------------------------------------------
+    // "The bw blood is supposed to be blood from something the chest burster is covered in and it fades over time.
+    // Humans and most mobs its blood red, yautja it would be the green glowy blood, and any other blood types. Should
+    // use the same colors as the blood splatter the guns use shooting things."
+
+    /**
+     * Coats this newborn in its host's blood (call once, at the burst). The colour is the guns' blood-splatter colour
+     * for that host (avp_human's GunKillBloodEffect / HitScanGunAttackAction), resolved here by the same rules and the
+     * same data tags - by NAME, so avp_alien needs neither avp_human nor avp_predator installed.
+     */
+    public void setBirthBlood(net.minecraft.world.entity.LivingEntity host) {
+        birthBlood.set(birthBloodColour(host));
+        birthBloodTicks.set(BIRTH_BLOOD_TICKS);
+    }
+
+    /** 0..1 - how much of the birth blood is still on it (1 fresh, 0 gone). */
+    public float birthBloodLeft(float partialTick) {
+        var ticks = birthBloodTicks.get();
+        return ticks <= 0 ? 0.0F : Math.min(1.0F, (ticks - partialTick) / BIRTH_BLOOD_TICKS);
+    }
+
+    public int birthBloodColour() {
+        return birthBlood.get();
+    }
+
+    private static final String[] BLOOD_TAGS = { "yautja", "engineer", "black_goo", "synthetic" };
+
+    /** 0xAARRGGBB; A = 0xFF for glowing blood. */
+    public static int birthBloodColour(net.minecraft.world.entity.LivingEntity host) {
+        var type = host.getType();
+
+        for (var name : BLOOD_TAGS) {
+            var tag = net.minecraft.tags.TagKey.create(
+                net.minecraft.core.registries.Registries.ENTITY_TYPE,
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("avp_human", "blood/" + name)
+            );
+
+            if (type.is(tag)) {
+                return bloodOf(name);
+            }
+        }
+
+        var key = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(type);
+        var path = key.getPath();
+
+        if (key.getNamespace().equals("avp_predator") && path.contains("yautja")) {
+            return bloodOf("yautja");
+        }
+
+        if (path.contains("engineer")) {
+            return bloodOf("engineer");
+        }
+
+        if (path.contains("android") || path.contains("synthetic") || path.contains("robot")) {
+            return bloodOf("synthetic");
+        }
+
+        return bloodOf("red");
+    }
+
+    /** The guns' splatter colours (GunKillBloodEffect.colorFor). */
+    private static int bloodOf(String kind) {
+        return switch (kind) {
+            case "yautja" -> 0xFF60FF40; // glowing green, never darkened
+            case "engineer" -> 0x017F93A8; // blue-grey
+            case "black_goo" -> 0x0126262B; // dark charcoal
+            case "synthetic" -> 0x01F2F2EA; // milky white
+            default -> 0x01EB0405; // red
+        };
+    }
+
+    // --- [stated] Oct 20 - the resonator's sleep (see Resonance) -------------------------------------------------
+
+    public boolean isResonanceAsleep() {
+        return resonanceAsleep.get();
+    }
+
+    /** One pulse reached it: count the unbroken exposure, and after 15 seconds of it, sleep. */
+    public void exposeToResonance(long now) {
+        if (!com.alien.common.gameplay.resonance.Resonance.isFresh(now, resonanceLastPulse)) {
+            resonanceExposureStart = now;
+        }
+
+        resonanceLastPulse = now;
+
+        if (!isResonanceAsleep() && now - resonanceExposureStart >= com.alien.common.gameplay.resonance.Resonance.SLEEP_AFTER_TICKS) {
+            resonanceAsleep.set(true);
+            // ⚠ BLib's GOAP agent ticks from LivingEntity.tick and stops only for noAi - isImmobile alone would leave a
+            // sleeper planning and walking. Safe to set: only an alien that was NOT already noAi can be exposed
+            // (Resonance.isImmune), and the flag is cleared on waking and on loading (see the save data below).
+            setNoAi(true);
+            setTarget(null);
+            getNavigation().stop();
+            setAggressive(false);
+        }
+    }
+
+    /** No longer affected (it became immune): forget the exposure and wake. */
+    public void clearResonance() {
+        resonanceExposureStart = 0L;
+        resonanceLastPulse = 0L;
+
+        if (isResonanceAsleep()) {
+            resonanceAsleep.set(false);
+            setNoAi(false);
+        }
+    }
+
+    /** Woken by an attack: up and fighting at once, and the 15 seconds start again. Still slowed by the field. */
+    private void wakeFromResonanceByAttack() {
+        if (isResonanceAsleep()) {
+            resonanceAsleep.set(false);
+            setNoAi(false);
+            resonanceExposureStart = level().getGameTime();
+        }
+    }
+
+    /** Client: 0 upright .. 1 lying on its side, interpolated. */
+    public float resonanceTilt(float partialTick) {
+        var direction = isResonanceAsleep() ? 1 : -1;
+        var ticks = Math.max(0.0F, Math.min(SLEEP_TILT_TICKS, resonanceTiltTicks + direction * partialTick));
+        return ticks / SLEEP_TILT_TICKS;
+    }
+
+    /** ⚡ A sleeping alien runs no AI at all (vanilla skips serverAiStep for an immobile mob). */
+    @Override
+    protected boolean isImmobile() {
+        return super.isImmobile() || isResonanceAsleep();
+    }
+
     public boolean isBoilerDestined() {
         return isBoilerDestined.get();
     }
@@ -628,6 +786,30 @@ public abstract class Alien extends Monster implements DataUser {
 
         super.tick();
 
+        // [stated] Oct 20 - the resonator's sleep: wakes once no pulse has reached it for ~2 seconds (power cut, out of
+        // range, resonator broken). Client: the roll onto / off its side.
+        if (level().isClientSide) {
+            resonanceTiltTicks = isResonanceAsleep()
+                ? Math.min(SLEEP_TILT_TICKS, resonanceTiltTicks + 1)
+                : Math.max(0, resonanceTiltTicks - 1);
+        } else {
+            if (
+                isResonanceAsleep() && tickCount % 10 == 0
+                    && !com.alien.common.gameplay.resonance.Resonance.isFresh(level().getGameTime(), resonanceLastPulse)
+            ) {
+                clearResonance();
+            }
+
+            if (this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph xeno) {
+                com.alien.common.gameplay.resonance.Resonance.frenzyTick(xeno);
+            }
+
+            // Birth blood dries: counted down once a second (one sync a second while any is left, none after).
+            if (tickCount % 20 == 0 && birthBloodTicks.get() > 0) {
+                birthBloodTicks.set(Math.max(0, birthBloodTicks.get() - 20));
+            }
+        }
+
         // Oct 5 - profiler v3 laps (/blib perf "inside the tick"); free while no session runs.
         var perfLap = com.blib.api.common.perf.v1.BLibPerf.start();
 
@@ -636,6 +818,10 @@ public abstract class Alien extends Monster implements DataUser {
             // still hitting it. AlienRetaliation.refreshGrudge only re-stamps while the attacker is alive and close,
             // so "it hit me and ran" still times out exactly as before.
             AlienRetaliation.refreshGrudge(this);
+
+            // Before the headless check: a burst kills it, and the rest of the tick copes with a dead alien as it
+            // does with any other death.
+            irradiatedFireRolled = IrradiatedFireBurst.tick(this, irradiatedFireRolled);
 
             dieIfHeadless();
         }
@@ -832,6 +1018,15 @@ public abstract class Alien extends Monster implements DataUser {
         if (damageSource.is(AlienDamageTypesTags.RADIATION) && getVariant() != AlienVariant.ABERRANT) {
             return true;
         }
+        // ⚠⚠ Oct 19 (his report: irradiated xenos froze in the chem thrower's and the distributor's cryo, "when they
+        // should be immune"). The strain hazard table - irradiated immune to cryo, every strain but the nether one
+        // immune to extreme cold, the nether strain immune to rocket flames, all of them to suffocation and acid rain -
+        // was only ever applied to cocoons and ovipositors. A living alien never consulted it, so none of it held.
+        // avp_human's freeze asks exactly this method before freezing anything, so this is what stops the freeze too.
+        if (StrainHazardImmunity.isImmune(getVariant(), damageSource)) {
+            return true;
+        }
+
         return damageSource.is(AlienDamageTypesTags.DOES_NOT_HURT_ALIENS) || super.isInvulnerableTo(damageSource);
     }
 
@@ -892,8 +1087,32 @@ public abstract class Alien extends Monster implements DataUser {
     /** Bonus chance per leg scaled by how depleted the alien's health is post-fall (capped at 1×). */
     private static final float FALL_LEG_LOW_HEALTH_BONUS = 0.30F;
 
+    /** [stated] Oct 19 - nether xenos take double damage from cold. */
+    public static final float NETHER_COLD_DAMAGE_MULTIPLIER = 2.0F;
+
+    /** [stated] Oct 19 - every strain but the nether one takes double damage from fire. */
+    public static final float FIRE_DAMAGE_MULTIPLIER = 2.0F;
+
+    /** [stated] Oct 19 - aberrants take double radiation damage. */
+    public static final float ABERRANT_RADIATION_DAMAGE_MULTIPLIER = 2.0F;
+
+    /**
+     * The irradiated fire burst's one roll per fire (IrradiatedFireBurst). Not saved: a reload simply allows a roll.
+     */
+    private boolean irradiatedFireRolled;
+
     @Override
     public boolean hurt(@NotNull DamageSource damageSource, float damage) {
+        // Oct 17: a host that attacks a royal loses the hive's mercy. Here for the HARBINGER, which has no hurt of its
+        // own; the queen and empress mark it at the top of theirs too, because theirs can return before reaching this.
+        // Marking twice is harmless - an entity tag is only ever added once.
+        HostMercy.onRoyalStruck(this, damageSource);
+
+        // [stated] Oct 20 - "If the xeno is attacked it wakes up and defends itself but its still slowed".
+        if (!level().isClientSide && damageSource.getEntity() != null) {
+            wakeFromResonanceByAttack();
+        }
+
         // ⭐ CHITIN VS THIRD-PARTY GUNFIRE (TACZ + Point Blank). Applied to the incoming amount before anything else
         // reads it, so every downstream consequence - death, dismemberment thresholds, aggro - sees the reduced figure
         // and stays consistent.
@@ -905,6 +1124,43 @@ public abstract class Alien extends Monster implements DataUser {
         //
         // ⚠ No-op without either mod installed: the multiplier is 1.
         damage *= com.alien.compatibility.guns.GunDamageParity.damageMultiplier(this, damageSource, damage);
+
+        // [stated] Oct 19 - "nether xenos should take double damage from ... freeze damage in general". Every
+        // nether-strain alien takes twice the damage from cold of any kind: vanilla's freezing, avp_human's cryofluid
+        // and cryo vapor, the predator freeze grenade's blast, Ad Astra's cryo fuel and the space mods' extreme cold
+        // (which only the nether strain feels at all). Matched by the vanilla is_freezing tag and this mod's own
+        // cryo_fuel and extreme_cold tags, so no other mod is needed at compile time. Applied before anything reads
+        // the amount, like the gunfire parity above.
+        if (
+            getVariant() == AlienVariant.NETHER
+                && (damageSource.is(DamageTypeTags.IS_FREEZING)
+                    || damageSource.is(AlienDamageTypesTags.CRYO_FUEL)
+                    || damageSource.is(AlienDamageTypesTags.EXTREME_COLD))
+        ) {
+            damage *= NETHER_COLD_DAMAGE_MULTIPLIER;
+        }
+
+        // [stated] Oct 19 - "infernium and fire in general does double damage to base strain and aberrant ... double
+        // damage to irradiated too". Every strain but the nether one: anything in vanilla's is_fire (burning, lava,
+        // fire, infernium vapor, blaze fireballs).
+        if (getVariant() != AlienVariant.NETHER && damageSource.is(DamageTypeTags.IS_FIRE)) {
+            damage *= FIRE_DAMAGE_MULTIPLIER;
+        }
+
+        // [stated] Oct 19 - "radiation damage doubles for aberrants". The aberrant is the only strain radiation can
+        // touch at all (isInvulnerableTo refuses it for the rest), so this is the whole of radiation's effect on
+        // aliens: avp_alien's and avp_human's radiation sickness, avp_human's radiation, Stellaris' - the radiation
+        // tag.
+        var aberrantRadiation = getVariant() == AlienVariant.ABERRANT && damageSource.is(AlienDamageTypesTags.RADIATION);
+
+        // [stated] Oct 19 - "I wouldn't make the nuke have them burst ... otherwise it would make hundreds of limbs".
+        // A lethal dose (AlienIrradiationUtil's kill: fallout ground, the irradiation potion, a warhead's sickness)
+        // just kills - no burst. The burst is only for an aberrant WEAKENED to a tenth by ordinary radiation.
+        var lethalDose = damage >= com.alien.common.util.LethalDamage.AMOUNT;
+
+        if (aberrantRadiation) {
+            damage *= ABERRANT_RADIATION_DAMAGE_MULTIPLIER;
+        }
 
         // Rescue: hurting a xenomorph that is carrying a captured host makes it drop the host and be stunned.
         //
@@ -922,6 +1178,24 @@ public abstract class Alien extends Monster implements DataUser {
         }
         var healthBefore = getHealth();
         var isHurt = super.hurt(damageSource, damage);
+
+        // [stated] Oct 19 - "if taking radiation damage under 10% health they explode": an aberrant left alive at or
+        // under a tenth of its health by a radiation hit bursts, every time (the irradiated strain's fire burst is the
+        // 50/50 one). The same burst: limbs blown off, no blocks broken. Not on a lethal dose - see lethalDose - and
+        // never more than a few a second in one world (IrradiatedFireBurst.allowBurst), so a crowd of aberrants dying
+        // in fallout cannot carpet the ground in limbs.
+        if (
+            isHurt
+                && aberrantRadiation
+                && !lethalDose
+                && isAlive()
+                && !level().isClientSide
+                && getHealth() <= getMaxHealth() * IrradiatedFireBurst.HEALTH_FRACTION
+                && IrradiatedFireBurst.allowBurst(level())
+        ) {
+            IrradiatedFireBurst.burst(this);
+            return true;
+        }
 
         if (isHurt) {
             this.lastHurtTimeInTicks = tickCount;
@@ -2040,6 +2314,12 @@ public abstract class Alien extends Monster implements DataUser {
     @Override
     public void readAdditionalSaveData(@NotNull CompoundTag compoundTag) {
         super.readAdditionalSaveData(compoundTag);
+
+        // [stated] Oct 20 - a resonator sleeper saved mid-sleep wakes on load: its noAi was the sleep's, not its own.
+        if (compoundTag.getBoolean(NBT_RESONANCE_SLEPT)) {
+            setNoAi(false);
+        }
+
         hiveManager.load(compoundTag);
         moltingManager.load(compoundTag);
         this.hostBorn = compoundTag.getBoolean(NBT_HOST_BORN);
@@ -2057,6 +2337,11 @@ public abstract class Alien extends Monster implements DataUser {
     @Override
     public void addAdditionalSaveData(@NotNull CompoundTag compoundTag) {
         super.addAdditionalSaveData(compoundTag);
+
+        if (isResonanceAsleep()) {
+            compoundTag.putBoolean(NBT_RESONANCE_SLEPT, true);
+        }
+
         hiveManager.save(compoundTag);
         moltingManager.save(compoundTag);
         compoundTag.putBoolean(NBT_HOST_BORN, hostBorn);

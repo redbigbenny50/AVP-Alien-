@@ -856,6 +856,55 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
             .addTag(AlienBlockTags.RESIN_VEINS)
             .addTag(AlienBlockTags.RESIN_WEBS);
 
+        // [stated] Oct 23 - the resin and chitin signs join vanilla's four sign tags (which roll up into all_signs and
+        // all_hanging_signs). Deliberately in NO resin tag: [stated] they are "just a decorative sign".
+        var standingSigns = getOrCreateTagBuilder(BlockTags.STANDING_SIGNS);
+        var wallSigns = getOrCreateTagBuilder(BlockTags.WALL_SIGNS);
+        var ceilingHangingSigns = getOrCreateTagBuilder(BlockTags.CEILING_HANGING_SIGNS);
+        var wallHangingSigns = getOrCreateTagBuilder(BlockTags.WALL_HANGING_SIGNS);
+
+        for (var set : com.alien.common.registry.init.AlienSigns.all()) {
+            standingSigns.add(set.sign().get());
+            wallSigns.add(set.wallSign().get());
+            ceilingHangingSigns.add(set.hangingSign().get());
+            wallHangingSigns.add(set.wallHangingSign().get());
+        }
+
+        // [stated] Oct 20 - every block burnt or frozen resin can become. The hive's repair cooldown reads this.
+        getOrCreateTagBuilder(com.alien.common.gameplay.block.resin.BurntResin.BURNT_RESIN)
+            .add(
+                net.minecraft.world.level.block.Blocks.BASALT,
+                net.minecraft.world.level.block.Blocks.NETHERRACK,
+                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_STAIRS.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_SLAB.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_WALL.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_STAIRS.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_SLAB.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_WALL.get()
+            );
+
+        getOrCreateTagBuilder(BlockTags.STAIRS)
+            .add(
+                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_STAIRS.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_STAIRS.get()
+            );
+
+        getOrCreateTagBuilder(BlockTags.SLABS)
+            .add(
+                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_SLAB.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_SLAB.get()
+            );
+
+        getOrCreateTagBuilder(BlockTags.MINEABLE_WITH_PICKAXE)
+            .add(
+                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_STAIRS.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_SLAB.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_WALL.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_STAIRS.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_SLAB.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_WALL.get()
+            );
+
         getOrCreateTagBuilder(BlockTags.MINEABLE_WITH_PICKAXE)
             .addTag(AlienBlockTags.CHITIN)
             .add(
@@ -1013,6 +1062,8 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
     private void addWallTags() {
         getOrCreateTagBuilder(BlockTags.WALLS)
             .add(
+                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_WALL.get(),
+                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_WALL.get(),
                 AlienResinBlocks.RESIN_BRICK_WALL.get(),
                 AlienResinBlocks.SMOOTH_RESIN_WALL.get(),
                 AberrantAlienResinBlocks.ABERRANT_RESIN_BRICK_WALL.get(),

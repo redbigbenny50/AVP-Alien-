@@ -41,6 +41,8 @@ public class ResinNodeBlock extends BaseEntityBlock {
 
         if (BlockPosUtil.isFireAdjacent(level, blockPos)) {
             level.setBlock(blockPos, Blocks.BASALT.defaultBlockState(), 3);
+            // [stated] Oct 20 - the hive whose claim this is starts its burnt-resin repair cooldown.
+            com.alien.common.gameplay.hive.structure.HiveBurnCooldown.onConverted(level, blockPos);
         }
     }
 

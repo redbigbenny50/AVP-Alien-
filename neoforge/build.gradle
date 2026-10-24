@@ -59,7 +59,12 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 // During local AVP development, use the freshly built Human module instead of Gradle's remote artifact cache. CI and
 // standalone checkouts retain the published Maven dependency below.
-def localAvpHumanJar = rootProject.file("../AVP-Human-/neoforge/build/libs/avp_human-neoforge-${minecraft_version}-${project.avp_human_version}.jar")
+// Oct 23 - avp_human's jars are now named "avp_human-resurrection-neoforge-..." (see buildSrc multiloader-loader.gradle);
+// the old name is still checked so an avp_human built before that change is picked up too.
+def localAvpHumanJar = [
+    "../AVP-Human-/neoforge/build/libs/avp_human-resurrection-neoforge-${minecraft_version}-${project.avp_human_version}.jar",
+    "../AVP-Human-/neoforge/build/libs/avp_human-neoforge-${minecraft_version}-${project.avp_human_version}.jar"
+].collect { rootProject.file(it) }.find { it.exists() } ?: rootProject.file("../AVP-Human-/neoforge/build/libs/avp_human-resurrection-neoforge-${minecraft_version}-${project.avp_human_version}.jar")
 
 dependencies {
     implementation "dev.architectury:architectury-neoforge:${project.architectury_version}"

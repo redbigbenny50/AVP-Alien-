@@ -56,7 +56,24 @@ public final class MobChainManager {
     }
 
     /** Chain two mobs together. Keeps both loaded so the tether can run. */
+    /**
+     * Oct 22 - the metal of the capture chain joining each linked pair, kept under both mobs (see CaptureChainMetal).
+     */
+    private static final Map<UUID, Integer> METAL = new HashMap<>();
+
+    public static int metalOf(Mob mob) {
+        return METAL.getOrDefault(mob.getUUID(), 0);
+    }
+
     public static void link(Mob a, Mob b) {
+        link(a, b, 0);
+    }
+
+    /** Chain two mobs together with a capture chain of this metal. */
+    public static void link(Mob a, Mob b, int metal) {
+        metal = CaptureChainMetal.valid(metal);
+        METAL.put(a.getUUID(), metal);
+        METAL.put(b.getUUID(), metal);
         PARTNER.put(a.getUUID(), b.getUUID());
         PARTNER.put(b.getUUID(), a.getUUID());
         a.setPersistenceRequired();
@@ -78,6 +95,8 @@ public final class MobChainManager {
             return null;
         }
         PARTNER.remove(partnerId);
+        METAL.remove(mob.getUUID());
+        METAL.remove(partnerId);
         // Chain snaps apart between the two mobs.
         if (!mob.level().isClientSide) {
             mob.level().playSound(null, mob.blockPosition(), SoundEvents.CHAIN_BREAK, SoundSource.NEUTRAL, 1.0F, 1.0F);
@@ -152,6 +171,7 @@ public final class MobChainManager {
 
         for (UUID id : toRemove) {
             PARTNER.remove(id);
+            METAL.remove(id);
         }
     }
 
@@ -166,7 +186,7 @@ public final class MobChainManager {
         if (!(mob.level() instanceof ServerLevel level)) {
             return;
         }
-        S2CCaptureHoldPayload payload = new S2CCaptureHoldPayload(mob.getId(), holderId);
+        S2CCaptureHoldPayload payload = new S2CCaptureHoldPayload(mob.getId(), holderId, metalOf(mob));
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(mob) <= SYNC_RANGE_SQR) {
                 Alien.MOD.networking().sendToClient(player, payload);

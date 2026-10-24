@@ -22,7 +22,7 @@ import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
-public class Chestburster extends Xenomorph implements GOAPUser<Chestburster> {
+public class Chestburster extends Xenomorph implements GOAPUser<Chestburster>, ChestbursterCocoon.Holder {
 
     /**
      * ⚠⚠ WATER AFFINITY IS THE WHOLE REASON THIS CONFIG IS NOT JUST SMALL_DOOR. [stated] "all xenomorphs can swim
@@ -56,9 +56,12 @@ public class Chestburster extends Xenomorph implements GOAPUser<Chestburster> {
 
     private final ChestbursterAnimationDispatcher animationDispatcher;
 
+    private final ChestbursterCocoon.Clock cocoonClock;
+
     public Chestburster(EntityType<? extends Chestburster> entityType, Level level) {
         super(entityType, level, CONFIG);
         this.animationDispatcher = new ChestbursterAnimationDispatcher(this);
+        this.cocoonClock = new ChestbursterCocoon.Clock(this);
 
         // ⚠⚠ THE INHERITED GrowthManager, NOT A SECOND ONE — the same trap the adolescent reparent hit. Xenomorph
         // already builds, ticks, saves and loads one (with growOverTime FALSE, since adult castes molt on triggers
@@ -94,8 +97,13 @@ public class Chestburster extends Xenomorph implements GOAPUser<Chestburster> {
     public void tick() {
         super.tick();
         // growthManager.tick() is NOT called here any more - Xenomorph.tick already ticks the inherited one.
-        // Eat a spent egg / spent facehugger lying next to us to skip a molt phase (and clear the litter).
-        com.alien.common.gameplay.entity.living.alien.MoltFeeding.tickFeeding(this);
+        cocoonClock.tick();
+
+        // Eat a spent egg / spent facehugger lying next to us to skip a molt phase (and clear the litter) - but not
+        // from inside a cocoon.
+        if (!getCocoonManager().isLocked()) {
+            com.alien.common.gameplay.entity.living.alien.MoltFeeding.tickFeeding(this);
+        }
     }
 
     @Override
@@ -120,6 +128,11 @@ public class Chestburster extends Xenomorph implements GOAPUser<Chestburster> {
     @Override
     public @Nullable Graph<Chestburster> blib$getGOAPGraphOrNull() {
         return getActiveGOAPGraph(GOAP_GRAPH);
+    }
+
+    @Override
+    public ChestbursterCocoon.Clock getCocoonClock() {
+        return cocoonClock;
     }
 
     public ChestbursterAnimationDispatcher getAnimationDispatcher() {

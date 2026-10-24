@@ -41,6 +41,19 @@ public final class ChainRenderer {
         Vec3 camLocal,
         int light
     ) {
+        render(poseStack, source, start, end, camLocal, light, CHAIN_TEXTURE);
+    }
+
+    /** Oct 22 - in a given chain texture: each capture chain is drawn in its own metal (see CaptureChainMetal). */
+    public static void render(
+        PoseStack poseStack,
+        MultiBufferSource source,
+        Vec3 start,
+        Vec3 end,
+        Vec3 camLocal,
+        int light,
+        ResourceLocation texture
+    ) {
         // camLocal retained for call-site compatibility; the cross-section no longer needs to billboard to the camera.
         if (camLocal == null) {
             return;
@@ -88,7 +101,7 @@ public final class ChainRenderer {
             bPlus[i] = points[i].add(perpB);
         }
 
-        VertexConsumer buffer = source.getBuffer(RenderType.entityCutoutNoCull(CHAIN_TEXTURE));
+        VertexConsumer buffer = source.getBuffer(RenderType.entityCutoutNoCull(texture));
         PoseStack.Pose pose = poseStack.last();
         float u = 0.0F;
 

@@ -394,6 +394,12 @@ public final class HiveStructurePlacer {
                 // widening and write NOTHING: draining a partial bite out of a lava ocean is exactly how the ragged
                 // ever-growing gaps around nether hives appeared, and every re-stamp would take another bite.
                 if (!bounds.isInside(next)) {
+                    // Oct 23 - the one-block look past the piece's edge can land in a neighbouring chunk. If that
+                    // chunk is not loaded, treat it like the sea case: abandon the drain and write nothing, rather
+                    // than load the chunk to find out.
+                    if (!level.hasChunkAt(next)) {
+                        return;
+                    }
                     var outside = level.getBlockState(next);
                     if (!outside.getFluidState().isEmpty() && outside.canBeReplaced()) {
                         return;

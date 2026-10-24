@@ -43,12 +43,49 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
      * the {@code addOptional(ResourceLocation...)} calls used for minecolonies throughout this file.
      * </p>
      */
+    /** The drone's size: [stated] Oct 19 - "mobs larger than a drone cant be carried" with Carry On. */
+    private static final double DRONE_VOLUME = AlienEntityTypes.DRONE_WIDTH * AlienEntityTypes.DRONE_WIDTH
+        * AlienEntityTypes.DRONE_HEIGHT;
+
+    /**
+     * [stated] Oct 19 - with Carry On installed, nothing larger than a drone can be picked up. Carry On reads its own
+     * {@code carryon:entity_blacklist} tag (checked in its 2.11 jar: ListHandler adds "#carryon:entity_blacklist" to
+     * its forbidden list), so this ships as plain data - no code depends on Carry On, and without it the tag is never
+     * read. "Larger" is by bounding-box volume (width x width x height), so a cow - wider than a drone but much shorter
+     * - can still be carried, while a crusher or praetorian cannot. Every entity type known when datagen runs is
+     * measured: vanilla's and avp_alien's. Predators are blacklisted whatever their size.
+     */
+    private void addCarryOnBlacklist() {
+        var builder = getOrCreateTagBuilder(siblingEntityTag("carryon", "entity_blacklist"));
+
+        // [stated] Oct 19 - "make sure predators cant be picked up either", whatever their size: avp_predator's own
+        // #avp_predator:predators tag (every yautja), referenced as an OPTIONAL tag so it costs nothing without it.
+        builder.addOptionalTag(siblingEntityTag("avp_predator", "predators"));
+
+        // [stated] Oct 19 - "have ours take over for the eggs": Carry On never picks an egg up, so with Carry On
+        // installed it is avp_alien's own egg carrying (EggCarrying) that always handles them.
+        builder.addTag(AlienEntityTypeTags.OVOMORPHS);
+
+        net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.entrySet()
+            .stream()
+            .sorted(java.util.Comparator.comparing(entry -> entry.getKey().location().toString()))
+            .forEach(entry -> {
+                var dimensions = entry.getValue().getDimensions();
+                var volume = (double) dimensions.width() * dimensions.width() * dimensions.height();
+
+                if (volume > DRONE_VOLUME) {
+                    builder.addOptional(entry.getKey().location());
+                }
+            });
+    }
+
     private static TagKey<EntityType<?>> siblingEntityTag(String namespace, String path) {
         return TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath(namespace, path));
     }
 
     @Override
     protected void addTags(HolderLookup.Provider wrapperLookup) {
+        addCarryOnBlacklist();
         addAberrantAliens();
         addAcidImmune();
         addCaptureChainBlacklist();
@@ -151,8 +188,13 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
     }
 
     private void addAcidImmune() {
+        // ⚠ Oct 21 (tester: acidium vapor hurt an ovipositor). The ovipositors are NOT in ALIENS (they are a queen's or
+        // empress's egg sack, not a creature in her hive's count), so they were missing from every tag built from it -
+        // and every acid check in both mods (xeno acid, the acid liquids, acidium vapor) reads THIS tag. They are named
+        // here, as the oxygen and acid-rain tags below already name them.
         getOrCreateTagBuilder(AlienEntityTypeTags.ACID_IMMUNE)
-            .addTag(AlienEntityTypeTags.ALIENS);
+            .addTag(AlienEntityTypeTags.ALIENS)
+            .add(AlienEntityTypes.OVIPOSITOR.get(), AlienEntityTypes.EMPRESS_OVIPOSITOR.get());
     }
 
     private void addAdolescents() {
@@ -905,14 +947,19 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
         getOrCreateTagBuilder(AlienEntityTypeTags.ACID_IMMUNE)
             .addOptionalTag(GigTags.ACID_RESISTANT_ENTITY);
 
+        // Oct 21 - the ovipositors with the aliens here too (see addAcidImmune): acid-proof, never mutated by black
+        // goo, never a host.
         getOrCreateTagBuilder(GigTags.ACID_RESISTANT_ENTITY)
-            .addTag(AlienEntityTypeTags.ALIENS);
+            .addTag(AlienEntityTypeTags.ALIENS)
+            .add(AlienEntityTypes.OVIPOSITOR.get(), AlienEntityTypes.EMPRESS_OVIPOSITOR.get());
 
         getOrCreateTagBuilder(GigTags.DNAIMMUNE)
-            .addTag(AlienEntityTypeTags.ALIENS);
+            .addTag(AlienEntityTypeTags.ALIENS)
+            .add(AlienEntityTypes.OVIPOSITOR.get(), AlienEntityTypes.EMPRESS_OVIPOSITOR.get());
 
         getOrCreateTagBuilder(GigTags.FACEHUGGER_BLACKLIST)
-            .addTag(AlienEntityTypeTags.ALIENS);
+            .addTag(AlienEntityTypeTags.ALIENS)
+            .add(AlienEntityTypes.OVIPOSITOR.get(), AlienEntityTypes.EMPRESS_OVIPOSITOR.get());
 
         // AVP: Predator's electromagnetic vision. The species is invisible to THERMAL by design — they are insects and
         // carry no body heat, which is the whole reason the second vision mode exists — so this is the only way a

@@ -71,6 +71,18 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
 
     public final DataAccessor<Boolean> isRooted;
 
+    /** [stated] Oct 19 - tied shut: 0 no, 1 with a lead, 2 with avp_human's titanium capture cord. */
+    public final DataAccessor<Byte> tiedWith;
+
+    public static final byte TIED_NONE = 0;
+
+    public static final byte TIED_LEAD = 1;
+
+    public static final byte TIED_CORD = 2;
+
+    private static final net.minecraft.resources.ResourceLocation CAPTURE_CORD = net.minecraft.resources.ResourceLocation
+        .fromNamespaceAndPath("avp_human", "titanium_capture_cord");
+
     private final GrowthManager growthManager;
 
     private final OvomorphAnimationDispatcher animationDispatcher;
@@ -110,6 +122,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         this.hatchStateId = new DataAccessor<>(this, AlienDataSyncKeys.OVOMORPH_HATCH_STATE.get());
         this.maxSpawnCount = new DataAccessor<>(this, AlienDataSyncKeys.OVOMORPH_MAXIMUM_SPAWN_COUNT.get());
         this.isRooted = new DataAccessor<>(this, AlienDataSyncKeys.OVOMORPH_IS_ROOTED.get());
+        this.tiedWith = new DataAccessor<>(this, AlienDataSyncKeys.OVOMORPH_TIE.get());
 
         this.growthManager = new GrowthManager(this);
         this.animationDispatcher = new OvomorphAnimationDispatcher(this);
@@ -315,10 +328,87 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     /** How often a buried egg checks whether it is inside a royal. One second - this is a rescue, not a hot path. */
     private static final int ROYAL_RESCUE_INTERVAL_TICKS = 20;
 
+    /**
+     * How far a player must be before an idle egg is throttled. Vanilla's own "nobody is around" distance for mob
+     * despawning is 32/128; 64 sits between, and is well beyond where anyone could watch an egg closely.
+     */
+    private static final double IDLE_PLAYER_DISTANCE = 64.0D;
+
+    /**
+     * An idle egg runs its full tick on this beat (every second), aligned so every %20 gate in the tick still fires.
+     */
+    private static final int IDLE_FULL_TICK_INTERVAL = 20;
+
+    /** Refreshed on every full tick: whether any (non-spectator) player is within {@link #IDLE_PLAYER_DISTANCE}. */
+    private boolean playerNearby = true;
+
+    /**
+     * ⭐⭐ Oct 23 - AN IDLE EGG RUNS THE VANILLA HALF OF ITS TICK ONCE A SECOND, NOT TWENTY TIMES.
+     * <p>
+     * [stated] "yes fix the eggs", after a tester's /blib perf report: 219 eggs cost 8.9 ms of a 48 ms server tick -
+     * 18% of the server - and 179 of them sat in one chunk-loaded spot a thousand blocks from the only player. Our own
+     * egg logic was about 5 us of each egg's 40; the rest was the ordinary mob tick every LivingEntity pays (base tick,
+     * effects, AI step), which in a heavy pack is expensive per mob - and a rooted egg nobody is near needs none of it
+     * twenty times a second.
+     * </p>
+     * <p>
+     * ⚠ WHAT STILL RUNS EVERY TICK: everything in this class's own half - growth, hatching, the vibration listener and
+     * hatch desire, the spent-shell timer, the pickup request. So an egg still notices a host, still counts its timers
+     * at full speed, and still asks drones to collect it exactly as before. Only the inherited mob tick is skipped.
+     * </p>
+     * <p>
+     * ⚠ THE FULL TICK LANDS ON tickCount % 20 == 0 (the level advances tickCount whether or not tick() runs), so every
+     * once-a-second gate in the inherited tick still fires on schedule.
+     * </p>
+     * <p>
+     * ⚠ NEVER IDLE while anything needs the real tick: dead or dying, not rooted, carried or carrying, hurt or still
+     * invulnerable from a hit, burning, in water or lava, under any effect, hatching or hatched, wanting to hatch (its
+     * GOAP lives in the inherited tick), moving, or with a player within {@link #IDLE_PLAYER_DISTANCE}. Each of those
+     * puts it straight back on the full tick; stale state (a fluid flowing in, a floor mined away) is caught on the
+     * next full tick, at most a second later.
+     * </p>
+     */
+    private boolean isIdleThrottled() {
+        if (tickCount % IDLE_FULL_TICK_INTERVAL == 0) {
+            return false;
+        }
+        return !playerNearby
+            && isAlive()
+            && !isDeadOrDying()
+            && isRooted.get()
+            && !isPassenger()
+            && !isVehicle()
+            && hurtTime == 0
+            && invulnerableTime == 0
+            && !isOnFire()
+            && !isInWaterOrBubble()
+            && !isInLava()
+            && getActiveEffects().isEmpty()
+            && !hatchManager.isHatching()
+            && !hatchManager.isHatched()
+            && !hatchManager.getHatchDesireManager().wantsToHatch()
+            && onGround()
+            && getDeltaMovement().lengthSqr() < RESTING_MOTION_EPSILON;
+    }
+
     @Override
     public void tick() {
-        super.tick();
+        if (!level().isClientSide) {
+            if (isIdleThrottled()) {
+                tickEggParts();
+                return;
+            }
+            if (tickCount % IDLE_FULL_TICK_INTERVAL == 0) {
+                playerNearby = level().hasNearbyAlivePlayer(getX(), getY(), getZ(), IDLE_PLAYER_DISTANCE);
+            }
+        }
 
+        super.tick();
+        tickEggParts();
+    }
+
+    /** This class's own half of the tick - see {@link #isIdleThrottled()} for why it runs even on idle ticks. */
+    private void tickEggParts() {
         // Oct 6 - profiler v3 laps; free while no session runs.
         var perfLap = com.blib.api.common.perf.v1.BLibPerf.start();
         growthManager.tick();
@@ -473,6 +563,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         converted.hatchStateId.set(this.hatchStateId.get());
         converted.maxSpawnCount.set(this.maxSpawnCount.get());
         converted.isRooted.set(this.isRooted.get());
+        converted.tiedWith.set(this.tiedWith.get());
 
         if (hasCustomName()) {
             converted.setCustomName(getCustomName());
@@ -553,7 +644,59 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             && !isPassenger();
     }
 
+    /** [stated] Oct 19 - tied shut with a lead or the capture cord: it cannot open. */
+    public boolean isTied() {
+        return tiedWith.get() != TIED_NONE;
+    }
+
+    /** [stated] Oct 19 - "frozen eggs cant open until thawed" (avp_human's Frozen Solid). */
+    public boolean isFrozenSolid() {
+        return com.alien.common.util.AlienFrozenSolid.isFrozen(this);
+    }
+
+    /** [stated] Oct 20 - the last resonator pulse that reached this egg (game time; not saved). */
+    private long resonatedAt;
+
+    /** A powered resonator's field holds it shut ("it would prevent eggs from opening"). Set by Resonance.pulse. */
+    public void setResonatedAt(long gameTime) {
+        resonatedAt = gameTime;
+    }
+
+    public boolean isResonated() {
+        return !level().isClientSide && com.alien.common.gameplay.resonance.Resonance.isFresh(level().getGameTime(), resonatedAt);
+    }
+
+    /**
+     * ⚠ Oct 20 (tester: "netting eggs does nothing, it'll make the netted texture but eggs will still open and
+     * facehuggers still pop out"). A predator net only cancels serverAiStep and switches off the GOAP agent - but an
+     * egg opens from its own tick (the hatch desire / hatch timer here and in HatchManager), which neither touches. A
+     * netted egg is now held shut like a tied or frozen one: it starts no hatch, one already opening pauses, and no
+     * facehugger comes out until the net is cut or broken.
+     */
+    public boolean isNetted() {
+        return !level().isClientSide && com.alien.compatibility.avp_predator.PredatorNetServerProxy.isNetted(this);
+    }
+
+    /** Whether anything is holding it shut. A shut egg starts no hatch, and one already opening pauses. */
+    public boolean isHeldShut() {
+        return isTied() || isFrozenSolid() || isNetted() || isResonated();
+    }
+
+    /**
+     * ⚠ Never a vanilla leash: a lead used on an egg TIES it shut (mobInteract). Without this, avp_human's rule that a
+     * frozen mob can be put on a lead would leash a frozen egg instead of tying it - vanilla tries the leash before
+     * mobInteract.
+     */
+    @Override
+    public boolean canHaveALeashAttachedToIt() {
+        return false;
+    }
+
     public void tryHatch() {
+        if (isHeldShut()) {
+            return;
+        }
+
         if (
             !level().isClientSide
                 && !hatchManager.isHatching()
@@ -570,8 +713,38 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             return super.mobInteract(player, interactionHand);
         }
 
+        // [stated] Oct 19 - carrying eggs: crouch + empty main hand picks one up, and puts the carried one down.
+        if (interactionHand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player.getMainHandItem().isEmpty()) {
+            if (getVehicle() == player) {
+                EggCarrying.putDown(player, this);
+                return InteractionResult.SUCCESS;
+            }
+
+            if (EggCarrying.canPickUp(player, this)) {
+                EggCarrying.pickUp(player, this);
+                return InteractionResult.SUCCESS;
+            }
+        }
+
         var itemStack = player.getItemInHand(interactionHand);
         var resinBallItem = AlienVariantTypes.getFor(this).resinBall().get();
+        var isCord = CAPTURE_CORD.equals(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(itemStack.getItem()));
+
+        // [stated] Oct 19 - "if you right click on them with a lead or a capture cord you can tie the egg closed".
+        // Only a closed egg, and only once; the lead or cord is used up while it holds the egg shut.
+        if (!isTied() && (itemStack.is(Items.LEAD) || isCord) && getHatchState().contains(HatchState.SLEEPING)) {
+            tiedWith.set(isCord ? TIED_CORD : TIED_LEAD);
+            itemStack.consume(1, player);
+            level().playSound(null, this, SoundEvents.LEASH_KNOT_PLACE, SoundSource.PLAYERS, 1.0F, 1.0F);
+            return InteractionResult.SUCCESS;
+        }
+
+        // Shears cut the tie first (handing back what tied it), before they would cut the egg's resin.
+        if (isTied() && itemStack.is(Items.SHEARS)) {
+            untie(player);
+            itemStack.hurtAndBreak(1, player, getSlotForHand(interactionHand));
+            return InteractionResult.SUCCESS;
+        }
 
         if (isRooted.get() && itemStack.is(Items.SHEARS)) {
             shear(SoundSource.PLAYERS);
@@ -619,6 +792,96 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         }
 
         return super.mobInteract(player, interactionHand);
+    }
+
+    /** Where the carrier stood when the last step was counted (server). */
+    /**
+     * The carrier's walked distance at the last roll (-1 = not yet). ⚠ Oct 21 (quality pass, Create Aeronautics): this
+     * used to measure how far the carrier's POSITION had moved, which also counted riding - a horse, a boat, a Create
+     * seat, a ship - and teleports, so an egg carried aboard a flying ship rolled to open every block the ship flew. It
+     * now counts only the carrier's own walking: vanilla's walkDist, which grows only from the carrier's own movement
+     * and never while it is riding anything (about 0.6 per block walked).
+     */
+    private float carryWalkFrom = -1.0F;
+
+    private static final float WALK_PER_BLOCK = 0.6F;
+
+    /** Carried in a player's arms: held in front of them, and every whole block they walk is a roll to open. */
+    @Override
+    public void rideTick() {
+        super.rideTick();
+
+        if (!(getVehicle() instanceof Player player)) {
+            carryWalkFrom = -1.0F;
+            return;
+        }
+
+        EggCarrying.hold(player, this);
+
+        if (!(level() instanceof net.minecraft.server.level.ServerLevel serverLevel)) {
+            return;
+        }
+
+        EggCarrying.applySlow(player);
+
+        var walked = player.walkDist;
+
+        // Riding (or just started carrying): nothing counts; pick up the count from here.
+        if (carryWalkFrom < 0.0F || player.isPassenger() || walked < carryWalkFrom) {
+            carryWalkFrom = walked;
+            return;
+        }
+
+        if (walked - carryWalkFrom >= WALK_PER_BLOCK) {
+            carryWalkFrom = walked;
+            EggCarrying.step(serverLevel, player, this);
+        }
+    }
+
+    /** Let go of (put down, opened, or its carrier gone): the carrier is no longer slowed. */
+    @Override
+    public void removeVehicle() {
+        if (getVehicle() instanceof Player player) {
+            EggCarrying.removeSlow(player);
+        }
+
+        carryWalkFrom = -1.0F;
+        super.removeVehicle();
+    }
+
+    /** A tied egg that dies drops what tied it. */
+    @Override
+    protected void dropCustomDeathLoot(
+        @NotNull net.minecraft.server.level.ServerLevel serverLevel,
+        @NotNull net.minecraft.world.damagesource.DamageSource damageSource,
+        boolean recentlyHit
+    ) {
+        super.dropCustomDeathLoot(serverLevel, damageSource, recentlyHit);
+        untie(null);
+    }
+
+    /** Cuts the tie and hands back the lead or cord - to the player, or on the floor if they have no room. */
+    public void untie(@org.jetbrains.annotations.Nullable Player player) {
+        var tie = tiedWith.get();
+
+        if (tie == TIED_NONE) {
+            return;
+        }
+
+        tiedWith.set(TIED_NONE);
+
+        var item = tie == TIED_CORD
+            ? net.minecraft.core.registries.BuiltInRegistries.ITEM.get(CAPTURE_CORD)
+            : Items.LEAD;
+        var returned = new net.minecraft.world.item.ItemStack(item);
+
+        if (player == null) {
+            spawnAtLocation(returned);
+        } else if (!player.getAbilities().instabuild && !player.getInventory().add(returned)) {
+            spawnAtLocation(returned);
+        }
+
+        level().playSound(null, this, SoundEvents.LEASH_KNOT_BREAK, SoundSource.PLAYERS, 1.0F, 1.0F);
     }
 
     @Override

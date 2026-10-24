@@ -5,7 +5,6 @@ import com.alien.common.gameplay.block.entity.capture.anchor.AnchorBlockEntity;
 import com.alien.common.gameplay.capture.CaptureChainInteraction;
 import com.alien.common.gameplay.capture.CaptureHoldManager;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen;
-import com.alien.common.registry.init.item.AlienItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -76,8 +75,10 @@ public class CaptureChainItem extends Item {
         // Sneak: release any existing chain. The physical chain frees and drops back as an item (lead-style).
         if (player.isShiftKeyDown()) {
             if (anchor.hasChain()) {
+                // Oct 22 - it comes back as the metal it went on as.
+                var anchorMetal = anchor.getChainMetal();
                 anchor.release();
-                Block.popResource(serverLevel, pos, new ItemStack(AlienItems.CAPTURE_CHAIN.get()));
+                Block.popResource(serverLevel, pos, com.alien.common.gameplay.capture.CaptureChainMetal.stack(anchorMetal));
                 return InteractionResult.CONSUME;
             }
             return InteractionResult.PASS;
@@ -109,7 +110,8 @@ public class CaptureChainItem extends Item {
                     return InteractionResult.FAIL;
                 }
             }
-            anchor.bind(held);
+            // Oct 22 - the chain that goes onto the anchor is the one in hand, so the anchor takes its metal.
+            anchor.bind(held, com.alien.common.gameplay.capture.CaptureChainMetal.of(context.getItemInHand()));
             CaptureHoldManager.release(held);
             if (!player.getAbilities().instabuild) {
                 context.getItemInHand().shrink(1);

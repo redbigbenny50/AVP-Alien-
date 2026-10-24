@@ -238,6 +238,11 @@ public final class InternalHostPartyDispatch {
     private static int materialize(ServerLevel level, HiveParty.HostHunt party, BlockPos spawnPos) {
         var spawned = 0;
 
+        // Oct 23 - never emerge from a vent whose chunk is not loaded; the caller refunds the party on zero.
+        if (!level.hasChunkAt(spawnPos)) {
+            return 0;
+        }
+
         for (var type : new ArrayList<>(party.composition().getAvailableEntityTypes())) {
             var spawnedOfType = 0;
 

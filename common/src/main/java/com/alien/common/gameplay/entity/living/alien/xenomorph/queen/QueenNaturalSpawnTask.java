@@ -192,16 +192,29 @@ public class QueenNaturalSpawnTask {
         // their real floor-to-logical-height range; modded dimensions derive from their own shape).
         var profile = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.get(serverLevel);
         var maxY = profile.depthMaxY();
-        var minY = Math.max(serverLevel.getMinBuildHeight() + 5, profile.depthMinY());
+        // ⚠ Oct 23 - the TERRAIN floor (HiveWorldHeight), not the build floor - identical without a height mod.
+        var minY = Math.max(
+            com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(serverLevel) + 5,
+            profile.depthMinY()
+        );
         var lavaSafety = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.needsLavaSafety(profile, variant);
-        if (maxY <= minY) {
+
+        // ⭐ Oct 23 - [stated] queens should spawn in the superflat dimension too. A flat world has NO underground:
+        // grass
+        // over a few layers over bedrock, so every deep sample failed the floor or sky test and no queen - natural or
+        // the guaranteed first one - could ever take root, in any flat world. There she takes root ON the surface
+        // instead, which is where the flat rules already found her hive (founding in place, no digging).
+        var flat = com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.isFlatWorld(serverLevel);
+        if (!flat && maxY <= minY) {
             return false;
         }
 
         for (var i = 0; i < POSITION_SAMPLES_PER_CHUNK; i++) {
             var x = chunkPos.getMinBlockX() + serverLevel.random.nextInt(16);
             var z = chunkPos.getMinBlockZ() + serverLevel.random.nextInt(16);
-            var y = minY + serverLevel.random.nextInt(maxY - minY);
+            var y = flat
+                ? serverLevel.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x, z)
+                : minY + serverLevel.random.nextInt(maxY - minY);
             var pos = new BlockPos(x, y, z);
 
             if (
@@ -222,7 +235,8 @@ public class QueenNaturalSpawnTask {
             // ceiled dimensions everything under the roof qualifies (the Nether's stacked caverns are all fair
             // dens for her).
             if (
-                profile.surfaceMode() == com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.SurfaceMode.SKY_SURFACE
+                !flat
+                    && profile.surfaceMode() == com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.SurfaceMode.SKY_SURFACE
                     && serverLevel.canSeeSky(pos)
             ) {
                 diagNoValidPosition++;
@@ -256,7 +270,8 @@ public class QueenNaturalSpawnTask {
             // THE FIRST queen of a world (natural inside the guarantee window or forced at its deadline) founds
             // RIGHT AWAY and announces herself - the world's opening act. Every later wild queen takes root
             // sleeping and is discovered, not announced.
-            var isFirstQueen = (serverLevel.dimension() == Level.OVERWORLD
+            // ⚠ Oct 23 - overworld RULES, not the overworld by name (HiveWorldHeight.isOverworldLike).
+            var isFirstQueen = (com.alien.common.gameplay.hive.dimension.HiveWorldHeight.isOverworldLike(serverLevel)
                 || serverLevel.dimension() == Level.NETHER) && !data.isFirstQueenSpawned();
             if (isFirstQueen) {
                 queen.getLifecyclePhaseManager().beginWildImmediateFounding();
@@ -299,7 +314,9 @@ public class QueenNaturalSpawnTask {
         // wild queen each get the guarantee clock, the forced spawn, and the awake founding-and-announcing
         // arrival; every later queen in either dimension takes root sleeping. QueenSpawnChunkData is per-level
         // SavedData, so isFirstQueenSpawned already tracks each dimension separately.
-        var isGuaranteeDimension = serverLevel.dimension() == Level.OVERWORLD
+        // ⚠ Oct 23 - [stated] the superflat dimension gets queens too: every overworld-type dimension gets its own
+        // guarantee, tracked in its own per-level QueenSpawnChunkData like the two below.
+        var isGuaranteeDimension = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.isOverworldLike(serverLevel)
             || serverLevel.dimension() == Level.NETHER;
         if (!isGuaranteeDimension || data.isFirstQueenSpawned()) {
             return;
@@ -440,7 +457,7 @@ public class QueenNaturalSpawnTask {
      */
     private static AlienVariant chooseVariant(ServerLevel serverLevel) {
         var candidates = new ArrayList<AlienVariant>();
-        var isOverworld = serverLevel.dimension() == Level.OVERWORLD;
+        var isOverworld = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.isOverworldLike(serverLevel);
         var isNether = serverLevel.dimension() == Level.NETHER;
 
         var strainLeakDataOption = StrainLeakData.getOrCreate(serverLevel);

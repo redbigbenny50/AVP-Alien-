@@ -175,6 +175,11 @@ public class CocoonManager implements NBTSerializable {
         return forcedNewEntityId;
     }
 
+    /** Ticks spent in the current cocoon state. Read by the chestburster cocoon's animation clock. */
+    public int getElapsedTicks() {
+        return elapsedTicks;
+    }
+
     public @Nullable EntityType<?> getTargetType() {
         return targetType;
     }
@@ -551,6 +556,12 @@ public class CocoonManager implements NBTSerializable {
     }
 
     private boolean usesRoyalCocoon(@Nullable EntityType<?> target) {
+        // [stated] Oct 19 - a chestburster's cocoon IS the cocoon (its own model under the cocoon texture). A predalien
+        // chestburster now molts straight to a predalien, which would otherwise match PREDALIENS below and get a cage.
+        if (xenomorph.getType().is(AlienEntityTypeTags.CHESTBURSTERS)) {
+            return false;
+        }
+
         // A royal adolescent forms inside a cocoon whatever it is on its way to becoming - the source decides.
         if (xenomorph.getType().is(AlienEntityTypeTags.ADOLESCENTS) && xenomorph.isRoyal()) {
             return true;

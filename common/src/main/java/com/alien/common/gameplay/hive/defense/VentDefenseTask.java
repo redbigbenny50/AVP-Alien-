@@ -728,6 +728,19 @@ public final class VentDefenseTask {
         var distanceSqr = defender.distanceToSqr(target);
         var progress = CHASE_PROGRESS.get(defender.getUUID());
 
+        // Oct 10 - IN THE FIGHT IS REACHABLE. This measured "reachable" as "getting closer": a defender already in
+        // melee
+        // with the intruder (or packed in behind the ones that are) cannot get any closer, so after 30 s of fighting it
+        // read as unreachable - its target was cleared and it was banked mid-fight. A defender that is engaged
+        // (ChaseGiveUp#isEngaged: hitting, being hit, in reach, or its pack landing blows) restarts the clock instead.
+        if (
+            defender instanceof com.alien.common.gameplay.entity.living.alien.Alien alien
+                && com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.isEngaged(alien, target)
+        ) {
+            CHASE_PROGRESS.put(defender.getUUID(), new ChaseProgress(distanceSqr, now));
+            return true;
+        }
+
         if (progress == null || distanceSqr < progress.bestDistanceSqr() - CHASE_PROGRESS_EPSILON) {
             CHASE_PROGRESS.put(defender.getUUID(), new ChaseProgress(distanceSqr, now));
             return true;

@@ -448,6 +448,22 @@ public final class SpreadZoneCheck {
      * @return true if a hive must not be founded here
      */
     public static boolean isUnfitFoundingSite(net.minecraft.server.level.ServerLevel level, BlockPos position) {
+        // ⚠ Oct 22 - [stated] "if it detects its a superflat world ... you seem to keep not accounting for it". Every
+        // caller of this rule had to remember to skip it on a flat world, and the daughter-hive site search did not -
+        // so in a flat world no daughter could ever find a site. A flat world passes HERE, once, for every caller.
+        if (isFlatWorld(level)) {
+            return false;
+        }
+
+        // ⚠ Oct 23 - NOTHING TO FOUND IN BELOW THE TERRAIN. A height mod opens a void under the bedrock, and a spot
+        // down
+        // there passed both tests below: it cannot see the sky (the heightmap is far above it) and it is certainly
+        // deep.
+        // Nothing in a normal world is ever below its terrain floor, so this costs vanilla nothing.
+        if (position.getY() <= com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level)) {
+            return true;
+        }
+
         var profile = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.get(level);
         return com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isOpenToWorld(level, profile, position)
             || isTooShallow(level, profile, position);
@@ -485,7 +501,9 @@ public final class SpreadZoneCheck {
         // with nothing under it. A default flat world puts grass at y=-60 over bedrock at y=-64, so there is not a
         // seventeen-block column anywhere in it - she would be refused for being too shallow, pass the overhead
         // probe only if it happened to find no roof, and otherwise loop exactly as she did before.
-        if (around.getY() - level.getMinBuildHeight() < MIN_BURIAL_DEPTH) {
+        // ⚠ Oct 23 - measured from the TERRAIN floor (HiveWorldHeight), not the build floor: identical without a height
+        // mod, and with one it still answers "no room to dig" at the bedrock rather than two thousand blocks lower.
+        if (around.getY() - com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) < MIN_BURIAL_DEPTH) {
             return true;
         }
 

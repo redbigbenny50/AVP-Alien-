@@ -53,11 +53,41 @@ public class AlienDataSyncKeys {
     /**
      * Born of an irradiated host: this alien grows into a BOILER instead of the drone/runner it would otherwise become.
      * Persistent and deliberately NOT transition-blacklisted, so the mark rides chestburster -> adolescent -> adult and
-     * is still readable at the one transition that matters. Not networked - no client visual.
+     * is still readable at the one transition that matters. Networked since Oct 19: the chestburster shows it.
      */
+    /**
+     * [stated] Oct 21 - the host's blood a chestburster comes out covered in: 0xAARRGGBB, where A = 0xFF marks GLOWING
+     * blood (yautja) and A = 0x01 ordinary; 0 = no blood. Set once at birth. See Alien.setBirthBlood.
+     */
+    public static final BLibHolder<DataSyncKey<Integer>> ALIEN_BIRTH_BLOOD = create(
+        "alien_birth_blood",
+        builder -> builder.networkSynchronized(StreamCodecs.INT)
+            .persistent("avpBirthBlood", Codec.INT)
+            .build(0)
+    );
+
+    /** Ticks of that blood left before it has all dried and faded (counts down, synced once a second). */
+    public static final BLibHolder<DataSyncKey<Integer>> ALIEN_BIRTH_BLOOD_TICKS = create(
+        "alien_birth_blood_ticks",
+        builder -> builder.networkSynchronized(StreamCodecs.INT)
+            .persistent("avpBirthBloodTicks", Codec.INT)
+            .build(0)
+    );
+
+    /**
+     * [stated] Oct 20 - asleep in a resonator's field (client draws the side-on molt pose). Not saved: wakes on load.
+     */
+    public static final BLibHolder<DataSyncKey<Boolean>> ALIEN_RESONANCE_ASLEEP = create(
+        "alien_resonance_asleep",
+        builder -> builder.networkSynchronized(StreamCodecs.BOOLEAN)
+            .build(false)
+    );
+
     public static final BLibHolder<DataSyncKey<Boolean>> ALIEN_IS_BOILER_DESTINED = create(
         "alien_is_boiler_destined",
-        builder -> builder.persistent("avpBoilerDestined", Codec.BOOL)
+        // [stated] Oct 19 - now sent to clients too: a boiler-destined chestburster wears the boiler texture.
+        builder -> builder.networkSynchronized(StreamCodecs.BOOLEAN)
+            .persistent("avpBoilerDestined", Codec.BOOL)
             .build(false)
     );
 
@@ -105,6 +135,27 @@ public class AlienDataSyncKeys {
         builder -> builder.networkSynchronized(StreamCodecs.BOOLEAN)
             .persistent("isRooted", Codec.BOOL)
             .build(true)
+    );
+
+    /**
+     * [stated] Oct 19 - what an egg is tied shut with: 0 nothing, 1 a lead, 2 avp_human's titanium capture cord. Synced
+     * so the strap overlay can be drawn; saved so a tied egg stays tied.
+     */
+    /**
+     * How many ticks into its cocoon a chestburster is, or -1 when it is not cocooning ({@code ChestbursterCocoon}).
+     * Not persistent: the cocoon manager saves the real count and the server re-sends it from that.
+     */
+    public static final BLibHolder<DataSyncKey<Integer>> CHESTBURSTER_COCOON_TICKS = create(
+        "chestburster_cocoon_ticks",
+        builder -> builder.networkSynchronized(StreamCodecs.VAR_INT)
+            .build(-1)
+    );
+
+    public static final BLibHolder<DataSyncKey<Byte>> OVOMORPH_TIE = create(
+        "ovomorph_tie",
+        builder -> builder.networkSynchronized(StreamCodecs.BYTE)
+            .persistent("tiedWith", Codec.BYTE)
+            .build((byte) 0)
     );
 
     public static final BLibHolder<DataSyncKey<Byte>> OVOMORPH_MAXIMUM_SPAWN_COUNT = create(

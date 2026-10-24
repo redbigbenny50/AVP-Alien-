@@ -390,6 +390,19 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     public void tick() {
         super.tick();
 
+        // Oct 10 - the same self-heal for a queen: the empress ritual is the only thing that makes a queen
+        // invulnerable,
+        // and only while she is in its cocoon. A queen that is no longer molting but still carries the flag (her cocoon
+        // was captured, cancelled or lost across a reload without the ritual seeing it) gets it cleared.
+        if (
+            !level().isClientSide
+                && tickCount % 20 == 0
+                && isInvulnerable()
+                && !getCocoonManager().shouldRunCocoonAction()
+        ) {
+            setInvulnerable(false);
+        }
+
         // Oct 5 - profiler v3 laps; free while no session runs.
         var perfLap = com.blib.api.common.perf.v1.BLibPerf.start();
         tickSuspension();
@@ -938,6 +951,25 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         return level().getBlockState(below).entityCanStandOn(level(), below, this);
     }
 
+    /**
+     * ⭐ Oct 23 - a legacy queen who is gone for good releases her sleeping hive.
+     * <p>
+     * [stated] "when existing hives die, the bar remains on the screen at 0/0." A recovered legacy hive is kept alive
+     * while its founder sleeps (LocationDormancyTask rule 0), and that exemption only ever ended when she was WOKEN.
+     * Kill her - by hand, or with kill_nearest_legacy_queen, which discards her - and her hive stayed exempt from decay
+     * forever: no queen, no members, a boss bar reading zero that never went away. Her hive now decays like any other
+     * the moment she is killed or discarded. Unloading (a chunk, a dimension change) is not removal and changes
+     * nothing.
+     * </p>
+     */
+    @Override
+    public void remove(@NotNull net.minecraft.world.entity.Entity.RemovalReason removalReason) {
+        if (!level().isClientSide && removalReason.shouldDestroy()) {
+            com.alien.common.gameplay.hive.migration.LegacyHiveRecovery.onLegacyQueenGone(this);
+        }
+        super.remove(removalReason);
+    }
+
     /** Whether the inhibitor device is attached (synced + persisted). */
     @Override
     public void die(@NotNull DamageSource damageSource) {
@@ -1244,6 +1276,22 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
 
     @Override
     public boolean hurt(DamageSource damageSource, float amount) {
+        // Oct 17: a host that attacks a queen loses the hive's mercy. First, before anything can absorb the blow.
+        com.alien.common.gameplay.entity.living.alien.HostMercy.onRoyalStruck(this, damageSource);
+
+        // ⭐ Oct 23 - [stated] old queens "stay asleep unless woken with the command or directly hit." A hit from a
+        // player - by hand, arrow or bullet, since getEntity() is the shooter - wakes a legacy-dormant queen through
+        // the same path as the wake command, so her hive claims its ground and her old members rejoin. Creative
+        // players count: hitting her is how an admin wakes one deliberately. Mobs do not - a sleeping old hive must not
+        // be woken by a zombie wandering through it. Spectators cannot hit anything.
+        if (
+            !level().isClientSide
+                && isLegacyDormant()
+                && damageSource.getEntity() instanceof net.minecraft.world.entity.player.Player
+        ) {
+            com.alien.common.gameplay.hive.migration.LegacyHiveRecovery.awakenLegacyQueen(this);
+        }
+
         // ⭐⭐ REMEMBER WHETHER A PLAYER IS DOING THIS. Read when her disturbance threshold is crossed: an ambient mob
         // that wears her down gets a fight and she resettles, a PLAYER who does ends the hibernation for good.
         //

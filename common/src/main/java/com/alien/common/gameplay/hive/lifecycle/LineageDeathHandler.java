@@ -112,7 +112,15 @@ public final class LineageDeathHandler {
 
         var killable = new ArrayList<HiveLocation>();
         for (var location : new ArrayList<>(lineage.locationsById().values())) {
-            if (location.isAlive() && CastePopulation.totalReliableXenomorphPopulation(location) == 0) {
+            // Oct 10 - same rule as LocationDormancyTask: an unloaded hive's headcount reads zero because its members
+            // are
+            // saved in unloaded chunks, not because they are dead, and a hive whose queen lives is never "empty".
+            if (
+                location.isAlive()
+                    && location.founderId() == null
+                    && LocationDormancyTask.anyClaimedChunkLoaded(serverLevel, location)
+                    && CastePopulation.totalReliableXenomorphPopulation(location) == 0
+            ) {
                 killable.add(location);
             }
         }

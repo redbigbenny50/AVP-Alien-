@@ -84,6 +84,8 @@ public class Alien {
         AberrantAlienResinBlocks.initialize();
         IrradiatedAlienChitinBlocks.initialize();
         IrradiatedAlienResinBlocks.initialize();
+        // [stated] Oct 20 - basalt/netherrack stairs, slabs and walls for burnt and frozen resin.
+        com.alien.common.registry.init.block.BurntResinBlocks.initialize();
         AlienItems.initialize();
 
         AlienEntityTypes.initialize();
@@ -99,6 +101,9 @@ public class Alien {
         AberrantAlienResinBlockItems.initialize();
         IrradiatedAlienChitinBlockItems.initialize();
         IrradiatedAlienResinBlockItems.initialize();
+        com.alien.common.registry.init.item.block.BurntResinBlockItems.initialize();
+        // [stated] Oct 23 - resin (one per strain) and chitin signs and hanging signs. Decorative, not hive resin.
+        com.alien.common.registry.init.AlienSigns.initialize();
         // Depends on sound events.
         AlienArmorMaterials.initialize();
         // Depends on armor materials.

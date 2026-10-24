@@ -223,6 +223,8 @@ public final class HiveLocation {
 
     private static final String NBT_REMOVAL_REASON = "RemovalReason";
 
+    private static final String NBT_BURN_COOLDOWN = "BurnRepairCooldown";
+
     private static final String NBT_ACTIVE_CARVE_SITE = "ActiveCarveSite";
 
     private final HiveLocationId id;
@@ -236,6 +238,9 @@ public final class HiveLocation {
     private @Nullable UUID founderId;
 
     private long ageInTicks;
+
+    /** [stated] Oct 20 - ticks left before this hive may rebuild over its burnt resin. See HiveBurnCooldown. */
+    private int burnRepairCooldownTicks;
 
     private long lastGrowthTick;
 
@@ -1583,6 +1588,15 @@ public final class HiveLocation {
      * pick → boss bar update → reserve top-up. Phase 3 stops here; later phases append biomass income, claim attempts,
      * convoy interactions, etc.
      */
+    /** [stated] Oct 20 - ticks left on the hive-wide burnt-resin repair cooldown (0 = none). */
+    public int burnRepairCooldownTicks() {
+        return burnRepairCooldownTicks;
+    }
+
+    public void setBurnRepairCooldownTicks(int ticks) {
+        burnRepairCooldownTicks = Math.max(0, ticks);
+    }
+
     public void tick(MinecraftServer server, LineageFactionData lineage) {
         decayCombatRespite();
         leadership.pickBestLeader(loadedMembersByType);
@@ -2033,6 +2047,10 @@ public final class HiveLocation {
             tag.put(NBT_REMOVAL_REASON, HiveLocationRemovalReason.save(removalReason));
         }
 
+        if (burnRepairCooldownTicks > 0) {
+            tag.putInt(NBT_BURN_COOLDOWN, burnRepairCooldownTicks);
+        }
+
         // Construction economy step 3, persistence option (a): the in-progress build saves on its owning location.
         // A loaded-but-never-hydrated tag is re-saved verbatim so a hive that saves again without ever ticking loaded
         // (e.g. far from players the whole session) still keeps its site instead of wedging its consumed socket.
@@ -2307,6 +2325,8 @@ public final class HiveLocation {
         if (tag.contains(NBT_REMOVAL_REASON)) {
             location.removalReason = HiveLocationRemovalReason.load(tag.getCompound(NBT_REMOVAL_REASON));
         }
+
+        location.burnRepairCooldownTicks = Math.max(0, tag.getInt(NBT_BURN_COOLDOWN));
 
         // Lazy carve-site hydration: rebuilding the site needs the piece registry (needs the server), which isn't
         // available here. Park the raw tag; CarveSiteWork hydrates it on the first loaded tick.

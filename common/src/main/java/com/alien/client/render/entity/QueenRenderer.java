@@ -50,20 +50,22 @@ public class QueenRenderer extends AzEntityRenderer<Queen> {
     private static final ResourceLocation TRACKER_TEXTURE =
         AlienResources.entityTextureLocation("queen_tracker");
 
-    // BLib does NOT reset a per-bone texture/render-type override once applied: getOrRefreshRenderBuffer only calls
-    // setTextureOverride when the provider returns NON-null, so returning null for a body bone leaves the previous
-    // bone's override active. Once an attachment bone (e.g. a visible shackle) sets the attachments sheet, every
-    // bone drawn AFTER it in the tree inherited that sheet and sampled empty space - which is why the lower body
-    // vanished the instant a chain attached. So body bones must ACTIVELY reset to the queen's own sheet, not return
-    // null. These capture the current queen's variant-aware body sheet + render type, set per-entity in renderType().
-    private static ResourceLocation currentBodyTexture;
-
-    private static RenderType currentBodyRenderType;
+    // ⚠ Oct 19 - BODY BONES RETURN NULL AGAIN. This file used to return the queen's own sheet for every body bone,
+    // because an older BLib only reset a bone's texture override when the provider returned non-null, so a null
+    // inherited the previous bone's (shackle) sheet. VERIFIED in BLib 0.3.11ac and 0.3.12: getOrRefreshRenderBuffer
+    // now calls setTextureOverride(texture) for EVERY bone, null included, and a null render type falls back to the
+    // pass's own buffer - so null is safe.
+    //
+    // It also had to change: overriding EVERY bone meant every overlay pass that re-renders the queen (avp_human's
+    // frost when she is frozen solid, avp_predator's net, the irradiated RadiationGlowLayer, the MoltLayer) drew her
+    // normal body sheet instead of its own texture. Tester: frozen solid (effect confirmed in game) but "no frosty
+    // texture", while every other caste frosted fine - the other castes override nothing. Only the bolted-on
+    // attachments keep a sheet of their own now.
 
     /**
      * Per-bone texture override: the human-made attachments bolted onto her are NOT part of the queen's own texture, so
-     * each draws from its own sheet. Every other bone returns the queen's variant body sheet (NOT null) to actively
-     * reset the override - BLib leaves the previous bone's override in place on a null return.
+     * each draws from its own sheet. Every other bone returns null - the body is drawn with whatever the pass is
+     * drawing (her variant sheet in the main pass; frost, net or glow in an overlay pass).
      * <p>
      * Visibility is not decided here: {@code QueenAnimator} already hides these bones until their chain / device is
      * actually attached. This only says what they are painted with when shown.
@@ -73,7 +75,7 @@ public class QueenRenderer extends AzEntityRenderer<Queen> {
             case "gNeckShackle", "gLeftArmShackle", "gRightArmShackle" -> ATTACHMENTS_TEXTURE;
             case "gInhibitor" -> INHIBITOR_TEXTURE;
             case "gTracker" -> TRACKER_TEXTURE;
-            default -> currentBodyTexture; // reset, don't inherit the previous bone's attachment sheet
+            default -> null; // the pass's own texture - BLib resets the override for every bone
         };
     }
 
@@ -90,7 +92,7 @@ public class QueenRenderer extends AzEntityRenderer<Queen> {
             case "gNeckShackle", "gLeftArmShackle", "gRightArmShackle" -> RenderType.entityCutoutNoCull(ATTACHMENTS_TEXTURE);
             case "gInhibitor" -> RenderType.entityCutoutNoCull(INHIBITOR_TEXTURE);
             case "gTracker" -> RenderType.entityCutoutNoCull(TRACKER_TEXTURE);
-            default -> currentBodyRenderType; // reset, don't inherit the previous bone's attachment render type
+            default -> null; // the pass's own render type
         };
     }
 
@@ -121,11 +123,7 @@ public class QueenRenderer extends AzEntityRenderer<Queen> {
     }
 
     private static RenderType renderType(Queen queen) {
-        // BLib calls this per-entity before walking the bones, so capture the body sheet + type here for the bone
-        // providers' default case to reset to (see the field comment above).
-        currentBodyTexture = RESOURCE_CACHE.getOrCreateTextureLocationForVariant(queen.getVariant());
-        currentBodyRenderType = RESOURCE_CACHE.getOrCreateRenderTypeForVariant(queen.getVariant());
-        return currentBodyRenderType;
+        return RESOURCE_CACHE.getOrCreateRenderTypeForVariant(queen.getVariant());
     }
 
     private static ResourceLocation textureLocation(Queen queen) {

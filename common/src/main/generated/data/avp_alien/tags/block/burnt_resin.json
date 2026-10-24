@@ -1,0 +1,12 @@
+{
+  "values": [
+    "minecraft:basalt",
+    "minecraft:netherrack",
+    "avp_alien:basalt_stairs",
+    "avp_alien:basalt_slab",
+    "avp_alien:basalt_wall",
+    "avp_alien:netherrack_stairs",
+    "avp_alien:netherrack_slab",
+    "avp_alien:netherrack_wall"
+  ]
+}

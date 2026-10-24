@@ -356,6 +356,9 @@ public final class HiveRouter {
             if (resolved == null) {
                 continue; // whole stretch of rim blocked by rooms - nothing workable near this exit
             }
+            if (!isChunkLoaded(level, resolved)) {
+                continue; // Oct 23 - this rim exit waits until its chunk is loaded (see isChunkLoaded)
+            }
             String pieceId = location.structurePieceByChunk().get(resolved);
             if (pieceId == null) {
                 if (advanceToward(level, registry, location, resolved, center, reserved, currentTick, random)) {
@@ -383,6 +386,9 @@ public final class HiveRouter {
         int stitchTicks = STITCH_TICKS.merge(location, 1, Integer::sum);
         if (stitchTicks > STITCH_BUDGET) {
             int sealedNow = finalizeHive(level, registry, location, center, currentTick);
+            if (hasWaitingInteriorSockets(level, location, center)) {
+                return sealedNow > 0; // Oct 23 - the rest waits for its chunks; finish later
+            }
             Alien.LOGGER.warn(
                 "Hive {}: stitch budget exhausted - sealed {} remaining doorways and finished. Rooms: {}.",
                 center,
@@ -406,7 +412,8 @@ public final class HiveRouter {
 
         var interior = new ArrayList<FrontierSocket>();
         for (FrontierSocket socket : frontier) {
-            if (cheby(growthChunk(socket), center) <= activeExtent) {
+            // Oct 23 - a doorway whose chunks are not loaded neither stitches nor is stitched to; it waits.
+            if (cheby(growthChunk(socket), center) <= activeExtent && isSocketLoaded(level, socket)) {
                 interior.add(socket);
             }
         }
@@ -443,6 +450,9 @@ public final class HiveRouter {
         // Nothing can progress (or everything is built): seal leftover interior doors, keep the rim entrances, and
         // remember this hive is done so its growth tick becomes a cheap no-op.
         int sealed = finalizeHive(level, registry, location, center, currentTick);
+        if (hasWaitingInteriorSockets(level, location, center)) {
+            return sealed > 0; // Oct 23 - doorways in unloaded chunks are still waiting; finish once they are done
+        }
         Alien.LOGGER.info(
             "Hive {}: stitching complete - {} unconnectable doorways sealed. Hive finished. Rooms: {}.",
             center,
@@ -982,8 +992,14 @@ public final class HiveRouter {
             match.piece().id().getPath().contains("chamber_jelly")
                 || match.piece().id().getPath().contains("chamber_scourge")
         ) {
+            if (!isChunkLoaded(level, match.originChunk())) {
+                return; // Oct 23 - never grow vats into an unloaded chunk
+            }
             var vats = HiveChamberSlots.vatSlots(level, location, match.originChunk());
             for (BlockPos slot : vats) {
+                if (!level.hasChunkAt(slot)) {
+                    continue;
+                }
                 level.setBlock(slot, AlienBlocks.JELLY_VAT.get().defaultBlockState(), 3);
                 // Strain shell: onLoad already adopts, but the ordering of block-entity registration differs
                 // between loaders - the explicit call is idempotent and guarantees the vat wears the hive's
@@ -1526,6 +1542,9 @@ public final class HiveRouter {
             if (cheby(growthChunk(socket), center) > activeExtent) {
                 continue;
             }
+            if (!isSocketLoaded(level, socket)) {
+                continue; // Oct 23 - waits for its chunks
+            }
             gapCandidates++;
             if (fillOneChunkGap(level, registry, location, socket, center)) {
                 filled++;
@@ -1561,6 +1580,9 @@ public final class HiveRouter {
         for (FrontierSocket socket : new ArrayList<>(frontier)) {
             if (cheby(growthChunk(socket), center) > activeExtent) {
                 continue;
+            }
+            if (!isSocketLoaded(level, socket)) {
+                continue; // Oct 23 - never sealed unseen: it stays open in the frontier until its chunks load
             }
             if (isSpecialDoor(socket.doorType())) {
                 if (attachAt(level, registry, location, socket, center, currentTick)) {
@@ -1793,6 +1815,10 @@ public final class HiveRouter {
             if (cheby(faced, center) > activeExtent) {
                 continue;
             }
+            // Oct 23 - both sides of the meeting must be loaded (see isChunkLoaded); otherwise it waits.
+            if (!isChunkLoaded(level, faced) || !isChunkLoaded(level, socket.chunk())) {
+                continue;
+            }
             String pieceId = location.structurePieceByChunk().get(faced);
             if (pieceId == null) {
                 continue;
@@ -1852,6 +1878,9 @@ public final class HiveRouter {
         for (FrontierSocket socket : new ArrayList<>(location.frontierSockets())) {
             if (cheby(growthChunk(socket), center) > activeExtent) {
                 continue; // rim entrances aren't dead doors; not counted as a skip
+            }
+            if (!isSocketLoaded(level, socket)) {
+                continue; // Oct 23 - waits for its chunks
             }
             var pieceChunk = socket.chunk();
             String pid = location.structurePieceByChunk().get(pieceChunk);
@@ -1990,6 +2019,9 @@ public final class HiveRouter {
             if (nid == null || !nid.contains("2x1")) {
                 continue;
             }
+            if (!isChunkLoaded(level, neighbour)) {
+                continue; // Oct 23 - the partner half is unloaded; the split waits for it
+            }
             int y = location.hiveFloorY() + 2;
             BlockPos probe = (face == Direction.NORTH || face == Direction.SOUTH)
                 ? new BlockPos(
@@ -2046,6 +2078,9 @@ public final class HiveRouter {
      */
     private static EnumSet<Direction> openDoorFaces(ServerLevel level, HiveLocation location, ChunkPos chunk) {
         var faces = EnumSet.noneOf(Direction.class);
+        if (!isChunkLoaded(level, chunk)) {
+            return faces; // Oct 23 - unreadable without loading it; every caller treats empty as "couldn't read"
+        }
         int y = location.hiveFloorY() + 2;
         int cx = chunk.getMinBlockX() + 8;
         int cz = chunk.getMinBlockZ() + 8;
@@ -2082,6 +2117,9 @@ public final class HiveRouter {
         ChunkPos chunk,
         EnumSet<Direction> desired
     ) {
+        if (!isChunkLoaded(level, chunk)) {
+            return false; // Oct 23 - never stamp into an unloaded chunk; every caller already handles false
+        }
         // ⭐ Oct 6 - CRASH FIX: there is no hallway piece with fewer than two doors, and the straight/corner choice
         // below reads two directions out of the set - one door threw NoSuchElementException and took the server
         // down, on every load of that hive. Every caller already handles false.
@@ -2161,6 +2199,9 @@ public final class HiveRouter {
      * chunk.
      */
     private static void carveDoorway(ServerLevel level, HiveLocation location, ChunkPos chunk, Direction side) {
+        if (!isChunkLoaded(level, chunk)) {
+            return; // Oct 23 - belt and braces: every caller already checks first
+        }
         int floorY = location.hiveFloorY();
         int start = (16 - DOOR_SIZE) / 2;
         var pos = new BlockPos.MutableBlockPos();
@@ -2194,6 +2235,9 @@ public final class HiveRouter {
     private static void capDoorway(ServerLevel level, HiveLocation location, FrontierSocket socket) {
         var resin = AlienResinBlocks.RIBBED_RESIN.get().defaultBlockState();
         var chunk = socket.chunk();
+        if (!isChunkLoaded(level, chunk)) {
+            return; // Oct 23 - belt and braces: the seal pass only runs with the whole frontier loaded
+        }
         var facing = socket.facing();
         int floorY = location.hiveFloorY();
         int start = (16 - DOOR_SIZE) / 2;
@@ -2221,6 +2265,42 @@ public final class HiveRouter {
                 }
             }
         }
+    }
+
+    /**
+     * 🚨 Oct 23 - WHETHER THE ROUTER MAY TOUCH THIS CHUNK. The router runs while ANY ONE of the hive's claimed chunks
+     * is loaded, yet stamps, carves and caps across the whole 19x19 (23x23 under an empress) chunk footprint. Every
+     * getBlockState / setBlock / template stamp into a chunk that is not loaded made the server load it - or GENERATE
+     * it, for a rim chunk nobody had visited - synchronously, mid-tick, and the chunk was dropped again straight after.
+     * With C2ME and a heavy worldgen pack that is seconds per chunk. Work in an unloaded chunk is now skipped and left
+     * exactly as it was, so it is picked up the next time that part of the hive is loaded. hasChunk never loads.
+     */
+    private static boolean isChunkLoaded(ServerLevel level, ChunkPos chunk) {
+        return level.hasChunk(chunk.x, chunk.z);
+    }
+
+    /** Whether a doorway and the chunk it opens into are both loaded - the two chunks any work on it touches. */
+    private static boolean isSocketLoaded(ServerLevel level, FrontierSocket socket) {
+        return isChunkLoaded(level, socket.chunk()) && isChunkLoaded(level, growthChunk(socket));
+    }
+
+    /**
+     * Whether an INTERIOR doorway (one the stitch and seal passes act on) is still waiting for its chunks to load. Rim
+     * entrances are ignored: they are never stitched or sealed, so whether they are loaded does not matter.
+     * <p>
+     * ⭐ Oct 23 - this is what keeps a hive from being marked FINISHED with a doorway it skipped. Waiting doorways are
+     * left in the frontier untouched; everything that IS loaded is stitched and sealed as before; and the hive is only
+     * marked done once nothing is left waiting. Per doorway, not all-or-nothing, so a hive larger than the area any one
+     * player keeps loaded still finishes as players move around it.
+     * </p>
+     */
+    private static boolean hasWaitingInteriorSockets(ServerLevel level, HiveLocation location, ChunkPos center) {
+        for (FrontierSocket socket : location.frontierSockets()) {
+            if (cheby(growthChunk(socket), center) <= activeExtent && !isSocketLoaded(level, socket)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static int cheby(ChunkPos a, ChunkPos b) {

@@ -79,7 +79,22 @@ public final class CaptureHoldManager {
     private static final double QUEEN_HOLD_TELEPORT_RELEASE = 64.0;
 
     /** Register {@code mob} as held by {@code player}, replacing any prior holder. */
+    /**
+     * Oct 22 - the metal of the capture chain each held mob is on (see CaptureChainMetal). Absent = the original look.
+     */
+    private static final Map<UUID, Integer> METAL = new HashMap<>();
+
+    public static int metalOf(Mob mob) {
+        return METAL.getOrDefault(mob.getUUID(), 0);
+    }
+
     public static void hold(Mob mob, Player player) {
+        hold(mob, player, 0);
+    }
+
+    /** Take hold of a mob with a capture chain of this metal. */
+    public static void hold(Mob mob, Player player, int metal) {
+        METAL.put(mob.getUUID(), CaptureChainMetal.valid(metal));
         HELD.put(mob.getUUID(), player.getUUID());
         // A held queen counts as one chain, and the first chain is the moment of capture: sever her from her hive.
         if (
@@ -99,6 +114,7 @@ public final class CaptureHoldManager {
     /** Release {@code mob} from whoever holds it. No-op if it was not held. */
     public static void release(Mob mob) {
         if (HELD.remove(mob.getUUID()) != null) {
+            METAL.remove(mob.getUUID());
             // Chain rattles loose as the hold is dropped.
             if (!mob.level().isClientSide) {
                 mob.level().playSound(null, mob.blockPosition(), SoundEvents.CHAIN_BREAK, SoundSource.NEUTRAL, 1.0F, 1.0F);
@@ -162,7 +178,12 @@ public final class CaptureHoldManager {
                     || mob.level() != holder.level()
             ) {
                 it.remove();
-                if (mob != null && mob.isAlive()) {
+                METAL.remove(entry.getKey());
+                // Oct 10 - a DEAD mob still has its id; tell clients the hold is over so they cannot keep a stale entry
+                // that a later entity reusing that id would inherit (a chain drawn to a random mob). Only an unloaded
+                // mob
+                // (null here) cannot be named - the client expires those on its own.
+                if (mob != null) {
                     broadcast(mob, RELEASE);
                 }
                 continue;
@@ -172,6 +193,8 @@ public final class CaptureHoldManager {
             if (mob instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen) {
                 if (dist > QUEEN_HOLD_TELEPORT_RELEASE) {
                     it.remove();
+                    METAL.remove(entry.getKey());
+                    METAL.remove(entry.getKey());
                     broadcast(mob, RELEASE);
                     continue;
                 }
@@ -188,6 +211,7 @@ public final class CaptureHoldManager {
                 }
             } else if (dist > BREAK_DISTANCE) {
                 it.remove();
+                METAL.remove(entry.getKey());
                 broadcast(mob, RELEASE);
                 continue;
             }
@@ -240,7 +264,7 @@ public final class CaptureHoldManager {
         if (!(mob.level() instanceof ServerLevel level)) {
             return;
         }
-        S2CCaptureHoldPayload payload = new S2CCaptureHoldPayload(mob.getId(), holderId);
+        S2CCaptureHoldPayload payload = new S2CCaptureHoldPayload(mob.getId(), holderId, metalOf(mob));
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(mob) <= SYNC_RANGE_SQR) {
                 Alien.MOD.networking().sendToClient(player, payload);

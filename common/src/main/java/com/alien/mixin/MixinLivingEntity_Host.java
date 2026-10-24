@@ -152,6 +152,14 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
         AlienEmbryoUtil.runAlienEmbryoRoutines(self);
     }
 
+    // Oct 13 - after the entity's own tick (which is where mods like MineColonies run their AI), hold a webbed host on
+    // its
+    // spot. See HostParking#holdInPlace.
+    @Inject(at = @At("TAIL"), method = "tick")
+    public void avp_alien$holdParkedHost(CallbackInfo callbackInfo) {
+        com.alien.common.gameplay.hive.structure.HostParking.holdInPlace(LivingEntity.class.cast(this));
+    }
+
     @Inject(at = @At("HEAD"), method = "readAdditionalSaveData")
     public void readAdditionalSaveData(CompoundTag compoundTag, CallbackInfo callbackInfo) {
         this.embryoGrowthTimeInTicks = compoundTag.getInt(NBT_EMBRYO_GROWTH_TIME_IN_TICKS);

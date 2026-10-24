@@ -3,7 +3,7 @@
   "category": "equipment",
   "key": {
     "C": {
-      "item": "minecraft:chain"
+      "tag": "c:chains"
     }
   },
   "pattern": [

@@ -103,16 +103,36 @@ public final class DimensionHiveProfiles {
 
     private static final int OVERWORLD_BAND_MAX = 45;
 
+    /**
+     * The terrain floor the overworld band above was tuned against. ⚠ Oct 23 - the band is now held RELATIVE to the
+     * dimension's real terrain floor ({@link HiveWorldHeight#terrainBottom}) rather than as raw Ys: identical in any
+     * world whose floor is -64 (every overworld, with or without Higher Heights - that mod widens the build limits, not
+     * the terrain), and shifted with the ground in an overworld-type world whose floor sits elsewhere - a flat copy of
+     * the overworld under Higher Heights has its layers at y -2032.
+     */
+    private static final int VANILLA_OVERWORLD_TERRAIN_BOTTOM = -64;
+
     public static Profile get(ServerLevel level) {
-        if (level.dimension() == Level.OVERWORLD) {
-            return new Profile(SurfaceMode.SKY_SURFACE, 8, false, OVERWORLD_BAND_MIN, OVERWORLD_BAND_MAX, null, null);
+        // ⚠ Oct 23 - overworld RULES, not the overworld by name: an overworld-type dimension such as Superflat
+        // Dimension's plays by them too (see HiveWorldHeight.isOverworldLike).
+        if (HiveWorldHeight.isOverworldLike(level)) {
+            var shift = HiveWorldHeight.terrainBottom(level) - VANILLA_OVERWORLD_TERRAIN_BOTTOM;
+            return new Profile(
+                SurfaceMode.SKY_SURFACE,
+                8,
+                false,
+                OVERWORLD_BAND_MIN + shift,
+                OVERWORLD_BAND_MAX + shift,
+                null,
+                null
+            );
         }
         if (level.dimension() == Level.NETHER) {
             return new Profile(
                 SurfaceMode.OPEN_SHELF,
                 8,
                 true,
-                level.getMinBuildHeight() + 5,
+                HiveWorldHeight.terrainBottom(level) + 5,
                 roofSafeFloorMax(level),
                 NETHER_HOST_RICH,
                 PRIORITY_VENT_STRUCTURES
@@ -120,10 +140,16 @@ public final class DimensionHiveProfiles {
         }
         // Derived default for modded dimensions (and, for now, the End - parked by design): shape follows the
         // dimension's own flags so packs behave sensibly with zero configuration.
+        //
+        // ⚠ Oct 23 - measured over the TERRAIN, not the build limits. Higher Heights stretches the End to -2032..2032
+        // while its islands still generate at 0..128; 4% and 28% of the stretched range put the band at y -1870..-894,
+        // deep in the void under the islands.
         var type = level.dimensionType();
         var ceiled = type.hasCeiling();
-        var min = level.getMinBuildHeight();
-        var top = ceiled ? min + type.logicalHeight() : level.getMaxBuildHeight();
+        var min = HiveWorldHeight.terrainBottom(level);
+        var top = ceiled
+            ? Math.min(level.getMinBuildHeight() + type.logicalHeight(), HiveWorldHeight.terrainTop(level))
+            : HiveWorldHeight.terrainTop(level);
         var range = top - min;
         return new Profile(
             ceiled ? SurfaceMode.OPEN_SHELF : SurfaceMode.SKY_SURFACE,
@@ -146,8 +172,8 @@ public final class DimensionHiveProfiles {
         if (profile.surfaceMode() == SurfaceMode.SKY_SURFACE) {
             return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
         }
-        var minY = level.getMinBuildHeight() + 1;
-        var maxY = Math.min(level.getMinBuildHeight() + level.dimensionType().logicalHeight(), level.getMaxBuildHeight())
+        var minY = HiveWorldHeight.terrainBottom(level) + 1;
+        var maxY = Math.min(level.getMinBuildHeight() + level.dimensionType().logicalHeight(), HiveWorldHeight.terrainTop(level))
             - profile.minShelfAirHeight();
         var start = Math.max(minY, Math.min(maxY, nearY));
         for (var d = 0; d <= maxY - minY; d++) {
@@ -176,8 +202,8 @@ public final class DimensionHiveProfiles {
             tiers.add(level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z));
             return tiers;
         }
-        var minY = level.getMinBuildHeight() + 1;
-        var maxY = Math.min(level.getMinBuildHeight() + level.dimensionType().logicalHeight(), level.getMaxBuildHeight())
+        var minY = HiveWorldHeight.terrainBottom(level) + 1;
+        var maxY = Math.min(level.getMinBuildHeight() + level.dimensionType().logicalHeight(), HiveWorldHeight.terrainTop(level))
             - profile.minShelfAirHeight();
         for (var y = minY; y <= maxY && tiers.size() < 6; y++) {
             if (isShelfFloor(level, profile, x, y, z)) {
@@ -270,7 +296,20 @@ public final class DimensionHiveProfiles {
      * tallest piece tops out at Y 115 with the roof starting at 123.
      */
     public static int roofSafeFloorMax(net.minecraft.server.level.ServerLevel level) {
-        return level.getMinBuildHeight() + level.dimensionType().logicalHeight()
+        // 🚨 Oct 23 - THE DAUGHTERS-UNDER-THE-BEDROCK BUG. This was build-bottom + logical height for EVERY dimension,
+        // and the logical height of a sky dimension is not its top: Higher Heights moves the overworld's bottom to
+        // -2032 but leaves its logical height at 384, so this answered -2032 + 384 - 28 = -1676. DaughterHiveSiting
+        // uses it as the CEILING of its site search, so every daughter was clamped to y -1676 - two thousand blocks of
+        // void under the real ground - and sited there.
+        //
+        // A ceiled dimension's roof is still its logical height (the Nether's bedrock roof at 128 - unchanged under
+        // Higher Heights, which leaves the Nether's terrain alone too), capped by its terrain. A sky dimension has no
+        // roof: its top is where its terrain stops. Vanilla overworld: 320 - 28 = 292, exactly what it was. Nether:
+        // 128 - 28 = 100, exactly what it was.
+        var top = level.dimensionType().hasCeiling()
+            ? Math.min(level.getMinBuildHeight() + level.dimensionType().logicalHeight(), HiveWorldHeight.terrainTop(level))
+            : HiveWorldHeight.terrainTop(level);
+        return top
             - STRUCTURE_ROOF_CLEARANCE
             - com.alien.common.gameplay.hive.location.HiveLocation.SLAB_HEIGHT;
     }

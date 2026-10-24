@@ -49,6 +49,11 @@ public class GrowthManager implements NBTSerializable {
         // The forced-id instruction is a property of THIS molt only. Carrying it into the emerged form would leave
         // it holding an id it can never act on - and would hand a second molt the first molt's identity.
         set.add(com.alien.common.gameplay.entity.living.alien.xenomorph.CocoonManager.COCOON_FORCED_ID_TAG);
+        // ⭐ Oct 10 - A MOLT NEVER HANDS ON INVULNERABILITY. The empress ritual makes the QUEEN invulnerable for her
+        // cocoon, and the vanilla "Invulnerable" flag is ordinary entity NBT - so every royal molt copied it straight
+        // onto the empress. [tester] "whole time i could not get it to flash red to indicate damage and it's health is
+        // not dropping". Whatever protected the old body during its molt is the old body's; the new one starts mortal.
+        set.add("Invulnerable");
         return set;
     });
 
@@ -268,6 +273,27 @@ public class GrowthManager implements NBTSerializable {
         }
 
         var nextFormType = growthStage.to();
+        var cocoonAlternate = growthStage.alternate().orElse(null);
+
+        // [stated] Oct 19 - a chestburster no longer becomes an adolescent: it cocoons and the ADULT its adolescent
+        // would have become comes out, after the time that adolescent would have taken (ChestbursterCocoon).
+        var adultStage = com.alien.common.gameplay.entity.living.alien.chestburster.ChestbursterCocoon.adultStage(
+            entity,
+            nextFormType
+        );
+        com.alien.common.model.lifecycle.growth.CocooningConfig chestbursterCocooning = null;
+
+        if (adultStage != null) {
+            nextFormType = adultStage.to();
+            cocoonAlternate = adultStage.alternate().orElse(null);
+            chestbursterCocooning = new com.alien.common.model.lifecycle.growth.CocooningConfig(
+                com.alien.common.gameplay.entity.living.alien.chestburster.ChestbursterCocoon.FORMED_TICKS
+                    + Math.max(adultStage.growthTimeInTicks(), 0),
+                // The adult only emerges - the whole wait is spent in the chestburster's cocoon.
+                1
+            );
+        }
+
         var canBecomeBoiler = canBecomeBoiler(nextFormType);
 
         if (canBecomeBoiler) {
@@ -293,11 +319,13 @@ public class GrowthManager implements NBTSerializable {
             // ⚠ GATED ON THE TAG, NOT ON A CLASS. There are two adolescent classes (Adolescent, which also backs the
             // royal, and PredalienAdolescent) and an instanceof list would have to grow with them. The ADOLESCENTS
             // tag already exists and already includes #predalien_adolescents - isProperTransition reads it too.
-            var cocooning = entity.getType().is(AlienEntityTypeTags.ADOLESCENTS)
-                ? growthStage.cocooning().withoutDestinationWindow()
-                : growthStage.cocooning();
+            var cocooning = chestbursterCocooning != null
+                ? chestbursterCocooning
+                : entity.getType().is(AlienEntityTypeTags.ADOLESCENTS)
+                    ? growthStage.cocooning().withoutDestinationWindow()
+                    : growthStage.cocooning();
 
-            xenomorph.getCocoonManager().prepare(nextFormType, growthStage.alternate().orElse(null), cocooning);
+            xenomorph.getCocoonManager().prepare(nextFormType, cocoonAlternate, cocooning);
             return GrowthResult.CocoonStarted.INSTANCE;
         }
 
@@ -390,7 +418,10 @@ public class GrowthManager implements NBTSerializable {
     }
 
     private boolean isProperTransition(EntityType<?> nextFormType) {
-        var isCurrentlyAdolescent = entity.getType().is(AlienEntityTypeTags.ADOLESCENTS);
+        // A chestburster that cocoons goes straight to the adult its adolescent would have been, so it gets the same
+        // boiler chance the adolescent would have had.
+        var isCurrentlyAdolescent = entity.getType().is(AlienEntityTypeTags.ADOLESCENTS)
+            || entity.getType().is(AlienEntityTypeTags.CHESTBURSTERS);
         var willGrowIntoAdult = nextFormType.is(AlienEntityTypeTags.XENOMORPHS);
 
         return isCurrentlyAdolescent && willGrowIntoAdult;

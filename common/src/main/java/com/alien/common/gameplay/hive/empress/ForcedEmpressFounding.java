@@ -501,6 +501,19 @@ public final class ForcedEmpressFounding {
             ? rolled
             : Math.min(rolled, surface - MINIMUM_DEPTH_BELOW_SURFACE);
 
-        return chunk.getMiddleBlockPosition(Math.max(FORCED_Y_FLOOR, deepest));
+        // ⚠ Oct 23 - "NEVER BELOW 0" MEANS THE BAND'S 0, AND NEVER ABOVE THE GROUND. The floor was a raw y 0, so on a
+        // flat world (grass at y -60) the forced hive was pushed UP to y 0 - sixty blocks of open air above the ground
+        // -
+        // and in any world whose terrain sits elsewhere it meant nothing at all. Now: the floor is 0 reshaped by the
+        // same band remap as the roll; where the ground itself is lower than that, the ground wins; and it never
+        // drops into the void under the terrain. In a normal overworld and in the Nether this is exactly the old
+        // answer (the surface is well above it there).
+        var floor = DimensionHiveProfiles.remapFromOverworldBand(FORCED_Y_FLOOR, profile);
+        if (surface != DimensionHiveProfiles.NO_SURFACE) {
+            floor = Math.min(floor, surface - MINIMUM_DEPTH_BELOW_SURFACE);
+        }
+        floor = Math.max(floor, com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) + 1);
+
+        return chunk.getMiddleBlockPosition(Math.max(floor, deepest));
     }
 }

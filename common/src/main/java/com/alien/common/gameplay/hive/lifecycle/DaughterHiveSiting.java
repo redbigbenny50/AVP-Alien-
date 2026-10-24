@@ -299,7 +299,10 @@ public final class DaughterHiveSiting {
     private static @Nullable BlockPos findSite(ServerLevel level, Queen queen, HiveLocation location) {
         var chunk = new ChunkPos(location.centerPos());
         var targetY = queen.getLifecyclePhaseManager().rollFoundingTargetY();
-        var minY = level.getMinBuildHeight() + 6;
+        // ⚠ Oct 23 - both ends measured over the TERRAIN (HiveWorldHeight / roofSafeFloorMax), not the build limits.
+        // Under Higher Heights the old ceiling answered y -1676 and the old floor y -2026, so every daughter was sited
+        // in the void two thousand blocks under the bedrock.
+        var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) + 6;
         var maxY = DimensionHiveProfiles.roofSafeFloorMax(level);
         targetY = Math.max(minY, Math.min(targetY, maxY));
 

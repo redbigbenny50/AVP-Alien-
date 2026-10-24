@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "avp_alien:royal_cocoon",
+    "avp_alien:aberrant_royal_cocoon",
+    "avp_alien:nether_royal_cocoon",
+    "avp_alien:irradiated_royal_cocoon",
+    "#avp_alien:queens",
+    "#avp_alien:empresses"
+  ]
+}

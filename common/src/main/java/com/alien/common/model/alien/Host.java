@@ -35,6 +35,11 @@ public interface Host {
         setSuppressionSpent(false);
         setEmbryoWithered(false);
         setEmbryoIrradiated(false);
+
+        // Oct 17: a host that attacked a royal is spared again once the embryo is gone (HostMercy).
+        if (this instanceof net.minecraft.world.entity.Entity entity) {
+            com.alien.common.gameplay.entity.living.alien.HostMercy.clear(entity);
+        }
     }
 
     /** Growth Suppression doses taken during this implantation (drives the escalating sickness chance). */

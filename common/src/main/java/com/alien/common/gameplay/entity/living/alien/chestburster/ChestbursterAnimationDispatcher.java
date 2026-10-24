@@ -5,7 +5,10 @@ import com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors;
 
 public class ChestbursterAnimationDispatcher {
 
+    // setSpeed: the cocoon's grow clip slows the head track to a tenth, and a track keeps its speed - so a chestburster
+    // whose cocoon is cancelled must get its normal speed back here.
     private static final AzCommand<Chestburster> IDLE_HEAD = AzCommand.<Chestburster>idempotent()
+        .setSpeed(ChestbursterAnimationRefs.HEAD, 1.0)
         .play(ChestbursterAnimationRefs.HEAD, ChestbursterAnimationRefs.IDLE_HEAD_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 

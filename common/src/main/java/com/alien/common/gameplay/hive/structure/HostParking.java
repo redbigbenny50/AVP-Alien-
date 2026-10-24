@@ -138,8 +138,43 @@ public final class HostParking {
             PLAYER_SPOTS.remove(player);
         }
 
+        MOB_SPOTS.remove(host);
+
         // Give the rescuer a chance to actually lead it out, rather than the nearest drone plucking it straight back.
         HostGrabImmunity.grantImmunity(host, HostGrabImmunity.EMBED_ESCAPE_DURATION_TICKS);
+    }
+
+    /**
+     * Oct 13 - WHERE EACH WEBBED MOB WAS PUT, so it can be held there (server side; entries die with the entity). After
+     * a reload the map is empty: a parked mob is then pinned wherever it is first seen, which is its spot.
+     */
+    private static final java.util.Map<LivingEntity, Vec3> MOB_SPOTS = new java.util.WeakHashMap<>();
+
+    /**
+     * Oct 13 - ⭐ HOLD A WEBBED MOB WHERE IT WAS WEBBED, EVEN IF ITS OWN AI IGNORES "NO AI".
+     * <p>
+     * [tester] MineColonies citizens carried to the hive "are given the same liberties of the player, being able to
+     * just walk out of the resin and wander the hive often before they are facehugged" - the log shows the same three
+     * citizens delivered to a host spot 16-26 times each. Webbing freezes a mob with {@link Mob#setNoAi}, which stops
+     * vanilla's goals, brain and navigation. MineColonies runs its citizens' whole AI from the entity's own tick (its
+     * state machine), not the vanilla AI step that NoAI switches off - so they kept walking, wandered off, were caught
+     * again and re-delivered, over and over. Any other mod that drives its mobs the same way would do the same.
+     * <p>
+     * Every tick, a parked mob that has drifted off its spot is put straight back, its path cleared and its motion
+     * zeroed. Only parked hosts are touched, and only when they have actually moved.
+     */
+    public static void holdInPlace(LivingEntity host) {
+        if (host.level().isClientSide || !(host instanceof Mob mob) || !isParked(mob)) {
+            return;
+        }
+
+        var spot = MOB_SPOTS.computeIfAbsent(mob, LivingEntity::position);
+
+        if (mob.position().distanceToSqr(spot) > 0.04) {
+            mob.getNavigation().stop();
+            mob.teleportTo(spot.x, spot.y, spot.z);
+            mob.setDeltaMovement(Vec3.ZERO);
+        }
     }
 
     /** Embed {@code host} at {@code spot}, facing {@code facing}. Server-side. */
@@ -158,6 +193,7 @@ public final class HostParking {
             if (mob instanceof FreeMob freeMob) {
                 freeMob.removeFreedom();
             }
+            MOB_SPOTS.put(mob, new Vec3(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5));
         }
 
         if (host instanceof Player) {

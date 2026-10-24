@@ -40,6 +40,15 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
     @Override
     protected void addTags(HolderLookup.Provider wrapperLookup) {
         addArmors();
+
+        // [stated] Oct 23 - the resin and chitin signs in vanilla's sign item tags.
+        var signItems = getOrCreateTagBuilder(net.minecraft.tags.ItemTags.SIGNS);
+        var hangingSignItems = getOrCreateTagBuilder(net.minecraft.tags.ItemTags.HANGING_SIGNS);
+
+        for (var set : com.alien.common.registry.init.AlienSigns.all()) {
+            signItems.add(set.signItem().get());
+            hangingSignItems.add(set.hangingSignItem().get());
+        }
         addAutomatedTagItems();
 
         addCompatibilityTags();

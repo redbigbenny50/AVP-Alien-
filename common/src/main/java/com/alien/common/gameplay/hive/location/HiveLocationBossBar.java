@@ -315,6 +315,15 @@ public final class HiveLocationBossBar {
             return;
         }
 
+        // ⚠ Oct 23 - A SLEEPING OLD HIVE SHOWS NO BAR. A recovered legacy hive waiting for its queen to wake has no
+        // live members to count and is not hunting anyone; its bar read "0/0" at every player who walked by. It
+        // appears the moment she is woken (command or a player's hit). Checked here, once a second, with the rest of
+        // the visibility pass.
+        if (com.alien.common.gameplay.hive.migration.LegacyHiveRecovery.isAwaitingLegacyWake(server, location)) {
+            bossEvent.removeAllPlayers();
+            return;
+        }
+
         var radius = configSupplier.get().bossBarDisplayRadiusBlocks();
         var radiusSqr = (double) radius * radius;
 

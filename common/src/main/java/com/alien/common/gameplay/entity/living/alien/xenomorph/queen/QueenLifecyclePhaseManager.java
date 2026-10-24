@@ -322,6 +322,29 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
+        // 🚨🚨 Oct 23 - A LEGACY-DORMANT QUEEN NOW ACTUALLY SLEEPS.
+        //
+        // [stated] tester on an old-world server: "old queens do NOT enter hibernation and instead stay on the sack".
+        // [stated] the rule: "Old queens should stay asleep unless woken with the command or directly hit."
+        //
+        // ⚠⚠ THE DORMANT FLAG WAS NEVER ENFORCED. LegacyHiveRecovery set it on every legacy queen as she loaded, and
+        // the wake commands read it - but nothing in her own behaviour ever looked at it. A legacy save has no
+        // lifecycle tag, so she loaded as DEVELOPING and simply carried on: still riding the eggsack her old save gave
+        // her, laying, defending, developing toward a founding. "Dormant" was a label on a fully awake queen.
+        //
+        // ⭐ She is parked in the REAL hibernation state - HIBERNATION, ASLEEP, anchored where she lies - so the
+        // existing hibernation GOAP hold pins her (no movement, no target) and the existing sleep pose plays. Only two
+        // things differ from a wild queen's sleep, both deliberate:
+        // - her sleep clock does not run: nothing but the wake command or a player's hit ends it (Queen.hurt);
+        // - she is never roused to DEFEND: a mob that scratches her does not get her up.
+        // Her old eggsack is set down (abandoned, not destroyed - the same as when a queen is downed); when she is
+        // woken she founds through the normal lifecycle and grows a new one.
+        if (queen.isLegacyDormant()) {
+            holdLegacyDormant();
+            homelessTicks = 0;
+            return;
+        }
+
         // AN IRRADIATED QUEEN HAS NO FRONT-END AT ALL. [stated] "she doesnt try to build a hive like how normal
         // queens do, she just exists... shes just a roaming weapon of radioactive teeth and claws." Developing,
         // choosing an anchor, digging it out and sleeping in it are every one of them work toward a founding that
@@ -904,7 +927,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                     profile,
                     queen.getVariant()
                 );
-                var minY = foundingLevel.getMinBuildHeight() + 6;
+                // ⚠ Oct 23 - the TERRAIN floor, not the build floor: under a height mod the build floor is two
+                // thousand blocks of void below the seabed.
+                var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(foundingLevel) + 6;
                 for (var down = start; down.getY() >= minY; down = down.below()) {
                     if (
                         !foundingLevel.getBlockState(down).liquid()
@@ -1049,6 +1074,34 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             case DEFENDING -> tickHibernationDefending();
             case RETURNING -> tickHibernationReturning();
         }
+    }
+
+    /**
+     * Keeps a legacy-dormant queen asleep: off her eggsack, not digging, in HIBERNATION / ASLEEP at the spot she lies,
+     * with the sleep clock frozen. Re-asserted every tick, so a queen restored mid-anything settles on her first tick.
+     * Ended only by {@code LegacyHiveRecovery} waking her, which clears the flag and restarts her location phase.
+     */
+    private void holdLegacyDormant() {
+        if (queen.isDigging()) {
+            queen.setDigging(false);
+        }
+
+        if (queen.isRidingOvipositor() || queen.getOvipositorManager().hasOvipositor()) {
+            queen.getOvipositorManager().abandonOvipositor();
+        }
+
+        if (phase != QueenLifecyclePhase.HIBERNATION) {
+            anchor = queen.blockPosition();
+            phase = QueenLifecyclePhase.HIBERNATION;
+            Alien.LOGGER.info(
+                "Queen lifecycle: legacy queen {} is asleep at {} until woken by the command or a player's hit",
+                queen.getUUID(),
+                anchor
+            );
+        }
+
+        hibernationActivity = HibernationActivity.ASLEEP;
+        queen.isHibernating.set(true);
     }
 
     /** ASLEEP: hold + sleep clock. Re-asserts the synced pose flag each tick (covers a queen restored mid-sleep). */
@@ -1855,7 +1908,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 here.getZ()
             );
             var deepestAllowed = surface - MIN_TERRAIN_COVER_BLOCKS;
-            var floor = bandLevel.getMinBuildHeight() + 1;
+            // ⚠ Oct 23 - the TERRAIN floor (HiveWorldHeight), not the build floor: identical in a normal world, and
+            // under a height mod it keeps her out of the void below the bedrock.
+            var floor = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(bandLevel) + 1;
 
             rolled = deepestAllowed < floor ? floor : Math.max(floor, Math.min(rolled, deepestAllowed));
         }

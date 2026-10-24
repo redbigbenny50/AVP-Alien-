@@ -98,14 +98,14 @@ public final class HiveStrayAdoption {
             }
 
             if (belongsToAnotherLineage(candidate)) {
-                // SAME STRAIN, ANOTHER HIVE -> leave it be. A rival STRAIN is culled below; a rival of our own strain
-                // is a neighbour, and poaching its workers is the territory contest's job, not this pass's.
-                if (FactionVariantPolicy.variantMatches(candidate, variant)) {
-                    continue;
-                }
-
-                candidate.kill();
-                culled++;
+                // ⭐ Oct 10 - ANOTHER HIVE'S XENOMORPH IS NEVER EXECUTED HERE, WHATEVER ITS STRAIN. [tester video] two
+                // hives at war: a wave appears in a hallway and about a second later the whole group dies at once, each
+                // taking its full health in one hit; the other side's attackers were "invisible". Log: "culled 4
+                // rival-strain intruder(s) from its claim" over and over - 4 being exactly the war's wave size. This
+                // pass killed every member of a rival-STRAIN lineage standing in the claim, so each war wave was wiped
+                // the moment it arrived, with no fight. A member of another living hive is a combatant (war) or a
+                // neighbour (same strain) - either way the fighting decides, not a cull. Only true strays (no hive at
+                // all) are dealt with below.
                 continue;
             }
 

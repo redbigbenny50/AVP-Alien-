@@ -72,7 +72,11 @@ public final class PartyReturn {
 
             if (isOnDuty(entity)) {
                 if (dutyHomeVent != null) {
-                    entity.teleportTo(dutyHomeVent.getX() + 0.5, dutyHomeVent.getY(), dutyHomeVent.getZ() + 0.5);
+                    // Oct 10 - onto the clear spot at the vent's mouth, not into the vent block itself (same into-the-
+                    // wall risk the war arrival had). Falls back to just above the vent if no mouth is clear.
+                    var mouth = com.alien.common.gameplay.hive.vent.HiveVents.emergencePosNear(entity.level(), dutyHomeVent);
+                    var landing = mouth != null ? mouth : dutyHomeVent.above();
+                    entity.teleportTo(landing.getX() + 0.5, landing.getY(), landing.getZ() + 0.5);
                 }
 
                 continue;

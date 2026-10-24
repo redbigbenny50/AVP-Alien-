@@ -2,5 +2,37 @@
   "parent": "minecraft:item/generated",
   "textures": {
     "layer0": "avp_alien:item/capture_chain"
-  }
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 1
+      },
+      "model": "avp_alien:item/capture_chain_steel"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 2
+      },
+      "model": "avp_alien:item/capture_chain_titanium"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 3
+      },
+      "model": "avp_alien:item/capture_chain_ferroaluminum"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 4
+      },
+      "model": "avp_alien:item/capture_chain_aluminum"
+    },
+    {
+      "predicate": {
+        "custom_model_data": 5
+      },
+      "model": "avp_alien:item/capture_chain_composite"
+    }
+  ]
 }

@@ -3,6 +3,14 @@
     {
       "id": "ad_astra:cryo_fuel",
       "required": false
+    },
+    {
+      "id": "avp_human:cryofluid",
+      "required": false
+    },
+    {
+      "id": "avp_human:cryo_vapor",
+      "required": false
     }
   ]
 }

@@ -41,6 +41,26 @@ public class EnUsBlockProvider {
         addBlock(builder, AberrantAlienResinBlocks.ABERRANT_RESIN_BRICK_WALL, "Aberrant Resin Brick Wall");
         addBlock(builder, AberrantAlienResinBlocks.ABERRANT_RESIN_SLAB, "Aberrant Resin Slab");
         addBlock(builder, AberrantAlienResinBlocks.ABERRANT_RESIN_STAIRS, "Aberrant Resin Stairs");
+        // [stated] Oct 23 - resin and chitin signs.
+        // Only the standing and ceiling-hanging signs are named: vanilla's wall and wall-hanging sign blocks answer
+        // with
+        // their item's (the standing sign's) translation key, so naming them too is a duplicate key and datagen fails.
+        addBlock(builder, com.alien.common.registry.init.AlienSigns.RESIN.sign(), "Resin Sign");
+        addBlock(builder, com.alien.common.registry.init.AlienSigns.RESIN.hangingSign(), "Resin Hanging Sign");
+        addBlock(builder, com.alien.common.registry.init.AlienSigns.ABERRANT_RESIN.sign(), "Aberrant Resin Sign");
+        addBlock(builder, com.alien.common.registry.init.AlienSigns.ABERRANT_RESIN.hangingSign(), "Aberrant Resin Hanging Sign");
+        addBlock(builder, com.alien.common.registry.init.AlienSigns.IRRADIATED_RESIN.sign(), "Irradiated Resin Sign");
+        addBlock(builder, com.alien.common.registry.init.AlienSigns.IRRADIATED_RESIN.hangingSign(), "Irradiated Resin Hanging Sign");
+        addBlock(builder, com.alien.common.registry.init.AlienSigns.NETHER_RESIN.sign(), "Nether Resin Sign");
+        addBlock(builder, com.alien.common.registry.init.AlienSigns.NETHER_RESIN.hangingSign(), "Nether Resin Hanging Sign");
+        addBlock(builder, com.alien.common.registry.init.AlienSigns.CHITIN.sign(), "Chitin Sign");
+        addBlock(builder, com.alien.common.registry.init.AlienSigns.CHITIN.hangingSign(), "Chitin Hanging Sign");
+        addBlock(builder, com.alien.common.registry.init.block.BurntResinBlocks.BASALT_STAIRS, "Basalt Stairs");
+        addBlock(builder, com.alien.common.registry.init.block.BurntResinBlocks.BASALT_SLAB, "Basalt Slab");
+        addBlock(builder, com.alien.common.registry.init.block.BurntResinBlocks.BASALT_WALL, "Basalt Wall");
+        addBlock(builder, com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_STAIRS, "Netherrack Stairs");
+        addBlock(builder, com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_SLAB, "Netherrack Slab");
+        addBlock(builder, com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_WALL, "Netherrack Wall");
         addBlock(builder, AberrantAlienResinBlocks.ABERRANT_RESIN_NODE, "Aberrant Resin");
         addBlock(builder, AberrantAlienResinBlocks.ABERRANT_RESIN_VEIN, "Aberrant Resin Vein");
         addBlock(builder, AberrantAlienResinBlocks.ABERRANT_RESIN_VENT, "Aberrant Resin Vent");

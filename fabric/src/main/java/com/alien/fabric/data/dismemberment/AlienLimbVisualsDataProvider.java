@@ -114,15 +114,33 @@ public final class AlienLimbVisualsDataProvider extends LimbVisualsDataProvider 
         return AlienResources.location(prefix + "_" + suffix);
     }
 
+    /**
+     * Oct 9 - HOW HIGH A SEVERED TAIL'S ROOT SITS, so the tail RESTS ON THE GROUND. [stated] "when tails disconnect
+     * from the xeno they float above the ground" (screenshot: drone-sized tails lying half a block up).
+     * <p>
+     * The renderer moves the tail's root pivot (gTail1) to the limb's feet and then raises it by this much, in model
+     * blocks (the source mob's scale is applied first, so one value fits every size of a caste). The right value is the
+     * distance from that pivot down to the LOWEST point of the tail's geometry. The old numbers were guesses - 0.65 for
+     * a drone tail whose lowest point is only 0.13 below its pivot left it hovering 0.5 blocks up. These are measured
+     * from each caste's geo model (every cube of the gTail1 subtree, with its bone and cube rotations), plus 0.01 so
+     * the tail never sinks into the block below.
+     * <p>
+     * ⚠ The harbinger is left as it was: its rest-pose tail droops 3.7 blocks below the pivot, so "lowest point on the
+     * ground" would stand the tail up on its tip.
+     */
     private static double tailRenderYOffset(AlienXenomorphLimbGroups.Group group) {
         if (group.queen()) {
-            return 1.1;
+            return 0.48;
         }
 
         return switch (group.prefix()) {
-            case "burster", "runner", "prowler" -> 0.45;
-            case "praetorian", "crusher", "carrier", "ravager", "predalien", "harbinger", "empress" -> 0.85;
-            default -> 0.65;
+            case "empress" -> 0.48;
+            case "crusher" -> 0.34;
+            case "praetorian", "ravager", "chrysalis" -> 0.31;
+            case "carrier", "predalien", "razor_claw" -> 0.20;
+            case "prowler" -> 0.14;
+            case "harbinger" -> 0.85;
+            default -> 0.14;
         };
     }
 

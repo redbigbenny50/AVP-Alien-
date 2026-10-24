@@ -70,6 +70,19 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
         dropSelfWithContents(AlienBlocks.NETHER_RESIN_CONTAINER);
         dropSelfWithContents(AlienBlocks.ABERRANT_RESIN_CONTAINER);
         dropSelfWithContents(AlienBlocks.IRRADIATED_RESIN_CONTAINER);
+        // [stated] Oct 20 - burnt/frozen resin pieces drop themselves like any stone stair, slab and wall.
+        // Oct 23 - resin and chitin signs. The wall and wall-hanging blocks drop like their standing/ceiling block
+        // (dropsLike), so only those two have tables, as with vanilla's signs.
+        for (var set : com.alien.common.registry.init.AlienSigns.all()) {
+            dropSelf(set.sign());
+            dropSelf(set.hangingSign());
+        }
+        dropSelf(com.alien.common.registry.init.block.BurntResinBlocks.BASALT_STAIRS);
+        dropSlab(com.alien.common.registry.init.block.BurntResinBlocks.BASALT_SLAB);
+        dropSelf(com.alien.common.registry.init.block.BurntResinBlocks.BASALT_WALL);
+        dropSelf(com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_STAIRS);
+        dropSlab(com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_SLAB);
+        dropSelf(com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_WALL);
         dropSelf(AberrantAlienResinBlocks.ABERRANT_RESIN);
         dropSelf(AberrantAlienResinBlocks.ABERRANT_RESIN_BONE);
         dropSelf(AberrantAlienResinBlocks.ABERRANT_RESIN_BONE_STAIRS);

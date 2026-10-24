@@ -42,6 +42,11 @@ public class AnchorBlockEntity extends BlockEntity {
 
     private static final String TAG_BOUND_MOB = "ChainBoundMob";
 
+    /** Oct 22 - the metal of the capture chain on this anchor (see CaptureChainMetal). Saved and sent to clients. */
+    private static final String TAG_CHAIN_METAL = "ChainMetal";
+
+    private int chainMetal;
+
     private static final String TAG_CLIENT_MOB_ID = "ChainMobNetId";
 
     private static final String TAG_CLIENT_SHACKLE_SLOT = "ChainShackleSlot";
@@ -94,8 +99,19 @@ public class AnchorBlockEntity extends BlockEntity {
         }
     }
 
-    /** Attach this anchor's chain to the given mob. */
+    /** The metal of the chain on this anchor (0 = the original look). */
+    public int getChainMetal() {
+        return chainMetal;
+    }
+
+    /** Attach this anchor's chain to the given mob, in the original look. */
     public void bind(LivingEntity mob) {
+        bind(mob, 0);
+    }
+
+    /** Attach this anchor's chain to the given mob - a capture chain of this metal (see CaptureChainMetal). */
+    public void bind(LivingEntity mob, int metal) {
+        this.chainMetal = com.alien.common.gameplay.capture.CaptureChainMetal.valid(metal);
         this.boundMobId = mob.getUUID();
         this.boundMobNetId = mob.getId();
         if (mob instanceof Queen queen) {
@@ -127,6 +143,7 @@ public class AnchorBlockEntity extends BlockEntity {
         }
         this.boundMobId = null;
         this.boundMobNetId = -1;
+        this.chainMetal = 0;
         setChanged();
         syncToClients();
     }
@@ -240,12 +257,16 @@ public class AnchorBlockEntity extends BlockEntity {
         if (boundMobId != null) {
             tag.putUUID(TAG_BOUND_MOB, boundMobId);
         }
+        if (chainMetal != 0) {
+            tag.putInt(TAG_CHAIN_METAL, chainMetal);
+        }
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         boundMobId = tag.hasUUID(TAG_BOUND_MOB) ? tag.getUUID(TAG_BOUND_MOB) : null;
+        chainMetal = com.alien.common.gameplay.capture.CaptureChainMetal.valid(tag.getInt(TAG_CHAIN_METAL));
         if (tag.contains(TAG_CLIENT_MOB_ID)) {
             boundMobNetId = tag.getInt(TAG_CLIENT_MOB_ID);
         }
@@ -259,6 +280,14 @@ public class AnchorBlockEntity extends BlockEntity {
         var tag = new CompoundTag();
         tag.putInt(TAG_CLIENT_MOB_ID, boundMobNetId);
         tag.putInt(TAG_CLIENT_SHACKLE_SLOT, shackleSlot);
+        tag.putInt(TAG_CHAIN_METAL, chainMetal);
+
+        // Oct 10 - the UUID too, so the client can tell its bound mob from a different entity that was later handed the
+        // same network id (ids are reused) - otherwise the anchor's chain could be drawn to a stranger.
+        if (boundMobId != null) {
+            tag.putUUID(TAG_BOUND_MOB, boundMobId);
+        }
+
         return tag;
     }
 

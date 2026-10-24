@@ -42,6 +42,12 @@ public class ChestbursterAnimator extends AzEntityAnimator<Chestburster> {
     public void setCustomAnimations(Chestburster animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
 
+        // [stated] Oct 19 - the chestburster cocoon replaces the adolescent: while cocooning it plays the cocoon
+        // clips instead of its idle / slither, and does not turn its head to look at things.
+        if (com.alien.client.animation.entity.cocoon.ChestbursterCocoonAnimations.run(animatable, partialTicks)) {
+            return;
+        }
+
         AzAlienHeadAnimationUtil.applyHeadLookFromBindPose(animatable, context(), partialTicks, "gNeck");
 
         runPassiveAnimations(animatable);

@@ -1,11 +1,11 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_chain": {
+    "has_chains": {
       "conditions": {
         "items": [
           {
-            "items": "minecraft:chain"
+            "items": "#c:chains"
           }
         ]
       },
@@ -21,7 +21,7 @@
   "requirements": [
     [
       "has_the_recipe",
-      "has_chain"
+      "has_chains"
     ]
   ],
   "rewards": {

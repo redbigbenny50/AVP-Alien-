@@ -245,6 +245,15 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     public void tick() {
         super.tick();
 
+        // Oct 10 - ⭐ SELF-HEAL A STUCK MOLT FLAG. [tester] an empress who could not be damaged at all, after the
+        // queen's royal cocoon was picked up with a mob-capturing device mid-molt. Capturing re-creates the entity, so
+        // the ritual lost track of her and never undid the molt's invulnerability, and the molt copied it onto the
+        // empress. Nothing in the mod makes an empress invulnerable, so once a second the flag is cleared if set -
+        // which also fixes empresses already stuck like this in existing worlds.
+        if (!level().isClientSide && tickCount % 20 == 0 && isInvulnerable()) {
+            setInvulnerable(false);
+        }
+
         // [stated] Oct 5: a royal on her sack does not move at all, turning or otherwise - same rule as the queen.
         // Idle look control would otherwise keep turning her body against the eggsack anchored to her rotation.
         if (isRidingEmpressOvipositor()) {
@@ -597,6 +606,10 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
 
     @Override
     public boolean hurt(@NotNull DamageSource damageSource, float amount) {
+        // Oct 17: a host that attacks an empress loses the hive's mercy. First, BEFORE the finisher bar below can
+        // absorb the blow and return early.
+        com.alien.common.gameplay.entity.living.alien.HostMercy.onRoyalStruck(this, damageSource);
+
         // ⭐⭐ WHILE DOWN, DAMAGE EATS THE FINISHER BAR, NOT HER HEALTH - same as the queen. Checked BEFORE super.hurt
         // so the bar intercepts the blow rather than her health bar taking it first.
         if (!level().isClientSide && isIncapacitated()) {

@@ -103,7 +103,7 @@ public final class AttackPartyDispatch {
             return;
         }
 
-        announce(serverLevel, targetPlayer, spawnPos, campaign.wavesSent());
+        announce(serverLevel, location, targetPlayer, spawnPos, campaign.wavesSent());
 
         // Advance the campaign's wave counter — wave 1 (a day after intrusion) or wave 2 (a cooldown after wave 1).
         campaign.recordWaveSent(currentTick);
@@ -144,6 +144,7 @@ public final class AttackPartyDispatch {
      */
     private static void announce(
         ServerLevel level,
+        HiveLocation location,
         net.minecraft.world.entity.player.Player target,
         BlockPos spawnPos,
         int wavesAlreadySent
@@ -160,9 +161,13 @@ public final class AttackPartyDispatch {
         );
 
         // Read BEFORE recordWaveSent, so 0 means this is the first wave landing and 1 means the second.
-        var line = wavesAlreadySent == 0
-            ? "A queen has determined you're a threat to her rule..."
-            : "The queen still seeks to remove you";
+        // [stated] Oct 19 - spoken for the hive's ruler: an empress-seat hive says "An empress ..." (RoyalText).
+        var line = com.alien.common.util.RoyalText.forHive(
+            wavesAlreadySent == 0
+                ? "A queen has determined you're a threat to her rule..."
+                : "The queen still seeks to remove you",
+            location
+        );
 
         target.displayClientMessage(
             net.minecraft.network.chat.Component.literal(line).withStyle(net.minecraft.ChatFormatting.DARK_RED),

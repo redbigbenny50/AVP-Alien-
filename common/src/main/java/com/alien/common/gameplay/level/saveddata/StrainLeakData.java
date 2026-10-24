@@ -30,7 +30,15 @@ public class StrainLeakData extends SavedData {
         this.variantCounts = new HashMap<>();
 
         // Initialize with defaults based on dimension type.
-        if (level.dimension() == Level.OVERWORLD) {
+        //
+        // ⚠ Oct 23 - overworld RULES, not the overworld by name: an overworld-type dimension (Superflat Dimension's,
+        // say) seeds the normal strain too, or its queens have no strain to be. The constructor also runs on every
+        // LOAD before the saved counts are read over it, so a world whose superflat dimension already has saved strain
+        // data picks the default up on its next load without losing anything it recorded.
+        var overworldLike = level instanceof net.minecraft.server.level.ServerLevel serverLevel
+            ? com.alien.common.gameplay.hive.dimension.HiveWorldHeight.isOverworldLike(serverLevel)
+            : level.dimension() == Level.OVERWORLD;
+        if (overworldLike) {
             variantCounts.put(AlienVariant.NORMAL, 1_000_000);
         } else if (level.dimension() == Level.NETHER) {
             variantCounts.put(AlienVariant.NETHER, 1_000_000);

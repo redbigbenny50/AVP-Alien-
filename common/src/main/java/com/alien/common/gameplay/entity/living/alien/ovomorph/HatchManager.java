@@ -60,6 +60,11 @@ public class HatchManager {
             return;
         }
 
+        // [stated] Oct 19 - frozen or tied shut, an egg does not open: one already opening simply pauses where it is.
+        if (ovomorph.isHeldShut()) {
+            return;
+        }
+
         if (isHatching()) {
             remainingHatchDurationInTicks.set(Math.max(remainingHatchDurationInTicks.get() - 1, 0));
         }
@@ -106,6 +111,11 @@ public class HatchManager {
             return;
         }
 
+        // [stated] Oct 19 - frozen or tied shut, it cannot open.
+        if (ovomorph.isHeldShut()) {
+            return;
+        }
+
         ovomorph.setHatchState(HatchState.HATCHING);
         ovomorph.level().playSound(null, ovomorph, AlienSoundEvents.ENTITY_OVOMORPH_HATCH.get(), SoundSource.HOSTILE, 1.0F, 1.0F);
     }
@@ -121,7 +131,32 @@ public class HatchManager {
         return hatchDesireManager;
     }
 
-    private void spawnFacehugger(Level level) {
+    /**
+     * [stated] Oct 19 - an egg carried in someone's arms that opens: "youre instantly facehugged". The egg opens at
+     * once (fully hatched, its one hugger already spent so nothing else climbs out later) and the hugger it releases
+     * goes straight onto {@code host} - through the hugger's own attach, so every rule about who it can take still
+     * applies.
+     */
+    public void hatchOnto(LivingEntity host) {
+        var level = ovomorph.level();
+
+        if (level.isClientSide || isHatching() || isHatched()) {
+            return;
+        }
+
+        ovomorph.setHatchState(HatchState.HATCHED);
+        remainingHatchDurationInTicks.set(0);
+        spawnCount.set((int) ovomorph.maxSpawnCount.get());
+        level.playSound(null, ovomorph, AlienSoundEvents.ENTITY_OVOMORPH_HATCH.get(), SoundSource.HOSTILE, 1.0F, 1.0F);
+
+        var hugger = spawnFacehugger(level);
+
+        if (hugger != null) {
+            hugger.doHurtTarget(host);
+        }
+    }
+
+    private @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Mob spawnFacehugger(Level level) {
         var facehuggerType = Facehugger.getType(ovomorph.getVariant(), ovomorph.isRoyal());
 
         if (facehuggerType == null) {
@@ -130,14 +165,14 @@ public class HatchManager {
                 ovomorph.getVariant(),
                 ovomorph.isRoyal()
             );
-            return;
+            return null;
         }
 
         var facehugger = facehuggerType.create(level);
 
         if (facehugger == null) {
             Alien.LOGGER.warn("Failed to create facehugger entity.");
-            return;
+            return null;
         }
 
         switch (ovomorph.getGeneManager()) {
@@ -191,6 +226,8 @@ public class HatchManager {
         if (triggeringHost != null) {
             facehugger.setTarget(triggeringHost);
         }
+
+        return facehugger;
     }
 
     /** The nearest viable host beside the hatching egg (the one that triggered it), or null if none. */
