@@ -2340,7 +2340,12 @@ public final class HiveDebugCommands {
         // Mint location at player's chunk center.
         var locationId = HiveLocationIds.create();
         var centerChunk = new ChunkPos(player.blockPosition());
-        var centerPos = centerChunk.getMiddleBlockPosition(player.blockPosition().getY());
+        // Oct 24 - never above the ground, even from a flying player: see HiveGroundRule.
+        var centerPos = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.neverAboveGround(
+            level,
+            centerChunk.getMiddleBlockPosition(player.blockPosition().getY()),
+            "debug command hive"
+        );
         var location = new HiveLocation(locationId, lineageId, level.dimension(), centerPos, player.getUUID());
 
         lineageData.addLocation(location);
@@ -2389,7 +2394,12 @@ public final class HiveDebugCommands {
 
         var locationId = HiveLocationIds.create();
         var centerChunk = new ChunkPos(player.blockPosition());
-        var centerPos = centerChunk.getMiddleBlockPosition(player.blockPosition().getY());
+        // Oct 24 - never above the ground, even from a flying player: see HiveGroundRule.
+        var centerPos = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.neverAboveGround(
+            level,
+            centerChunk.getMiddleBlockPosition(player.blockPosition().getY()),
+            "debug command hive"
+        );
         var location = new HiveLocation(locationId, lineageFactionId, level.dimension(), centerPos, player.getUUID());
 
         lineageData.addLocation(location);

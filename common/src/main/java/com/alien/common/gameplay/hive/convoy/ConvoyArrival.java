@@ -251,6 +251,24 @@ public final class ConvoyArrival {
                 continue;
             }
 
+            // Oct 24 - a placeholder centre in open air (a paper-minted daughter from before the ground rule) is
+            // lowered
+            // onto the ground before she appears, so she is not dropped from the sky and her hive is not built there.
+            // Only while nothing has been built: a hive with structures keeps its centre.
+            var groundCentre = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.loweredOrNull(
+                level,
+                destinationLocation.centerPos()
+            );
+            if (groundCentre != null && destinationLocation.structurePieceByChunk().isEmpty()) {
+                Alien.LOGGER.info(
+                    "Hive ground rule: daughter location {} had its centre {} blocks above the ground - lowered to {}",
+                    destinationLocation.id(),
+                    destinationLocation.centerPos().getY() - groundCentre.getY(),
+                    groundCentre
+                );
+                destinationLocation.setCenterPos(groundCentre);
+            }
+
             var spawnPos = destinationLocation.centerPos();
             var spawned = entityType.spawn(level, spawnPos, MobSpawnType.STRUCTURE);
 

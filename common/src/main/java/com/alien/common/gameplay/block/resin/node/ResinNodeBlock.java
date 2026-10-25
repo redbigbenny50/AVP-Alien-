@@ -2,7 +2,6 @@ package com.alien.common.gameplay.block.resin.node;
 
 import com.alien.common.gameplay.block.entity.resin.node.ResinNodeBlockEntity;
 import com.alien.common.registry.init.AlienBlockEntityTypes;
-import com.blib.api.common.spatial.v1.block.BlockPosUtil;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
@@ -39,7 +38,8 @@ public class ResinNodeBlock extends BaseEntityBlock {
     ) {
         super.onRemove(blockState, level, blockPos, blockState2, bl);
 
-        if (BlockPosUtil.isFireAdjacent(level, blockPos)) {
+        // Oct 24 - any fire, Burnt's included (ResinFire.RESIN_BURNERS).
+        if (com.alien.common.gameplay.block.resin.ResinFire.isFireAdjacent(level, blockPos)) {
             level.setBlock(blockPos, Blocks.BASALT.defaultBlockState(), 3);
             // [stated] Oct 20 - the hive whose claim this is starts its burnt-resin repair cooldown.
             com.alien.common.gameplay.hive.structure.HiveBurnCooldown.onConverted(level, blockPos);

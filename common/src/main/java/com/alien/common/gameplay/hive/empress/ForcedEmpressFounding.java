@@ -514,6 +514,11 @@ public final class ForcedEmpressFounding {
         }
         floor = Math.max(floor, com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) + 1);
 
-        return chunk.getMiddleBlockPosition(Math.max(floor, deepest));
+        // 🚨 Oct 24 - THE FLOOR UNDER THE DIG BAND BECAME A CEILING ON LOW GROUND. On a superflat world (ground y -60)
+        // "the deepest legal Y" is below the floor, so max(floor, deepest) sent the empress UP into open air to found.
+        // The floor only ever helps while it is below the ground; the anchor is then capped at the ground itself -
+        // hives only go down.
+        var anchor = chunk.getMiddleBlockPosition(Math.max(floor, deepest));
+        return com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.neverAboveGround(level, anchor, "forced empress anchor");
     }
 }

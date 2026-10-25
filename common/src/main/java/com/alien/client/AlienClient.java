@@ -81,6 +81,9 @@ public class AlienClient {
     private static final BLibClientMod MOD = BLibClientMod.createFor(Alien.MOD);
 
     public static void initialize() {
+        // Oct 24 - JEI, REI and EMI pages (drops, infections) through BLib's viewers.
+        com.alien.client.compat.AlienViewers.register();
+
         // Lets /avp hive diag anim start the client-side track log as well as the server-side branch log.
         com.alien.common.gameplay.hive.diag.AnimationDiag.clientWatchHook =
             (uuid, ticks) -> com.alien.client.animation.ClientTrackDiag.watch(uuid, ticks);

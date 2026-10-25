@@ -223,6 +223,20 @@ public class AlienPredicates {
         return potentialTarget.getY() - alien.getY() <= MAX_HUNTABLE_HEIGHT_ABOVE;
     }
 
+    /**
+     * {@return whether {@code potentialTarget} hurt this alien recently enough to count as a fight it is in} The one
+     * definition of "just hurt me": 10 s, or 25 s for an attacker standing above it
+     * (ChaseGiveUp.ELEVATED_PERSIST_TICKS, so a shooter on a ledge does not read as "too high to hunt" between its own
+     * shots). Shared by the retaliation override below and the target sensor's self-defence priority.
+     */
+    public static boolean isRecentAttacker(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
+        var grudgeTicks = com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.isElevated(alien, potentialTarget)
+            ? com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.ELEVATED_PERSIST_TICKS
+            : RETALIATION_GRUDGE_TICKS;
+        return potentialTarget == alien.getLastHurtByMob()
+            && alien.tickCount - alien.getLastHurtByMobTimestamp() < grudgeTicks;
+    }
+
     private static boolean isTargetThreatAllowed(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
         // RETALIATION OVERRIDE: whatever the threat tiers say, something that recently hurt this alien is a
         // valid target - an iron golem beating on the queen dies, ignore-list or not. The validity/ally rules
@@ -230,13 +244,7 @@ public class AlienPredicates {
         // escalates into a civil war; only the tier gating below is bypassed.
         // Oct 17: a target ABOVE (shooting down from a ledge) is remembered for 25 s, not 10 - otherwise it reads as
         // "too high to hunt" again between its own shots. See ChaseGiveUp.ELEVATED_PERSIST_TICKS.
-        var grudgeTicks = com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.isElevated(alien, potentialTarget)
-            ? com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.ELEVATED_PERSIST_TICKS
-            : RETALIATION_GRUDGE_TICKS;
-        if (
-            potentialTarget == alien.getLastHurtByMob()
-                && alien.tickCount - alien.getLastHurtByMobTimestamp() < grudgeTicks
-        ) {
+        if (isRecentAttacker(alien, potentialTarget)) {
             return true;
         }
 

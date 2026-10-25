@@ -65,6 +65,9 @@ public final class LocationMoveActions {
     /** Ticks between dig crunches. The particle emitters run every tick; a break sound at 20/s would be unbearable. */
     private static final int DIG_SOUND_INTERVAL_TICKS = 5;
 
+    /** Walking speed for the flat-world walk to a legal founding chunk (the founding walk's own speed). */
+    private static final double FLAT_WALK_SPEED = 1.0;
+
     private static final StateKey<Integer> KEY_WINDUP_REMAINING = StateKey.sensed("location_dig_windup_remaining");
 
     public static final Action<Xenomorph> DIG_TO_ANCHOR = BLibAction.<Xenomorph>builder("DigToLocationAnchorAction")
@@ -81,6 +84,8 @@ public final class LocationMoveActions {
             if (context.getActor() instanceof Queen queen) {
                 queen.setDigging(false);
             }
+            // The flat-world walk below uses ordinary pathing; release it the same way the founding walk does.
+            com.blib.api.common.goap.v1.action.impl.NeoMoveToPosAction.onFinish(context);
             context.getBlackboard(Blackboard.Scope.ACTION).clear();
         })
         .build();
@@ -97,6 +102,23 @@ public final class LocationMoveActions {
         // anchor != null guarantees a LOCATION-phase queen; defensive cast.
         if (!(actor instanceof Queen queen)) {
             return Action.Signal.ABORT;
+        }
+
+        // 🚨 Oct 24 - FLAT WORLDS NEVER DIG. [stated] Sep 23 "on flat worlds queens should not dig like at all." The
+        // only LOCATION anchor a flat world ever sets is ON THE SURFACE (a queen refused where she stood walks to the
+        // nearest chunk she may found in - see QueenLifecyclePhaseManager.enterLocation), so she WALKS there with
+        // ordinary pathing: no noclip, no dig clips, no glide through the ground.
+        if (
+            actor.level() instanceof ServerLevel flatLevel
+                && com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.isFlatWorld(flatLevel)
+        ) {
+            queen.setDigging(false);
+            var walkTarget = Vec3.atBottomCenterOf(anchor);
+            var walked = com.blib.api.common.goap.v1.action.impl.NeoMoveToPosAction.perform(context, walkTarget, FLAT_WALK_SPEED);
+            return switch (walked) {
+                case FINISHED, MOVING -> Action.Signal.CONTINUE;
+                default -> Action.Signal.ABORT; // no path right now - GOAP replans and she tries again
+            };
         }
 
         // Stop vanilla pathing so the move-control can't fight (or spin) us.

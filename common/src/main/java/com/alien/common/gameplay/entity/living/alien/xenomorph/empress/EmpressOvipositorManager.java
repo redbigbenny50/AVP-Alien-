@@ -63,6 +63,22 @@ public class EmpressOvipositorManager implements NBTSerializable {
         }
 
         if (hasOvipositor) {
+            // Oct 24 - a sack grown while she was still FOUNDING settles the founding. If it grew off-centre (every
+            // forced empress before this fix - the sack gate only asked for "within a chunk of the centre"), it is
+            // dropped once so she can walk to the centre and grow it there; seated, it simply ends founding mode.
+            var founding = foundingLocationOrNull();
+            if (founding != null) {
+                if (!com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !isSeated(founding)) {
+                    com.alien.Alien.LOGGER.info(
+                        "Empress {} grew her sack off the centre of her founding hive - dropping it to re-seat",
+                        empress.getUUID()
+                    );
+                    abandonOvipositor();
+                    return;
+                }
+                founding.setReproductiveEstablished(true);
+            }
+
             getOvipositor().ifSome(ovipositor -> {
                 ovipositor.setYRot(
                     empress.getYRot()
@@ -85,6 +101,19 @@ public class EmpressOvipositorManager implements NBTSerializable {
             return;
         }
 
+        // Oct 24 - a FOUNDING empress takes the centre of her new hive before her sack forms, exactly as the queen
+        // does (see seatAtFoundingCentre). Only once the cheap gates pass, so she is not moved while fighting, on
+        // cooldown or poisoned.
+        var founding = foundingLocationOrNull();
+        if (founding != null) {
+            if (foundingCoreStillExcavating(founding)) {
+                return;
+            }
+            if (readyToSit()) {
+                seatAtFoundingCentre(founding);
+            }
+        }
+
         if (!canCreateOvipositor()) {
             return;
         }
@@ -95,6 +124,174 @@ public class EmpressOvipositorManager implements NBTSerializable {
 
         createOvipositor();
         ovipositorCreationCooldown.reset();
+
+        // The hive is now reproductive - founding mode ends, exactly as it does when a queen's sack forms. Without
+        // this a forced empress's hive stayed a "founding" hive forever.
+        if (founding != null) {
+            founding.setReproductiveEstablished(true);
+        }
+    }
+
+    /** How close to the centre (blocks, horizontally) already counts as seated - the queen's founding-move radius. */
+    private static final double SEATED_RADIUS = 2.5;
+
+    /**
+     * The hive this empress is FOUNDING: she is its founder and it is not reproductive yet. Null otherwise.
+     * <p>
+     * Resolved by founder over the registry, not by her chunk, so it still answers when she is standing outside the
+     * centre chunk - which is the whole problem being solved.
+     * </p>
+     */
+    private @Nullable HiveLocation foundingLocationOrNull() {
+        var empressId = empress.getUUID();
+        var dimension = empress.level().dimension();
+
+        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+            if (
+                location.isAlive()
+                    && empressId.equals(location.founderId())
+                    && !location.reproductiveEstablished()
+                    && location.dimension().equals(dimension)
+            ) {
+                return location;
+            }
+        }
+
+        return null;
+    }
+
+    /** The cheap half of canCreateOvipositor - everything except her footing and the room. */
+    private boolean readyToSit() {
+        return !empress.isExiled()
+            && empress.getTarget() == null
+            && AlienVariantTypes.getFor(empress.getVariant()).canReproduce()
+            && !empress.isPoisoned()
+            && !ovipositorCreationCooldown.isActive();
+    }
+
+    /**
+     * The same rule as the queen's: "the eggsack cannot form until the core is carved". Build-free never excavates, so
+     * nothing there may wait on excavation.
+     */
+    private static boolean foundingCoreStillExcavating(HiveLocation location) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+            return false;
+        }
+
+        var carveSite = location.activeCarveSite();
+        if (carveSite != null) {
+            return carveSite.isFoundingCore() && !carveSite.isFullyExcavated();
+        }
+        return location.hasActiveCarveSite(); // loaded from save, not hydrated yet - wait for it
+    }
+
+    /**
+     * Puts a founding empress in the middle of her new chamber, on its floor, before her sack forms.
+     * <p>
+     * [stated] Oct 24 - "she doesnt center when making a hive when forced like the queen will". The queen has two
+     * things the empress never had: a walk-to-centre goal while founding (now added to EmpressGOAP as well) and, as the
+     * backstop, a snap to the centre chunk's middle on the hive floor at the moment her sack is about to form
+     * (OvipositorManager.prepareFoundingChamberIfNeeded). The empress's sack gate only asked for "within one chunk of
+     * the centre", so a forced empress grew her sack wherever she happened to be - in the tester's video eight blocks
+     * above the floor and nine off centre, in the cave above her own chamber.
+     * </p>
+     * <p>
+     * Same placement as the queen: the centre chunk's middle, standing on the hive floor. If that floor is not her
+     * strain's resin, a 6-block-radius pad of her strain's resin bone is laid first, as the queen's is - the sack's
+     * support probes need it. Unlike the queen's pad it costs no biomass: an empress's royal chamber is already free
+     * ([stated] "the carving biomass for royal chamber is free for empress").
+     * </p>
+     * <ul>
+     * <li>Only within a chunk of the centre, the same reach as the sack gate; further out the founding-move goal walks
+     * her in, and nothing is teleported across the world.</li>
+     * <li>Never in build-free mode, where every royal founds and stays where she stands.</li>
+     * <li>Once seated (within 2.5 blocks, on the floor) this does nothing, so it never fights her own movement.</li>
+     * </ul>
+     */
+    private void seatAtFoundingCentre(HiveLocation location) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() || !isNearHiveCenter(location)) {
+            return;
+        }
+
+        if (isSeated(location)) {
+            return;
+        }
+
+        var centreChunk = new ChunkPos(location.centerPos());
+        var centreX = centreChunk.getMiddleBlockX() + 0.5;
+        var centreZ = centreChunk.getMiddleBlockZ() + 0.5;
+        var floorY = location.hiveFloorY();
+        var standY = floorY + 1;
+        var dx = empress.getX() - centreX;
+        var dz = empress.getZ() - centreZ;
+
+        stampFoundingFloorIfNeeded(centreChunk, floorY);
+
+        empress.moveTo(centreX, standY, centreZ, empress.getYRot(), empress.getXRot());
+        empress.getNavigation().stop();
+
+        com.alien.Alien.LOGGER.info(
+            "Empress {} took the centre of her founding hive at {} (was {} blocks off)",
+            empress.getUUID(),
+            BlockPos.containing(centreX, standY, centreZ),
+            (int) Math.sqrt(dx * dx + dz * dz)
+        );
+    }
+
+    /**
+     * Within 2.5 blocks of the centre chunk's middle, standing on (or a block off) the hive floor.
+     * <p>
+     * ⚠ The block of vertical slack is deliberate: a vein or carpet on the floor lifts her a fraction, and an exact-Y
+     * test would then call a seated empress unseated - and the sack rule above would drop her sack every minute.
+     * </p>
+     */
+    private boolean isSeated(HiveLocation location) {
+        var centreChunk = new ChunkPos(location.centerPos());
+        var dx = empress.getX() - (centreChunk.getMiddleBlockX() + 0.5);
+        var dz = empress.getZ() - (centreChunk.getMiddleBlockZ() + 0.5);
+        return dx * dx + dz * dz <= SEATED_RADIUS * SEATED_RADIUS
+            && Math.abs(empress.getBlockY() - (location.hiveFloorY() + 1)) <= 1;
+    }
+
+    /** A disc of her strain's resin bone on the chamber floor, filling any cell that is not already her resin. */
+    private void stampFoundingFloorIfNeeded(ChunkPos centreChunk, int floorY) {
+        var level = empress.level();
+        var resinTag = AlienVariantTypes.getFor(empress.getVariant()).resinBlockTag();
+        var floorState = strainResinBone().defaultBlockState();
+        var centreX = centreChunk.getMiddleBlockX();
+        var centreZ = centreChunk.getMiddleBlockZ();
+        var radius = 6;
+        var radiusSq = radius * radius;
+        var pos = new BlockPos.MutableBlockPos();
+
+        for (var dx = -radius; dx <= radius; dx++) {
+            for (var dz = -radius; dz <= radius; dz++) {
+                if (dx * dx + dz * dz > radiusSq) {
+                    continue;
+                }
+                pos.set(centreX + dx, floorY, centreZ + dz);
+                if (!level.getBlockState(pos).is(resinTag)) {
+                    level.setBlock(pos, floorState, 3);
+                }
+            }
+        }
+    }
+
+    /** Her own strain's resin bone - the queen's founding floor block (OvipositorManager.strainResinBone). */
+    private net.minecraft.world.level.block.Block strainResinBone() {
+        var type = AlienVariantTypes.getFor(empress.getVariant());
+
+        if (type == AlienVariantTypes.ABERRANT) {
+            return com.alien.common.registry.init.block.AberrantAlienResinBlocks.ABERRANT_RESIN_BONE.get();
+        }
+        if (type == AlienVariantTypes.NETHER) {
+            return com.alien.common.registry.init.block.NetherAlienResinBlocks.NETHER_RESIN_BONE.get();
+        }
+        if (type == AlienVariantTypes.IRRADIATED) {
+            return com.alien.common.registry.init.block.IrradiatedAlienResinBlocks.IRRADIATED_RESIN_BONE.get();
+        }
+
+        return com.alien.common.registry.init.block.AlienResinBlocks.RESIN_BONE.get();
     }
 
     /**

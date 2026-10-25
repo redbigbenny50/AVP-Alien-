@@ -118,6 +118,34 @@ public final class XenomorphTargetSensors {
                 targets.add(currentTarget);
             }
 
+            // 🚨 Oct 24 - SELF-DEFENCE FIRST. [stated, relayed] xenos "will from time to time just sit there and not
+            // really fight back... turn a blind eye to nethermorphs despite being attacked and it will take a long
+            // while to attack them but by then theyd be almost dead". Two holes, both here:
+            //
+            // 1. NEAREST WINS, ALWAYS. BLib's NEAREST_ATTACKABLE_TARGET re-sorts this list by distance every tick, so a
+            // xenomorph already locked onto a closer target (the player it was "going haywire on") kept that target
+            // while a rival strain chewed on it from a few blocks further away. Being hurt changed nothing.
+            // 2. THE ATTACKER COULD FALL OFF THE LIST. The scan keeps only the nearest MAX_SCANNED_TARGETS that pass,
+            // so with a few closer valid targets around, the thing actually hurting it was never even a candidate.
+            //
+            // ⭐ So whatever hurt it in the last 10 s (25 s from above) is added explicitly - no line of sight needed to
+            // answer a blow - and, if it survives every filter below, it becomes the ONLY target until the grudge
+            // lapses. The ally rules still apply (canTarget): friendly fire from its own side never starts a fight.
+            // Duties that deliberately disarm (egg duty, a host hunt's own rules) run first and still win, because the
+            // priority below only ever narrows to an attacker they left in the list.
+            var attacker = xenomorph.getLastHurtByMob();
+            if (
+                attacker == null
+                    || !attacker.isAlive()
+                    || !AlienPredicates.isRecentAttacker(xenomorph, attacker)
+                    || !AlienPredicates.canTarget(xenomorph, attacker)
+                    || com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.isGivenUp(xenomorph, attacker)
+            ) {
+                attacker = null;
+            } else if (!targets.contains(attacker)) {
+                targets.add(attacker);
+            }
+
             var hiveIntruderTarget = xenomorph.getHiveIntruderTargetOrNull();
 
             if (
@@ -138,6 +166,12 @@ public final class XenomorphTargetSensors {
             applyTargetGiveUp(xenomorph, targets);
             applyEggDutyDisarm(xenomorph, targets);
             applyHostHuntSwitch(xenomorph, targets);
+
+            // Self-defence priority (see above): an attacker that survived every filter is the target.
+            var priority = attacker;
+            if (priority != null && targets.contains(priority) && targets.size() > 1) {
+                targets.removeIf(candidate -> candidate != priority);
+            }
 
             return targets;
         }

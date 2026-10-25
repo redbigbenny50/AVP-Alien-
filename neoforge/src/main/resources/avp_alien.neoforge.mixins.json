@@ -6,7 +6,9 @@
   "mixins": [
     "MixinBlock_FlammableResinBlock",
     "MixinBlock_FlammableResinFamily",
-    "MixinBlock_FlammableResinNode"
+    "MixinBlock_FlammableResinNode",
+    "LootPoolEntriesAccessor",
+    "LootTablePoolsAccessor"
   ],
   "client": [
     "MixinAnchorBlockEntityRenderer_RenderBox"

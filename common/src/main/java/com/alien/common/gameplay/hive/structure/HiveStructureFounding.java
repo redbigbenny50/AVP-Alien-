@@ -81,6 +81,24 @@ public final class HiveStructureFounding {
             return;
         }
 
+        // 🚨 Oct 24 - THE LAST LINE: NO QUEEN CHAMBER IS EVER COMMISSIONED ABOVE THE GROUND. Every hive's first
+        // building
+        // passes through here, whichever route created it (founding, the daughter paper mint, a forced or commanded
+        // founding, legacy recovery, migration), and the whole hive is built from location.hiveFloorY() - so a centre
+        // in open air here is a hive in the sky. Nothing has been placed yet, so lowering the centre is free.
+        var groundCentre = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.loweredOrNull(level, location.centerPos());
+        if (groundCentre != null) {
+            Alien.LOGGER.warn(
+                "Hive ground rule: the queen chamber of {} was about to be built {} blocks above the ground at {} - "
+                    + "lowered to {}",
+                location.id(),
+                location.centerPos().getY() - groundCentre.getY(),
+                location.centerPos(),
+                groundCentre
+            );
+            location.setCenterPos(groundCentre);
+        }
+
         // Construction economy step 6 (design §7b): the queen CARVES her chamber instead of it appearing whole.
         // Commission the FOUNDING CORE site - no socket (nothing upstream of the core), dug outward from its center
         // at her fixed pace, resin placed by her first drones (or by her, slowly, if none hatch - §8.7). The royal

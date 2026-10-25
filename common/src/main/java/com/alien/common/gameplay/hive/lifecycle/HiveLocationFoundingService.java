@@ -335,6 +335,9 @@ public final class HiveLocationFoundingService {
         // the queen may have wandered above the spawn band before founding, and stamping eats bedrock.
         if (queen.level() instanceof net.minecraft.server.level.ServerLevel foundingLevel) {
             position = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.roofSafeAnchor(foundingLevel, position);
+            // Oct 24 - HIVES ONLY GO DOWN. Whoever is founding (queen, empress, daughter, a forced or commanded
+            // founding), a centre in open air above the ground is lowered onto it. See HiveGroundRule.
+            position = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.neverAboveGround(foundingLevel, position, "founding");
         }
         var centerChunk = new ChunkPos(position);
         var location = new HiveLocation(

@@ -868,12 +868,44 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             queen.level() instanceof ServerLevel flatCheckLevel
                 && com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.isFlatWorld(flatCheckLevel)
         ) {
-            this.anchor = queen.blockPosition();
             if (queen.isDigging()) {
                 queen.setDigging(false);
             }
-            Alien.LOGGER.info("Queen lifecycle: {} is on a flat world - no dig, sleeping in place at {}", queen.getUUID(), anchor);
-            enterHibernation();
+
+            // 🚨 Oct 24 - "IN PLACE" MUST BE A PLACE SHE MAY FOUND. A queen refused where she stood (too close to a
+            // hive) was put straight back to sleep on the same spot - and an adopted daughter sleeps 0 ticks - so she
+            // woke, was refused, slept and woke again EVERY SECOND, forever: a tester's log caught 900+ rounds of it.
+            // The rule is still "no digging on a flat world", but she now WALKS to the nearest chunk she may found in,
+            // on the surface, and sleeps there. If the spot she is on is already legal, nothing changes.
+            var flatChunk = pickAnchorChunk();
+            if (flatChunk.equals(queen.chunkPosition())) {
+                this.anchor = queen.blockPosition();
+                Alien.LOGGER.info(
+                    "Queen lifecycle: {} is on a flat world - no dig, sleeping in place at {}",
+                    queen.getUUID(),
+                    anchor
+                );
+                enterHibernation();
+                return;
+            }
+
+            var flatMiddle = flatChunk.getMiddleBlockPosition(0);
+            this.anchor = new BlockPos(
+                flatMiddle.getX(),
+                com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.groundStandY(
+                    flatCheckLevel,
+                    flatMiddle.getX(),
+                    flatMiddle.getZ()
+                ),
+                flatMiddle.getZ()
+            );
+            this.phase = QueenLifecyclePhase.LOCATION;
+            blockedDigAttempts = 0;
+            Alien.LOGGER.info(
+                "Queen lifecycle: {} is on a flat world and cannot found here - walking to {} on the surface (no dig)",
+                queen.getUUID(),
+                anchor
+            );
             return;
         }
 
@@ -963,11 +995,28 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
     private void tickLocation() {
         // A queen already mid-dig on a flat world when this rule arrived (or saved mid-dig) stops where she is.
+        // Oct 24 - a SURFACE anchor (the walk to a legal chunk, see enterLocation) is the one exception: she walks to
+        // it and sleeps there. Anything below the surface is a dig, and a flat world never digs.
         if (
             queen.level() instanceof ServerLevel flatCheckLevel
                 && com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.isFlatWorld(flatCheckLevel)
         ) {
-            enterLocation();
+            if (
+                anchor == null
+                    || anchor.getY() < com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.groundStandY(
+                        flatCheckLevel,
+                        anchor.getX(),
+                        anchor.getZ()
+                    ) - 1
+            ) {
+                enterLocation();
+                return;
+            }
+            if (!isAtAnchor()) {
+                return;
+            }
+            // On the surface there is no pocket to clear - she is standing in open air already.
+            enterHibernation();
             return;
         }
 

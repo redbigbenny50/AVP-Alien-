@@ -31,6 +31,14 @@ public class GrowthStageRegistry {
         return genericMappings != null ? genericMappings : List.of();
     }
 
+    /**
+     * A copy of every loaded growth stage - read by the recipe viewers in single player, so stages added by data packs
+     * show too. ⚠ May be called from the client thread while the server reloads; the caller handles a failed copy.
+     */
+    public static List<GrowthStage> all() {
+        return List.copyOf(GROWTH_STAGES);
+    }
+
     public static void clear() {
         GROWTH_STAGES.clear();
     }

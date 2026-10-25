@@ -1,7 +1,6 @@
 package com.alien.mixin;
 
 import com.alien.common.registry.tag.AlienBlockTags;
-import com.blib.api.common.spatial.v1.block.BlockPosUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -46,7 +45,8 @@ public class MixinBlockBehaviour_ResinConversion {
             return;
         }
 
-        if (BlockPosUtil.isFireAdjacent(level, blockPos)) {
+        // Oct 24 - any fire, Burnt's included (ResinFire.RESIN_BURNERS).
+        if (com.alien.common.gameplay.block.resin.ResinFire.isFireAdjacent(level, blockPos)) {
             // [stated] Oct 20 - in its own shape: a stair stays a stair, a slab a slab, a wall a wall.
             level.setBlock(blockPos, com.alien.common.gameplay.block.resin.BurntResin.burnt(blockState), 3);
             // [stated] Oct 20 - burnt here after the resin was already gone, so Level.setBlock cannot see it was resin.
@@ -64,6 +64,8 @@ public class MixinBlockBehaviour_ResinConversion {
         CallbackInfo callbackInfo
     ) {
         avp_alien$tryFreezeNetherResin(blockState, level, blockPos);
+        // Oct 24 - a non-vanilla flame (Burnt's) lights the resin around it; resin placed beside one catches.
+        com.alien.common.gameplay.block.resin.ResinFire.onPlaced(blockState, level, blockPos);
     }
 
     @Inject(method = "neighborChanged", at = @At("TAIL"))
@@ -77,6 +79,7 @@ public class MixinBlockBehaviour_ResinConversion {
         CallbackInfo callbackInfo
     ) {
         avp_alien$tryFreezeNetherResin(blockState, level, blockPos);
+        com.alien.common.gameplay.block.resin.ResinFire.checkResin(blockState, level, blockPos);
     }
 
     @Unique

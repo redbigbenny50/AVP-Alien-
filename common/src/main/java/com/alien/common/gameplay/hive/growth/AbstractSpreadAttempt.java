@@ -402,9 +402,23 @@ public final class AbstractSpreadAttempt {
         long currentTick
     ) {
         var locationId = HiveLocationIds.create();
+        // 🚨 Oct 24 - THIS PLACEHOLDER BUILT A HIVE IN THE SKY. It was a flat y 64 ("approximate; chunk-load corrects
+        // later"), and DaughterHiveSiting does correct it on a normal world - but on a FLAT world the site rules are
+        // waived (queens never dig there), so nothing corrected it: a superflat daughter (ground y -60) built her
+        // whole hive at y 64 on 124-block resin pillars. The placeholder is now the GROUND at that column, read from
+        // the world generator so nothing is loaded: on a flat world that is exactly where she founds, and on a normal
+        // world siting still takes it down to a proper underground depth as before.
+        var placeholderMiddle = candidate.getMiddleBlockPosition(0);
+        var placeholderY = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.applies(level)
+            ? com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.groundStandY(
+                level,
+                placeholderMiddle.getX(),
+                placeholderMiddle.getZ()
+            )
+            : 64;
         var centerPos = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.roofSafeAnchor(
             level,
-            candidate.getMiddleBlockPosition(64) // Y is approximate; chunk-load corrects later
+            candidate.getMiddleBlockPosition(placeholderY)
         );
         var location = new HiveLocation(
             locationId,

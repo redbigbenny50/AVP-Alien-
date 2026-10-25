@@ -16,6 +16,9 @@ public class AlienNeoForge {
 
     public AlienNeoForge() {
         Alien.initialize();
+        // Oct 24 - the pottery sherds in suspicious gravel/sand, as Fabric already has them (NeoForgeArchaeologyLoot).
+        com.alien.neoforge.loot.NeoForgeArchaeologyLoot.register();
+
         // Capture-chain hold tether (server-side reel-in for player-held mobs).
         NeoForge.EVENT_BUS.addListener(
             (ServerTickEvent.Post event) -> CaptureHoldManager.tick(event.getServer())

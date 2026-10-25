@@ -32,6 +32,14 @@ public class InfectionRegistry {
         INFECTIONS.clear();
     }
 
+    /**
+     * A copy of every loaded infection - read by the recipe viewers in single player, so infections added by data packs
+     * show too. ⚠ May be called from the client thread while the server reloads; the caller handles a failed copy.
+     */
+    public static List<Infection> all() {
+        return List.copyOf(INFECTIONS);
+    }
+
     public static void register(Infection infection) {
         INFECTIONS.add(infection);
     }
