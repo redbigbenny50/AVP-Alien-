@@ -346,7 +346,10 @@ public class AlienClient {
                         entry.headShield(),
                         name -> () -> new com.alien.client.render.item.XenomorphHeadShieldItemRenderer(model, texture)
                     );
-                registerBlockingProperty(entry.headShield().get());
+                // ⚠ Nov 1: NOT entry.headShield().get() here - on NeoForge this runs while mods are being CONSTRUCTED,
+                // before any item is registered, and resolving the holder crashed the game ("Trying to access unbound
+                // value: avp_alien:drone_head_shield"). Queued instead; see registerShieldBlockingProperties.
+                PENDING_BLOCKING_SHIELDS.add(entry.headShield());
             } else {
                 registerAsset(entry.headShield(), entry.shieldItemPath());
             }
@@ -378,6 +381,32 @@ public class AlienClient {
         MOD.registries().registerItemRenderer(AlienItems.ANCHOR, name -> AnchorItemRenderer::new);
         MOD.registries().registerItemRenderer(AlienItems.INHIBITOR, name -> InhibitorItemRenderer::new);
         MOD.registries().registerItemRenderer(AlienItems.TRACKER, name -> TrackerItemRenderer::new);
+        // Fabric: the items exist already, so the shields get their property now. NeoForge: not yet - a world join does
+        // it.
+        registerShieldBlockingProperties();
+    }
+
+    /** Head shields still waiting for their {@code blocking} property (their item was not registered yet). */
+    private static final java.util.List<BLibHolder<Item>> PENDING_BLOCKING_SHIELDS = new java.util.ArrayList<>();
+
+    /**
+     * Gives each queued head shield its {@code blocking} property once its item is registered; does nothing for the
+     * rest and nothing once all are done. Tried at the end of client init (on Fabric the items already exist) and again
+     * when a world is joined ({@code MixinClientLevel_ShieldBlockingProperty} - on NeoForge, long after registration).
+     * Both on the render thread: vanilla's property table is a plain map.
+     */
+    public static void registerShieldBlockingProperties() {
+        if (PENDING_BLOCKING_SHIELDS.isEmpty()) {
+            return;
+        }
+        var iterator = PENDING_BLOCKING_SHIELDS.iterator();
+        while (iterator.hasNext()) {
+            var holder = iterator.next();
+            if (holder.isBound()) {
+                registerBlockingProperty(holder.get());
+                iterator.remove();
+            }
+        }
     }
 
     /** Castes whose head shield has its own model ({@code geo/item/<caste>_head_shield.geo.json}). */

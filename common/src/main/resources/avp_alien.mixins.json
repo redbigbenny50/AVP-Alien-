@@ -50,6 +50,7 @@
     "client.MixinMinecraft_HostStruggle",
     "client.MixinMinecraft_WalkersShapes",
     "client.MixinMinecraft_ShieldAbility",
+    "client.MixinClientLevel_ShieldBlockingProperty",
     "client.MixinEntity_XenoVision",
     "client.MixinEntityRenderer_CaptureChainLeash",
     "client.MixinKeyboardInput_HuggerLock",
