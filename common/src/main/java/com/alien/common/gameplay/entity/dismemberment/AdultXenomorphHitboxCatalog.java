@@ -56,6 +56,8 @@ public final class AdultXenomorphHitboxCatalog {
                 StandardXenomorphLimbHitboxes.register(AlienResources.location(variantPrefix + model), model);
             }
         }
+        // Oct 31 - plated limbs turn aside listed melee weapons and projectiles too, not only bullets.
+        PlatedLimbImpacts.register();
     }
 
     static void registerSpawnOffsets() {

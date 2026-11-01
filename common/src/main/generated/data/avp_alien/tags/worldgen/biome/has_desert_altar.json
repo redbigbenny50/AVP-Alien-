@@ -12,6 +12,10 @@
     {
       "id": "ad_astra:venus_wastelands",
       "required": false
+    },
+    {
+      "id": "#c:is_desert",
+      "required": false
     }
   ]
 }

@@ -1,0 +1,15 @@
+{
+  "entityTypePredicate": "#avp_alien:nether_aliens",
+  "geneBonusDataEntries": [
+    {
+      "id": "avp_human:fire_resistance",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.08333333333333333
+    },
+    {
+      "id": "avp_human:cold_resistance",
+      "operation": "MULTIPLICATIVE",
+      "value": -0.0625
+    }
+  ]
+}

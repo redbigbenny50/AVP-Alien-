@@ -1,5 +1,5 @@
 {
-  "biomass": 15,
+  "biomass": 45,
   "conditions": [
     {
       "type": "max_entity_count_in_location",
@@ -14,5 +14,5 @@
     }
   ],
   "output_entity": "avp_alien:aberrant_predalien",
-  "population_biomass_cost_scale": 0.05
+  "population_biomass_cost_scale": 0.15000000000000002
 }

@@ -80,10 +80,21 @@ public final class CastePopulation {
 
     /** Count loaded xenomorphs plus reserve xenomorphs, matching the hive boss-bar source of truth. */
     public static int totalReliableXenomorphPopulation(HiveLocation location) {
+        // [stated] Oct 29: no capture method keeps a hive alive - a captured member (chain, lead, cord, net, carried
+        // off) is not counted, so a hive whose last free members are dead dies even with captives still loaded.
+        var captured = com.alien.common.gameplay.hive.location.HiveCaptives.capturedOf(location);
         var count = 0;
         for (var entry : location.loadedMembersByType().entrySet()) {
             if (entry.getKey().is(AlienEntityTypeTags.XENOMORPHS)) {
-                count += entry.getValue().size();
+                if (captured.isEmpty()) {
+                    count += entry.getValue().size();
+                } else {
+                    for (var id : entry.getValue()) {
+                        if (!captured.contains(id)) {
+                            count++;
+                        }
+                    }
+                }
             }
         }
         return count + location.localReserves().getReliableCountMatching(type -> type.is(AlienEntityTypeTags.XENOMORPHS));

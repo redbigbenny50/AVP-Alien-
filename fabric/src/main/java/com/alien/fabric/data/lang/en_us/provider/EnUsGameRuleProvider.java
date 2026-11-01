@@ -40,6 +40,13 @@ public class EnUsGameRuleProvider {
             "Hives may grow predaliens as part of their normal production. Requires AVP: Predator."
         );
 
+        var memberLocator = AlienGameRules.HIVE_MEMBER_LOCATOR.getDescriptionId();
+        builder.add(memberLocator, "Hive Member Locator");
+        builder.add(
+            memberLocator + ".description",
+            "When on, a hive down to its last 10 members has them outlined for players in its territory."
+        );
+
         var hiveSpawns = AlienGameRules.HIVE_BLOCKS_MOB_SPAWNS.getDescriptionId();
         builder.add(hiveSpawns, "Hives Block Mob Spawns");
         builder.add(

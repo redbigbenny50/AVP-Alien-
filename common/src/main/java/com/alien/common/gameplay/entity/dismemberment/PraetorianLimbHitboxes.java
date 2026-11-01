@@ -47,6 +47,12 @@ public final class PraetorianLimbHitboxes {
 
     private static final Map<Praetorian, CachedVolumes> SERVER_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
 
+    /**
+     * Oct 31 - the client's own cache. Entity equality is by network id, and in singleplayer a mob's client copy has
+     * the same id as the server one, so one shared map let each side read volumes the other side had worked out.
+     */
+    private static final Map<Praetorian, CachedVolumes> CLIENT_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
+
     private static final AnimatedGeoHitboxProfile PROFILE = AnimatedGeoHitboxProfile.load(
         "praetorian",
         Map.of(
@@ -87,13 +93,14 @@ public final class PraetorianLimbHitboxes {
 
     private static List<LimbHitboxVolume> serverVolumes(Praetorian praetorian) {
         var gameTime = praetorian.level().getGameTime();
-        var cached = SERVER_VOLUMES.get(praetorian);
+        var cache = praetorian.level().isClientSide ? CLIENT_VOLUMES : SERVER_VOLUMES;
+        var cached = cache.get(praetorian);
         if (cached != null && cached.gameTime() == gameTime) {
             return cached.volumes();
         }
 
         var volumes = List.copyOf(volumes(praetorian, SERVER_RENDER_POSE_LEAD_TICKS));
-        SERVER_VOLUMES.put(praetorian, new CachedVolumes(gameTime, volumes));
+        cache.put(praetorian, new CachedVolumes(gameTime, volumes));
         return volumes;
     }
 

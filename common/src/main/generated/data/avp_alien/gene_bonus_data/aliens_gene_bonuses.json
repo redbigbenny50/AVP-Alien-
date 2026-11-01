@@ -2,24 +2,34 @@
   "entityTypePredicate": "#avp_alien:aliens",
   "geneBonusDataEntries": [
     {
-      "id": "avp_human:acidic_blood",
-      "operation": "MULTIPLICATIVE",
-      "value": 0.34
-    },
-    {
       "id": "avp_human:acid_resistance",
       "operation": "MULTIPLICATIVE",
-      "value": 0.34
+      "value": 0.125
     },
     {
-      "id": "avp_human:intelligence",
-      "operation": "ADDITIVE",
-      "value": 15.0
+      "id": "avp_human:acidic_blood",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.125
     },
     {
-      "id": "avp_human:genetic_integrity",
+      "id": "avp_human:keen_senses",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.041666666666666664
+    },
+    {
+      "id": "avp_human:night_vision",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.08333333333333333
+    },
+    {
+      "id": "avp_human:regeneration",
       "operation": "ADDITIVE",
-      "value": -0.34
+      "value": 0.03125
+    },
+    {
+      "id": "avp_human:corrosive_damage",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.08333333333333333
     }
   ]
 }

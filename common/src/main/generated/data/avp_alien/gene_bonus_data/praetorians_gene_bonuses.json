@@ -1,0 +1,15 @@
+{
+  "entityTypePredicate": "#avp_alien:praetorians",
+  "geneBonusDataEntries": [
+    {
+      "id": "avp_human:armor_toughness",
+      "operation": "ADDITIVE",
+      "value": 1.0
+    },
+    {
+      "id": "avp_human:armor",
+      "operation": "ADDITIVE",
+      "value": 0.75
+    }
+  ]
+}

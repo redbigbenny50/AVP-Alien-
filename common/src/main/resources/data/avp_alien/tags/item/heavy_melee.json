@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:mace",
+    {
+      "id": "avp_predator:plasma_sword",
+      "required": false
+    },
+    {
+      "id": "avp_predator:battleaxe",
+      "required": false
+    },
+    {
+      "id": "avp_predator:combi_stick",
+      "required": false
+    }
+  ]
+}

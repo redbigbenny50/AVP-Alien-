@@ -1,0 +1,10 @@
+{
+  "entityTypePredicate": "#avp_alien:spitters",
+  "geneBonusDataEntries": [
+    {
+      "id": "avp_human:corrosive_damage",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.04166666666666667
+    }
+  ]
+}

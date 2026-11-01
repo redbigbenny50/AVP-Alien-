@@ -1,0 +1,10 @@
+{
+  "entityTypePredicate": "avp_alien:nether_boiler",
+  "geneBonusDataEntries": [
+    {
+      "id": "avp_human:acid_volatility",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.125
+    }
+  ]
+}

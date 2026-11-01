@@ -29,6 +29,12 @@ public final class DroneLimbHitboxes {
 
     private static final Map<Drone, CachedVolumes> SERVER_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
 
+    /**
+     * Oct 31 - the client's own cache. Entity equality is by network id, and in singleplayer a mob's client copy has
+     * the same id as the server one, so one shared map let each side read volumes the other side had worked out.
+     */
+    private static final Map<Drone, CachedVolumes> CLIENT_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
+
     private static final AnimatedGeoHitboxProfile PROFILE = AnimatedGeoHitboxProfile.load(
         "drone",
         Map.of(
@@ -60,12 +66,13 @@ public final class DroneLimbHitboxes {
 
     private static List<LimbHitboxVolume> serverVolumes(Drone drone) {
         var gameTime = drone.level().getGameTime();
-        var cached = SERVER_VOLUMES.get(drone);
+        var cache = drone.level().isClientSide ? CLIENT_VOLUMES : SERVER_VOLUMES;
+        var cached = cache.get(drone);
         if (cached != null && cached.gameTime() == gameTime) {
             return cached.volumes();
         }
         var volumes = List.copyOf(volumes(drone, 0.5D));
-        SERVER_VOLUMES.put(drone, new CachedVolumes(gameTime, volumes));
+        cache.put(drone, new CachedVolumes(gameTime, volumes));
         return volumes;
     }
 

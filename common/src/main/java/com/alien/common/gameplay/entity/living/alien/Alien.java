@@ -674,7 +674,9 @@ public abstract class Alien extends Monster implements DataUser {
             }
 
             var leaderId = locationAtPos.leadership().getLeaderIdOrNull();
-            if (leaderId != null) {
+            // [stated] Oct 25 - a bank draw takes the SEATED ROYAL'S genes from the bank path, once; skip the leader
+            // copy for it (see ReserveSpawnUtil.isSeatedRoyalGenesPending). Everything else keeps the leader copy.
+            if (leaderId != null && !ReserveSpawnUtil.isSeatedRoyalGenesPending()) {
                 var leaderEntity = level.getLevel().getEntity(leaderId);
                 if (leaderEntity instanceof Alien leaderAlien) {
                     var leaderGeneContainer = GeneManagerProxy.getOrCreate(leaderAlien);
@@ -777,6 +779,31 @@ public abstract class Alien extends Monster implements DataUser {
         return false;
     }
 
+    private void tickFertilityGene() {
+        if (
+            !(this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen)
+                && !(this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress)
+        ) {
+            return;
+        }
+
+        // Fertility speeds the lay cooldown up; the Sterile defect slows it to half speed.
+        var fertility = com.alien.compatibility.avp_human.AlienGeneEffects.fertility(this);
+        if (com.alien.compatibility.avp_human.AlienGeneEffects.sterile(this)) {
+            fertility -= 0.5;
+        }
+
+        if (fertility == 0) {
+            return;
+        }
+
+        if (this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen queen) {
+            queen.getQueenData().tickFertility(20.0 * fertility);
+        } else if (this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress empress) {
+            empress.getEmpressData().tickFertility(20.0 * fertility);
+        }
+    }
+
     @Override
     public void tick() {
         if (!level().isClientSide && ConvoyMemberTracker.discardStaleLoadedMember(this)) {
@@ -807,6 +834,12 @@ public abstract class Alien extends Monster implements DataUser {
             // Birth blood dries: counted down once a second (one sync a second while any is left, none after).
             if (tickCount % 20 == 0 && birthBloodTicks.get() > 0) {
                 birthBloodTicks.set(Math.max(0, birthBloodTicks.get() - 20));
+            }
+
+            // Fertility gene (avp_human): a queen's or empress's egg-lay cooldown runs faster, +100% at the cap.
+            // Checked once a second, so the cooldown gets 20 x the gene's value in extra ticks.
+            if (tickCount % 20 == 0) {
+                tickFertilityGene();
             }
         }
 
@@ -1410,10 +1443,11 @@ public abstract class Alien extends Monster implements DataUser {
         return fallDistance < 16 ? 0 : super.calculateFallDamage(fallDistance, damageMultiplier);
     }
 
-    // Max fall distance for pathfinding purposes.
+    // Max fall distance for pathfinding purposes. Oct 31 - 15, the deepest drop that still costs nothing
+    // (calculateFallDamage is 0 below 16): one more block of ledge a xeno can plan its own way down from.
     @Override
     public int getMaxFallDistance() {
-        return 14;
+        return 15;
     }
 
     @Override

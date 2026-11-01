@@ -1,0 +1,10 @@
+{
+  "entityTypePredicate": "#avp_alien:irradiated_aliens",
+  "geneBonusDataEntries": [
+    {
+      "id": "avp_human:radiation_resistance",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.125
+    }
+  ]
+}

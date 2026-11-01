@@ -166,38 +166,55 @@ public final class HiveStructureUpkeep {
             return;
         }
 
-        var iterator = cells.entrySet().iterator();
-        var repaired = 0;
+        // [stated] Oct 29: no more instant replacing. Broken cells are handed to HiveBreachRepair as loose jobs
+        // (grouped
+        // by chunk / 8 blocks, one 5-minute timer per group); a drone or runner within 4 blocks puts them back, and a
+        // hive that unloaded and comes back puts them back at once. budget now caps how many a finished crew restores
+        // per beat, so a big hole still seals visibly rather than snapping shut.
+        HiveBreachRepair.noteLooseCells(location, cells.keySet());
+        HiveBreachRepair.tickLoose(level, location, budget);
+    }
 
-        while (iterator.hasNext() && repaired < budget) {
-            var entry = iterator.next();
-            var pos = entry.getKey();
-
-            if (!level.isLoaded(pos)) {
-                continue; // Not our chunk right now - leave it for a pass when it is loaded.
+    /**
+     * Puts these broken cells back (a crew finished, or the hive came back from unloading). The same rules the instant
+     * path used: only into air or fluid, veins and webs dropped, suppressed so the hive does not flag its own repair.
+     * Returns the cells done; a cell not yet loaded stays flagged for later.
+     */
+    public static java.util.List<BlockPos> restoreCells(
+        ServerLevel level,
+        HiveLocation location,
+        java.util.Collection<BlockPos> wanted,
+        int budget
+    ) {
+        var flagged = location.flaggedBreachCells();
+        var done = new java.util.ArrayList<BlockPos>();
+        for (var pos : wanted) {
+            if (done.size() >= budget) {
+                break;
             }
-
-            iterator.remove();
-
-            // Oct 6 - veins and webs are no longer recorded as breaches (MixinBlockBehaviour_HiveBreachFlag); any
-            // queued before that change are dropped here rather than put back into the air.
-            if (entry.getValue().is(AlienBlockTags.RESIN_VEINS) || entry.getValue().is(AlienBlockTags.RESIN_WEBS)) {
+            var state = flagged.get(pos);
+            if (state == null) {
+                done.add(pos); // already gone from the record
                 continue;
             }
-
+            if (!level.isLoaded(pos)) {
+                continue;
+            }
+            flagged.remove(pos);
+            done.add(pos);
+            if (state.is(AlienBlockTags.RESIN_VEINS) || state.is(AlienBlockTags.RESIN_WEBS)) {
+                continue;
+            }
             var current = level.getBlockState(pos);
-
             if (!current.isAir() && current.getFluidState().isEmpty()) {
                 continue; // Someone filled it. Their block, their business.
             }
-
             HiveBuildSuppression.without(() -> {
-                level.setBlock(pos, entry.getValue(), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+                level.setBlock(pos, state, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
                 return null;
             });
-
-            repaired++;
         }
+        return done;
     }
 
     public static boolean restamp(ServerLevel level, HiveLocation location, ChunkPos originChunk, HiveLocation.BuiltPlacement placement) {

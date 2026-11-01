@@ -1,0 +1,10 @@
+{
+  "entityTypePredicate": "#avp_alien:runners",
+  "geneBonusDataEntries": [
+    {
+      "id": "avp_human:move_speed",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.03333333333333333
+    }
+  ]
+}

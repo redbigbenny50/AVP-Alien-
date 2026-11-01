@@ -20,15 +20,20 @@ public class AlienBiomeTagProvider extends FabricTagProvider<Biome> {
 
     @Override
     protected void addTags(HolderLookup.Provider wrapperLookup) {
+        // [stated] Oct 28 - each altar also takes its biome family's shared "c" convention tag, which biome mods
+        // (Terralith and others) add their own badlands / desert / jungle biomes to. Optional, so nothing breaks
+        // without it.
         getOrCreateTagBuilder(AlienBiomeTags.HAS_BADLANDS_ALTAR)
-            .add(Biomes.BADLANDS);
+            .add(Biomes.BADLANDS)
+            .addOptionalTag(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c", "is_badlands"));
 
         getOrCreateTagBuilder(AlienBiomeTags.HAS_DESERT_ALTAR)
             .add(Biomes.DESERT)
             // Ad Astra. Folded in from the community avp_ad_astra datapack, Sep 22.
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "martian_wastelands"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "martian_canyon_creek"))
-            .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "venus_wastelands"));
+            .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "venus_wastelands"))
+            .addOptionalTag(ResourceLocation.fromNamespaceAndPath("c", "is_desert"));
 
         getOrCreateTagBuilder(AlienBiomeTags.HAS_DEEPSLATE_ALTAR)
             .addOptionalTag(BiomeTags.IS_OVERWORLD);
@@ -36,7 +41,8 @@ public class AlienBiomeTagProvider extends FabricTagProvider<Biome> {
         getOrCreateTagBuilder(AlienBiomeTags.HAS_JUNGLE_ALTAR)
             .add(Biomes.JUNGLE)
             .add(Biomes.BAMBOO_JUNGLE)
-            .add(Biomes.SPARSE_JUNGLE);
+            .add(Biomes.SPARSE_JUNGLE)
+            .addOptionalTag(ResourceLocation.fromNamespaceAndPath("c", "is_jungle"));
 
         getOrCreateTagBuilder(AlienBiomeTags.HAS_NETHER_ALTAR)
             .add(Biomes.NETHER_WASTES)

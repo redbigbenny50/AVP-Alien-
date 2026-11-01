@@ -919,6 +919,10 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             breakRaidContainmentTargets();
             shoulderThroughObstructions();
             jumpShortWallTowardTarget();
+            // Oct 31 - a xeno outside every hive claim that is stranded on a ledge or wedged in a block is moved the
+            // few
+            // blocks it could not manage. Hive members inside a claim are handled by the hive's own sweep.
+            com.alien.common.gameplay.hive.economy.StrandedMemberRecovery.tickWild(this);
         }
 
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "xeno.obstacles", perfLap);

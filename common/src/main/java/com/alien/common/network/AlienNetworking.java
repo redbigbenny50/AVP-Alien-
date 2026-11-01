@@ -57,6 +57,12 @@ public final class AlienNetworking {
         );
         registry.registerPacketDirection(
             new PacketDirection.S2C<>(
+                com.alien.common.network.payload.S2CLastMembersPayload.TYPE,
+                com.alien.common.network.payload.S2CLastMembersPayload.CODEC
+            )
+        );
+        registry.registerPacketDirection(
+            new PacketDirection.S2C<>(
                 com.alien.common.network.payload.S2CHiveConfigSnapshotPayload.TYPE,
                 com.alien.common.network.payload.S2CHiveConfigSnapshotPayload.CODEC
             )
@@ -115,6 +121,14 @@ public final class AlienNetworking {
                 C2SHostStruggleMashPayload.TYPE,
                 C2SHostStruggleMashPayload.CODEC,
                 HostStruggleMashHandler::handle
+            )
+        );
+        // [stated] Oct 29: a dying hive's last members, outlined for players in its territory.
+        registry.registerPacketHandler(
+            new NetworkHandler.FromServer<>(
+                com.alien.common.network.payload.S2CLastMembersPayload.TYPE,
+                com.alien.common.network.payload.S2CLastMembersPayload.CODEC,
+                (payload, player) -> com.alien.common.gameplay.hive.defense.ClientLastMembers.accept(payload.ids())
             )
         );
         registry.registerPacketHandler(

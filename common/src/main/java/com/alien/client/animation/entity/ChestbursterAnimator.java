@@ -1,11 +1,13 @@
 package com.alien.client.animation.entity;
 
 import com.alien.AlienResources;
+import com.alien.client.animation.AzAlienTailPhysics;
 import com.alien.common.gameplay.entity.living.alien.chestburster.Chestburster;
 import com.alien.common.gameplay.entity.living.alien.chestburster.ChestbursterAnimationRefs;
 import com.alien.common.util.AzAlienHeadAnimationUtil;
 import com.blib.api.client.animation.v1.animator.AzAnimatorConfig;
 import com.blib.api.client.animation.v1.animator.AzEntityAnimator;
+import com.blib.api.client.animation.v1.pose.AzPoseModifierRegistry;
 import com.blib.api.client.animation.v1.track.AzAnimationTrack;
 import com.blib.api.client.animation.v1.track.AzAnimationTrackContainer;
 import net.minecraft.resources.ResourceLocation;
@@ -38,13 +40,24 @@ public class ChestbursterAnimator extends AzEntityAnimator<Chestburster> {
         return ANIMATION;
     }
 
+    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    @Override
+    protected void registerPoseModifiers(AzPoseModifierRegistry<Chestburster> modifiers) {
+        AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.CHESTBURSTER);
+    }
+
     @Override
     public void setCustomAnimations(Chestburster animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
 
         // [stated] Oct 19 - the chestburster cocoon replaces the adolescent: while cocooning it plays the cocoon
         // clips instead of its idle / slither, and does not turn its head to look at things.
-        if (com.alien.client.animation.entity.cocoon.ChestbursterCocoonAnimations.run(animatable, partialTicks)) {
+        var posedByClip = com.alien.client.animation.entity.cocoon.ChestbursterCocoonAnimations.run(animatable, partialTicks);
+
+        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        AzAlienTailPhysics.update(context(), animatable, posedByClip);
+
+        if (posedByClip) {
             return;
         }
 

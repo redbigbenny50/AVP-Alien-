@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "avp_predator:plasma_shuriken",
+      "required": false
+    },
+    {
+      "id": "avp_predator:smart_disc",
+      "required": false
+    },
+    {
+      "id": "avp_predator:combi_stick",
+      "required": false
+    },
+    {
+      "id": "avp_predator:plasma_bolt_arrow",
+      "required": false
+    }
+  ]
+}

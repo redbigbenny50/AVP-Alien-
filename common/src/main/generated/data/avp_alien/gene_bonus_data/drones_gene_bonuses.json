@@ -1,0 +1,10 @@
+{
+  "entityTypePredicate": "#avp_alien:drones",
+  "geneBonusDataEntries": [
+    {
+      "id": "avp_human:stealth",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.08333333333333333
+    }
+  ]
+}

@@ -317,7 +317,14 @@ public final class HiveLoadedSpawner {
         }
 
         var bankBefore = location.localReserves().getCount();
-        var entity = type.spawn(level, pos, spawnType);
+        // The seated royal's genes are applied below; tell finalizeSpawn not to add the leader's on top.
+        Entity entity;
+        ReserveSpawnUtil.setSeatedRoyalGenesPending(true);
+        try {
+            entity = type.spawn(level, pos, spawnType);
+        } finally {
+            ReserveSpawnUtil.setSeatedRoyalGenesPending(false);
+        }
         if (entity == null) {
             return null;
         }

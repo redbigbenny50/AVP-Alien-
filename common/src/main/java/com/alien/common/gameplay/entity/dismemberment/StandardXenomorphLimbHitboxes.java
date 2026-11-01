@@ -27,6 +27,12 @@ public final class StandardXenomorphLimbHitboxes {
 
     private static final Map<Xenomorph, CachedVolumes> SERVER_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
 
+    /**
+     * Oct 31 - the client's own cache. Entity equality is by network id, and in singleplayer a mob's client copy has
+     * the same id as the server one, so one shared map let each side read volumes the other side had worked out.
+     */
+    private static final Map<Xenomorph, CachedVolumes> CLIENT_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
+
     static void register(ResourceLocation entityTypeId, String modelName) {
         var profile = PROFILES.computeIfAbsent(modelName, StandardXenomorphLimbHitboxes::profile);
         LimbHitboxRegistry.register(
@@ -37,12 +43,13 @@ public final class StandardXenomorphLimbHitboxes {
 
     private static List<LimbHitboxVolume> serverVolumes(Xenomorph xenomorph, AnimatedGeoHitboxProfile profile) {
         var gameTime = xenomorph.level().getGameTime();
-        var cached = SERVER_VOLUMES.get(xenomorph);
+        var cache = xenomorph.level().isClientSide ? CLIENT_VOLUMES : SERVER_VOLUMES;
+        var cached = cache.get(xenomorph);
         if (cached != null && cached.gameTime() == gameTime && cached.profile() == profile) {
             return cached.volumes();
         }
         var volumes = List.copyOf(volumes(xenomorph, profile, 0.5D));
-        SERVER_VOLUMES.put(xenomorph, new CachedVolumes(gameTime, profile, volumes));
+        cache.put(xenomorph, new CachedVolumes(gameTime, profile, volumes));
         return volumes;
     }
 

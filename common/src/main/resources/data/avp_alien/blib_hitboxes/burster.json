@@ -1,0 +1,10 @@
+{
+  "limbs": {
+    "head": {
+      "damage_multiplier": 2.0,
+      "limb_damage_multiplier": 0.0,
+      "sever_damage": 0.0,
+      "padding": 0.08
+    }
+  }
+}

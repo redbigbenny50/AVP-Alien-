@@ -103,6 +103,19 @@ public final class AlienGameRules {
      * attempt, so it takes effect at once.
      * </p>
      */
+       /**
+        * [stated] Oct 30: "add a gamerule for the tracking remaining hive members have that be on by default. Something
+        * like hivememberlocator." ON: a hive down to its last 10 members outlines them for players in its territory
+        * ({@code LastMembersBeacon}). OFF: no outline - the bank still empties through the vents at 10 or fewer,
+        * because that is what lets a dying hive actually die. Read once a second, so it takes effect at once.
+        */
+    public static final GameRules.Key<GameRules.BooleanValue> HIVE_MEMBER_LOCATOR =
+        MixinGameRulesAccessor.avp_alien$register(
+            "hiveMemberLocator",
+            GameRules.Category.MOBS,
+            MixinGameRulesBooleanValueAccessor.avp_alien$create(true, (server, value) -> {})
+        );
+
     public static final GameRules.Key<GameRules.BooleanValue> HIVE_BLOCKS_MOB_SPAWNS =
         MixinGameRulesAccessor.avp_alien$register(
             "hiveBlocksMobSpawns",

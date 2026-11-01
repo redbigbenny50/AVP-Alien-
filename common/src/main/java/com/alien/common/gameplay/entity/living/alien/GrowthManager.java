@@ -80,6 +80,9 @@ public class GrowthManager implements NBTSerializable {
 
     private boolean readyToGrow;
 
+    /** Fractional growth carried between ticks by the Accelerated Growth gene. Not saved: at most one tick. */
+    private double acceleratedGrowthProgress;
+
     private @Nullable GrowthStage activeRequirementGrowthStage;
 
     public GrowthManager(Alien entity) {
@@ -234,6 +237,15 @@ public class GrowthManager implements NBTSerializable {
 
     private void tickTimeBasedGrowth(GrowthStage stage) {
         this.growthTimeInTicks++;
+
+        // Accelerated Growth gene (avp_human): +100% growth speed at the cap; a weakness carrier grows slower.
+        var growthGene = com.alien.compatibility.avp_human.AlienGeneEffects.acceleratedGrowth(entity);
+        if (growthGene != 0) {
+            acceleratedGrowthProgress += Math.max(-0.9, growthGene);
+            var whole = (int) acceleratedGrowthProgress;
+            acceleratedGrowthProgress -= whole;
+            this.growthTimeInTicks = Math.max(0, growthTimeInTicks + whole);
+        }
 
         if (growthTimeInTicks >= stage.growthTimeInTicks()) {
             this.readyToGrow = true;

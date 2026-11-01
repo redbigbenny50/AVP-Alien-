@@ -720,8 +720,35 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
                 return InteractionResult.SUCCESS;
             }
 
+            // [stated] Oct 30: a rooted egg "needs shears unless player has shears in inventory" - with shears anywhere
+            // in
+            // the inventory, the one crouch-pickup cuts it loose AND picks it up (the shears take their usual 1
+            // damage).
+            // Without shears it still refuses, and says why. A tied egg is left to the normal shears-in-hand untie.
+            if (isRooted.get() && !isTied() && player.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+                var shears = EggCarrying.shearsInInventory(player);
+                if (!shears.isEmpty()) {
+                    shear(SoundSource.PLAYERS);
+                    gameEvent(GameEvent.SHEAR, player);
+                    shears.hurtAndBreak(
+                        1,
+                        serverLevel,
+                        player instanceof net.minecraft.server.level.ServerPlayer serverPlayer ? serverPlayer : null,
+                        item -> {}
+                    );
+                }
+            }
+
             if (EggCarrying.canPickUp(player, this)) {
                 EggCarrying.pickUp(player, this);
+                return InteractionResult.SUCCESS;
+            }
+
+            // Field report Oct 28: "can't pick up eggs no matter what" - most eggs in the world are ROOTED (spawned,
+            // laid on resin, placed by a hive), and a refused pickup said nothing. Now it says why.
+            var reason = EggCarrying.whyNot(player, this);
+            if (reason != null) {
+                player.displayClientMessage(reason, true);
                 return InteractionResult.SUCCESS;
             }
         }

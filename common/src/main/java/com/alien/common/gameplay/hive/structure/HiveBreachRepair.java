@@ -50,7 +50,8 @@ public final class HiveBreachRepair {
     private static final int REPAIR_WORK_TICKS = 200;
 
     /** How close a worker must stand to a damaged cell to count as working (and to wear the dig gait). */
-    private static final double WORK_RANGE_SQUARED = 4.5 * 4.5;
+    /** [stated] Oct 29: a drone or runner within 4 blocks of the hole does the repair. */
+    private static final double WORK_RANGE_SQUARED = 4.0 * 4.0;
 
     private static final double STEER_SPEED = 1.0;
 
@@ -113,6 +114,14 @@ public final class HiveBreachRepair {
 
     /** Active jobs per location, keyed by piece origin. Weakly held - a dead location takes its jobs with it. */
     private static final Map<HiveLocation, Map<ChunkPos, RepairJob>> JOBS = new WeakHashMap<>();
+
+    /**
+     * [stated] Oct 29: corridor and wall cells broken outside any piece used to be put back instantly by the loose-cell
+     * pass. They are jobs now too, grouped like the timers (same chunk / within 8 blocks), keyed by a running number.
+     */
+    private static final Map<HiveLocation, Map<Integer, RepairJob>> LOOSE_JOBS = new WeakHashMap<>();
+
+    private static int nextLooseJob;
 
     /** Game time each piece was last successfully re-stamped, so a wound cannot be re-taken the moment it heals. */
     private static final Map<HiveLocation, Map<ChunkPos, Long>> LAST_REPAIRED = new WeakHashMap<>();
@@ -184,37 +193,105 @@ public final class HiveBreachRepair {
         return jobs != null && jobs.containsKey(originChunk);
     }
 
-    /** Drives every open job for this location: recruit, steer, animate, and re-stamp on completion. */
+    /** Drives every open piece job for this location: recruit, steer, animate, and re-stamp on completion. */
     public static void tick(ServerLevel level, HiveLocation location) {
-        var jobs = JOBS.get(location);
+        tickJobs(level, location, JOBS.get(location), false, Integer.MAX_VALUE);
+    }
+
+    /** Drives the loose (corridor / wall) jobs; {@code budget} caps the cells a finished crew restores per beat. */
+    public static void tickLoose(ServerLevel level, HiveLocation location, int budget) {
+        tickJobs(level, location, LOOSE_JOBS.get(location), true, budget);
+    }
+
+    /** Files broken loose cells into jobs: a cell joins a job in the same chunk or within 8 blocks, else starts one. */
+    public static void noteLooseCells(HiveLocation location, java.util.Collection<BlockPos> flagged) {
+        var jobs = LOOSE_JOBS.computeIfAbsent(location, key -> new HashMap<>());
+        var assigned = new java.util.HashSet<BlockPos>();
+        for (var job : jobs.values()) {
+            assigned.addAll(job.breachCells);
+        }
+        for (var cell : flagged) {
+            if (assigned.contains(cell)) {
+                continue;
+            }
+            RepairJob home = null;
+            for (var job : jobs.values()) {
+                for (var other : job.breachCells) {
+                    if (
+                        ChunkPos.asLong(other) == ChunkPos.asLong(cell) || other.distSqr(cell) <= HiveRepairRules.GROUP_RANGE
+                            * HiveRepairRules.GROUP_RANGE
+                    ) {
+                        home = job;
+                        break;
+                    }
+                }
+                if (home != null) {
+                    break;
+                }
+            }
+            if (home == null) {
+                home = new RepairJob(new ArrayList<>());
+                jobs.put(nextLooseJob++, home);
+            }
+            home.breachCells.add(cell.immutable());
+            assigned.add(cell);
+        }
+    }
+
+    private static <K> void tickJobs(ServerLevel level, HiveLocation location, Map<K, RepairJob> jobs, boolean loose, int budget) {
         if (jobs == null || jobs.isEmpty()) {
             return;
         }
+        var now = level.getGameTime();
         for (var iterator = jobs.entrySet().iterator(); iterator.hasNext();) {
             var entry = iterator.next();
-            var origin = entry.getKey();
             var job = entry.getValue();
-            var placement = location.builtPlacements().get(origin);
-            if (placement == null || job.breachCells.isEmpty()) {
+            ChunkPos origin = null;
+            HiveLocation.BuiltPlacement placement = null;
+            if (!loose) {
+                origin = (ChunkPos) entry.getKey();
+                placement = location.builtPlacements().get(origin);
+                if (placement == null || job.breachCells.isEmpty()) {
+                    releaseAll(level, job);
+                    iterator.remove(); // piece gone from the record - nothing to repair
+                    continue;
+                }
+            } else if (job.breachCells.isEmpty()) {
                 releaseAll(level, job);
-                iterator.remove(); // piece gone from the record - nothing to repair
+                iterator.remove();
                 continue;
             }
-            if (!chunksLoaded(level, origin)) {
+            var loaded = loose ? level.isLoaded(job.breachCells.get(0)) : chunksLoaded(level, origin);
+            if (!loaded) {
                 if (++job.deadBeats >= MAX_DEAD_BEATS) {
                     releaseAll(level, job);
-                    iterator.remove(); // wandered out of the loaded world; upkeep re-detects on return
+                    iterator.remove(); // wandered out of the loaded world; re-detected / re-filed on return
                 }
                 continue;
             }
             job.deadBeats = 0;
 
-            // ⚠ DO NOT SEND A CREW WHILE A PLAYER IS STOOD IN THE HOLE.
-            // [stated] "the repair shouldnt happen when a player is still nearby only because they can use that as a
-            // trap to keep feeding workers and shoot them when they appear." The breach stays FLAGGED and the job
-            // stays ALIVE - deadBeats is deliberately not advanced here, so camping the hole postpones the repair
-            // rather than cancelling it. Any crew already dispatched is recalled so it is not fed in piecemeal.
-            if (playerHolding(level, job)) {
+            // [stated] Oct 29: "If the hive unloads the repairs can be instant without a drone needed as the player has
+            // left." Coming back from unloaded, everything pending is put back on the spot.
+            if (HiveRepairRules.isInstant(location, now)) {
+                releaseAll(level, job);
+                if (complete(level, location, job, loose, origin, placement, budget)) {
+                    iterator.remove();
+                }
+                continue;
+            }
+
+            // [stated] Oct 29: a 5-minute wait first, one timer per group of nearby breaks, from the first break.
+            if (!HiveRepairRules.timerDone(location, job.breachCells, now)) {
+                releaseAll(level, job);
+                continue;
+            }
+
+            // ⚠ DO NOT SEND A CREW WHILE A PLAYER IS IN THE HOLE'S CHUNK ([stated] Oct 29: workers go "if a player isnt
+            // in
+            // that chunk if the hives fighting"), nor while one is farming the breach from close by ([stated] earlier:
+            // "they can use that as a trap to keep feeding workers"). The job stays alive; the repair is postponed.
+            if (HiveRepairRules.playerInChunkOf(level, job.breachCells) || playerHolding(level, job)) {
                 releaseAll(level, job);
                 continue;
             }
@@ -247,10 +324,9 @@ public final class HiveBreachRepair {
                         worker.carveDigMode().set(0);
                     }
                     if (drone.getNavigation().isDone()) {
-                        // Take a duct first if one shortens the trip. A repair crew used to WALK the whole hive, which
-                        // on a finished one is slow enough to look broken - egg haulers have been ducting all along.
-                        // ONE ride per worker per breach (job.ducted): the leg is a shortcut, not a way to teleport a
-                        // drone onto the wall it is supposed to walk up to.
+                        // Take a duct first if one shortens the trip (ONE ride per worker per breach - a shortcut, not
+                        // a
+                        // way to teleport a drone onto the wall it is supposed to walk up to).
                         if (!job.ducted.contains(id)) {
                             job.ducted.add(id);
                             var leg = HiveVents.planInteriorLeg(drone, cell, false);
@@ -268,21 +344,43 @@ public final class HiveBreachRepair {
             }
             if (job.workTicksDone >= REPAIR_WORK_TICKS) {
                 releaseAll(level, job);
-                iterator.remove();
-                if (HiveStructureUpkeep.restamp(level, location, origin, placement)) {
-                    // Stamp the cooldown BEFORE logging, and only on a stamp that actually landed: a re-stamp that
-                    // bailed (chunks gone, template missing) has repaired nothing and must not buy quiet time.
-                    LAST_REPAIRED
-                        .computeIfAbsent(location, key -> new HashMap<>())
-                        .put(origin, level.getGameTime());
-                    com.alien.Alien.LOGGER.info(
-                        "Hive: breach at {} repaired by drone crew for location {}",
-                        origin,
-                        location.id()
-                    );
+                if (complete(level, location, job, loose, origin, placement, budget)) {
+                    iterator.remove();
                 }
             }
         }
+    }
+
+    /**
+     * Puts the job's damage back. True when the job is finished (a loose job may need more beats to restore every
+     * cell).
+     */
+    private static boolean complete(
+        ServerLevel level,
+        HiveLocation location,
+        RepairJob job,
+        boolean loose,
+        ChunkPos origin,
+        HiveLocation.BuiltPlacement placement,
+        int budget
+    ) {
+        if (loose) {
+            var done = HiveStructureUpkeep.restoreCells(level, location, new ArrayList<>(job.breachCells), budget);
+            job.breachCells.removeAll(done);
+            HiveRepairRules.forget(location, done);
+            return job.breachCells.isEmpty();
+        }
+        var cells = new ArrayList<>(job.breachCells);
+        if (HiveStructureUpkeep.restamp(level, location, origin, placement)) {
+            // Stamp the cooldown BEFORE logging, and only on a stamp that actually landed: a re-stamp that bailed
+            // (chunks gone, template missing) has repaired nothing and must not buy quiet time.
+            LAST_REPAIRED
+                .computeIfAbsent(location, key -> new HashMap<>())
+                .put(origin, level.getGameTime());
+            HiveRepairRules.forget(location, cells);
+            com.alien.Alien.LOGGER.info("Hive: breach at {} repaired for location {}", origin, location.id());
+        }
+        return true;
     }
 
     /** Tops the crew up to size from free drones/runners - the carve crews' freedom rules, minus the site coupling. */
@@ -300,12 +398,19 @@ public final class HiveBreachRepair {
      * </p>
      */
     public static boolean isOnRepairCrew(UUID droneId) {
-        if (JOBS.isEmpty()) {
+        if (JOBS.isEmpty() && LOOSE_JOBS.isEmpty()) {
             return false;
         }
 
         for (var byChunk : JOBS.values()) {
             for (var job : byChunk.values()) {
+                if (job.workers.contains(droneId)) {
+                    return true;
+                }
+            }
+        }
+        for (var byId : LOOSE_JOBS.values()) {
+            for (var job : byId.values()) {
                 if (job.workers.contains(droneId)) {
                     return true;
                 }

@@ -6,6 +6,7 @@ import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienGameRules;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.alien.common.registry.key.AlienDamageTypeKeys;
+import com.alien.common.registry.tag.AlienEntityTypeTags;
 import com.alien.common.registry.tag.AlienMobEffectTags;
 import com.alien.compatibility.avp_human.AVPHuman;
 import com.alien.compatibility.avp_human.GeneContainerProxy;
@@ -83,6 +84,20 @@ public class AlienEmbryoUtil {
         }
 
         host.incrementEmbryoGrowthTimeInTicks();
+
+        // Rapid Gestation gene (from the line the facehugger carried in): embryo time * (1 - gene), so the clock runs
+        // 1 / (1 - gene) times as fast - half the time at the cap. Fractions roll as a chance so no state is needed.
+        var gestation = Math.min(com.alien.compatibility.avp_human.AlienGeneEffects.rapidGestation(host), 0.9);
+        if (gestation > 0) {
+            var extra = 1.0 / (1.0 - gestation) - 1.0;
+            var whole = (int) extra;
+            if (hostEntity.getRandom().nextDouble() < extra - whole) {
+                whole++;
+            }
+            if (whole > 0) {
+                host.setEmbryoGrowthTimeInTicks(host.getEmbryoGrowthTimeInTicks() + whole);
+            }
+        }
 
         var burstTimeInTicks = BURST_TIME_IN_TICKS;
         if (host.getEmbryoGrowthTimeInTicks() <= burstTimeInTicks) {
@@ -208,11 +223,22 @@ public class AlienEmbryoUtil {
         if (embryo instanceof Alien alien) {
             if (AVPHuman.MOD.isLoaded()) {
                 if (host.getOrCreateParasiteGeneContainer() instanceof GeneContainerProxy.Wrapper(var geneContainer)) {
+                    // [stated] Oct 27 - the burster takes 50% of its host's stats, 75% from a royal facehugger; the
+                    // facehugger's own line passes in full. The host's integrity carries over as it is, but the
+                    // facehugging itself adds no integrity cost (only a syringe injection does).
+                    var hostShare = alien.getType().is(AlienEntityTypeTags.ROYAL_ALIENS)
+                        ? EmbryoUtil.HOST_SHARE_ROYAL
+                        : EmbryoUtil.HOST_SHARE_NORMAL;
+                    var hostGenes = hostEntity instanceof GeneCarrier hostCarrier
+                        ? hostCarrier.getOrCreateGeneManager().getGeneContainer()
+                        : null;
+
                     EmbryoUtil.applyGenesToEmbryo(
                         hostEntity.getType(),
                         geneContainer,
                         (GeneCarrier) alien,
-                        true
+                        hostShare,
+                        hostGenes
                     );
                 }
             }

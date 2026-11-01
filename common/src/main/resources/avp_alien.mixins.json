@@ -54,7 +54,9 @@
     "client.MixinEntityRenderer_CaptureChainLeash",
     "client.MixinKeyboardInput_HuggerLock",
     "client.MixinAzEntityModelRenderer_ResonanceTilt",
-    "client.MixinHumanoidModel_EggCarryPose"
+    "client.MixinHumanoidModel_EggCarryPose",
+    "client.MixinEntity_LastMembersGlow",
+    "client.ItemPropertiesInvoker"
   ],
   "server": [],
   "injectors": {

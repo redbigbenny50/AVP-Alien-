@@ -1,6 +1,7 @@
 package com.alien.client.animation.entity;
 
 import com.alien.AlienResources;
+import com.alien.client.animation.AzAlienTailPhysics;
 import com.alien.client.animation.entity.cocoon.CocoonAnimationStateTracker;
 import com.alien.common.gameplay.entity.dismemberment.AdultXenomorphHitboxCatalog;
 import com.alien.common.gameplay.entity.living.alien.adolescent.AdolescentAnimationRefs;
@@ -9,6 +10,7 @@ import com.alien.common.util.AzAlienAnimationUtil;
 import com.alien.common.util.AzAlienHeadAnimationUtil;
 import com.blib.api.client.animation.v1.animator.AzAnimatorConfig;
 import com.blib.api.client.animation.v1.animator.AzEntityAnimator;
+import com.blib.api.client.animation.v1.pose.AzPoseModifierRegistry;
 import com.blib.api.client.animation.v1.track.AzAnimationTrack;
 import com.blib.api.client.animation.v1.track.AzAnimationTrackContainer;
 import net.minecraft.resources.ResourceLocation;
@@ -83,12 +85,23 @@ public class PredalienAdolescentAnimator extends AzEntityAnimator<PredalienAdole
         return ANIMATION;
     }
 
+    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    @Override
+    protected void registerPoseModifiers(AzPoseModifierRegistry<PredalienAdolescent> modifiers) {
+        AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.JUVENILE);
+    }
+
     @Override
     public void setCustomAnimations(PredalienAdolescent animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
 
         // Ahead of everything: a molting adolescent is doing nothing else.
-        if (cocoonAnimationStateTracker.run(animatable)) {
+        var posedByClip = cocoonAnimationStateTracker.run(animatable);
+
+        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        AzAlienTailPhysics.update(context(), animatable, posedByClip);
+
+        if (posedByClip) {
             return;
         }
 

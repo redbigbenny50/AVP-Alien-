@@ -40,8 +40,14 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
 
     private static final int SPITTER_BIOMASS = 15;
 
-    /** Same price as a spitter: a predalien is egg-born the same way, not a promotion. */
-    private static final int PREDALIEN_BIOMASS = 15;
+    /**
+     * [stated] Oct 29: "still one egg but triple the other cost" - three times a spitter's biomass (15), and three
+     * times the population cost scale below, so the price still climbs with the hive's size, three times as steeply.
+     * The egg stays one ovomorph.
+     */
+    private static final int PREDALIEN_BIOMASS = 45;
+
+    private static final int PREDALIEN_COST_MULTIPLIER = 3;
 
     // ---- Pool caps. All of these sit OUTSIDE the hive member cap.
     private static final int SPITTER_CAP = 60;
@@ -198,7 +204,7 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
             new HiveUnitPurchase(
                 entities.predalien(),
                 PREDALIEN_BIOMASS,
-                POPULATION_BIOMASS_COST_SCALE,
+                POPULATION_BIOMASS_COST_SCALE * PREDALIEN_COST_MULTIPLIER,
                 0,
                 0,
                 List.of(input(entities.ovomorph())),

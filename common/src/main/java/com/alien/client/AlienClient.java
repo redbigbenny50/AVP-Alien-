@@ -334,7 +334,22 @@ public class AlienClient {
     private static void registerItemRenderers() {
         AlienXenomorphHeadItems.ALL.forEach(entry -> {
             registerAsset(entry.head(), entry.itemPath());
-            registerAsset(entry.headShield(), entry.shieldItemPath());
+
+            // Nov 1 - castes whose shield has its own Blockbench model use AzItemRenderer, so the held and blocking
+            // positions authored in Blockbench are what the game shows. The rest stay on the geo-bone templates until
+            // their models are made.
+            if (OWN_MODEL_SHIELDS.contains(entry.modelPath())) {
+                var model = entry.modelPath();
+                var texture = entry.texturePath();
+                MOD.registries()
+                    .registerItemRenderer(
+                        entry.headShield(),
+                        name -> () -> new com.alien.client.render.item.XenomorphHeadShieldItemRenderer(model, texture)
+                    );
+                registerBlockingProperty(entry.headShield().get());
+            } else {
+                registerAsset(entry.headShield(), entry.shieldItemPath());
+            }
         });
         registerAsset(AlienItems.JELLY_VAT, "jelly_vat");
 
@@ -363,6 +378,21 @@ public class AlienClient {
         MOD.registries().registerItemRenderer(AlienItems.ANCHOR, name -> AnchorItemRenderer::new);
         MOD.registries().registerItemRenderer(AlienItems.INHIBITOR, name -> InhibitorItemRenderer::new);
         MOD.registries().registerItemRenderer(AlienItems.TRACKER, name -> TrackerItemRenderer::new);
+    }
+
+    /** Castes whose head shield has its own model ({@code geo/item/<caste>_head_shield.geo.json}). */
+    private static final java.util.Set<String> OWN_MODEL_SHIELDS = java.util.Set.of("drone");
+
+    /**
+     * The same {@code blocking} item property vanilla gives its shield: 1 while this exact stack is being used, which
+     * switches the item model to its {@code _blocking} model through the model's {@code overrides}.
+     */
+    private static void registerBlockingProperty(Item item) {
+        com.alien.mixin.client.ItemPropertiesInvoker.avp_alien$register(
+            item,
+            net.minecraft.resources.ResourceLocation.withDefaultNamespace("blocking"),
+            (stack, level, entity, seed) -> entity != null && entity.isUsingItem() && entity.getUseItem() == stack ? 1.0F : 0.0F
+        );
     }
 
     private static void registerAsset(BLibHolder<Item> holder, String configPath) {

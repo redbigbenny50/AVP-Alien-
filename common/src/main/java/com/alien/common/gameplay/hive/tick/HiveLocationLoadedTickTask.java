@@ -141,6 +141,15 @@ public final class HiveLocationLoadedTickTask {
         // unchanged: each job still runs exactly once per interval per hive. ⚠ Only the GATES use cadenceTick; anything
         // that is handed a time value still gets the real currentTick.
         var cadenceTick = currentTick + Math.floorMod(location.id().hashCode(), 7200);
+
+        // [stated] Oct 29 - a gap in this tick means the hive was unloaded: pending repairs then finish at once.
+        com.alien.common.gameplay.hive.structure.HiveRepairRules.noteLoadedTick(location, currentTick);
+        // [stated] Oct 29 - captured members stop counting (re-read once a second), and a hive down to 10 or fewer lets
+        // its bank out and outlines its last members for everyone in its territory.
+        if (cadenceTick % 20 == 0) {
+            com.alien.common.gameplay.hive.location.HiveCaptives.refresh(serverLevel, location);
+            com.alien.common.gameplay.hive.defense.LastMembersBeacon.tick(serverLevel, location);
+        }
         // 🚨 SAFETY NET FOR DORMANT VENTS. A vent that fails to resolve its hive five times stops ticking entirely and
         // can only be woken by HiveLocationClaims.claim - so a vent that went dormant during a startup race, while the
         // location registry was still loading, would stay dead FOREVER on a mature hive that has stopped claiming.

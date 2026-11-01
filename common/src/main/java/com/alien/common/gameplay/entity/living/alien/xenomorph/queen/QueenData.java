@@ -17,10 +17,29 @@ public class QueenData implements NBTSerializable {
         this.eggLayCooldownInTicks = MAX_EGG_LAY_COOLDOWN_IN_TICKS;
     }
 
+    /** Fractional cooldown progress carried between ticks by the Fertility gene. Not saved: at most one tick. */
+    private double fertilityProgress;
+
     public void tick() {
         if (eggLayCooldownInTicks > 0) {
             eggLayCooldownInTicks--;
         }
+    }
+
+    /**
+     * Fertility gene: runs the egg-lay cooldown {@code bonusRate} ticks extra per tick (1.0 at the cap = twice as
+     * fast). Called once a second from Alien.tick with 20 x the gene value.
+     */
+    public void tickFertility(double bonusRate) {
+        if (bonusRate == 0 || eggLayCooldownInTicks <= 0) {
+            return;
+        }
+
+        // Negative (the Sterile defect) winds the cooldown back up, never past its full length.
+        fertilityProgress += bonusRate;
+        var whole = (int) fertilityProgress;
+        fertilityProgress -= whole;
+        eggLayCooldownInTicks = Math.clamp(eggLayCooldownInTicks - whole, 0, MAX_EGG_LAY_COOLDOWN_IN_TICKS);
     }
 
     public boolean isEggLayCooldownReady() {

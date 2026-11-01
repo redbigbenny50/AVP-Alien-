@@ -1,0 +1,10 @@
+{
+  "entityTypePredicate": "#avp_alien:queens",
+  "geneBonusDataEntries": [
+    {
+      "id": "avp_human:fertility",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.125
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "limbs": {
+    "head": {
+      "damage_multiplier": 2.0,
+      "limb_damage_multiplier": 0.0,
+      "sever_damage": 0.0,
+      "padding": 0.08
+    },
+    "left_arm": {
+      "damage_multiplier": 1.0,
+      "limb_damage_multiplier": 1.0,
+      "sever_damage": 100.0,
+      "padding": 0.12
+    },
+    "right_arm": {
+      "damage_multiplier": 1.0,
+      "limb_damage_multiplier": 1.0,
+      "sever_damage": 100.0,
+      "padding": 0.12
+    },
+    "left_leg": {
+      "damage_multiplier": 1.0,
+      "limb_damage_multiplier": 1.0,
+      "sever_damage": 120.0,
+      "padding": 0.12
+    },
+    "right_leg": {
+      "damage_multiplier": 1.0,
+      "limb_damage_multiplier": 1.0,
+      "sever_damage": 120.0,
+      "padding": 0.12
+    },
+    "tail": {
+      "damage_multiplier": 1.0,
+      "limb_damage_multiplier": 1.0,
+      "sever_damage": 140.0,
+      "padding": 0.18
+    },
+    "torso": {
+      "damage_multiplier": 1.0,
+      "limb_damage_multiplier": 0.0,
+      "sever_damage": 0.0,
+      "padding": 0.08
+    }
+  }
+}

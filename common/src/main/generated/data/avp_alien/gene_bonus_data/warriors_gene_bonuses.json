@@ -1,0 +1,15 @@
+{
+  "entityTypePredicate": "#avp_alien:warriors",
+  "geneBonusDataEntries": [
+    {
+      "id": "avp_human:attack_damage",
+      "operation": "ADDITIVE",
+      "value": 0.5
+    },
+    {
+      "id": "avp_human:armor_penetration",
+      "operation": "MULTIPLICATIVE",
+      "value": 0.049999999999999996
+    }
+  ]
+}

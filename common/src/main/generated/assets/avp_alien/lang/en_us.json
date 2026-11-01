@@ -487,6 +487,8 @@
   "gamerule.gunBalancing.description": "Scales TACZ and Point Blank damage against xenomorphs and yautja to match AVP: Human's guns. Turn off for their full, unmodified damage.",
   "gamerule.hiveBlocksMobSpawns": "Hives Block Mob Spawns",
   "gamerule.hiveBlocksMobSpawns.description": "When on, animals and monsters cannot spawn naturally inside a hive's ground, in every hive mode.",
+  "gamerule.hiveMemberLocator": "Hive Member Locator",
+  "gamerule.hiveMemberLocator.description": "When on, a hive down to its last 10 members has them outlined for players in its territory.",
   "item.avp_alien.aberrant_adolescent_spawn_egg": "Aberrant Adolescent Spawn Egg",
   "item.avp_alien.aberrant_boiler_head_shield": "Aberrant Boiler Head Shield",
   "item.avp_alien.aberrant_boiler_spawn_egg": "Aberrant Boiler Spawn Egg",

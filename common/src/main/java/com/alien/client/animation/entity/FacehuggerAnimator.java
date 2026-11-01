@@ -1,10 +1,12 @@
 package com.alien.client.animation.entity;
 
 import com.alien.AlienResources;
+import com.alien.client.animation.AzAlienTailPhysics;
 import com.alien.common.gameplay.entity.living.alien.parasite.facehugger.Facehugger;
 import com.alien.common.gameplay.entity.living.alien.parasite.facehugger.FacehuggerAnimationRefs;
 import com.blib.api.client.animation.v1.animator.AzAnimatorConfig;
 import com.blib.api.client.animation.v1.animator.AzEntityAnimator;
+import com.blib.api.client.animation.v1.pose.AzPoseModifierRegistry;
 import com.blib.api.client.animation.v1.track.AzAnimationTrack;
 import com.blib.api.client.animation.v1.track.AzAnimationTrackContainer;
 import net.minecraft.resources.ResourceLocation;
@@ -43,9 +45,18 @@ public class FacehuggerAnimator extends AzEntityAnimator<Facehugger> {
     /** Edge detection for the lunge one-shot - see runPassiveAnimations. */
     private boolean wasLunging;
 
+    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    @Override
+    protected void registerPoseModifiers(AzPoseModifierRegistry<Facehugger> modifiers) {
+        AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.FACEHUGGER);
+    }
+
     @Override
     public void setCustomAnimations(Facehugger animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+
+        // BLib pose system (Oct 31) - spring tail; rests on its clip while attacking, netted, riding, etc.
+        AzAlienTailPhysics.update(context(), animatable, false);
 
         runPassiveAnimations(animatable);
     }

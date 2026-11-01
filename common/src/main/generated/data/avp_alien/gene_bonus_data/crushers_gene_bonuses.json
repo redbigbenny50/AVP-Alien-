@@ -1,0 +1,35 @@
+{
+  "entityTypePredicate": "#avp_alien:crushers",
+  "geneBonusDataEntries": [
+    {
+      "id": "avp_human:armor",
+      "operation": "ADDITIVE",
+      "value": 1.0
+    },
+    {
+      "id": "avp_human:knockback_resistance",
+      "operation": "ADDITIVE",
+      "value": 0.06666666666666667
+    },
+    {
+      "id": "avp_human:sturdiness",
+      "operation": "ADDITIVE",
+      "value": 0.06666666666666667
+    },
+    {
+      "id": "avp_human:knockback",
+      "operation": "ADDITIVE",
+      "value": 0.125
+    },
+    {
+      "id": "avp_human:max_health",
+      "operation": "ADDITIVE",
+      "value": 1.25
+    },
+    {
+      "id": "avp_human:armor_toughness",
+      "operation": "ADDITIVE",
+      "value": 0.5
+    }
+  ]
+}

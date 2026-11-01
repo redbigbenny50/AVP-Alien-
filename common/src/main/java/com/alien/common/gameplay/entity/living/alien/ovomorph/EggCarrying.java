@@ -1,6 +1,7 @@
 package com.alien.common.gameplay.entity.living.alien.ovomorph;
 
 import com.alien.common.gameplay.entity.living.alien.parasite.HuggerImmunity;
+import com.alien.common.model.alien.HatchState;
 import com.alien.common.model.alien.variant.AlienVariant;
 import com.alien.common.util.AlienPredicates;
 import net.minecraft.core.BlockPos;
@@ -81,6 +82,42 @@ public final class EggCarrying {
             && !player.isSpectator()
             && !isCarrying(player)
             && egg.canBePickedUp();
+    }
+
+    /**
+     * Why a crouching, empty-handed player can't pick this egg up, for the action bar; null when nothing explains it.
+     * The commonest case by far: the egg is ROOTED (every egg spawned, laid on resin or placed by a hive starts
+     * rooted), and shears cut it loose.
+     */
+    public static net.minecraft.network.chat.@Nullable Component whyNot(Player player, Ovomorph egg) {
+        if (isCarrying(player)) {
+            return net.minecraft.network.chat.Component.literal("You are already carrying an egg.");
+        }
+        if (egg.isRooted.get()) {
+            return net.minecraft.network.chat.Component.literal("This egg is rooted - carry shears to cut it loose.");
+        }
+        if (!egg.getHatchState().contains(HatchState.SLEEPING)) {
+            return net.minecraft.network.chat.Component.literal("This egg is opening - it can't be picked up.");
+        }
+        if (egg.isPassenger()) {
+            return net.minecraft.network.chat.Component.literal("Someone is already carrying this egg.");
+        }
+        if (!egg.onGround()) {
+            return net.minecraft.network.chat.Component.literal("Wait for the egg to settle on the ground.");
+        }
+        return null;
+    }
+
+    /** The first shears anywhere in the player's inventory (hotbar first), or EMPTY. */
+    public static net.minecraft.world.item.ItemStack shearsInInventory(Player player) {
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            var stack = inventory.getItem(slot);
+            if (stack.is(net.minecraft.world.item.Items.SHEARS)) {
+                return stack;
+            }
+        }
+        return net.minecraft.world.item.ItemStack.EMPTY;
     }
 
     public static void pickUp(Player player, Ovomorph egg) {

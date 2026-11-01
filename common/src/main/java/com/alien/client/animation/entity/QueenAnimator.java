@@ -1,6 +1,7 @@
 package com.alien.client.animation.entity;
 
 import com.alien.AlienResources;
+import com.alien.client.animation.AzAlienTailPhysics;
 import com.alien.client.animation.entity.cocoon.CocoonAnimationStateTracker;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.AttackType;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.CocoonSourceForm;
@@ -15,6 +16,7 @@ import com.blib.api.client.animation.v1.animator.AzAnimatorConfig;
 import com.blib.api.client.animation.v1.animator.AzEntityAnimator;
 import com.blib.api.client.animation.v1.keyframe.AzKeyframeCallbacks;
 import com.blib.api.client.animation.v1.keyframe.event.AzSoundKeyframeEvent;
+import com.blib.api.client.animation.v1.pose.AzPoseModifierRegistry;
 import com.blib.api.client.animation.v1.track.AzAnimationTrack;
 import com.blib.api.client.animation.v1.track.AzAnimationTrackContainer;
 import com.blib.api.common.dismemberment.v1.DismembermentManager;
@@ -115,11 +117,22 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
         return ANIMATION;
     }
 
+    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    @Override
+    protected void registerPoseModifiers(AzPoseModifierRegistry<Queen> modifiers) {
+        AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.ROYAL);
+    }
+
     @Override
     public void setCustomAnimations(Queen animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
 
-        if (cocoonAnimationStateTracker.run(animatable)) {
+        var posedByClip = cocoonAnimationStateTracker.run(animatable);
+
+        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        AzAlienTailPhysics.update(context(), animatable, posedByClip);
+
+        if (posedByClip) {
             return;
         }
 

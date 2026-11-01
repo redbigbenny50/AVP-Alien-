@@ -1,11 +1,13 @@
 package com.alien.client.render.layer;
 
+import com.alien.AlienResources;
 import com.alien.client.render.dismemberment.PraetorianRenderedLimbPicker;
 import com.alien.common.gameplay.entity.dismemberment.AdultXenomorphHitboxCatalog;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph;
 import com.blib.api.client.model.v1.AzBone;
 import com.blib.api.client.render.v1.AzRendererPipelineContext;
 import com.blib.api.client.render.v1.layer.AzRenderLayer;
+import com.blib.api.common.dismemberment.v1.hitbox.GeoHitboxProfile;
 import com.blib.api.common.dismemberment.v1.hitbox.LimbHitboxVolume;
 import com.blib.internal.client.model.GeoCube;
 import net.minecraft.client.Minecraft;
@@ -60,7 +62,7 @@ public final class PraetorianRenderedLimbPickerLayer<T> implements AzRenderLayer
     private static final Map<EntityType<?>, ModelInfo> MODEL_BY_TYPE = new IdentityHashMap<>();
 
     /** Marker for "this entity type has no hitbox model". */
-    private static final ModelInfo NO_MODEL = new ModelInfo("", Map.of(), Map.of());
+    private static final ModelInfo NO_MODEL = new ModelInfo("", Map.of(), Map.of(), null);
 
     /** Reused across entities (they render one at a time); published as an immutable copy. */
     private final ArrayList<LimbHitboxVolume> activeCubes = new ArrayList<>(32);
@@ -122,6 +124,13 @@ public final class PraetorianRenderedLimbPickerLayer<T> implements AzRenderLayer
         var limbId = activeModel.limbFor(bone);
 
         if (limbId == null) {
+            return;
+        }
+
+        // ⭐ BLOCKBENCH HITBOX GROUPS. A limb that has hitbox_<limb> groups is shaped ONLY by them, exactly as the
+        // server does it; a limb without them keeps its visible cubes, and never picks up a hitbox group's cubes.
+        // Hitbox groups are not drawn, but the renderer still walks them, so their matrices are captured here.
+        if (bone.isHitboxBone() != activeModel.usesHitboxGroups(limbId)) {
             return;
         }
 
@@ -318,7 +327,7 @@ public final class PraetorianRenderedLimbPickerLayer<T> implements AzRenderLayer
 
         var typeId = BuiltInRegistries.ENTITY_TYPE.getKey(type);
         var info = AdultXenomorphHitboxCatalog.modelForEntityPath(typeId.getPath())
-            .map(model -> new ModelInfo(model, roots(model), directRoots(model)))
+            .map(model -> new ModelInfo(model, roots(model), directRoots(model), GeoHitboxProfile.get(AlienResources.location(model))))
             .orElse(NO_MODEL);
 
         MODEL_BY_TYPE.put(type, info);
@@ -367,10 +376,23 @@ public final class PraetorianRenderedLimbPickerLayer<T> implements AzRenderLayer
 
         private final Map<String, ResourceLocation> limbByBone = new HashMap<>();
 
-        private ModelInfo(String model, Map<String, ResourceLocation> roots, Map<String, ResourceLocation> directRoots) {
+        /** The server profile for this model, or null if it never loaded (then hitbox groups are simply not used). */
+        private final GeoHitboxProfile profile;
+
+        private ModelInfo(
+            String model,
+            Map<String, ResourceLocation> roots,
+            Map<String, ResourceLocation> directRoots,
+            GeoHitboxProfile profile
+        ) {
             this.model = model;
             this.roots = roots;
             this.directRoots = directRoots;
+            this.profile = profile;
+        }
+
+        boolean usesHitboxGroups(ResourceLocation limbId) {
+            return profile != null && profile.usesHitboxGroups(limbId);
         }
 
         ResourceLocation limbFor(AzBone bone) {
@@ -385,6 +407,17 @@ public final class PraetorianRenderedLimbPickerLayer<T> implements AzRenderLayer
         }
 
         private ResourceLocation resolve(AzBone bone) {
+            if (bone.isHitboxBone()) {
+                // A hitbox group belongs to the limb its NAME says, wherever it sits in the hierarchy - the same rule
+                // the server uses. Find the outermost hitbox_ group and ask the profile.
+                var group = bone;
+                for (var current = bone.getParent(); current != null && current.isHitboxBone(); current = current.getParent()) {
+                    group = current;
+                }
+                var limbId = profile == null ? null : profile.limbForHitboxGroup(group.getName());
+                return limbId == null ? NO_LIMB : limbId;
+            }
+
             var direct = directRoots.get(bone.getName());
 
             if (direct != null) {

@@ -8,6 +8,25 @@ public final class ReserveSpawnUtil {
 
     private ReserveSpawnUtil() {}
 
+    /**
+     * True while {@code HiveLoadedSpawner.trySpawnFromReserves} materialises a member out of the fungible bank.
+     * <p>
+     * [stated] Oct 25 - a bank-drawn xeno gets the royal genes ONCE: the seated royal's copy, applied by the bank path.
+     * {@code Alien.finalizeSpawn} also copied the hive leader's genes into anything spawning inside a claim, so a bank
+     * draw got the queen's genes twice. While this is set, finalizeSpawn skips its leader copy. Summoned and
+     * spawn-egged xenos never set it, so they keep the leader copy.
+     * </p>
+     */
+    private static final ThreadLocal<Boolean> SEATED_ROYAL_GENES_PENDING = ThreadLocal.withInitial(() -> false);
+
+    public static boolean isSeatedRoyalGenesPending() {
+        return SEATED_ROYAL_GENES_PENDING.get();
+    }
+
+    public static void setSeatedRoyalGenesPending(boolean pending) {
+        SEATED_ROYAL_GENES_PENDING.set(pending);
+    }
+
     public static void markSpawnedFromReserves(Entity entity) {
         if (entity instanceof Alien alien) {
             alien.getMoltingManager().skipToFullMaturity();

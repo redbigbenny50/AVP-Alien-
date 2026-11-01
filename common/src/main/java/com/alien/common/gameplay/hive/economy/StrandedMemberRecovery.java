@@ -45,6 +45,29 @@ public final class StrandedMemberRecovery {
 
     private StrandedMemberRecovery() {}
 
+    /**
+     * [stated] Oct 29 - STUCK IN THE HIVE: "xenos cannot be stuck at all in walls in a hive if they are in a small
+     * space and havnt moved at all assume they are stuck and pull back into the vents." A member inside its own hive's
+     * claim that has not moved more than a block in 30 seconds while boxed in (inside a block, or in a 1x1 hole - all
+     * four sides solid at its feet) goes back into the reserves. Out of combat only; never a queen, a captive, a named
+     * or growth-suppressed specimen (a player's), or a party member.
+     * <p>
+     * ⚠ The old rules here skip ENCLOSED members (an enclosure outside a hive may be a player's cage) and anything
+     * within 24 blocks of the centre - which is exactly where a drone digging a 1x1 hole while building gets stuck.
+     * Zoos are not built inside a hive's own claim, so inside it this rule needs neither exception.
+     * </p>
+     */
+    private static final long STUCK_TICKS = 30L * 20L;
+
+    private static final double STUCK_MOVE_SQUARED = 1.0D;
+
+    private static final Map<Alien, Still> STILL = new WeakHashMap<>();
+
+    private record Still(
+        net.minecraft.world.phys.Vec3 anchor,
+        long since
+    ) {}
+
     private record Progress(
         double bestDistanceSquared,
         long lastImprovedTick
@@ -112,6 +135,11 @@ public final class StrandedMemberRecovery {
             return false;
         }
 
+        if (isStuckInHive(alien, location, level)) {
+            STILL.remove(alien);
+            return bankAndRemove(alien, location, level);
+        }
+
         if (!isRecoverable(alien, level)) {
             PROGRESS.remove(alien);
             return false;
@@ -177,6 +205,384 @@ public final class StrandedMemberRecovery {
     }
 
     /** Boxed in on every side means somebody is keeping it. Any open neighbour means it merely cannot get home. */
+    private static boolean isStuckInHive(Alien alien, HiveLocation location, ServerLevel level) {
+        if (
+            !alien.isAlive()
+                || alien.isPassenger()
+                || alien.hasCustomName()
+                || alien.isPoisoned()
+                || alien.getType().is(com.alien.common.registry.tag.AlienEntityTypeTags.QUEENS)
+                || alien.partyMembership() != null
+                || alien.isMarkedForReserveReturn()
+                || com.alien.common.gameplay.hive.location.HiveCaptives.isCaptured(alien)
+                || !location.claimedChunks().contains(new net.minecraft.world.level.ChunkPos(alien.blockPosition()))
+        ) {
+            STILL.remove(alien);
+            STRUGGLE.remove(alien);
+            return false;
+        }
+        var target = alien.getTarget();
+        if (
+            target != null && target.isAlive()
+                || alien.getLastHurtByMob() != null && alien.tickCount - alien.getLastHurtByMobTimestamp() < RECENTLY_HURT_TICKS
+        ) {
+            STILL.remove(alien);
+            STRUGGLE.remove(alien);
+            return false;
+        }
+        var now = level.getGameTime();
+
+        // Oct 31 - checked FIRST and on its own clock: a xeno pacing a ledge keeps resetting the still timer below.
+        if (isStrugglingTooLong(alien, level, now)) {
+            STILL.remove(alien);
+            return true;
+        }
+
+        var here = alien.position();
+        var still = STILL.get(alien);
+        if (still == null || still.anchor().distanceToSqr(here) > STUCK_MOVE_SQUARED) {
+            STILL.put(alien, new Still(here, now));
+            return false;
+        }
+        return now - still.since() >= STUCK_TICKS && (isBoxedIn(alien, level) || isOverlappingBlocks(alien, level));
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Oct 31 - "TRYING BUT FAILING": xenos stranded on ledges, wall tops and pillars
+    // ------------------------------------------------------------------------------------------------------------
+
+    /**
+     * [stated] Oct 31 (screenshots: xenos stranded on wall tops and pillar edges over big drops, most hive members,
+     * some not; "as long as it doesnt step on the toes of zoos"). Neither older rule saw them: not boxed in, and inside
+     * 24 blocks of home. A xeno standing still because it has nothing to do is fine; one that keeps trying to go
+     * somewhere and cannot is stuck. So the signal is the NAVIGATOR, not stillness: repeated failed path searches, or a
+     * path it has made no progress on, while it stays within a few blocks for a whole minute. Pacing a ledge still
+     * counts - it is a radius, not a "has not moved" test.
+     */
+    private static final long STRUGGLE_TICKS = 60L * 20L;
+
+    /** Staying within this radius (blocks, squared) counts as getting nowhere. */
+    private static final double STRUGGLE_RADIUS_SQUARED = 3.0D * 3.0D;
+
+    /** Navigator ticks without progress on an active path that count as failing. */
+    private static final int NO_PATH_PROGRESS_TICKS = 400;
+
+    private static final int FAILED_SEARCHES = 3;
+
+    private static final Map<Alien, Struggle> STRUGGLE = new WeakHashMap<>();
+
+    /**
+     * Retries come in bursts (the navigator backs off up to 10 s between searches), so one quiet sample does not end a
+     * struggle; this long without any sign of it does.
+     */
+    private static final long STRUGGLE_GRACE_TICKS = 20L * 20L;
+
+    /** Where a struggle started, when, and when it was last seen. */
+    private record Struggle(
+        net.minecraft.world.phys.Vec3 anchor,
+        long since,
+        long lastSeen
+    ) {}
+
+    /** The navigator says this xeno wants to go somewhere and cannot. Free: it reads counters the navigator keeps. */
+    private static boolean isStruggling(Alien alien) {
+        if (!(alien instanceof com.blib.api.common.pathfinding.v1.navigator.PathNavigatorUser user)) {
+            return false;
+        }
+
+        var state = user.getPathNavigator().getState();
+
+        // Failed searches count only while the navigator is still backing off from them: a xeno that failed once and
+        // then simply stood idle is not trying any more, however high its old count.
+        return state.getConsecutiveFailures() >= FAILED_SEARCHES && state.getFailureCooldownRemainingTicks() > 0
+            || state.isNavigating() && !state.isDone() && state.getTickCount() - state.getLastProgressTick() > NO_PATH_PROGRESS_TICKS;
+    }
+
+    private static boolean isStrugglingTooLong(Alien alien, ServerLevel level, long now) {
+        return struggledTooLong(STRUGGLE, alien, isStruggling(alien), now, STRUGGLE_TICKS);
+    }
+
+    /**
+     * Shared clock: started when a struggle is first seen, restarted if the xeno gets more than 3 blocks from where it
+     * started (it is getting somewhere), ended after {@link #STRUGGLE_GRACE_TICKS} without any sign of struggling.
+     */
+    private static boolean struggledTooLong(Map<Alien, Struggle> clocks, Alien alien, boolean struggling, long now, long limit) {
+        var clock = clocks.get(alien);
+        var here = alien.position();
+
+        if (!struggling) {
+            if (clock != null && now - clock.lastSeen() > STRUGGLE_GRACE_TICKS) {
+                clocks.remove(alien);
+            }
+
+            return false;
+        }
+
+        if (clock == null || clock.anchor().distanceToSqr(here) > STRUGGLE_RADIUS_SQUARED) {
+            clocks.put(alien, new Struggle(here, now, now));
+            return false;
+        }
+
+        clocks.put(alien, new Struggle(clock.anchor(), clock.since(), now));
+
+        if (now - clock.since() < limit) {
+            return false;
+        }
+
+        clocks.remove(alien);
+        return true;
+    }
+
+    /**
+     * Part of the body inside a block - e.g. wedged into a wall corner. {@code isInWall} only tests a small box at the
+     * eyes and misses a body pushed into a corner.
+     */
+    private static boolean isOverlappingBlocks(Alien alien, ServerLevel level) {
+        return !alien.noPhysics && !level.noCollision(alien, alien.getBoundingBox().deflate(0.15D));
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Oct 31 - xenos that belong to no hive (wild ones, or members wandered outside every claim)
+    // ------------------------------------------------------------------------------------------------------------
+
+    private static final Map<Alien, Struggle> WILD = new WeakHashMap<>();
+
+    /** How far a ledge's drop may be searched, in blocks. */
+    private static final int MAX_DROP_SEARCH = 64;
+
+    /**
+     * Drops the pathfinder plans by itself; a ledge only needs help beyond this. Matches
+     * {@code Alien#getMaxFallDistance}.
+     */
+    private static final int PATHFINDER_DROP = 15;
+
+    /**
+     * Called from {@code Xenomorph#tick} on the server. A xeno outside every hive claim has no vents to go home to, so
+     * it is never removed: a stranded one is moved the few blocks it could not manage itself - off a ledge to the
+     * ground below, or out of a block it is wedged into - and carries on.
+     * <p>
+     * ⚠ ZOOS ARE NEVER TOUCHED. It skips anything named, leashed, with its AI off, riding, captured, netted, in a
+     * party, fighting or recently hurt, and anything enclosed on every side. A ledge move also needs a real cliff - a
+     * drop deeper than the pathfinder plans by itself - right beside the xeno; a pen has no such drop, and a xeno in
+     * one that merely cannot reach a player outside has a target, so it is left alone.
+     * </p>
+     */
+    public static void tickWild(Alien alien) {
+        if (!(alien.level() instanceof ServerLevel level) || (alien.tickCount + alien.getId()) % CHECK_INTERVAL_TICKS != 0) {
+            return;
+        }
+
+        var inClaim = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.getByChunk(
+            level.dimension(),
+            new net.minecraft.world.level.ChunkPos(alien.blockPosition())
+        ) != null;
+
+        if (inClaim || !isWildMovable(alien, level)) {
+            WILD.remove(alien);
+            return;
+        }
+
+        var overlapping = isOverlappingBlocks(alien, level);
+        var now = level.getGameTime();
+
+        if (!struggledTooLong(WILD, alien, overlapping || isStruggling(alien), now, overlapping ? STUCK_TICKS : STRUGGLE_TICKS)) {
+            return;
+        }
+
+        var moved = overlapping ? pushOut(alien, level) : dropOffLedge(alien, level);
+
+        if (moved) {
+            com.alien.Alien.LOGGER.info(
+                "Unstuck a {} at {} ({})",
+                alien.getType().builtInRegistryHolder().key().location(),
+                alien.blockPosition(),
+                overlapping ? "wedged in a block" : "stranded on a ledge"
+            );
+        }
+    }
+
+    private static boolean isWildMovable(Alien alien, ServerLevel level) {
+        if (
+            !alien.isAlive()
+                || alien.isPassenger()
+                || alien.isVehicle()
+                || alien.hasCustomName()
+                || alien.isLeashed()
+                || alien.isNoAi()
+                || alien.partyMembership() != null
+                || alien.isMarkedForReserveReturn()
+                || com.alien.common.gameplay.hive.location.HiveCaptives.isCaptured(alien)
+                || com.alien.compatibility.avp_predator.PredatorNetProxy.isNetted(alien)
+        ) {
+            return false;
+        }
+
+        var target = alien.getTarget();
+
+        if (target != null && target.isAlive()) {
+            return false;
+        }
+
+        if (alien.getLastHurtByMob() != null && alien.tickCount - alien.getLastHurtByMobTimestamp() < RECENTLY_HURT_TICKS) {
+            return false;
+        }
+
+        return !isEnclosed(alien, level);
+    }
+
+    /**
+     * The nearest spot within 2 blocks where the whole body fits, standing on something - on the SAME side of any wall:
+     * the straight line from the xeno's centre to the spot must not pass through a block. A xeno wedged into the wall
+     * of a pen is freed into the pen, never pushed through the wall to the outside.
+     */
+    private static boolean pushOut(Alien alien, ServerLevel level) {
+        var origin = alien.blockPosition();
+        var centre = alien.getBoundingBox().getCenter();
+        net.minecraft.core.BlockPos best = null;
+        var bestDistance = Double.MAX_VALUE;
+
+        for (var dy = -1; dy <= 2; dy++) {
+            for (var dx = -2; dx <= 2; dx++) {
+                for (var dz = -2; dz <= 2; dz++) {
+                    var pos = origin.offset(dx, dy, dz);
+                    var spot = new net.minecraft.world.phys.Vec3(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
+                    var distance = spot.distanceToSqr(centre);
+
+                    if (distance < bestDistance && canStand(alien, level, pos) && clearLine(alien, level, centre, spot)) {
+                        best = pos;
+                        bestDistance = distance;
+                    }
+                }
+            }
+        }
+
+        return best != null && moveTo(alien, best);
+    }
+
+    /** No block between the two points (collision shapes), ignoring the block the xeno is wedged into at the start. */
+    private static boolean clearLine(Alien alien, ServerLevel level, net.minecraft.world.phys.Vec3 from, net.minecraft.world.phys.Vec3 to) {
+        var hit = level.clip(
+            new net.minecraft.world.level.ClipContext(
+                from,
+                to,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE,
+                alien
+            )
+        );
+
+        if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+            return true;
+        }
+
+        // The ray starting inside the very block it is wedged into is not a wall between them.
+        var wedged = net.minecraft.core.BlockPos.containing(from);
+        return hit.getBlockPos().equals(wedged);
+    }
+
+    /**
+     * A cliff beside the xeno deeper than the pathfinder plans: move it to the ground at the bottom, as if it had
+     * jumped. Searches the 4 blocks around it, nearest column first.
+     */
+    private static boolean dropOffLedge(Alien alien, ServerLevel level) {
+        var origin = alien.blockPosition();
+        net.minecraft.core.BlockPos best = null;
+        var bestScore = Double.MAX_VALUE;
+
+        for (var dx = -4; dx <= 4; dx++) {
+            for (var dz = -4; dz <= 4; dz++) {
+                if (dx == 0 && dz == 0) {
+                    continue;
+                }
+
+                var landing = groundBelow(alien, level, origin.offset(dx, 0, dz));
+
+                if (landing == null || origin.getY() - landing.getY() <= PATHFINDER_DROP) {
+                    continue;
+                }
+
+                // Nearest column first, then the shortest drop.
+                var score = (dx * dx + dz * dz) * 1000.0D + (origin.getY() - landing.getY());
+
+                if (score < bestScore) {
+                    best = landing;
+                    bestScore = score;
+                }
+            }
+        }
+
+        return best != null && moveTo(alien, best);
+    }
+
+    /** The first place to stand below {@code column}, within {@link #MAX_DROP_SEARCH} blocks, or {@code null}. */
+    private static net.minecraft.core.BlockPos groundBelow(Alien alien, ServerLevel level, net.minecraft.core.BlockPos column) {
+        if (!level.isLoaded(column)) {
+            return null;
+        }
+
+        // The column must be open at the xeno's own height, or it is a wall, not a ledge edge.
+        if (!level.getBlockState(column).getCollisionShape(level, column).isEmpty()) {
+            return null;
+        }
+
+        var minY = Math.max(level.getMinBuildHeight(), column.getY() - MAX_DROP_SEARCH);
+
+        for (var y = column.getY() - 1; y >= minY; y--) {
+            var pos = new net.minecraft.core.BlockPos(column.getX(), y, column.getZ());
+            var state = level.getBlockState(pos);
+
+            // Lava is only a floor for a xeno that cannot burn (the nether strain).
+            if (state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) {
+                return alien.fireImmune() ? pos : null;
+            }
+
+            if (!state.getCollisionShape(level, pos).isEmpty()) {
+                var stand = pos.above();
+                return canStand(alien, level, stand) ? stand : null;
+            }
+        }
+
+        return null;
+    }
+
+    private static boolean canStand(Alien alien, ServerLevel level, net.minecraft.core.BlockPos pos) {
+        if (!level.isLoaded(pos)) {
+            return false;
+        }
+
+        var below = pos.below();
+        var floor = level.getBlockState(below);
+
+        if (floor.getCollisionShape(level, below).isEmpty() && !floor.getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) {
+            return false;
+        }
+
+        var box = alien.getDimensions(alien.getPose()).makeBoundingBox(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+        return level.noCollision(alien, box);
+    }
+
+    private static boolean moveTo(Alien alien, net.minecraft.core.BlockPos pos) {
+        alien.teleportTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D);
+        alien.resetFallDistance();
+        alien.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        return true;
+    }
+
+    /** Inside a block, or in a 1x1 hole: all four sides at its feet are solid. */
+    private static boolean isBoxedIn(Alien alien, ServerLevel level) {
+        if (alien.isInWall()) {
+            return true;
+        }
+        var pos = alien.blockPosition();
+        for (var direction : Direction.Plane.HORIZONTAL) {
+            var neighbour = pos.relative(direction);
+            if (!level.getBlockState(neighbour).isCollisionShapeFullBlock(level, neighbour)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean isEnclosed(Alien alien, ServerLevel level) {
         var pos = alien.blockPosition();
 
