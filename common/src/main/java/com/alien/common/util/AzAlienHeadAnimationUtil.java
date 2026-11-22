@@ -15,16 +15,31 @@ public final class AzAlienHeadAnimationUtil {
         float partialTicks,
         String headBoneName
     ) {
+        var headPitch = -Mth.lerp(partialTicks, entity.xRotO, entity.getXRot()) * Mth.DEG_TO_RAD;
+        var lerpBodyRot = Mth.rotLerp(partialTicks, entity.yBodyRotO, entity.yBodyRot);
+        var lerpHeadRot = Mth.rotLerp(partialTicks, entity.yHeadRotO, entity.yHeadRot);
+        var netHeadYaw = -(lerpHeadRot - lerpBodyRot) * Mth.DEG_TO_RAD;
+
+        applyHeadLook(context, headBoneName, netHeadYaw, headPitch);
+    }
+
+    /**
+     * Nov 13 - the same head look, for a caller that already knows the two angles: the half of
+     * {@link #applyHeadLookFromBindPose} that does the turning, split off unchanged. That method works the angles out
+     * from the entity's own head and body yaw; a spitter aiming from a wall works them out from where its target is
+     * (SpitterAnimator), because a body lying against a wall has no yaw that means anything.
+     *
+     * @param context      the animation context
+     * @param headBoneName the bone that turns
+     * @param netHeadYaw   the turn about the model's up axis, in radians; negative turns toward the model's +X
+     * @param headPitch    the turn about the model's side axis, in radians; positive looks toward the model's +Y
+     */
+    public static void applyHeadLook(AzAnimationContext<?> context, String headBoneName, float netHeadYaw, float headPitch) {
         var head = context.boneCache().getBakedModel().getBoneOrNull(headBoneName);
 
         if (head == null) {
             return;
         }
-
-        var headPitch = -Mth.lerp(partialTicks, entity.xRotO, entity.getXRot()) * Mth.DEG_TO_RAD;
-        var lerpBodyRot = Mth.rotLerp(partialTicks, entity.yBodyRotO, entity.yBodyRot);
-        var lerpHeadRot = Mth.rotLerp(partialTicks, entity.yHeadRotO, entity.yHeadRot);
-        var netHeadYaw = -(lerpHeadRot - lerpBodyRot) * Mth.DEG_TO_RAD;
 
         // Walk parents once, computing two accumulators in AzureLib's Rz*Ry*Rx order:
         // parentBind: artistic posture only (used in the target — what the head SHOULD look like)

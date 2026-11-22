@@ -209,6 +209,10 @@ public final class BroodBankTask {
     }
 
     private static boolean isAbsorbable(HiveLocation location, Alien alien) {
+        if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(alien)) {
+            return false; // Nov 8 - frozen, netted or captured: never absorbed
+        }
+
         // ROYALTY IS NEVER BANKED - either path, no exceptions. Caught live by QUEEN-DIAG (Aug 1 tester log): a
         // host-born praetorian promoted to daughter queen kept hostBorn=true across the molt (the flag survives
         // transitions BY DESIGN), stood idle in her mother's structure footprint during FOUNDING_HANDOFF, passed

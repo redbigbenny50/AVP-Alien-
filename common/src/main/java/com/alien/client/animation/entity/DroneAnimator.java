@@ -101,6 +101,8 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Drone> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.STANDARD);
+        // Nov 13 - procedural limbs on a wall or ceiling (the drone test); weight 0 unless /avp plantedfeet is on.
+        com.alien.client.animation.DronePlantedLimbs.register(modifiers);
     }
 
     @Override
@@ -111,6 +113,7 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
 
         // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
+        com.alien.client.animation.DronePlantedLimbs.update(context(), animatable, posedByClip);
 
         if (posedByClip) {
             return;
@@ -165,6 +168,12 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
 
                 previousAttackId = attackId;
             }
+            return;
+        }
+
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(drone)) {
             return;
         }
 

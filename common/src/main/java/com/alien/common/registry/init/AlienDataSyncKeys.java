@@ -432,6 +432,25 @@ public class AlienDataSyncKeys {
             .build(false)
     );
 
+    /**
+     * Nov 13 - the entity id of what a spitter is aiming at while it holds a wall or ceiling; -1 when it is not.
+     * <p>
+     * [stated] "let spitters be able to [spit] attack while on walls and ceilings dont have them change their
+     * orientation though you might have the create a custom animation for the head while its holding onto the wall and
+     * ceiling". The body stays as the climb has it; only the head turns, and the client has to know where to. Nothing
+     * else tells it: a mob's target is not sent to clients, and the head's ordinary look is measured from the body's
+     * yaw, which means nothing for a body lying against a wall. Read by SpitterAnimator.
+     * </p>
+     * <p>
+     * NOT persisted: it is set again the next tick the spitter aims.
+     * </p>
+     */
+    public static final BLibHolder<DataSyncKey<Integer>> SPITTER_SURFACE_AIM_TARGET_ID = create(
+        "spitter_surface_aim_target_id",
+        builder -> builder.networkSynchronized(StreamCodecs.INT)
+            .build(-1)
+    );
+
     public static final BLibHolder<DataSyncKey<Boolean>> XENOMORPH_IS_HIBERNATING = create(
         "xenomorph_is_hibernating",
         builder -> builder.networkSynchronized(StreamCodecs.BOOLEAN)

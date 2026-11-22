@@ -4,7 +4,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph;
 import com.alien.common.gameplay.hive.faction.HiveMemberLocationResolver;
 import com.alien.common.gameplay.hive.location.HiveLocation;
 import com.alien.common.gameplay.hive.party.EggDutyGuard;
-import com.alien.common.gameplay.hive.structure.HostChamberSlots;
 import com.alien.common.gameplay.hive.structure.HostParking;
 import com.alien.common.registry.tag.AlienEntityTypeTags;
 import net.minecraft.server.level.ServerLevel;
@@ -31,7 +30,8 @@ import java.util.Map;
  * full of surface animals; if the sweep could see the whole claim, every drone in the hive would abandon its chores to
  * fetch sheep out of a field. This is the same failure the worker leash was added to fix.</li>
  * <li><b>Only if a chamber spot is free.</b> Otherwise a drone grabs a cow and stands holding it forever. Same rule the
- * host-hunt dispatch already applies. With the larder full, loose livestock is simply left to mill about.</li>
+ * host-hunt dispatch already applies - and, since Nov 13, the hunters themselves while a hunt is out (see
+ * {@code HostLarder}). With the larder full, loose livestock is simply left to mill about.</li>
  * <li><b>Drones only.</b> {@code canEntityRideAlien} permits HOSTS on {@code Drone} and nowhere else - a runner
  * physically cannot carry one, so letting it target one would strand it.</li>
  * <li><b>Never while hauling an egg.</b> A carrier mid-run would drop its egg for a cow.</li>
@@ -42,21 +42,18 @@ public final class InteriorSweepDuty {
     private InteriorSweepDuty() {}
 
     /**
-     * Per-hive cache of "does a free host-chamber spot exist", refreshed at most every {@link #FREE_SPOT_TTL_TICKS}.
-     * <p>
      * TPS guard. {@code isSweeper} backs a GOAP sensor, so it runs for EVERY drone, continuously - and
      * {@code HostChamberSlots.firstFreeSpot} costs a 32x32 block sweep per chamber group plus an entity query per spot.
      * Thirty idle drones asking that every sensor pass is tens of thousands of block reads per second for a question
-     * whose answer changes rarely. A two-second-stale answer is harmless for a chore: worst case a drone starts toward
-     * a cow two seconds after the larder filled, and the delivery path re-checks the real spot anyway.
+     * whose answer changes rarely. So "does the hive have room for a host" is a per-hive answer kept for a short while
+     * - Nov 13: by {@code HostLarder}, which every host path now shares (this class used to keep its own copy) - and
+     * "is anything loose in here" is kept below for this long.
      */
-    private static final Map<com.alien.common.gameplay.hive.id.HiveLocationId, long[]> FREE_SPOT_CACHE = new HashMap<>();
-
     private static final long FREE_SPOT_TTL_TICKS = 40L; // 2 seconds
 
     /**
-     * Per-hive cache of "is any loose host actually inside the built structure", same TTL discipline as
-     * {@link #FREE_SPOT_CACHE}.
+     * Per-hive cache of "is any loose host actually inside the built structure", refreshed at most every
+     * {@link #FREE_SPOT_TTL_TICKS}.
      * <p>
      * The other half of the TPS guard. Even with the free-spot answer cached, a healthy hive keeps {@code isSweeper}
      * true for every idle drone inside it - and each of those drones then runs the 32-radius entity scan in
@@ -99,8 +96,10 @@ public final class InteriorSweepDuty {
             return false;
         }
 
-        // Nowhere to put it = do not pick it up. Cached per hive with a short TTL - see FREE_SPOT_CACHE.
-        return hasFreeSpotCached(serverLevel, location);
+        // Nowhere to put it = do not pick it up. Nov 13 - asked of HostLarder, the one count every host path now
+        // shares: it is kept per hive for a second (the TPS guard this method had of its own), and it counts the hosts
+        // other carriers are already bringing in, so two sweepers no longer take two cows for one spot.
+        return com.alien.common.gameplay.hive.party.HostLarder.hasRoomFor(serverLevel, location, xenomorph);
     }
 
     /** One entity query over the hive's built footprint: any live, un-parked, un-carried non-alien inside? */
@@ -142,20 +141,6 @@ public final class InteriorSweepDuty {
         LOOSE_HOST_CACHE.put(location.id(), new long[] { now, found ? 1L : 0L });
         LOOSE_HOST_CACHE.entrySet().removeIf(e -> now - e.getValue()[0] >= FREE_SPOT_TTL_TICKS * 10);
         return found;
-    }
-
-    /** The cached free-spot answer for this hive, recomputed at most once per TTL window. */
-    private static boolean hasFreeSpotCached(ServerLevel serverLevel, HiveLocation location) {
-        long now = serverLevel.getGameTime();
-        var entry = FREE_SPOT_CACHE.get(location.id());
-        if (entry != null && now - entry[0] < FREE_SPOT_TTL_TICKS) {
-            return entry[1] != 0L;
-        }
-        boolean hasFree = HostChamberSlots.firstFreeSpot(serverLevel, location) != null;
-        FREE_SPOT_CACHE.put(location.id(), new long[] { now, hasFree ? 1L : 0L });
-        // Prune dead hives so the cache cannot grow unbounded across a long server session.
-        FREE_SPOT_CACHE.entrySet().removeIf(e -> now - e.getValue()[0] >= FREE_SPOT_TTL_TICKS * 10);
-        return hasFree;
     }
 
     /** The hive this xenomorph belongs to, or null. */

@@ -67,6 +67,16 @@ public final class AlienClientPacketListener {
         ClientHiveRenderCache.apply(payload);
     }
 
+    /** {@code /avp tailphysics on|off}: switch the xenomorph spring tails (and their diagnostics) on this client. */
+    public static void handleTailPhysics(com.alien.common.network.payload.S2CTailPhysicsPayload payload, Player player) {
+        com.alien.client.animation.AzAlienTailPhysics.setEnabled(payload.enabled());
+    }
+
+    /** Nov 10 - {@code /avp plantedfeet on|off}: switch the facehugger planted feet on this client. */
+    public static void handlePlantedFeet(com.alien.common.network.payload.S2CPlantedFeetPayload payload, Player player) {
+        com.alien.client.animation.FacehuggerPlantedFeet.setEnabled(payload.enabled());
+    }
+
     /** Server-pushed tracked-queen list for the PDA: open the readout screen. */
     public static void handleTrackedQueens(S2CTrackedQueensPayload payload, Player player) {
         var rows = TrackedQueenRow.unpackList(payload.data());

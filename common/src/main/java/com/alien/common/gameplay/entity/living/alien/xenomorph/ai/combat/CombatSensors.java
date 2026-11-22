@@ -18,12 +18,8 @@ public class CombatSensors {
                 return false;
             }
 
-            var attackTarget = attackTargetOption.unwrap();
-            var attackRange = xenomorph.getBbWidth() + 1.0;
-            var distanceSquared = xenomorph.distanceToSqr(attackTarget);
-
-            return distanceSquared <= attackRange * attackRange
-                && xenomorph.getSensing().hasLineOfSight(attackTarget);
+            // Nov 9 - one reach rule for the sensor and the hit: the ordinary reach, or striking down from a ceiling.
+            return xenomorph.canMeleeReach(attackTargetOption.unwrap());
         }
     );
 

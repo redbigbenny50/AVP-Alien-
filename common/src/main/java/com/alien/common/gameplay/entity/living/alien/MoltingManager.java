@@ -86,6 +86,12 @@ public class MoltingManager implements NBTSerializable {
             return;
         }
 
+        // Nov 8 - an arena mob never molts or evolves: gated here, above the 30-second valve that molts a blocked
+        // phase anyway, so nothing below can start one (see ArenaMobs).
+        if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(entity)) {
+            return;
+        }
+
         var data = getData();
 
         if (data == null) {

@@ -56,6 +56,22 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
 
     private int airborneTicks = 0;
 
+    /** Nov 13 - how far the neck is turned toward a target while the spitter holds a wall or ceiling, in radians. */
+    private float surfaceAimYaw;
+
+    private float surfaceAimPitch;
+
+    /** The time (ticks, with the partial tick) the aim was last eased; NaN before the first. */
+    private double surfaceAimEasedAt = Double.NaN;
+
+    /** The furthest the neck turns to either side, and up or down, to aim from a surface. */
+    private static final float SURFACE_AIM_MAX_YAW = 100.0F * net.minecraft.util.Mth.DEG_TO_RAD;
+
+    private static final float SURFACE_AIM_MAX_PITCH = 75.0F * net.minecraft.util.Mth.DEG_TO_RAD;
+
+    /** The share of the remaining turn made each tick: the head swings round in about a third of a second. */
+    private static final double SURFACE_AIM_EASE_PER_TICK = 0.3;
+
     private boolean jumpPlayed = false;
 
     public SpitterAnimator() {
@@ -95,9 +111,85 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
             return;
         }
 
-        AzAlienHeadAnimationUtil.applyHeadLookFromBindPose(animatable, context(), partialTicks, "gNeck");
+        // Nov 13 - aiming from a wall or ceiling the neck turns to the target itself; otherwise the ordinary head look.
+        if (!applySurfaceAim(animatable, partialTicks)) {
+            AzAlienHeadAnimationUtil.applyHeadLookFromBindPose(animatable, context(), partialTicks, "gNeck");
+        }
 
         runPassiveAnimations(animatable);
+    }
+
+    /**
+     * 🚨 Nov 13 - THE HEAD OF A SPITTER AIMING FROM A WALL OR CEILING. [stated] "dont have them change their
+     * orientation though you might have the create a custom animation for the head while its holding onto the wall and
+     * ceiling".
+     * <p>
+     * The body keeps the place and the facing the climb gave it. The neck alone turns: toward the entity the server
+     * says it is aiming at ({@code Spitter.surfaceAimTargetId}), as far as a neck goes and no further, easing there and
+     * easing back when the aim ends.
+     * </p>
+     * <p>
+     * The ordinary head look cannot do this. It turns the head by the difference between the entity's head yaw and body
+     * yaw, and a body drawn flat against a wall is not drawn by its yaw at all - it is drawn by the surface it holds
+     * (BLib's SurfaceClimbPose, the same placement the renderer uses). So the direction to the target is taken in THAT
+     * frame: how far along the model's side, its up (away from the wall) and its back. From those, the two angles the
+     * head look already understands.
+     * </p>
+     *
+     * @return true when the neck was turned here, so the ordinary head look must not run
+     */
+    private boolean applySurfaceAim(Spitter spitter, float partialTicks) {
+        var goalYaw = 0.0F;
+        var goalPitch = 0.0F;
+        var aiming = false;
+        var targetId = spitter.surfaceAimTargetId.get();
+        var pose = targetId == -1
+            ? null
+            : com.blib.api.common.pathfinding.v1.movement.SurfaceClimbPose.of(spitter, partialTicks);
+
+        if (pose != null && spitter.level().getEntity(targetId) instanceof net.minecraft.world.entity.LivingEntity target) {
+            var from = spitter.getPosition(partialTicks).add(0.0, spitter.getBbHeight() / 2.0, 0.0);
+            var direction = target.getEyePosition(partialTicks).subtract(from);
+
+            if (direction.lengthSqr() > 1.0E-6) {
+                direction = direction.normalize();
+                var side = direction.dot(pose.modelX());
+                var up = direction.dot(pose.modelY());
+                var back = direction.dot(pose.modelZ());
+                // The model looks along its -Z. A turn of the head look by yaw then pitch sends that to
+                // (-cos(pitch) sin(yaw), sin(pitch), -cos(pitch) cos(yaw)); these are the angles that make it
+                // "direction".
+                goalYaw = net.minecraft.util.Mth.clamp(
+                    (float) Math.atan2(-side, -back),
+                    -SURFACE_AIM_MAX_YAW,
+                    SURFACE_AIM_MAX_YAW
+                );
+                goalPitch = net.minecraft.util.Mth.clamp(
+                    (float) Math.asin(net.minecraft.util.Mth.clamp(up, -1.0, 1.0)),
+                    -SURFACE_AIM_MAX_PITCH,
+                    SURFACE_AIM_MAX_PITCH
+                );
+                aiming = true;
+            }
+        }
+
+        // Eased by time, not by frame, so the swing takes as long at 30 frames a second as at 240.
+        var now = spitter.tickCount + (double) partialTicks;
+        var elapsed = Double.isNaN(surfaceAimEasedAt) || now < surfaceAimEasedAt ? 1.0 : Math.min(now - surfaceAimEasedAt, 5.0);
+        surfaceAimEasedAt = now;
+        var share = (float) (1.0 - Math.pow(1.0 - SURFACE_AIM_EASE_PER_TICK, elapsed));
+        surfaceAimYaw += (goalYaw - surfaceAimYaw) * share;
+        surfaceAimPitch += (goalPitch - surfaceAimPitch) * share;
+
+        if (!aiming && Math.abs(surfaceAimYaw) < 0.01F && Math.abs(surfaceAimPitch) < 0.01F) {
+            surfaceAimYaw = 0.0F;
+            surfaceAimPitch = 0.0F;
+            return false;
+        }
+
+        AzAlienHeadAnimationUtil.applyHeadLook(context(), "gNeck", surfaceAimYaw, surfaceAimPitch);
+
+        return true;
     }
 
     private void runPassiveAnimations(Spitter spitter) {
@@ -159,11 +251,22 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
                         dispatcher.tailAttack(speed);
                     }
                 } else if (attackType == Spitter.SPIT) {
-                    dispatcher.spitAttack(speed);
+                    // Nov 13 - from a wall or ceiling: the crawl body with the spit's head, not the standing clip.
+                    if (spitter.isClimbingSurface()) {
+                        dispatcher.crawlSpitAttack(speed);
+                    } else {
+                        dispatcher.spitAttack(speed);
+                    }
                 }
 
                 previousAttackId = attackId;
             }
+            return;
+        }
+
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(spitter)) {
             return;
         }
 
@@ -249,7 +352,9 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
                 ? SpitterAnimationRefs.QUAD_ATTACK_TAIL_ANIMATION_NAME
                 : SpitterAnimationRefs.ATTACK_TAIL_ANIMATION_NAME;
         } else if (attackType == Spitter.SPIT) {
-            animationName = SpitterAnimationRefs.SPECIAL_ATTACK_SPIT_ANIMATION_NAME;
+            animationName = spitter.isClimbingSurface()
+                ? SpitterAnimationRefs.CRAWL_ATTACK_SPIT_ANIMATION_NAME
+                : SpitterAnimationRefs.SPECIAL_ATTACK_SPIT_ANIMATION_NAME;
         } else {
             animationName = null;
         }

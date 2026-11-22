@@ -27,8 +27,14 @@ public class WaitForSpitCooldownAction {
 
         var target = attackTargetOption.unwrap();
 
-        spitter.lookAt(EntityAnchorArgument.Anchor.EYES, target.getEyePosition());
-        spitter.getLookControl().setLookAt(target);
+        // Nov 13 - as in SpitAtTargetAction: on a wall or ceiling the body is left alone and the head keeps its aim.
+        if (spitter.isClimbingSurface()) {
+            spitter.aimFromSurface(target);
+        } else {
+            spitter.lookAt(EntityAnchorArgument.Anchor.EYES, target.getEyePosition());
+            spitter.getLookControl().setLookAt(target);
+        }
+
         spitter.getNavigation().stop();
 
         var currentTick = spitter.tickCount;

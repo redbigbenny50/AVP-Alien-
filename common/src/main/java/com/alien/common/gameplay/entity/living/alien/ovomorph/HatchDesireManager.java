@@ -23,6 +23,14 @@ public class HatchDesireManager {
     /** Desire per 20-tick cycle from an adjacent free host: maximum after ~5s beside one. */
     private static final int ADJACENT_HOST_DESIRE = 20;
 
+    /**
+     * Nov 2 - SIGHT. [stated] "add the line of sight but sneaking should still prevent it detecting you. Stealth
+     * settings too. But not invisibility". Once a second, the nearest free host the egg can see within its vibration
+     * range adds (range - distance) x this, with the same brightness bonus vibrations get - so an egg no longer depends
+     * on game-event vibrations alone (Lithium + C2ME's chunk rewrite can stop them reaching any listener).
+     */
+    private static final int HOST_SIGHT_DESIRE_MULTIPLIER = 2;
+
     private final Ovomorph ovomorph;
 
     private final DataAccessor<Integer> desireToHatch;
@@ -43,6 +51,8 @@ public class HatchDesireManager {
             } else {
                 addDesire(-1);
             }
+
+            addDesire(sightDesire());
         }
 
         if (ovomorph.getHatchManager().isHatched()) {
@@ -98,6 +108,43 @@ public class HatchDesireManager {
      * The asymmetry made it worse: desire climbs 20 per cycle and decays only 1, so five seconds of a neighbour through
      * a wall beats a hundred seconds of quiet.
      */
+    /** Desire from the nearest free host the egg can see; 0 when none is in view (see HOST_SIGHT_DESIRE_MULTIPLIER). */
+    private int sightDesire() {
+        var radius = ovomorph.getVibrationSystemManager().getVibrationUser().getListenerRadius();
+        var nearest = Double.MAX_VALUE;
+
+        for (var candidate : ovomorph.level().getEntitiesOfClass(LivingEntity.class, ovomorph.getBoundingBox().inflate(radius))) {
+            if (isBeingCarriedHome(candidate) || isHiddenFromSight(candidate) || !AlienPredicates.isFreeHost(ovomorph, candidate)) {
+                continue;
+            }
+
+            var distance = Math.sqrt(ovomorph.distanceToSqr(candidate));
+
+            if (distance < nearest && distance <= radius && ovomorph.getSensing().hasLineOfSight(candidate)) {
+                nearest = distance;
+            }
+        }
+
+        if (nearest == Double.MAX_VALUE) {
+            return 0;
+        }
+
+        var brightness = ovomorph.level().getRawBrightness(ovomorph.blockPosition(), 0);
+        var brightnessBonus = (int) (Math.clamp(brightness, 5.0, 15) / 5.0);
+        return Math.max(1, (int) Math.round((radius - nearest) * HOST_SIGHT_DESIRE_MULTIPLIER)) * brightnessBonus;
+    }
+
+    /**
+     * [stated] Nov 2 - sneaking hides you from an egg's sight, and so do stealth settings; invisibility does NOT.
+     * Sneaking is vanilla's "stepping carefully" (crouching) - the same thing that keeps a sneaking player's steps
+     * silent to vibrations. Stealth is vanilla's dampensVibrations(), which avp_human's stealth gene answers (and any
+     * other mod's stealth that uses vanilla's hook). isInvisible() is deliberately not checked: potions and the
+     * predator cloak do not hide a host from an egg.
+     */
+    private static boolean isHiddenFromSight(LivingEntity candidate) {
+        return candidate.isSteppingCarefully() || candidate.dampensVibrations();
+    }
+
     private boolean hasAdjacentFreeHost() {
         var box = ovomorph.getBoundingBox().inflate(ADJACENT_HOST_RADIUS);
         for (var candidate : ovomorph.level().getEntitiesOfClass(LivingEntity.class, box)) {

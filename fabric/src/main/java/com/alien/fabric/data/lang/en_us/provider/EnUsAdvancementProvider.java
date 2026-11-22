@@ -141,6 +141,13 @@ public class EnUsAdvancementProvider {
 
         addAdvancement(
             builder,
+            AlienAdvancements.CAMERONS_FOLLY,
+            "If you know you know...",
+            "He followed his dreams"
+        );
+
+        addAdvancement(
+            builder,
             AlienAdvancements.WEAR_CHITIN_ARMOR,
             "Cover Me with... Uh...",
             "Equip a full set of chitin armor"

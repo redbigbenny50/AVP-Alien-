@@ -46,7 +46,8 @@ public final class XenomorphAttackConfig {
      */
     public @Nullable AttackType selectRegular(RandomSource random, AttackCooldownTracker cooldownTracker, Xenomorph xenomorph) {
         var restrictToCrawlAttacks = false;
-        if (xenomorph.getCrawlingManager().isCrawling()) {
+        // Nov 9 - on a wall or ceiling counts as crawling here too: a climber strikes with its crawl attacks.
+        if (xenomorph.isProne()) {
             for (var weighted : regulars) {
                 if (
                     weighted.attack().crawlAttack()

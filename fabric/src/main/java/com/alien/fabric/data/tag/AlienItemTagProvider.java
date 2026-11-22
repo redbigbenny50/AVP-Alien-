@@ -63,6 +63,32 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
             );
 
         // Acid-resistant items
+        // Nov 4 - [stated] "any full resin block" cuts into Resin Facades: every avp_alien resin block whose collision
+        // is
+        // a full cube - resin, bricks, ribbed, smooth, bone, etched, stretched, tendril, spine, doorway, in every
+        // strain -
+        // read from the real blocks, so new full resin blocks join on their own. Not block-entity blocks (containers),
+        // not the facades themselves, not slabs, stairs, walls, veins, webs, vents or nodes (none are full cubes).
+        var facadeSources = getOrCreateTagBuilder(com.alien.common.registry.init.block.AlienFacades.FACADE_SOURCES);
+
+        for (var block : BuiltInRegistries.BLOCK) {
+            var key = BuiltInRegistries.BLOCK.getKey(block);
+
+            if (
+                key.getNamespace().equals(com.alien.Alien.MOD_ID)
+                    && key.getPath().contains("resin")
+                    && !(block instanceof net.minecraft.world.level.block.EntityBlock)
+                    && !(block instanceof com.blib.api.common.block.v1.facade.FacadeBlock)
+                    && block.asItem() != net.minecraft.world.item.Items.AIR
+                    && net.minecraft.world.level.block.Block.isShapeFullBlock(
+                        block.defaultBlockState()
+                            .getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO)
+                    )
+            ) {
+                facadeSources.add(block.asItem());
+            }
+        }
+
         getOrCreateTagBuilder(AlienItemTags.ACID_IMMUNE)
             .addTag(AlienItemTags.CHITIN_ARMORS)
             .addTag(AlienItemTags.PLATED_CHITIN_ARMORS)

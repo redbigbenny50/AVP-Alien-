@@ -446,6 +446,7 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
     protected void addTags(HolderLookup.Provider wrapperLookup) {
         addCompatibilityTags();
         addWallTags();
+        addResinFacadeTags();
 
         getOrCreateTagBuilder(AlienBlockTags.IRRADIATED_RESIN)
             .add(
@@ -1059,6 +1060,40 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
      * It also cuts both ways with the rest of the game: vanilla and other mods' walls will not connect to these either
      * until they are in here.
      */
+    /**
+     * Nov 4 - resin facades. Each strain set joins its strain's resin tag, which the general resin tag includes, so the
+     * hive treats it as that strain's resin (acid, fire, freezing, irradiation, normalisation, "my own resin" gates)
+     * and it takes resin's acid immunity and stone-tool rule. The neutral set is no strain: it gets acid immunity and
+     * the stone-tool rule directly. All 55 mine with a pickaxe.
+     */
+    private void addResinFacadeTags() {
+        var strainTags = java.util.Map.of(
+            com.alien.common.model.alien.variant.AlienVariant.NORMAL,
+            AlienBlockTags.NORMAL_RESIN,
+            com.alien.common.model.alien.variant.AlienVariant.NETHER,
+            AlienBlockTags.NETHER_RESIN,
+            com.alien.common.model.alien.variant.AlienVariant.ABERRANT,
+            AlienBlockTags.ABERRANT_RESIN,
+            com.alien.common.model.alien.variant.AlienVariant.IRRADIATED,
+            AlienBlockTags.IRRADIATED_RESIN
+        );
+
+        strainTags.forEach((variant, tag) -> {
+            var builder = getOrCreateTagBuilder(tag);
+            com.alien.common.registry.init.block.AlienFacades.strainBlocks(variant).values().forEach(block -> builder.add(block.get()));
+        });
+
+        var acidImmune = getOrCreateTagBuilder(AlienBlockTags.ACID_IMMUNE);
+        var stoneTool = getOrCreateTagBuilder(BlockTags.NEEDS_STONE_TOOL);
+        com.alien.common.registry.init.block.AlienFacades.neutralBlocks().values().forEach(block -> {
+            acidImmune.add(block.get());
+            stoneTool.add(block.get());
+        });
+
+        var pickaxe = getOrCreateTagBuilder(BlockTags.MINEABLE_WITH_PICKAXE);
+        com.alien.common.registry.init.block.AlienFacades.all().forEach(block -> pickaxe.add(block.get()));
+    }
+
     private void addWallTags() {
         getOrCreateTagBuilder(BlockTags.WALLS)
             .add(

@@ -421,6 +421,17 @@ public class RazorClaw extends Xenomorph implements GOAPUser<RazorClaw> {
         return RazorClawGOAP.applyAgentProperties(agentBuilder);
     }
 
+    /**
+     * Nov 13 - the attacks this caste's animator draws with a crawl clip when prone (RazorClawAnimator: the bite as
+     * crawl.attack.bite, the claw and tail as crawl.attack.left/right), so the ones it may use while it holds a wall or
+     * ceiling. See Xenomorph.isAttackDrawnProne. Not the quick flurry, the charge or the spin: each is drawn standing
+     * whatever the posture.
+     */
+    @Override
+    public boolean isAttackDrawnProne(AttackType attack) {
+        return attack == CLAW || attack == BITE || attack == TAIL;
+    }
+
     @Override
     public @Nullable Graph<RazorClaw> blib$getGOAPGraphOrNull() {
         return getActiveGOAPGraph(RazorClawGOAP.GRAPH);

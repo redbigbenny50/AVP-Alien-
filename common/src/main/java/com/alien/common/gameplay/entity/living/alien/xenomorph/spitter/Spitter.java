@@ -19,6 +19,7 @@ import com.just.ai.goap.Agent;
 import com.just.ai.goap.graph.Graph;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
@@ -101,11 +102,18 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
      */
     public final DataAccessor<Boolean> isQuadPosture;
 
+    /**
+     * Nov 13 - the entity id of what it is aiming at while it holds a wall or ceiling, or -1. Synced; read by
+     * SpitterAnimator to turn the head. See AlienDataSyncKeys.SPITTER_SURFACE_AIM_TARGET_ID.
+     */
+    public final DataAccessor<Integer> surfaceAimTargetId;
+
     public Spitter(EntityType<? extends Spitter> entityType, Level level) {
         super(entityType, level, CONFIG);
         this.animationDispatcher = new SpitterAnimationDispatcher(this);
         this.spitterData = new SpitterData();
         this.isQuadPosture = new DataAccessor<>(this, AlienDataSyncKeys.SPITTER_IS_QUAD_POSTURE.get());
+        this.surfaceAimTargetId = new DataAccessor<>(this, AlienDataSyncKeys.SPITTER_SURFACE_AIM_TARGET_ID.get());
     }
 
     @Override
@@ -114,8 +122,50 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
 
         if (!level().isClientSide) {
             updateQuadPosture();
+            updateSurfaceAim();
         }
     }
+
+    /**
+     * 🚨 Nov 13 - SPITTING FROM A WALL OR CEILING. [stated] "let spitters be able to [spit] attack while on walls and
+     * ceilings dont have them change their orientation though you might have the create a custom animation for the head
+     * while its holding onto the wall and ceiling".
+     * <p>
+     * It could not: the spit's range test wanted the spitter on the ground (SpitSensors), and a body holding a wall is
+     * not. Now a spitter holding a wall or ceiling with its target in range and in sight stops where it is, stays there
+     * and spits - the same rule as on the ground. What is different on a surface:
+     * </p>
+     * <ul>
+     * <li>THE BODY DOES NOT TURN. On the ground the spit action faces the target; here it leaves the body exactly as
+     * the climb has it and calls this instead.</li>
+     * <li>THE HEAD TURNS. The target's id is synced ({@link #surfaceAimTargetId}) and the client turns the neck toward
+     * it, within what a neck can do (SpitterAnimator).</li>
+     * <li>ITS OWN CLIP. {@code crawl.attack.spit}: the body of {@code crawl.idle}, the head and jaws of the standing
+     * spit. The standing clip would have stood the body up off the wall.</li>
+     * </ul>
+     *
+     * @param target what it is aiming at
+     */
+    public void aimFromSurface(LivingEntity target) {
+        spitterData.aimFromSurface(target.getId(), tickCount);
+    }
+
+    private void updateSurfaceAim() {
+        var aim = isClimbingSurface() ? spitterData.surfaceAimTargetId(tickCount) : -1;
+
+        if (surfaceAimTargetId.get() != aim) {
+            surfaceAimTargetId.set(aim);
+        }
+    }
+
+    /** Nov 13 - a spitter aiming from a wall stays on it: it has every reason to hold on. */
+    @Override
+    public int blib$surfaceHoldLimitTicks() {
+        return spitterData.surfaceAimTargetId(tickCount) != -1 ? SURFACE_AIM_HOLD_LIMIT_TICKS : super.blib$surfaceHoldLimitTicks();
+    }
+
+    /** Five minutes: longer than any stand-off, and still an end if something has gone wrong. */
+    private static final int SURFACE_AIM_HOLD_LIMIT_TICKS = 20 * 60 * 5;
 
     /**
      * ⭐⭐ THE POSTURE STATE MACHINE. [stated] "if its walking and attacks an enemy close to it then it would use the
@@ -200,6 +250,15 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
     @Override
     public @Nullable Graph<Spitter> blib$getGOAPGraphOrNull() {
         return getActiveGOAPGraph(SpitterGOAP.GRAPH);
+    }
+
+    /**
+     * Nov 13 - the spit has a clip of its own for a wall or ceiling (crawl.attack.spit), so it may be used there. See
+     * Xenomorph.isAttackDrawnProne.
+     */
+    @Override
+    public boolean isAttackDrawnProne(AttackType attack) {
+        return attack == SPIT;
     }
 
     public SpitterData getSpitterData() {

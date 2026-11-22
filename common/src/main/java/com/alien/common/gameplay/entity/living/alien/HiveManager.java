@@ -66,6 +66,11 @@ public class HiveManager implements NBTSerializable {
             return;
         }
 
+        // Nov 8 - an arena mob never settles to found a hive, and has no lineage to track (see ArenaMobs).
+        if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(alien)) {
+            return;
+        }
+
         // Settlement detection: every tick. Cheap (Map lookup + counter increment) and gives responsive UX —
         // the queen settles exactly SETTLEMENT_TICKS after she stops moving.
         if (alien instanceof Queen queen) {

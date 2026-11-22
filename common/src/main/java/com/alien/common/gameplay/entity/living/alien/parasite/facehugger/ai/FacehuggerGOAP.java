@@ -62,15 +62,66 @@ public class FacehuggerGOAP {
         graphBuilder.addAction(AttachToHostActions.MOVE_TO_HOST);
         graphBuilder.addAction(AttachToHostActions.LUNGE_AT_HOST);
 
-        // Used for sensing attackable targets.
+        // Used for sensing attackable targets: the hosts it can see, plus - Nov 9 - any bound sacrifice it can smell
+        // (a victim on avp_predator's sarcophagus altar, within 32 blocks, no line of sight needed).
         graphBuilder.addSensor(
-            GOAPSensors.nearbyAttackableTargetsFactory(
-                (facehugger, livingEntity) -> facehugger.isValidHost(livingEntity)
-                    && facehugger.getSensing().hasLineOfSight(livingEntity)
+            com.just.ai.goap.sensor.Sensors.map(
+                GOAPSensors.NEARBY_ATTACKABLE_TARGETS_KEY,
+                (Facehugger facehugger) -> {
+                    var targets = new java.util.ArrayList<net.minecraft.world.entity.LivingEntity>();
+
+                    for (var seen : facehugger.getEntitySenseCache().getByClass(net.minecraft.world.entity.LivingEntity.class)) {
+                        if (
+                            com.blib.api.common.entity.v1.BLibEntityPredicates.isAlive(seen)
+                                && facehugger.isValidHost(seen)
+                                && facehugger.getSensing().hasLineOfSight(seen)
+                        ) {
+                            targets.add(seen);
+                        }
+                    }
+
+                    for (var bound : facehugger.boundSacrificesNearby()) {
+                        if (!targets.contains(bound) && com.blib.api.common.entity.v1.BLibEntityPredicates.isAlive(bound)) {
+                            targets.add(bound);
+                        }
+                    }
+
+                    // Nov 10 - PURSUIT MEMORY. [log] facehuggers climbing a cliff to a player above all stopped part
+                    // way
+                    // up - "holding still ... actions=[] route=finished", then wandering on the wall: the cliff's lip
+                    // hid the player, and a host it could not SEE stopped being a host at all, so the chase ended
+                    // mid-climb. A host seen in the last few seconds is still chased by where it was.
+                    facehugger.rememberPursuit(targets);
+                    var remembered = facehugger.rememberedPursuit();
+
+                    if (remembered != null && !targets.contains(remembered)) {
+                        targets.add(remembered);
+                    }
+
+                    return java.util.List.copyOf(targets);
+                }
             )
         );
-        // Used for sensing attackable targets in a sorted order based on distance.
-        graphBuilder.addSensor(GOAPSensors.NEAREST_ATTACKABLE_TARGETS);
+        // Used for sensing attackable targets in a sorted order - Nov 9: a bound sacrifice first ([stated] "Also draws
+        // facehuggers to the bound victim"), then by distance. Same key as GOAPSensors.NEAREST_ATTACKABLE_TARGETS, so
+        // NEAREST_ATTACKABLE_TARGET and HAS_ATTACK_TARGET read it unchanged.
+        graphBuilder.addSensor(
+            com.just.ai.goap.sensor.Sensors.compose(
+                GOAPSensors.NEARBY_ATTACKABLE_TARGETS_KEY,
+                GOAPSensors.NEAREST_ATTACKABLE_TARGETS.key(),
+                (Facehugger facehugger, java.util.List<net.minecraft.world.entity.LivingEntity> targets) -> targets.stream()
+                    .sorted(
+                        java.util.Comparator
+                            .comparing(
+                                (net.minecraft.world.entity.LivingEntity target) -> !com.alien.common.util.AlienPredicates.isBoundSacrifice(
+                                    target
+                                )
+                            )
+                            .thenComparingDouble(facehugger::distanceToSqr)
+                    )
+                    .toList()
+            )
+        );
         // Used for picking out the closest attackable target.
         graphBuilder.addSensor(GOAPSensors.NEAREST_ATTACKABLE_TARGET);
         // Used for checking if entity has an attack target.

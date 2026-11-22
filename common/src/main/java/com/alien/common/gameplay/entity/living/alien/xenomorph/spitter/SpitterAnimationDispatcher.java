@@ -235,6 +235,15 @@ public class SpitterAnimationDispatcher {
             .dispatchForEntity(spitter);
     }
 
+    /** Nov 13 - the spit from a wall or ceiling: the crawl body, the spit's head. See the clip's name. */
+    public void crawlSpitAttack(float speed) {
+        AzCommand.<Spitter>replay()
+            .play(AzAlienAnimationUtil.BODY, SpitterAnimationRefs.CRAWL_ATTACK_SPIT_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
+            .build()
+            .dispatchForEntity(spitter);
+    }
+
     /** Biped claw swing, side chosen from the dismemberment state. */
     public void clawAttack() {
         if (MirroredAttackSide.useLeftArm(spitter)) {

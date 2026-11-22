@@ -142,7 +142,8 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
                 if (carrier.isUnderWater() && attackType != Carrier.THROW && attackType != Carrier.SCREAM)
                     dispatcher.swimAttack();
                 else if (
-                    carrier.getCrawlingManager().isCrawling()
+                    // Nov 9 - prone includes holding a wall or ceiling.
+                    carrier.isProne()
                         && attackType != Carrier.THROW
                         && attackType != Carrier.SCREAM
                 ) {
@@ -163,6 +164,12 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
 
                 previousAttackId = attackId;
             }
+            return;
+        }
+
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(carrier)) {
             return;
         }
 

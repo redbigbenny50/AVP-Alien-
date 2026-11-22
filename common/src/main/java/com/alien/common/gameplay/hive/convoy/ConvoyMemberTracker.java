@@ -264,6 +264,15 @@ public final class ConvoyMemberTracker {
                 continue;
             }
 
+            // Nov 8 - frozen, netted or captured: released from the raid and left in the world, never banked.
+            if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(living)) {
+                if (living instanceof com.alien.common.gameplay.entity.living.alien.Alien kept) {
+                    kept.clearConvoyMembership();
+                }
+                raid.untrackMaterializedMember(id);
+                STALL_WATCH.remove(id);
+                continue;
+            }
             if (living instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.carrier.Carrier carrier) {
                 carrier.releaseAllFacehuggers();
             }
@@ -304,6 +313,11 @@ public final class ConvoyMemberTracker {
             if (entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien) {
                 alien.clearConvoyMembership();
             }
+            // Nov 8 - frozen, netted or captured: released from the convoy and left in the world, never banked.
+            if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(entity)) {
+                convoy.untrackMaterializedMember(entry.getKey());
+                continue;
+            }
             if (entity != null && !entity.isRemoved()) {
                 entity.discard();
             }
@@ -336,6 +350,11 @@ public final class ConvoyMemberTracker {
                 }
                 if (entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien) {
                     alien.clearConvoyMembership();
+                }
+                // Nov 8 - frozen, netted or captured: released from the convoy and left in the world, never banked.
+                if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(entity)) {
+                    convoy.untrackMaterializedMember(entry.getKey());
+                    continue;
                 }
                 entity.discard();
             }

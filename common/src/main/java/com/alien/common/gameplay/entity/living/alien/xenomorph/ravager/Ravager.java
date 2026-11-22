@@ -138,6 +138,17 @@ public class Ravager extends Xenomorph implements GOAPUser<Ravager>, com.alien.c
         return RavagerGOAP.applyAgentProperties(agentBuilder);
     }
 
+    /**
+     * Nov 13 - the attacks this caste's animator draws with a crawl clip when prone (RavagerAnimator: the bite as
+     * crawl.attack.bite), so the ones it may use while it holds a wall or ceiling. See Xenomorph.isAttackDrawnProne.
+     * Its crawl attack is a crawl attack by type and needs no entry here; its claws, tail and cleave are drawn
+     * standing.
+     */
+    @Override
+    public boolean isAttackDrawnProne(AttackType attack) {
+        return attack == BITE;
+    }
+
     @Override
     public @Nullable Graph<Ravager> blib$getGOAPGraphOrNull() {
         return getActiveGOAPGraph(RavagerGOAP.GRAPH);
@@ -157,7 +168,8 @@ public class Ravager extends Xenomorph implements GOAPUser<Ravager>, com.alien.c
         // the point: it must not stand up to swing, and having nothing left is what hands it to the retreat
         // behaviour. The posture gate in AttackType.canUse would reject the standing attacks anyway; this makes
         // the intent explicit at the selection site rather than relying on every branch below to be safe.
-        if (getCrawlingManager().isCrawling()) {
+        // Nov 9 - on a wall or ceiling counts as crawling: it swipes with its crawl attack from there too.
+        if (isProne()) {
             return canUseAttack(CRAWL_ATTACK) ? CRAWL_ATTACK : null;
         }
 

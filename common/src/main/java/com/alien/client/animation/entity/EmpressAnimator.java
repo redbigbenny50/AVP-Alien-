@@ -296,6 +296,12 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
             return;
         }
 
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(empress)) {
+            return;
+        }
+
         var isMovingOnGround = empress.isMovingHorizontally.get() && empress.onGround();
         var isCrawling = empress.getCrawlingManager().isCrawling();
         Runnable animFunction;

@@ -80,7 +80,10 @@ public class EnUsItemProvider {
         addItem(builder, AlienItems.PLATED_IRRADIATED_CHITIN, "Plated Irradiated Chitin");
         AlienXenomorphHeadItems.ALL.forEach(entry -> {
             addItem(builder, entry.head(), entry.displayName() + " Head");
-            addItem(builder, entry.headShield(), entry.displayName() + " Head Shield");
+            // Nov 4 - trophy-only castes (burster, boiler) have no shield to name.
+            if (entry.hasShield()) {
+                addItem(builder, entry.headShield(), entry.displayName() + " Head Shield");
+            }
         });
 
         // Spawn Egg Items

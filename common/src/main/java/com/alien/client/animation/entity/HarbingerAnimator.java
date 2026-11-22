@@ -181,6 +181,12 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
             }
         }
 
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(harbinger)) {
+            return;
+        }
+
         var isMovingOnGround = harbinger.isMovingHorizontally.get() && harbinger.onGround();
         var isCrawling = harbinger.getCrawlingManager().isCrawling();
         Runnable animFunction;
@@ -230,8 +236,8 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
             // Running and swimming share the harder trailing sway.
             leftWhipFunction = dispatcher::leftWhipMovement;
             rightWhipFunction = dispatcher::rightWhipMovement;
-        } else if (harbinger.getCrawlingManager().isCrawling()) {
-            // Same braced loop the attacks use.
+        } else if (harbinger.isProne()) {
+            // Same braced loop the attacks use - crawling, or holding a wall (Nov 9).
             leftWhipFunction = dispatcher::leftWhipAttackIdle;
             rightWhipFunction = dispatcher::rightWhipAttackIdle;
         } else {

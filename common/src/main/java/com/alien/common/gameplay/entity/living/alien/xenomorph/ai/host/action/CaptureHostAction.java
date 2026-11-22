@@ -119,6 +119,13 @@ public final class CaptureHostAction {
                 giveUpOnQuarry(context, xenomorph, target);
                 return Action.Signal.ABORT;
             }
+            // Nov 13 - this host now has a spot spoken for: the next drone's "is there room" counts it (HostLarder).
+            var larder = com.alien.common.gameplay.hive.party.HostLarder.deliveryLocation(xenomorph);
+
+            if (larder != null) {
+                com.alien.common.gameplay.hive.party.HostLarder.noteCarrying(xenomorph, larder);
+            }
+
             // Action.Signal has no FINISHED: the IS_CARRYING_HOST effect flips and the planner moves on.
             return Action.Signal.CONTINUE;
         }

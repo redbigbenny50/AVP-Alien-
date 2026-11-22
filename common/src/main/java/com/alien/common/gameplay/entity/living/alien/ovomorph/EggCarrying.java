@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -122,9 +123,32 @@ public final class EggCarrying {
 
     public static void pickUp(Player player, Ovomorph egg) {
         if (egg.startRiding(player, true)) {
+            syncCarrier(player);
             applySlow(player);
             egg.level().playSound(null, egg, SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.8F, 0.8F);
         }
+    }
+
+    /**
+     * Nov 10 - uses the block the carrier is looking at, past the egg in their arms. A carried egg can be aimed at
+     * (MixinProjectileUtil_AllowHittingVehicle - that is how a crouch-click puts it down), and it sits in front of the
+     * carrier's eyes, so a plain right-click aimed at a door, a button or the ovomorph pedestal behind it lands on the
+     * egg instead. This passes it on to the block, within the player's normal reach, exactly as an empty-handed click.
+     * [stated] "you carry a egg bound with a lead or capture cord and right click on an empty pedestal".
+     *
+     * @param player the carrier
+     * @return the block's result, or PASS when no block is in reach
+     */
+    public static InteractionResult useBlockBehind(Player player) {
+        var eye = player.getEyePosition();
+        var reach = eye.add(player.getViewVector(1.0F).scale(player.blockInteractionRange()));
+        var hit = player.level().clip(new ClipContext(eye, reach, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+
+        if (hit.getType() != HitResult.Type.BLOCK) {
+            return InteractionResult.PASS;
+        }
+
+        return player.level().getBlockState(hit.getBlockPos()).useWithoutItem(player.level(), player, hit);
     }
 
     /** Puts it on the block the player looks at if there is room for it, otherwise at their feet. */
@@ -132,6 +156,7 @@ public final class EggCarrying {
         var at = placeTarget(player, egg);
 
         egg.stopRiding();
+        syncCarrier(player);
         egg.moveTo(at.x, at.y, at.z, player.getYRot() + 180.0F, 0.0F);
         egg.setDeltaMovement(Vec3.ZERO);
         egg.level().playSound(null, egg, SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.8F, 1.1F);
@@ -156,6 +181,20 @@ public final class EggCarrying {
     }
 
     /** Called every tick the egg rides a player, on both sides: holds it in front of them. */
+    /**
+     * Nov 2 - tells the CARRYING player's own client who is riding them. Field report: on a server the egg "picks up
+     * ... but doesnt show them holding it and it places back down so it looks like it hops". Vanilla only ever sends
+     * passenger changes to OTHER players (ServerEntity.sendChanges hands ClientboundSetPassengersPacket to
+     * ChunkMap.TrackedEntity::broadcast, which skips the entity itself - checked in the 1.21.1 bytecode), because
+     * nothing in vanilla rides a player. So everyone else saw the egg carried while the carrier's own client never
+     * knew: no egg in their arms, and on put-down it jumped to where the server had it.
+     */
+    public static void syncCarrier(Player player) {
+        if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            serverPlayer.connection.send(new net.minecraft.network.protocol.game.ClientboundSetPassengersPacket(serverPlayer));
+        }
+    }
+
     public static void hold(Player player, Ovomorph egg) {
         var yaw = Math.toRadians(player.getYRot());
         var x = player.getX() - Math.sin(yaw) * HOLD_FORWARD;
@@ -201,6 +240,7 @@ public final class EggCarrying {
         }
 
         egg.stopRiding();
+        syncCarrier(player);
         egg.moveTo(player.getX(), player.getY(), player.getZ(), egg.getYRot(), 0.0F);
         egg.setDeltaMovement(Vec3.ZERO);
         egg.getHatchManager().hatchOnto(player);

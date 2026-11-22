@@ -1,0 +1,17 @@
+{
+  "entity": "#avp_alien:irradiated_aliens",
+  "shear": {
+    "item": "avp_alien:irradiated_chitin",
+    "count": [
+      1,
+      2
+    ]
+  },
+  "brush": {
+    "item": "avp_alien:irradiated_resin_ball",
+    "count": [
+      1,
+      2
+    ]
+  }
+}

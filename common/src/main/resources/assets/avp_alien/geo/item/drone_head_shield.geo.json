@@ -391,34 +391,6 @@
           ]
         },
         {
-          "name": "gInnerJaw",
-          "parent": "gInnerJawAngle",
-          "pivot": [
-            0.0,
-            6.3316,
-            -0.1283
-          ],
-          "cubes": [
-            {
-              "origin": [
-                -1.0,
-                5.3316,
-                -2.8283
-              ],
-              "size": [
-                2,
-                2,
-                5
-              ],
-              "inflate": -0.25,
-              "uv": [
-                93,
-                148
-              ]
-            }
-          ]
-        },
-        {
           "name": "gBottomJaw",
           "parent": "gBottomJawBase",
           "pivot": [
@@ -464,34 +436,6 @@
           ]
         },
         {
-          "name": "gInnerJawEnd",
-          "parent": "gInnerJaw",
-          "pivot": [
-            0.0,
-            6.3316,
-            -0.5283
-          ],
-          "cubes": [
-            {
-              "origin": [
-                -1.0,
-                5.3316,
-                -3.0283
-              ],
-              "size": [
-                2,
-                2,
-                5
-              ],
-              "inflate": -0.35,
-              "uv": [
-                93,
-                156
-              ]
-            }
-          ]
-        },
-        {
           "name": "gBottomLip",
           "parent": "gBottomJaw",
           "pivot": [
@@ -515,62 +459,6 @@
               "uv": [
                 69,
                 154
-              ]
-            }
-          ]
-        },
-        {
-          "name": "gTopInnerJaw",
-          "parent": "gInnerJawEnd",
-          "pivot": [
-            0.0,
-            6.4316,
-            -2.7283
-          ],
-          "cubes": [
-            {
-              "origin": [
-                -1.0,
-                6.2706,
-                -4.4923
-              ],
-              "size": [
-                2,
-                1,
-                2
-              ],
-              "inflate": -0.15,
-              "uv": [
-                96,
-                166
-              ]
-            }
-          ]
-        },
-        {
-          "name": "gBottomInnerJaw",
-          "parent": "gInnerJawEnd",
-          "pivot": [
-            0.0,
-            6.3316,
-            -2.7283
-          ],
-          "cubes": [
-            {
-              "origin": [
-                -1.0,
-                5.4706,
-                -4.4923
-              ],
-              "size": [
-                2,
-                1,
-                2
-              ],
-              "inflate": -0.15,
-              "uv": [
-                96,
-                163
               ]
             }
           ]

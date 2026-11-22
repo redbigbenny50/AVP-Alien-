@@ -12,6 +12,7 @@
     "MixinBlockEntity_WideDiag",
     "MixinBlockItem_PlayerPlacedResin",
     "MixinEntity_ForceMountAccessor",
+    "MixinEntity_LyingHostRider",
     "MixinFishingHook_NoRoyalPull",
     "MixinGameRulesAccessor",
     "MixinGameRulesBooleanValueAccessor",

@@ -152,11 +152,23 @@ public final class HostChamberSlots {
         return spot.pos().relative(spot.facing());
     }
 
-    /** Whether a non-alien living entity is already embedded at {@code spot} (aliens passing through do not count). */
+    /**
+     * Whether a non-alien living entity is already embedded at {@code spot} (aliens passing through do not count).
+     * <p>
+     * ⚠ Nov 13 - NOR DOES A HOST STILL IN A DRONE'S ARMS. A carrier walks its host to the cell in front of a spot and
+     * hands it over from two and a half blocks away, and the host it is holding can be within reach of that very spot:
+     * the spot then read as taken BY THE HOST IT WAS FOR. With other spots free the host simply went to the next one;
+     * with this the last free spot, the hand-off found nothing and the carrier stood beside it holding its host for
+     * good. A carried host is on its way to a spot, not in one.
+     * </p>
+     */
     public static boolean isSpotOccupied(ServerLevel level, BlockPos spot) {
         var box = new AABB(spot).inflate(OCCUPIED_RADIUS);
         for (var entity : level.getEntitiesOfClass(LivingEntity.class, box)) {
             if (entity.getType().is(AlienEntityTypeTags.ALIENS)) {
+                continue;
+            }
+            if (com.alien.common.gameplay.hive.party.HostCaptureTask.isBeingCarriedHome(entity)) {
                 continue;
             }
             return true;
@@ -189,6 +201,51 @@ public final class HostChamberSlots {
             }
         }
         return null;
+    }
+
+    /**
+     * {@return how many host spots are free right now} Counted exactly the way {@link #firstFreeSpot} looks for one -
+     * the same chambers, the same spots, the same test for "taken" - so this is zero exactly when that returns null.
+     * Nov 13: a hunt has to know how MANY hosts the hive can still take, not only whether it can take one (see
+     * {@code HostLarder}).
+     * <p>
+     * ⚠ As costly as {@link #firstFreeSpot} on a full chamber: a 32x32 block read per chamber group and an entity query
+     * per spot. Ask {@code HostLarder.freeSpots}, which keeps the answer for a second, not this.
+     * </p>
+     *
+     * @param level    the hive's level
+     * @param location the hive
+     */
+    public static int freeSpotCount(ServerLevel level, HiveLocation location) {
+        var free = 0;
+
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+            for (var spot : buildFreeSpots(level, location)) {
+                if (!isSpotOccupied(level, spot.pos())) {
+                    free++;
+                }
+            }
+
+            return free;
+        }
+
+        // Two host chambers built touching each other are listed as overlapping groups (see hostChamberGroups), so a
+        // spot can come up twice. Counted once.
+        var seen = new HashSet<BlockPos>();
+
+        for (var origin : hostChamberGroups(location)) {
+            if (!level.isLoaded(origin.getWorldPosition())) {
+                continue;
+            }
+
+            for (var spot : hostSpots(level, location, origin)) {
+                if (seen.add(spot.pos()) && !isSpotOccupied(level, spot.pos())) {
+                    free++;
+                }
+            }
+        }
+
+        return free;
     }
 
     /**

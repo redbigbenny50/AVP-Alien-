@@ -242,5 +242,8 @@ public class BlocksCreativeModeTabInitializer {
         CreativeModeTabUtil.accept(output, IrradiatedAlienChitinBlocks.POLISHED_IRRADIATED_CHITIN_WALL);
         CreativeModeTabUtil.accept(output, IrradiatedAlienChitinBlocks.CHISELED_IRRADIATED_CHITIN_BRICKS);
         CreativeModeTabUtil.accept(output, IrradiatedAlienChitinBlocks.CHISELED_IRRADIATED_CHITIN_BRICKS_EMBRYO);
+
+        // Nov 4 - resin facades, in shape order (strain sets have no items: they all give back these).
+        com.alien.common.registry.init.block.AlienFacades.neutralItems().values().forEach(item -> output.accept(item.get()));
     }
 }

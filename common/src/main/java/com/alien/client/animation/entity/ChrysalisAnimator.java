@@ -164,7 +164,8 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
                 // or the body snaps upright for the swing.
                 if (chrysalis.isUnderWater())
                     dispatcher.swimAttack();
-                else if (chrysalis.getCrawlingManager().isCrawling()) {
+                // Nov 9 - prone includes holding a wall or ceiling: a climbing chrysalis swipes with its crawl clips.
+                else if (chrysalis.isProne()) {
                     if (attackType == Chrysalis.BITE)
                         dispatcher.crawlBiteAttack();
                     else
@@ -180,6 +181,12 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
 
                 previousAttackId = attackId;
             }
+            return;
+        }
+
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(chrysalis)) {
             return;
         }
 

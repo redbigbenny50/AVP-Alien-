@@ -130,7 +130,8 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
                 // swing; underwater it has a bite-only attack clip.
                 if (burster.isUnderWater()) {
                     dispatcher.swimAttack();
-                } else if (burster.getCrawlingManager().isCrawling()) {
+                } else if (burster.isProne()) {
+                    // Nov 9 - prone includes holding a wall or ceiling: the crawl clips play there too.
                     // ⚠ Route by the CRAWL type now that both exist, not by the standing BITE - the server already
                     // restricts a crawling caste to its crawl attacks.
                     if (attackType == Burster.CRAWL_BITE)
@@ -146,6 +147,12 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
 
                 previousAttackId = attackId;
             }
+            return;
+        }
+
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(burster)) {
             return;
         }
 

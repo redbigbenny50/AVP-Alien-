@@ -197,6 +197,11 @@ final class XenomorphHeadCreativeModeTabEntries {
             throw new IllegalStateException("Unknown xenomorph head item: " + itemPath);
         }
 
-        CreativeModeTabUtil.accept(output, itemSelector.apply(entry));
+        var item = itemSelector.apply(entry);
+
+        // Nov 4 - trophy-only castes (burster, boiler) have no shield to list.
+        if (item != null) {
+            CreativeModeTabUtil.accept(output, item);
+        }
     }
 }

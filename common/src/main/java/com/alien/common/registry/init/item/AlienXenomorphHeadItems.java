@@ -116,9 +116,9 @@ public final class AlienXenomorphHeadItems {
         item("aberrant_praetorian_head", "Aberrant Praetorian", "praetorian", AlienEntityTypes.ABERRANT_PRAETORIAN, false),
         item("irradiated_praetorian_head", "Irradiated Praetorian", "praetorian", AlienEntityTypes.IRRADIATED_PRAETORIAN, false),
         item("nether_praetorian_head", "Nether Praetorian", "praetorian", AlienEntityTypes.NETHER_PRAETORIAN, true),
-        item("boiler_head", "Boiler", "boiler", AlienEntityTypes.BOILER, false),
-        item("aberrant_boiler_head", "Aberrant Boiler", "boiler", AlienEntityTypes.ABERRANT_BOILER, false),
-        item("nether_boiler_head", "Nether Boiler", "boiler", AlienEntityTypes.NETHER_BOILER, true),
+        itemWithoutShield("boiler_head", "Boiler", "boiler", AlienEntityTypes.BOILER, false),
+        itemWithoutShield("aberrant_boiler_head", "Aberrant Boiler", "boiler", AlienEntityTypes.ABERRANT_BOILER, false),
+        itemWithoutShield("nether_boiler_head", "Nether Boiler", "boiler", AlienEntityTypes.NETHER_BOILER, true),
         item("razor_claw_head", "Razor Claw", "razor_claw", AlienEntityTypes.RAZOR_CLAW, false),
         item("aberrant_razor_claw_head", "Aberrant Razor Claw", "razor_claw", AlienEntityTypes.ABERRANT_RAZOR_CLAW, false),
         item("irradiated_razor_claw_head", "Irradiated Razor Claw", "razor_claw", AlienEntityTypes.IRRADIATED_RAZOR_CLAW, false),
@@ -143,10 +143,10 @@ public final class AlienXenomorphHeadItems {
         item("aberrant_predalien_head", "Aberrant Predalien", "predalien", AlienEntityTypes.ABERRANT_PREDALIEN, false),
         item("irradiated_predalien_head", "Irradiated Predalien", "predalien", AlienEntityTypes.IRRADIATED_PREDALIEN, false),
         item("nether_predalien_head", "Nether Predalien", "predalien", AlienEntityTypes.NETHER_PREDALIEN, true),
-        item("burster_head", "Burster", "burster", AlienEntityTypes.BURSTER, false),
-        item("aberrant_burster_head", "Aberrant Burster", "burster", AlienEntityTypes.ABERRANT_BURSTER, false),
-        item("irradiated_burster_head", "Irradiated Burster", "burster", AlienEntityTypes.IRRADIATED_BURSTER, false),
-        item("nether_burster_head", "Nether Burster", "burster", AlienEntityTypes.NETHER_BURSTER, true),
+        itemWithoutShield("burster_head", "Burster", "burster", AlienEntityTypes.BURSTER, false),
+        itemWithoutShield("aberrant_burster_head", "Aberrant Burster", "burster", AlienEntityTypes.ABERRANT_BURSTER, false),
+        itemWithoutShield("irradiated_burster_head", "Irradiated Burster", "burster", AlienEntityTypes.IRRADIATED_BURSTER, false),
+        itemWithoutShield("nether_burster_head", "Nether Burster", "burster", AlienEntityTypes.NETHER_BURSTER, true),
         item("empress_head", "Empress", "empress", AlienEntityTypes.EMPRESS, false),
         item("aberrant_empress_head", "Aberrant Empress", "empress", AlienEntityTypes.ABERRANT_EMPRESS, false),
         item("irradiated_empress_head", "Irradiated Empress", "empress", AlienEntityTypes.IRRADIATED_EMPRESS, false),
@@ -194,6 +194,34 @@ public final class AlienXenomorphHeadItems {
             wallBlock,
             AlienItems.createXenomorphHead(itemPath, standingBlock, wallBlock, fireResistant),
             AlienItems.createXenomorphHeadShield(itemPath + "_shield", fireResistant),
+            true
+        );
+    }
+
+    /**
+     * Nov 4 - [stated] "burster and boiler should not get shields only head drops ... they explode so their heads as
+     * shields make no sense." A head trophy (standing and wall block) with no head shield: {@link Entry#headShield()}
+     * is null, and every reader skips it (creative tab, shield recipe, names, client renderers).
+     */
+    private static Entry itemWithoutShield(
+        String itemPath,
+        String displayName,
+        String modelPath,
+        BLibHolder<? extends EntityType<?>> entityType,
+        boolean fireResistant
+    ) {
+        var standingBlock = AlienBlocks.createXenomorphHeadBlock(itemPath);
+        var wallBlock = AlienBlocks.createXenomorphWallHeadBlock(wallBlockPath(itemPath), itemPath);
+        return new Entry(
+            itemPath,
+            displayName,
+            modelPath,
+            texturePath(itemPath),
+            entityType,
+            standingBlock,
+            wallBlock,
+            AlienItems.createXenomorphHead(itemPath, standingBlock, wallBlock, fireResistant),
+            null,
             true
         );
     }
@@ -287,12 +315,18 @@ public final class AlienXenomorphHeadItems {
         BLibHolder<? extends Block> standingBlock,
         BLibHolder<? extends Block> wallBlock,
         BLibHolder<Item> head,
-        BLibHolder<Item> headShield,
+        /** Null for castes whose heads are trophies only (burster, boiler): see {@link #hasShield()}. */
+        @org.jetbrains.annotations.Nullable BLibHolder<Item> headShield,
         boolean usesGenericBlocks
     ) {
 
         public String shieldItemPath() {
             return itemPath + "_shield";
+        }
+
+        /** Nov 4 - false for the trophy-only castes (burster, boiler), whose heads make no shield. */
+        public boolean hasShield() {
+            return headShield != null;
         }
     }
 }

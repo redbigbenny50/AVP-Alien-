@@ -83,6 +83,7 @@ public class AlienClient {
     public static void initialize() {
         // Oct 24 - JEI, REI and EMI pages (drops, infections) through BLib's viewers.
         com.alien.client.compat.AlienViewers.register();
+        com.alien.client.compat.AlienFacadeInfo.register();
 
         // Lets /avp hive diag anim start the client-side track log as well as the server-side branch log.
         com.alien.common.gameplay.hive.diag.AnimationDiag.clientWatchHook =
@@ -192,6 +193,11 @@ public class AlienClient {
     }
 
     private static void registerBlockRenderLayers() {
+        // Nov 4 - resin facades: the frame has see-through gaps (BLib's facade model draws in this layer).
+        for (var facade : com.alien.common.registry.init.block.AlienFacades.all()) {
+            MOD.registries().registerBlockRenderLayer(facade, RenderType.cutout());
+        }
+
         MOD.registries().registerBlockRenderLayer(AlienResinBlocks.RESIN_VEIN, RenderType.translucent());
         MOD.registries().registerBlockRenderLayer(AlienResinBlocks.RESIN_WEB, RenderType.translucent());
 
@@ -335,6 +341,11 @@ public class AlienClient {
         AlienXenomorphHeadItems.ALL.forEach(entry -> {
             registerAsset(entry.head(), entry.itemPath());
 
+            // Nov 4 - trophy-only castes (burster, boiler) have no shield.
+            if (!entry.hasShield()) {
+                return;
+            }
+
             // Nov 1 - castes whose shield has its own Blockbench model use AzItemRenderer, so the held and blocking
             // positions authored in Blockbench are what the game shows. The rest stay on the geo-bone templates until
             // their models are made.
@@ -410,7 +421,9 @@ public class AlienClient {
     }
 
     /** Castes whose head shield has its own model ({@code geo/item/<caste>_head_shield.geo.json}). */
-    private static final java.util.Set<String> OWN_MODEL_SHIELDS = java.util.Set.of("drone");
+    // Nov 4 - [stated] the runner, warrior and prowler heads are like the drone's, so they take its model setup and
+    // poses.
+    private static final java.util.Set<String> OWN_MODEL_SHIELDS = java.util.Set.of("drone", "runner", "warrior", "prowler");
 
     /**
      * The same {@code blocking} item property vanilla gives its shield: 1 while this exact stack is being used, which

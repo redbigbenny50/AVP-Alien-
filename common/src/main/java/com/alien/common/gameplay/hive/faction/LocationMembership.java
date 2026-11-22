@@ -35,6 +35,11 @@ public final class LocationMembership {
         if (!com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.mayJoinHive(entity)) {
             return;
         }
+
+        // Nov 8 - an arena mob belongs to no hive, ever (avp_predator's arena; see ArenaMobs).
+        if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(entity)) {
+            return;
+        }
         var factions = Alien.MOD.factions();
         var member = FactionMember.entity(entity);
 

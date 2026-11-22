@@ -93,6 +93,18 @@ public class SpitterAnimationRefs {
      */
     public static final String CRAWL_ATTACK_BITE_ANIMATION_NAME = "crawl.attack.bite";
 
+    /**
+     * 🚨 Nov 13 - THE SPIT, FROM A WALL OR CEILING. [stated] "you might have the create a custom animation for the head
+     * while its holding onto the wall and ceiling".
+     * <p>
+     * Built from two clips already in the file, not drawn new: every bone of {@code crawl.idle} (the pose a climbing
+     * body is drawn in) for the first second and a half, with the neck, head, lips and jaws of
+     * {@code special.attack.spit} laid over it. Same length as the standing spit, so the same timing. The standing clip
+     * is a whole-body BIPED clip and would stand the spitter up off the wall for the length of the spit.
+     * </p>
+     */
+    public static final String CRAWL_ATTACK_SPIT_ANIMATION_NAME = "crawl.attack.spit";
+
     /** Getting INTO a crawl. Blocking; a torn-off leg plays the SAME clip FASTER. */
     public static final String CRAWL_DROP_ANIMATION_NAME = "crawl.drop";
 

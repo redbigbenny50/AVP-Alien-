@@ -54,6 +54,18 @@ public class AttachToHostSensors {
             return false;
         }
 
+        // Nov 10 - [tester] a facehugger "launching 60 feet" up a tower at a villager instead of climbing. A host well
+        // ABOVE is climbed to now, not leapt at: the leap may rise at most a couple of blocks. Downward leaps keep
+        // their
+        // full range, and a facehugger that cannot climb right now (game rule off) keeps the old upward leap.
+        if (
+            pathfinderMob instanceof com.blib.api.common.pathfinding.v1.movement.PathSurfaceClimber climber
+                && climber.blib$canClimbSurfacesNow()
+                && target.getY() - pathfinderMob.getY() > MAX_LUNGE_RISE_WHEN_CLIMBING
+        ) {
+            return false;
+        }
+
         // Vertical distance (Y only).
         var dy = Math.abs(pathfinderMob.getY() - target.getY());
         var verticalDistanceSqr = dy * dy;
@@ -72,6 +84,9 @@ public class AttachToHostSensors {
         // Allow targets outside minimum horizontal range if they are far enough vertically.
         return !isTargetTooCloseHorizontally || !isTargetTooCloseVertically;
     }
+
+    /** The most a leap may rise, in blocks, for a facehugger that can climb instead. */
+    private static final double MAX_LUNGE_RISE_WHEN_CLIMBING = 2.5;
 
     private AttachToHostSensors() {
         throw new UnsupportedOperationException();

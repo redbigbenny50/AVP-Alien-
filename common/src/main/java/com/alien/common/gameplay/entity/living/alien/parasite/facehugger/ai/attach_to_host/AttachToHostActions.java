@@ -5,7 +5,7 @@ import com.alien.common.gameplay.entity.living.alien.parasite.facehugger.ai.atta
 import com.blib.api.common.goap.v1.GOAPSensors;
 import com.blib.api.common.goap.v1.action.ActionMasks;
 import com.blib.api.common.goap.v1.action.BLibAction;
-import com.blib.api.common.goap.v1.action.impl.MoveToPosAction;
+import com.blib.api.common.goap.v1.action.impl.NeoMoveToPosAction;
 import com.just.ai.goap.action.Action;
 import com.just.ai.goap.condition.expression.Expressions;
 import com.just.core.functional.option.Option;
@@ -18,7 +18,7 @@ public class AttachToHostActions {
         .addPrecondition(AttachToHostSensors.IS_ATTACK_TARGET_IN_LUNGE_RANGE.key(), Expressions.Boolean.isFalse())
         .addEffect(AttachToHostSensors.IS_ATTACK_TARGET_IN_LUNGE_RANGE.key().asDerived(), true)
         .withPerformCallback(AttachToHostActions::performMoveToHost)
-        .withFinishCallback(MoveToPosAction::onFinish)
+        .withFinishCallback(NeoMoveToPosAction::onFinish)
         .build();
 
     public static final Action<Facehugger> LUNGE_AT_HOST = BLibAction.<Facehugger>builder("LungeAtHostAction")
@@ -41,7 +41,7 @@ public class AttachToHostActions {
         var attackTarget = attackTargetOption.unwrap();
         facehugger.getLookControl().setLookAt(attackTarget);
 
-        return switch (MoveToPosAction.perform(context, attackTarget.position(), 1.1)) {
+        return switch (NeoMoveToPosAction.perform(context, attackTarget.position(), 1.1)) {
             case FINISHED, MOVING -> Action.Signal.CONTINUE;
             case NO_PATH -> Action.Signal.ABORT;
         };

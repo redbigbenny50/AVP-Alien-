@@ -375,6 +375,12 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
             return;
         }
 
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(queen)) {
+            return;
+        }
+
         var isMovingOnGround = queen.isMovingHorizontally.get() && queen.onGround();
         var isCrawling = queen.getCrawlingManager().isCrawling();
         Runnable animFunction;

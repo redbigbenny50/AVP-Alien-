@@ -170,6 +170,8 @@ public final class HiveLocation {
 
     private static final String NBT_END_STYLE_HIVE = "EndStyleHive";
 
+    private static final String NBT_FOUND_IN_PLACE = "FoundInPlace";
+
     private static final String NBT_SIEGE_COMBAT_TICKS = "SiegeCombatTicks";
 
     private static final String NBT_WAR_ENEMIES = "WarEnemies";
@@ -489,6 +491,23 @@ public final class HiveLocation {
 
     public void markEndStyleHive() {
         this.endStyleHive = true;
+    }
+
+    /**
+     * Nov 8 - founded exactly where the queen stood, on purpose: the poison jelly block's forced settlement waives the
+     * surface rule ([stated] "using this block on a new queen forces her to make a hive where standing"). Without this,
+     * DaughterHiveSiting read the surface centre as a broken founding site and re-sited the hive - teleporting her 187
+     * blocks down into a new chamber, which the tester saw as the queen vanishing. Persisted: the queen's own siting
+     * flag is transient, so after a relog the hive itself must say it stays put.
+     */
+    private boolean foundInPlace;
+
+    public boolean isFoundInPlace() {
+        return foundInPlace;
+    }
+
+    public void markFoundInPlace() {
+        this.foundInPlace = true;
     }
 
     /** Accumulated active-combat time (ticks) - the siege clock territory attrition keys on. */
@@ -1877,8 +1896,11 @@ public final class HiveLocation {
             tag.putLong(NBT_LAST_COMBAT_DAMAGE_TICK, lastCombatDamageTick);
             tag.putLong(NBT_END_PURE_BANK_SINCE_MILLIS, endPureBankSinceMillis);
             tag.putLongArray(NBT_END_WORKER_VENTED_CHUNKS, endWorkerVentedChunks.stream().mapToLong(Long::longValue).toArray());
-            tag.putBoolean(NBT_END_STYLE_HIVE, endStyleHive);
         }
+        // Nov 8 - saved unconditionally: inside the combat block above, an End-style hive that had never fought lost
+        // this flag on every save.
+        tag.putBoolean(NBT_END_STYLE_HIVE, endStyleHive);
+        tag.putBoolean(NBT_FOUND_IN_PLACE, foundInPlace);
         if (!supportPillarChunks.isEmpty()) {
             tag.putLongArray(NBT_SUPPORT_PILLAR_CHUNKS, supportPillarChunks.stream().mapToLong(Long::longValue).toArray());
         }
@@ -2152,6 +2174,7 @@ public final class HiveLocation {
             location.endWorkerVentedChunks.add(packed);
         }
         location.endStyleHive = tag.getBoolean(NBT_END_STYLE_HIVE);
+        location.foundInPlace = tag.getBoolean(NBT_FOUND_IN_PLACE);
         for (var packed : tag.getLongArray(NBT_SUPPORT_PILLAR_CHUNKS)) {
             location.supportPillarChunks.add(packed);
         }

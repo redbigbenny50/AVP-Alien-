@@ -3,7 +3,6 @@ package com.alien.common.gameplay.hive.party;
 import com.alien.Alien;
 import com.alien.common.gameplay.hive.config.HiveConfig;
 import com.alien.common.gameplay.hive.location.HiveLocation;
-import com.alien.common.gameplay.hive.structure.HostChamberSlots;
 import com.alien.common.registry.tag.AlienEntityTypeTags;
 import com.blib.api.common.entity.v1.EntityReserves;
 import net.minecraft.core.BlockPos;
@@ -76,8 +75,9 @@ public final class InternalHostPartyDispatch {
             }
         }
 
-        // Nowhere to put it, no point fetching it. Same gate the surface hunt uses.
-        if (HostChamberSlots.firstFreeSpot(level, location) == null) {
+        // Nowhere to put it, no point fetching it. Same gate the surface hunt uses (Nov 13: HostLarder - a free spot
+        // that no carrier is already bringing a host to).
+        if (!HostLarder.hasRoomFor(level, location, null)) {
             return;
         }
 

@@ -147,5 +147,6 @@ public class EnglishLanguageProvider extends FabricLanguageProvider {
         EnUsEntityTypeTagProvider.CONSUMER.accept(builder);
         EnUsItemTagProvider.CONSUMER.accept(builder);
         EnUsMobEffectTagProvider.CONSUMER.accept(builder);
+        com.alien.fabric.data.lang.en_us.provider.EnUsFacadeProvider.CONSUMER.accept(builder);
     }
 }

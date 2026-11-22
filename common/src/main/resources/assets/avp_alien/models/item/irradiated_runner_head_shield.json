@@ -1,3 +1,11 @@
 {
-  "parent": "builtin/entity"
+  "parent": "avp_alien:item/runner_head_shield",
+  "overrides": [
+    {
+      "predicate": {
+        "blocking": 1
+      },
+      "model": "avp_alien:item/runner_head_shield_blocking"
+    }
+  ]
 }

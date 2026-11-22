@@ -1,0 +1,14 @@
+{
+  "entity": "#avp_alien:normal_aliens",
+  "require": [
+    "#avp_alien:royal_aliens"
+  ],
+  "priority": 1,
+  "shear": {
+    "item": "avp_alien:plated_chitin",
+    "count": [
+      1,
+      2
+    ]
+  }
+}

@@ -86,6 +86,19 @@ public final class AlienNetworking {
             new PacketDirection.S2C<>(S2CTrackedQueensPayload.TYPE, S2CTrackedQueensPayload.CODEC)
         );
         registry.registerPacketDirection(
+            new PacketDirection.S2C<>(
+                com.alien.common.network.payload.S2CTailPhysicsPayload.TYPE,
+                com.alien.common.network.payload.S2CTailPhysicsPayload.CODEC
+            )
+        );
+        // Nov 10 - /avp plantedfeet on|off.
+        registry.registerPacketDirection(
+            new PacketDirection.S2C<>(
+                com.alien.common.network.payload.S2CPlantedFeetPayload.TYPE,
+                com.alien.common.network.payload.S2CPlantedFeetPayload.CODEC
+            )
+        );
+        registry.registerPacketDirection(
             new PacketDirection.C2S<>(C2SDestroyTrackerPayload.TYPE, C2SDestroyTrackerPayload.CODEC)
         );
         registry.registerPacketDirection(
@@ -185,6 +198,20 @@ public final class AlienNetworking {
                 S2CTrackedQueensPayload.TYPE,
                 S2CTrackedQueensPayload.CODEC,
                 AlienClientPacketListener::handleTrackedQueens
+            )
+        );
+        registry.registerPacketHandler(
+            new NetworkHandler.FromServer<>(
+                com.alien.common.network.payload.S2CTailPhysicsPayload.TYPE,
+                com.alien.common.network.payload.S2CTailPhysicsPayload.CODEC,
+                AlienClientPacketListener::handleTailPhysics
+            )
+        );
+        registry.registerPacketHandler(
+            new NetworkHandler.FromServer<>(
+                com.alien.common.network.payload.S2CPlantedFeetPayload.TYPE,
+                com.alien.common.network.payload.S2CPlantedFeetPayload.CODEC,
+                AlienClientPacketListener::handlePlantedFeet
             )
         );
         registry.registerPacketHandler(

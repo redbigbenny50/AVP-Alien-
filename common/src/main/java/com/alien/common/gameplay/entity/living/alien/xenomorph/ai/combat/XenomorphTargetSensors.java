@@ -460,8 +460,21 @@ public final class XenomorphTargetSensors {
 
     private static void applyTargetGiveUp(Xenomorph xenomorph, List<LivingEntity> targets) {
         var current = xenomorph.getTarget();
-        if (current != null && shouldGiveUpOnTarget(xenomorph, current)) {
+        // ⚠ Nov 10 - never while it is engaged (hitting, being hit, in reach) - the same exemption the failed-search
+        // give-up has. Something shooting it from a ledge is answered, not dropped (it would only be re-acquired as the
+        // attacker on the next scan anyway).
+        if (current != null && !ChaseGiveUp.isEngaged(xenomorph, current) && shouldGiveUpOnTarget(xenomorph, current)) {
             targets.remove(current);
+            // Nov 10 - and let go of it for real. Left set, a target the plan had given up still read as "chasing" to
+            // everything outside the plan - climbing stayed allowed and a climber held the wall for 30 s while its plan
+            // wandered ([log] "holding still ... actions=[WanderAction]"). Every other drop rule here clears it too.
+            // ⚠ And remember the give-up (ChaseGiveUp, 10 s, as for failed searches): with the target cleared, the next
+            // scan would otherwise pick the same target straight back up - this rule only looks at the CURRENT target -
+            // chase it for a scan, drop it again, every scan. Its progress record is reset, so after the ten seconds a
+            // fresh attempt starts with a fresh clock.
+            ChaseGiveUp.giveUp(xenomorph, current);
+            TARGET_PROGRESS.remove(xenomorph);
+            xenomorph.setTarget(null);
         }
     }
 
@@ -491,8 +504,41 @@ public final class XenomorphTargetSensors {
             progress.lastProgressTick = now;
         }
 
-        // Far, and no progress for too long: it can't be reached (wall between / being kited) -> drop it.
-        return now - progress.lastProgressTick > GIVE_UP_TICKS;
+        // 🚨 Nov 10 - A ROUTE THAT IS STILL MOVING IS PROGRESS. [log] at the jungle temple a drone planned a climb to
+        // the
+        // marine on the roof ("climb reached, 37 steps, 19 on walls"), grabbed the wall - and then ran WanderAction
+        // while
+        // its climbing route sat untouched: "holding still ... actions=[WanderAction] route=following ... SURFACE".
+        // This
+        // rule had dropped the target. It measured progress as straight-line distance only, and a climb does not close
+        // that distance for seconds at a time: the route first walks AWAY to the face it climbs, then rises in a column
+        // under the target, re-plans as the target moves. Six seconds of that and the target was gone, the chase plan
+        // collapsed, and the drone wandered at the foot of the building. Now, while its route is still advancing node
+        // by
+        // node, it is making progress (a search being worked out, or just hanging on a wall, is not).
+        if (isRouteAdvancing(xenomorph)) {
+            progress.lastProgressTick = now;
+        }
+
+        // Far, and no progress for too long: it can't be reached (wall between / being kited) -> drop it. A target
+        // above
+        // gets the same 25 s ChaseGiveUp gives it - it is exactly the one a climb takes longest to reach.
+        var limit = ChaseGiveUp.isElevated(xenomorph, target) ? ChaseGiveUp.ELEVATED_PERSIST_TICKS : GIVE_UP_TICKS;
+        return now - progress.lastProgressTick > limit;
+    }
+
+    /** How recently the route must have advanced to count as moving, in navigator ticks. */
+    private static final int ROUTE_PROGRESS_TICKS = 40;
+
+    /**
+     * {@return whether the xenomorph is following a route and still moving along it} Only real movement along the route
+     * counts - not a search being worked out, and not merely hanging on a wall: a chaser stuck re-planning, or holding
+     * a wall going nowhere, must still be able to give up.
+     */
+    private static boolean isRouteAdvancing(Xenomorph xenomorph) {
+        var state = xenomorph.getPathNavigator().getState();
+
+        return state.isNavigating() && state.getTickCount() - state.getLastProgressTick() < ROUTE_PROGRESS_TICKS;
     }
 
     /**

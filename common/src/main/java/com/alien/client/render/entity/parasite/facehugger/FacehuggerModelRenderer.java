@@ -5,6 +5,7 @@ import com.alien.client.render.entity.head.EntityHeadData;
 import com.alien.client.render.entity.head.EntityHeadDataCache;
 import com.alien.client.render.entity.head.HeadAttachmentClientCache;
 import com.alien.client.render.entity.parasite.attachment.ParasiteHeadAttachmentOffsetDataCache;
+import com.alien.common.gameplay.entity.living.alien.parasite.LyingHost;
 import com.alien.common.gameplay.entity.living.alien.parasite.facehugger.Facehugger;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.carrier.Carrier;
 import com.alien.common.registry.init.AlienEntityTypes;
@@ -16,6 +17,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 
 import java.util.UUID;
 
@@ -145,13 +147,14 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
         var bodyYaw = Mth.rotLerp(partialTick, host.yBodyRotO, host.yBodyRot);
         var headYaw = Mth.rotLerp(partialTick, host.yHeadRotO, host.yHeadRot) - bodyYaw;
         var headPitch = Mth.rotLerp(partialTick, host.getXRot(), host.xRotO);
+        var hostHeight = standingHeight(host);
 
         // Per-individual size adaptation: when the profile declares the hitbox height it was tuned against,
         // measure this specific host and scale the whole placement to match (mods like MCA give the same entity
         // type a different size per individual, and keep the hitbox honest via refreshDimensions). Without a
         // declared reference, fall back to the vanilla SCALE attribute, which is 1.0 for ordinary mobs.
         var scale = data.referenceHeight() != null
-            ? host.getBbHeight() / data.referenceHeight()
+            ? hostHeight / data.referenceHeight()
             : (double) host.getScale();
         scale = Mth.clamp(scale, 0.25, 4.0);
 
@@ -161,12 +164,12 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
         var ySize = data.size().y * scale;
         var zSize = data.size().z * scale;
 
-        poseStack.mulPose(Axis.YN.rotationDegrees(bodyYaw));
+        enterHostBodyFrame(facehugger, poseStack, partialTick, host, bodyYaw, hostHeight);
 
-        poseStack.translate(xPivot, yPivot - host.getBbHeight(), -zPivot);
+        poseStack.translate(xPivot, yPivot - hostHeight, -zPivot);
         poseStack.mulPose(Axis.YN.rotationDegrees(headYaw));
         poseStack.mulPose(Axis.XP.rotationDegrees(headPitch));
-        poseStack.translate(-xPivot, -yPivot + host.getBbHeight(), zPivot);
+        poseStack.translate(-xPivot, -yPivot + hostHeight, zPivot);
 
         var yOffset = data.verticalOffset() != null ? data.verticalOffset() * scale : -ySize;
         var zOffset = data.faceOffset() != null ? data.faceOffset() * scale : zSize;
@@ -200,13 +203,14 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
         var zPivot = data.pivot().z;
         var ySize = data.size().y;
         var zSize = data.size().z;
+        var hostHeight = standingHeight(host);
 
-        poseStack.mulPose(Axis.YN.rotationDegrees(bodyYaw));
+        enterHostBodyFrame(facehugger, poseStack, partialTick, host, bodyYaw, hostHeight);
 
-        poseStack.translate(xPivot, yPivot - host.getBbHeight(), -zPivot);
+        poseStack.translate(xPivot, yPivot - hostHeight, -zPivot);
         poseStack.mulPose(Axis.YN.rotationDegrees(headYaw));
         poseStack.mulPose(Axis.XP.rotationDegrees(headPitch));
-        poseStack.translate(-xPivot, -yPivot + host.getBbHeight(), zPivot);
+        poseStack.translate(-xPivot, -yPivot + hostHeight, zPivot);
 
         var offsetSuppliers = ParasiteHeadAttachmentOffsetDataCache.get(host.getType());
 
@@ -237,18 +241,112 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
         var entityY = Mth.lerp(partialTick, facehugger.yOld, facehugger.getY());
         var entityZ = Mth.lerp(partialTick, facehugger.zOld, facehugger.getZ());
 
-        // Re-anchor the hugger at the host's eye point, rotate with the host's body and head there, then push it
-        // forward onto the front of the hitbox — a plausible face latch for any mob shape.
-        poseStack.translate(
-            hostX - entityX,
-            hostY + host.getEyeHeight() - entityY,
-            hostZ - entityZ
-        );
+        if (LyingHost.isLyingDown(host)) {
+            // A lying host (a bed, or bound to an altar): lay the hugger's frame along the body, then rise to the
+            // eye point along it - the same latch as standing, turned with the body.
+            layAlongLyingBody(facehugger, poseStack, partialTick, host);
+            poseStack.translate(0, host.getEyeHeight(Pose.STANDING), 0);
+        } else {
+            // Re-anchor the hugger at the host's eye point, rotate with the host's body and head there, then push it
+            // forward onto the front of the hitbox — a plausible face latch for any mob shape.
+            poseStack.translate(
+                hostX - entityX,
+                hostY + host.getEyeHeight() - entityY,
+                hostZ - entityZ
+            );
 
-        poseStack.mulPose(Axis.YN.rotationDegrees(bodyYaw));
+            poseStack.mulPose(Axis.YN.rotationDegrees(bodyYaw));
+        }
+
         poseStack.mulPose(Axis.YN.rotationDegrees(headYaw));
         poseStack.mulPose(Axis.XP.rotationDegrees(headPitch));
 
-        poseStack.translate(0, -facehugger.getBbHeight() / 2.0, host.getBbWidth() / 2.0);
+        poseStack.translate(0, -facehugger.getBbHeight() / 2.0, standingWidth(host) / 2.0);
     }
+
+    /**
+     * The host's height on its feet. A lying host's own bounding box is the tiny sleeping box, but the head profiles
+     * are all measured against the standing body.
+     *
+     * @param host the host
+     * @return its standing height in blocks
+     */
+    private static double standingHeight(LivingEntity host) {
+        return LyingHost.isLyingDown(host) ? host.getDimensions(Pose.STANDING).height() : host.getBbHeight();
+    }
+
+    /**
+     * The host's width on its feet (see {@link #standingHeight}).
+     *
+     * @param host the host
+     * @return its standing width in blocks
+     */
+    private static double standingWidth(LivingEntity host) {
+        return LyingHost.isLyingDown(host) ? host.getDimensions(Pose.STANDING).width() : host.getBbWidth();
+    }
+
+    /**
+     * Puts the pose stack into the host's body frame at the top of its standing hitbox, where every head profile is
+     * measured from. Standing, the hugger already rides there (a passenger sits on top of its vehicle) and only the
+     * body yaw is needed. Lying down, it is laid along the body first.
+     */
+    private static void enterHostBodyFrame(
+        Facehugger facehugger,
+        PoseStack poseStack,
+        float partialTick,
+        LivingEntity host,
+        float bodyYaw,
+        double hostHeight
+    ) {
+        if (LyingHost.isLyingDown(host)) {
+            layAlongLyingBody(facehugger, poseStack, partialTick, host);
+            poseStack.translate(0, hostHeight, 0);
+            return;
+        }
+
+        poseStack.mulPose(Axis.YN.rotationDegrees(bodyYaw));
+    }
+
+    /**
+     * Moves the pose stack from the hugger to the lying host's feet and turns it exactly as the host's own renderer
+     * turns a sleeper, so that "up" runs along the body toward the head and "forward" points out of the face (up, for a
+     * body on its back). Read from vanilla's LivingEntityRenderer and BLib's AzEntityModelRenderer, which agree:
+     * <ul>
+     * <li>in a bed, the body is drawn shifted (standing eye height - 0.1) toward the foot of the bed and turned by the
+     * bed's direction (south 90, west 0, north 270, east 180);</li>
+     * <li>anywhere else (an altar), with no shift, turned by the body yaw;</li>
+     * <li>then Y(turn), Z(90), Y(270).</li>
+     * </ul>
+     * A standing host's renderer turns Y(180 - yaw) where the hugger's frame turns Y(-yaw); the closing Y(180) is that
+     * same difference, so every head profile keeps the latch it was tuned for, only lying down.
+     */
+    private static void layAlongLyingBody(
+        Facehugger facehugger,
+        PoseStack poseStack,
+        float partialTick,
+        LivingEntity host
+    ) {
+        poseStack.translate(
+            Mth.lerp(partialTick, host.xOld, host.getX()) - Mth.lerp(partialTick, facehugger.xOld, facehugger.getX()),
+            Mth.lerp(partialTick, host.yOld, host.getY()) - Mth.lerp(partialTick, facehugger.yOld, facehugger.getY()),
+            Mth.lerp(partialTick, host.zOld, host.getZ()) - Mth.lerp(partialTick, facehugger.zOld, facehugger.getZ())
+        );
+
+        var bed = host.getBedOrientation();
+        float turn;
+
+        if (bed != null) {
+            var shift = host.getEyeHeight(Pose.STANDING) - 0.1F;
+            poseStack.translate(-bed.getStepX() * shift, 0, -bed.getStepZ() * shift);
+            turn = LyingHost.sleepTurn(bed);
+        } else {
+            turn = Mth.rotLerp(partialTick, host.yBodyRotO, host.yBodyRot);
+        }
+
+        poseStack.mulPose(Axis.YP.rotationDegrees(turn));
+        poseStack.mulPose(Axis.ZP.rotationDegrees(90.0F));
+        poseStack.mulPose(Axis.YP.rotationDegrees(270.0F));
+        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
+    }
+
 }

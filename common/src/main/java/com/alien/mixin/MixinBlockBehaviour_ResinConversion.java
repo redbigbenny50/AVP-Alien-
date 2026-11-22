@@ -47,6 +47,16 @@ public class MixinBlockBehaviour_ResinConversion {
 
         // Oct 24 - any fire, Burnt's included (ResinFire.RESIN_BURNERS).
         if (com.alien.common.gameplay.block.resin.ResinFire.isFireAdjacent(level, blockPos)) {
+            // [stated] Nov 4 - a resin facade keeps its shape, disguised as basalt (a neutral facade: burnt resin is no
+            // longer resin). Queued - see ResinFacades.burnLater.
+            if (
+                blockState.getBlock() instanceof com.alien.common.gameplay.block.resin.facade.ResinFacadeBlock
+                    && level instanceof net.minecraft.server.level.ServerLevel serverLevel
+            ) {
+                com.alien.common.gameplay.block.resin.facade.ResinFacades.burnLater(serverLevel, blockPos, blockState);
+                return;
+            }
+
             // [stated] Oct 20 - in its own shape: a stair stays a stair, a slab a slab, a wall a wall.
             level.setBlock(blockPos, com.alien.common.gameplay.block.resin.BurntResin.burnt(blockState), 3);
             // [stated] Oct 20 - burnt here after the resin was already gone, so Level.setBlock cannot see it was resin.
@@ -93,6 +103,9 @@ public class MixinBlockBehaviour_ResinConversion {
                 if (blockState.is(AlienBlockTags.RESIN_VEINS) || blockState.is(AlienBlockTags.RESIN_WEBS)) {
                     // Frozen veins and webs simply perish rather than petrifying into a full block.
                     level.destroyBlock(blockPos, false);
+                } else if (blockState.getBlock() instanceof com.alien.common.gameplay.block.resin.facade.ResinFacadeBlock) {
+                    // [stated] Nov 4 - a nether resin facade keeps its shape, disguised as netherrack.
+                    com.alien.common.gameplay.block.resin.facade.ResinFacades.burnOrFreeze(level, blockPos, blockState, true);
                 } else {
                     level.setBlock(blockPos, com.alien.common.gameplay.block.resin.BurntResin.frozen(blockState), 3);
                 }

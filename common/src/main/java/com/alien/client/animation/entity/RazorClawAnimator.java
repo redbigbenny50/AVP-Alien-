@@ -158,8 +158,9 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
 
                 // ⚠ POSTURE FIRST while crawling — the standing clips would snap the body upright for the swing.
                 // ⚠ The SWIM attack and the AOE SPIN are exempt: each has exactly one authored form.
+                // Nov 9 - prone includes holding a wall or ceiling: a climbing razor claw swipes with its crawl clips.
                 if (
-                    razorClaw.getCrawlingManager().isCrawling()
+                    razorClaw.isProne()
                         && attackType != RazorClaw.SWIM_ATTACK
                         && attackType != RazorClawSweepAttack.ATTACK
                 ) {
@@ -182,6 +183,12 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
 
                 previousAttackId = attackId;
             }
+            return;
+        }
+
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(razorClaw)) {
             return;
         }
 

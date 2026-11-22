@@ -4,7 +4,7 @@ import com.alien.common.gameplay.entity.living.alien.parasite.facehugger.Facehug
 import com.alien.common.gameplay.entity.living.alien.xenomorph.carrier.Carrier;
 import com.blib.api.common.goap.v1.action.ActionMasks;
 import com.blib.api.common.goap.v1.action.BLibAction;
-import com.blib.api.common.goap.v1.action.impl.MoveToPosAction;
+import com.blib.api.common.goap.v1.action.impl.NeoMoveToPosAction;
 import com.just.ai.goap.action.Action;
 import com.just.ai.goap.condition.expression.Expressions;
 
@@ -17,7 +17,7 @@ public class SeekCarrierActions {
         .addPrecondition(SeekCarrierSensors.SHOULD_SEEK_CARRIER.key(), Expressions.Boolean.isTrue())
         .addEffect(SeekCarrierSensors.SHOULD_SEEK_CARRIER.key().asDerived(), false)
         .withPerformCallback(SeekCarrierActions::performMoveToCarrier)
-        .withFinishCallback(MoveToPosAction::onFinish)
+        .withFinishCallback(NeoMoveToPosAction::onFinish)
         .build();
 
     private static Action.Signal performMoveToCarrier(Action.Context<? extends Facehugger> context) {
@@ -36,7 +36,7 @@ public class SeekCarrierActions {
             return Action.Signal.ABORT;
         }
 
-        return switch (MoveToPosAction.perform(context, carrier.position(), 1.5)) {
+        return switch (NeoMoveToPosAction.perform(context, carrier.position(), 1.5)) {
             case FINISHED, MOVING -> Action.Signal.CONTINUE;
             case NO_PATH -> Action.Signal.ABORT;
         };

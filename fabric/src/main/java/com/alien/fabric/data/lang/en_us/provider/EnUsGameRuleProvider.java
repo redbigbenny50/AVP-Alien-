@@ -60,5 +60,12 @@ public class EnUsGameRuleProvider {
             queenSpawns + ".description",
             "When on, wild queens stop spawning naturally in the world. Placed queens, spawn eggs and hive-raised daughters are unaffected."
         );
+
+        var wallClimbing = AlienGameRules.XENO_WALL_CLIMBING.getDescriptionId();
+        builder.add(wallClimbing, "Xenomorph Wall Climbing");
+        builder.add(
+            wallClimbing + ".description",
+            "When on, xenomorphs climb walls and ceilings to reach their prey, or to get back into their hive. Boilers and juveniles never climb."
+        );
     };
 }

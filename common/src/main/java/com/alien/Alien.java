@@ -86,6 +86,8 @@ public class Alien {
         IrradiatedAlienResinBlocks.initialize();
         // [stated] Oct 20 - basalt/netherrack stairs, slabs and walls for burnt and frozen resin.
         com.alien.common.registry.init.block.BurntResinBlocks.initialize();
+        // Nov 4 - resin facades (BLib facade shapes): one neutral set plus one per strain.
+        com.alien.common.registry.init.block.AlienFacades.initialize();
         AlienItems.initialize();
 
         AlienEntityTypes.initialize();
@@ -152,6 +154,14 @@ public class Alien {
 
         MOD.events().postLevelTick().register(Alien::tickHiveRegistry);
         MOD.events().postLevelTick().register(Alien::tickQueenSpawnCooldown);
+        // Nov 9 - peaceful: every alien goes into stasis as data, and comes back where it was afterwards.
+        MOD.events().postLevelTick().register(com.alien.common.gameplay.hive.lifecycle.PeacefulStasis::tick);
+        // Nov 9 - hive claims are hidden from the map and the claim messages while the world is on peaceful, and
+        // reappear when the difficulty goes up. Display only: the claims themselves are untouched.
+        com.blib.api.common.territory.v1.BLibClaimVisibility.register(
+            (level, factionId) -> !MOD_ID.equals(factionId.getNamespace())
+                || !com.alien.common.gameplay.hive.lifecycle.PeacefulStasis.isPeaceful(level)
+        );
         MOD.events().onTagsUpdated().register(Alien::onTagsUpdated);
 
         MOD.events().onFactionsLoaded().register(Alien::rebuildHiveRegistryFromFactions);
@@ -278,8 +288,12 @@ public class Alien {
                 com.alien.common.gameplay.hive.config.HiveConfigFile.load(server);
             }
 
-            HiveLocationRegistry.INSTANCE.tick(server);
-            com.alien.common.gameplay.hive.bootstrap.RoyalBootstrapResolver.tick(server);
+            // Nov 9 - hives are dormant on peaceful: no spawning, growth, income or raids. Their members are in
+            // stasis, and a hive that ran would only spawn aliens straight back into it.
+            if (!com.alien.common.gameplay.hive.lifecycle.PeacefulStasis.isPeaceful(level)) {
+                HiveLocationRegistry.INSTANCE.tick(server);
+                com.alien.common.gameplay.hive.bootstrap.RoyalBootstrapResolver.tick(server);
+            }
             com.alien.common.network.handler.HiveRenderToggleHandler.tick(server);
             com.alien.common.network.handler.HiveStatsSidebarHandler.tick(server);
             com.alien.common.gameplay.hive.migration.LegacyHiveRecovery.tickPlayerMessages(server);

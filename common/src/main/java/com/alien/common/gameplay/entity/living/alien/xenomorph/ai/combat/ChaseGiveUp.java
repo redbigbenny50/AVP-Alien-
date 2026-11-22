@@ -92,6 +92,27 @@ public final class ChaseGiveUp {
     }
 
     /** {@return true if this alien has given {@code target} up as unreachable and should not acquire it right now} */
+    /**
+     * Nov 10 - gives a target up outright: left alone for the same {@value #IGNORE_TICKS} ticks a run of failed
+     * searches earns, unless it is engaged (in reach, hitting, being hit). For a rule that has already decided the
+     * target cannot be reached (the target sensor's no-progress rule) - without this the next scan picked the same
+     * target straight back up, dropped it again, and so on every scan.
+     *
+     * @param alien  the alien giving up
+     * @param target the target it gives up
+     */
+    public static void giveUp(@NotNull Alien alien, @NotNull LivingEntity target) {
+        if (alien.level().isClientSide()) {
+            return;
+        }
+
+        var state = STATES.computeIfAbsent(alien, $ -> new State());
+        state.ignoredTarget = target.getUUID();
+        state.ignoreUntilTick = alien.level().getGameTime() + IGNORE_TICKS;
+        state.failedTarget = null;
+        state.failures = 0;
+    }
+
     public static boolean isGivenUp(@NotNull Alien alien, @NotNull LivingEntity target) {
         var state = STATES.get(alien);
 

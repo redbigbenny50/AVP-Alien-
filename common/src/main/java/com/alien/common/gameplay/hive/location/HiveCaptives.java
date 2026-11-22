@@ -51,6 +51,26 @@ public final class HiveCaptives {
 
     private HiveCaptives() {}
 
+    /**
+     * Nov 8 - an alien the hive must NEVER bank into its reserves (which removes it from the world), whatever else is
+     * true of it. [tester] a base praetorian hit with irradium froze solid at 10% health and "vanished": frozen, it had
+     * no target and was hurt only by radiation (no attacker), so stranded recovery read it as a lost member and banked
+     * it. Frozen, netted, leashed, held, corded, carried, or with its AI switched off: someone has it, or it simply
+     * cannot move - not a stray, and not a unit to recall. Every path that banks a live alien asks this first.
+     */
+    public static boolean mustStayInWorld(@Nullable Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        if (isCaptured(entity)) {
+            return true;
+        }
+        if (entity instanceof net.minecraft.world.entity.LivingEntity living && com.alien.common.util.AlienFrozenSolid.isFrozen(living)) {
+            return true;
+        }
+        return entity instanceof Mob mob && mob.isNoAi();
+    }
+
     public static boolean isCaptured(@Nullable Entity entity) {
         if (entity == null) {
             return false;

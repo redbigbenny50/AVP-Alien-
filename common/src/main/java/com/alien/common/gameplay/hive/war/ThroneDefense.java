@@ -431,7 +431,10 @@ public final class ThroneDefense {
             //
             // * It is dropped from tracking rather than retried, so it simply carries on as an ordinary loose member
             // instead of being reconsidered every minute forever.
-            if (harbinger.hasCustomName() || harbinger.isPassenger() || harbinger.isLeashed()) {
+            if (
+                harbinger.hasCustomName() || harbinger.isPassenger() || harbinger.isLeashed()
+                    || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(harbinger)
+            ) {
                 continue;
             }
 

@@ -75,38 +75,60 @@ public final class StandardXenomorphLimbHitboxes {
 
         if (!xenomorph.attackType.get().isNone()) {
             var attackName = xenomorph.attackType.get().id();
-            var animation = attackName.contains("tail")
-                ? profile.firstAnimation(
-                    quad ? "quad.attack.tail" : "attack.tail",
-                    "attack.tail",
-                    "fullattacktail",
-                    "fullquadattacktail",
-                    "attacktail",
-                    "attacktail.tail",
-                    "tailattackquad.tail"
-                )
-                : attackName.contains("crawl")
-                    // ⚠ BEFORE the bite and claw branches: a crawl bite id contains "bite" and a crawl claw id
-                    // contains "claw", so either would be swallowed by those branches and replay the STANDING clip
-                    // while the body is on the ground.
-                    ? profile.firstAnimation(crawlAttackCandidates(xenomorph, attackName))
-                    : attackName.contains("backhand")
-                        // ⚠ MIRRORED like the claw, so the side comes from the same seeded helper. Listed BEFORE the
-                        // bite/claw branches because "backhand" contains none of their words and would otherwise
-                        // fall through to the claw candidates and play the wrong arm clip entirely.
-                        ? profile.firstAnimation(backhandCandidates(xenomorph))
-                        : attackName.contains("bite")
-                            ? profile.firstAnimation(
-                                quad ? "quad.attack.bite" : "attack.bite",
-                                "attack.bite",
-                                "fullattackbite",
-                                "fullquadattackbite",
-                                "attackbite",
-                                "attack.crawlbite",
-                                "attackbite.head",
-                                "biteattack.head"
-                            )
-                            : profile.firstAnimation(clawCandidates(xenomorph, quad));
+            // Nov 13 - an attack the caste's ANIMATOR draws with a crawl clip when prone (razor claw, chrysalis,
+            // crusher, ravager: Xenomorph.isAttackDrawnProne) is replayed here with that same crawl clip. It was
+            // replayed standing - the limb volumes swung an upright claw or tail while the body on screen lay prone.
+            var drawnProne = xenomorph.isProne()
+                && !attackName.contains("crawl")
+                && !attackName.contains("spit")
+                && xenomorph.isAttackDrawnProne(xenomorph.attackType.get());
+            var animation = drawnProne
+                ? profile.firstAnimation(crawlAttackCandidates(xenomorph, attackName))
+                : attackName.contains("tail")
+                    ? profile.firstAnimation(
+                        quad ? "quad.attack.tail" : "attack.tail",
+                        "attack.tail",
+                        "fullattacktail",
+                        "fullquadattacktail",
+                        "attacktail",
+                        "attacktail.tail",
+                        "tailattackquad.tail"
+                    )
+                    : attackName.contains("crawl")
+                        // ⚠ BEFORE the bite and claw branches: a crawl bite id contains "bite" and a crawl claw id
+                        // contains "claw", so either would be swallowed by those branches and replay the STANDING clip
+                        // while the body is on the ground.
+                        ? profile.firstAnimation(crawlAttackCandidates(xenomorph, attackName))
+                        : attackName.contains("backhand")
+                            // ⚠ MIRRORED like the claw, so the side comes from the same seeded helper. Listed BEFORE
+                            // the
+                            // bite/claw branches because "backhand" contains none of their words and would otherwise
+                            // fall through to the claw candidates and play the wrong arm clip entirely.
+                            ? profile.firstAnimation(backhandCandidates(xenomorph))
+                            : attackName.contains("bite")
+                                ? profile.firstAnimation(
+                                    quad ? "quad.attack.bite" : "attack.bite",
+                                    "attack.bite",
+                                    "fullattackbite",
+                                    "fullquadattackbite",
+                                    "attackbite",
+                                    "attack.crawlbite",
+                                    "attackbite.head",
+                                    "biteattack.head"
+                                )
+                                : profile.firstAnimation(clawCandidates(xenomorph, quad));
+            // Nov 13 - a spit from a wall or ceiling has its own clip (crawl.attack.spit: the crawl body, the spit's
+            // head). Without this it fell to the last branch above and the limb volumes swung a STANDING claw while the
+            // body lay against the wall. Only when prone, and only where the model has that clip; a spit on the ground
+            // is replayed exactly as it was.
+            if (attackName.contains("spit") && xenomorph.isProne()) {
+                var surfaceSpit = profile.firstAnimation("crawl.attack.spit");
+
+                if (!surfaceSpit.isEmpty()) {
+                    animation = surfaceSpit;
+                }
+            }
+
             var elapsedTicks = Math.max(0.0D, xenomorph.level().getGameTime() - xenomorph.attackStartedAtGameTime.get() + partialTick);
             var duration = Math.max(1, xenomorph.attackDurationInTicks.get());
             return new AnimationTime(animation, elapsedTicks * profile.animationLengthSeconds(animation) / duration);
@@ -126,8 +148,9 @@ public final class StandardXenomorphLimbHitboxes {
             //
             // ⚠ THE STANDING BRANCH BELOW ALREADY DID THIS CORRECTLY (walk vs run vs idle by movement), which is
             // exactly why the bug only showed while crawling.
-            : xenomorph.getCrawlingManager().isCrawling()
-                ? xenomorph.isMovingHorizontally.get() && xenomorph.onGround()
+            // Nov 9 - a climber is drawn in the crawl pose too, so its volumes follow the same clips.
+            : xenomorph.isProne()
+                ? xenomorph.isProneMoving()
                     ? profile.firstAnimation("crawl", "crawlidle", "crawl.idle")
                     : profile.firstAnimation("crawl.idle", "crawlidle", "crawl")
                 : xenomorph.isMovingHorizontally.get() && xenomorph.onGround()

@@ -81,6 +81,11 @@ public class OvipositorManager implements NBTSerializable {
             return;
         }
 
+        // Nov 8 - an arena queen grows no egg sack and carves no founding chamber (see ArenaMobs).
+        if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(queen)) {
+            return;
+        }
+
         // ⚠ Oct 23 - A SLEEPING LEGACY QUEEN GROWS NOTHING. Her lifecycle sets her old eggsack down and holds her
         // asleep (QueenLifecyclePhaseManager.holdLegacyDormant), but a recovered legacy hive seats her as its founder,
         // so every gate below would pass: she would carve a founding chamber, pay biomass for a new sack, and have it

@@ -142,6 +142,22 @@ public final class AlienGameRules {
             MixinGameRulesBooleanValueAccessor.avp_alien$create(false, (server, value) -> {})
         );
 
+    /**
+     * Whether xenomorphs climb walls and ceilings. ON by default.
+     * <p>
+     * [stated] Nov 9: climbing is controlled - only on a chase where climbing is the way to the target, or to get back
+     * into the hive after falling out - and "we can turn it on or off later". OFF: no xenomorph plans a climb, any
+     * xenomorph on a wall lets go on its next tick, and drones and warriors fall back on the short-wall jump. Read
+     * every tick from the xenomorph's own level, so it takes effect at once.
+     * </p>
+     */
+    public static final GameRules.Key<GameRules.BooleanValue> XENO_WALL_CLIMBING =
+        MixinGameRulesAccessor.avp_alien$register(
+            "xenoWallClimbing",
+            GameRules.Category.MOBS,
+            MixinGameRulesBooleanValueAccessor.avp_alien$create(true, (server, value) -> {})
+        );
+
     private AlienGameRules() {}
 
     public static void initialize() {}

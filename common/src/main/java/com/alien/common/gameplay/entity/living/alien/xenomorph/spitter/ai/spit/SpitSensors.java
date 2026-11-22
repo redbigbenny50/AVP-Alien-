@@ -31,7 +31,10 @@ public class SpitSensors {
         GOAPSensors.IS_ON_GROUND.key(),
         StateKey.sensed("is_target_at_spit_distance"),
         (spitter, attackTargetOption, isOnGround) -> {
-            if (!isOnGround || attackTargetOption.isNone()) {
+            // Nov 13 - on the ground, OR holding a wall or ceiling. [stated] "let spitters be able to [spit] attack
+            // while on walls and ceilings". It never did: a body on a wall is not on the ground, so this was false
+            // for the whole of every climb. Still false falling, swimming or mid-leap.
+            if ((!isOnGround && !spitter.isClimbingSurface()) || attackTargetOption.isNone()) {
                 return false;
             }
 

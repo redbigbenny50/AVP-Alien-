@@ -123,9 +123,10 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
                     dispatcher.swimAttack();
                 // ⭐ PRONE IT HAS ITS OWN SWIPES NOW. The charge windup is exempt above; anything else that
                 // lands while crawling uses the crawl clips, or the body snaps upright for the swing.
-                else if (crusher.getCrawlingManager().isCrawling() && attackType == Crusher.BITE)
+                // Nov 9 - prone includes holding a wall: a climbing crusher swipes with its crawl clips.
+                else if (crusher.isProne() && attackType == Crusher.BITE)
                     dispatcher.crawlBiteAttack();
-                else if (crusher.getCrawlingManager().isCrawling())
+                else if (crusher.isProne())
                     dispatcher.crawlAttack(speed);
                 else if (attackType == Crusher.HEADBUTT)
                     dispatcher.headbuttAttack(speed);
@@ -136,6 +137,12 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
 
                 previousAttackId = attackId;
             }
+            return;
+        }
+
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(crusher)) {
             return;
         }
 

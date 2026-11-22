@@ -468,7 +468,10 @@ public final class CarveWorkers {
                         || drone.distanceToSqr(vent.getX() + 0.5, vent.getY() + 0.5, vent.getZ() + 0.5) <= DISBAND_VENT_RANGE_SQUARED
                 ) {
                     // At a vent already (or the hive has none to walk to): fold in now, exactly as before.
-                    if (location.localReserves().addReturningIdentityMember(drone)) {
+                    if (
+                        !com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(drone) && location.localReserves()
+                            .addReturningIdentityMember(drone)
+                    ) {
                         level.playSound(
                             null,
                             drone.getX(),

@@ -1,0 +1,17 @@
+{
+  "entity": "#avp_alien:normal_aliens",
+  "shear": {
+    "item": "avp_alien:chitin",
+    "count": [
+      1,
+      2
+    ]
+  },
+  "brush": {
+    "item": "avp_alien:resin_ball",
+    "count": [
+      1,
+      2
+    ]
+  }
+}

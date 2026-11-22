@@ -143,7 +143,8 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
                 var speed = calculateAttackSpeed(ravager, attackType);
 
                 // ⭐ Prone, the bite has its own clip now (crawl.bite) rather than borrowing the standing one.
-                if (attackType == Ravager.BITE && ravager.getCrawlingManager().isCrawling())
+                // Nov 9 - prone includes holding a wall.
+                if (attackType == Ravager.BITE && ravager.isProne())
                     dispatcher.crawlBiteAttack();
                 else if (attackType == Ravager.BITE)
                     dispatcher.biteAttack(speed);
@@ -164,6 +165,12 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
 
                 previousAttackId = attackId;
             }
+            return;
+        }
+
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(ravager)) {
             return;
         }
 

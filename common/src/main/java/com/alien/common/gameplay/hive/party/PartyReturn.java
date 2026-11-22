@@ -26,6 +26,8 @@ import java.util.ArrayList;
  * <li>The three copies that teleported members home teleported EVERY member and then discarded all but the duty ones -
  * the move only ever mattered for the members that stayed. Only duty members are moved now, and only when the caller
  * passes a vent (the surface resolution never did).</li>
+ * <li>Nov 13 - and only a duty member that is OUTSIDE the hive. One already in its corridors was moved out to the
+ * surface vent to walk in again.</li>
  * </ul>
  */
 public final class PartyReturn {
@@ -71,7 +73,10 @@ public final class PartyReturn {
             }
 
             if (isOnDuty(entity)) {
-                if (dutyHomeVent != null) {
+                // Nov 13 - a carrier that is already inside the hive stays where it is. It used to be moved OUT to the
+                // surface vent with every other duty member: an egg hauler halfway down a corridor, or (now) a carrier
+                // waiting beside a full host chamber, put back on the grass to walk in again.
+                if (dutyHomeVent != null && !isInsideHive(location, entity)) {
                     // Oct 10 - onto the clear spot at the vent's mouth, not into the vent block itself (same into-the-
                     // wall risk the war arrival had). Falls back to just above the vent if no mouth is clear.
                     var mouth = com.alien.common.gameplay.hive.vent.HiveVents.emergencePosNear(entity.level(), dutyHomeVent);
@@ -82,6 +87,9 @@ public final class PartyReturn {
                 continue;
             }
 
+            if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(entity)) {
+                continue; // Nov 8 - frozen, netted or captured: released from the party, left where it is
+            }
             location.localReserves().addReturningMember(entry.getValue(), 1);
             entity.discard();
         }
@@ -105,6 +113,12 @@ public final class PartyReturn {
      * HostCaptureTask check is belt and braces for a captive the capture rules took in, since discarding its carrier
      * would leave it on the ground still stripped of its freedom.
      */
+    /** {@return whether this member is standing in the hive's built interior} */
+    private static boolean isInsideHive(HiveLocation location, net.minecraft.world.entity.Entity entity) {
+        return entity instanceof net.minecraft.world.entity.LivingEntity living
+            && com.alien.common.gameplay.entity.living.alien.xenomorph.ai.host.InteriorSweepDuty.isInsideHive(location, living);
+    }
+
     private static boolean isOnDuty(net.minecraft.world.entity.Entity entity) {
         return EggDutyGuard.isOnEggDuty(entity)
             || entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien

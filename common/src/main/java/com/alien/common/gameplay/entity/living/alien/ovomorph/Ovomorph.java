@@ -713,12 +713,18 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             return super.mobInteract(player, interactionHand);
         }
 
-        // [stated] Oct 19 - carrying eggs: crouch + empty main hand picks one up, and puts the carried one down.
+        // Nov 11 fix - a tester could not put a carried egg down. Picking up needs an empty main hand, but nothing
+        // stops a
+        // carrier changing hotbar slots afterwards, and putting down ALSO required an empty hand - so one scroll or
+        // number key onto an item left the egg stuck in their arms, with no message. Putting down now takes crouch +
+        // right-click on the egg in your arms, whatever is in your hand.
+        if (interactionHand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && getVehicle() == player) {
+            EggCarrying.putDown(player, this);
+            return InteractionResult.SUCCESS;
+        }
+
+        // [stated] Oct 19 - carrying eggs: crouch + empty main hand picks one up (the arms must be free to take it).
         if (interactionHand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player.getMainHandItem().isEmpty()) {
-            if (getVehicle() == player) {
-                EggCarrying.putDown(player, this);
-                return InteractionResult.SUCCESS;
-            }
 
             // [stated] Oct 30: a rooted egg "needs shears unless player has shears in inventory" - with shears anywhere
             // in
@@ -751,6 +757,13 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
                 player.displayClientMessage(reason, true);
                 return InteractionResult.SUCCESS;
             }
+        }
+
+        // Nov 10 - carrying: a plain (not crouching) right-click on the egg in your arms goes through it, to the block
+        // you are looking at - otherwise the egg in front of you blocks every door, button and the ovomorph pedestal.
+        // Crouching still puts it down (above).
+        if (interactionHand == InteractionHand.MAIN_HAND && getVehicle() == player && !player.isShiftKeyDown()) {
+            return EggCarrying.useBlockBehind(player);
         }
 
         var itemStack = player.getItemInHand(interactionHand);

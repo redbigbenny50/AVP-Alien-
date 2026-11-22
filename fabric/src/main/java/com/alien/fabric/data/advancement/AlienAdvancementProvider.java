@@ -241,6 +241,30 @@ public class AlienAdvancementProvider {
         addRaidAdvancements(harbingerKillerAdvancement, consumer);
         addHiveDestructionAdvancements(royalAlienKillerAdvancement, consumer, avpHumanConsumer);
         addPlatedChitinArmorAdvancement(royalAlienKillerAdvancement, consumer);
+        addCameronsFollyAdvancement(royalAlienKillerAdvancement, consumer);
+    }
+
+    /**
+     * Nov 7 - [stated] the purple, hidden "If you know you know..." for meeting Cameron, the 5% skeleton a player's egg
+     * sack kill can bring out. IMPOSSIBLE criterion because it is granted from code (CameronsFolly), the moment he
+     * appears.
+     */
+    private static AdvancementHolder addCameronsFollyAdvancement(AdvancementHolder parent, Consumer<AdvancementHolder> consumer) {
+        return Advancement.Builder.advancement()
+            .addCriterion("camerons_folly", CriteriaTriggers.IMPOSSIBLE.createCriterion(new ImpossibleTrigger.TriggerInstance()))
+            .parent(parent)
+            .display(
+                AlienItems.RAW_ROYAL_JELLY.get(),
+                AlienAdvancements.CAMERONS_FOLLY.titleComponent(),
+                AlienAdvancements.CAMERONS_FOLLY.descriptionComponent(),
+                null,
+                AdvancementType.CHALLENGE,
+                true,
+                true,
+                true
+            )
+            .rewards(AdvancementRewards.Builder.experience(100))
+            .save(consumer, AlienAdvancements.CAMERONS_FOLLY.resourceLocation().toString());
     }
 
     private static void addRaidAdvancements(AdvancementHolder harbingerKillerAdvancement, Consumer<AdvancementHolder> consumer) {

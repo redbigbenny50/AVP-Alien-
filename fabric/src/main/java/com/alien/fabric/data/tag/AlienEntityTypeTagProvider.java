@@ -66,6 +66,18 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
         // installed it is avp_alien's own egg carrying (EggCarrying) that always handles them.
         builder.addTag(AlienEntityTypeTags.OVOMORPHS);
 
+        // Nov 2 - royal cocoons, queens and empresses. These used to live in a hand-written
+        // data/carryon/tags/entity_type/entity_blacklist.json in resources/ - the SAME path as this generated file, so
+        // the
+        // build kept only one of the two and the shipped jar carried the hand-written list alone: with Carry On
+        // installed, eggs, predators and every large xeno could be picked up by Carry On (field report Nov 2: eggs
+        // "picks up the egg but doesnt show them holding it and it places back down" on a server). One list now, here.
+        for (var cocoon : new String[] { "royal_cocoon", "aberrant_royal_cocoon", "nether_royal_cocoon", "irradiated_royal_cocoon" }) {
+            builder.addOptional(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("avp_alien", cocoon));
+        }
+        builder.addTag(AlienEntityTypeTags.QUEENS);
+        builder.addTag(AlienEntityTypeTags.EMPRESSES);
+
         net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.entrySet()
             .stream()
             .sorted(java.util.Comparator.comparing(entry -> entry.getKey().location().toString()))

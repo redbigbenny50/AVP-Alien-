@@ -121,6 +121,11 @@ public class AlienPredicates {
     }
 
     public static boolean canContinueTargeting(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
+        // Nov 7 - [stated] "all alien strains do not target this mob even if its in the hive" (CameronsFolly).
+        if (com.alien.common.gameplay.entity.living.alien.ovipositor.CameronsFolly.isCameron(potentialTarget)) {
+            return false;
+        }
+
         // A fully-bound queen (4+ capture chains) is subdued: she can neither acquire nor keep a combat target.
         if (alien instanceof Queen boundQueen && boundQueen.getBindManager().isFullyBound()) {
             return false;
@@ -217,6 +222,21 @@ public class AlienPredicates {
      */
     private static boolean isReachableForHunting(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
         if (alien.onClimbable() || alien.isInWater() || potentialTarget.isInWater()) {
+            return true;
+        }
+
+        // 🚨 Nov 10 - A WALL CLIMBER REACHES WHAT STANDS ABOVE IT. [tester] drones at the jungle temple "not after the
+        // villagers" on its roof, "not even trying to path or climb": a villager more than 4 blocks up was not huntable
+        // at all - the rule above was written before xenomorphs could climb, and its only climber exemption was a
+        // vanilla LADDER. A xenomorph (or facehugger) that can climb walls right now hunts anything STANDING up there -
+        // on a roof, a ledge, a tower. Something hovering in the air (a phantom, a blaze) still is not: a climber
+        // cannot
+        // reach the sky any more than a walker can, which is what this rule exists to stop.
+        if (
+            alien instanceof com.blib.api.common.pathfinding.v1.movement.PathSurfaceClimber climber
+                && climber.blib$canClimbSurfacesNow()
+                && (potentialTarget.onGround() || potentialTarget.isPassenger() || potentialTarget.onClimbable())
+        ) {
             return true;
         }
 
@@ -577,8 +597,26 @@ public class AlienPredicates {
             && !isIgnoredByHive(hostTarget);
     }
 
+    /**
+     * Nov 9 - a victim bound to a sarcophagus by avp_predator (its sacrificial altar) carries this entity tag. While
+     * bound it is a host whatever its type ([stated] "Also draws facehuggers to the bound victim") - a bound worshipper
+     * included - and facehuggers smell it from further and go for it first (FacehuggerGOAP). Plain string: avp_alien
+     * does not depend on avp_predator. Keep it equal to SacrificeBinding.BOUND_TAG.
+     */
+    public static final String BOUND_SACRIFICE_TAG = "avp_predator.bound_sacrifice";
+
+    /**
+     * Whether an entity is bound to a sarcophagus.
+     *
+     * @param target any entity
+     * @return true if bound
+     */
+    public static boolean isBoundSacrifice(Entity target) {
+        return target.getTags().contains(BOUND_SACRIFICE_TAG);
+    }
+
     public static boolean isHost(Entity target) {
-        return target.getType().is(AlienEntityTypeTags.HOSTS) &&
+        return (target.getType().is(AlienEntityTypeTags.HOSTS) || isBoundSacrifice(target)) &&
             BLibEntityPredicates.isAlive(target) &&
             !BLibEntityPredicates.isBaby(target) &&
             !BLibEntityPredicates.isInvulnerable(target);

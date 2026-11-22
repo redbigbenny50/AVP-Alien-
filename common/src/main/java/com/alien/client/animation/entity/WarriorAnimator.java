@@ -147,6 +147,12 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
             return;
         }
 
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(warrior)) {
+            return;
+        }
+
         // AIRBORNE, ahead of every gait. Jump fires ONCE when the floor is crossed and holds its last frame for the
         // whole flight; land fires on touchdown. Below the floor it falls through on purpose, so a one-tick stumble
         // off a slab keeps walking instead of flickering.

@@ -98,8 +98,9 @@ public final class DroneLimbHitboxes {
             ? DroneAnimationRefs.SWIM_ANIMATION_NAME
             // ⭐ Same crawl-pose match as StandardXenomorphLimbHitboxes - the moving gait and the crawl idle are
             // different poses, and replaying the wrong one puts the limb volumes where the model is not.
-            : drone.getCrawlingManager().isCrawling()
-                ? drone.isMovingHorizontally.get() && drone.onGround()
+            // Nov 9 - a climber is drawn in the crawl pose too.
+            : drone.isProne()
+                ? drone.isProneMoving()
                     ? DroneAnimationRefs.CRAWL_ANIMATION_NAME
                     : DroneAnimationRefs.CRAWL_IDLE_ANIMATION_NAME
                 : drone.isMovingHorizontally.get() && drone.onGround()

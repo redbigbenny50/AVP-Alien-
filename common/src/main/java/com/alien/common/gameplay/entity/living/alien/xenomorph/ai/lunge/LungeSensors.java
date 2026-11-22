@@ -54,6 +54,13 @@ public class LungeSensors {
             return false;
         }
 
+        // Nov 10 - [tester] xenos "launching" up the face of a temple at prey on its roof, "crawling on air". A target
+        // well ABOVE is climbed to now, not leapt at: a lunge may rise at most a ledge's height. Downward pounces keep
+        // their full range, and with climbing switched off (game rule, caste) the old upward leap is the way up.
+        if (xenomorph.isSurfaceClimbCapableNow() && target.getY() - xenomorph.getY() > MAX_LUNGE_RISE_WHEN_CLIMBING) {
+            return false;
+        }
+
         var dy = Math.abs(xenomorph.getY() - target.getY());
         var verticalDistanceSquared = dy * dy;
 
@@ -67,6 +74,9 @@ public class LungeSensors {
 
         return !isTargetTooCloseHorizontally || !isTargetTooCloseVertically;
     }
+
+    /** The most a lunge may rise, in blocks, for a xenomorph that can climb instead. */
+    private static final double MAX_LUNGE_RISE_WHEN_CLIMBING = 3.0;
 
     private LungeSensors() {
         throw new UnsupportedOperationException();

@@ -54,15 +54,20 @@ public class XenomorphLungeAction {
         var hasLunged = blackboard.getOrDefault(KEY_HAS_LUNGED, false);
 
         if (!hasLunged) {
-            var distanceToTarget = xenomorph.distanceTo(attackTarget);
-            var deltaMovement = xenomorph.getDeltaMovement().scale(0.2);
-            var vectorDifference = attackTarget.getEyePosition().subtract(xenomorph.getEyePosition());
+            // Nov 10 - a launch aimed to LAND on the target under gravity and drag (see LeapTrajectory), not a fifth of
+            // the distance per tick straight at it, which flew far past - 50 blocks up a tower at its worst.
+            var vectorDifference = com.alien.common.gameplay.entity.living.alien.xenomorph.ai.lunge.LeapTrajectory
+                .launchVelocity(xenomorph, attackTarget);
 
-            vectorDifference = vectorDifference.normalize()
-                .scale(0.2 * distanceToTarget)
-                .add(deltaMovement.x, 0, deltaMovement.z);
-
-            xenomorph.setDeltaMovement(vectorDifference.x, Math.max(0.6, vectorDifference.y), vectorDifference.z);
+            // Nov 9 - a lunge from a wall or ceiling lets go first; otherwise the climb would hold it in place.
+            com.blib.api.common.pathfinding.v1.movement.SurfaceClimbController.detach(xenomorph);
+            // Nov 10 - /blib debug climbing: a lunge is often what a "launch" or a body "crawling on air" really was.
+            com.blib.api.common.pathfinding.v1.movement.SurfaceClimbDebug.log(
+                xenomorph,
+                "LUNGE launched (velocity " + String.format("%.2f,%.2f,%.2f", vectorDifference.x, vectorDifference.y, vectorDifference.z)
+                    + ")"
+            );
+            xenomorph.setDeltaMovement(vectorDifference.x, vectorDifference.y, vectorDifference.z);
 
             xenomorph.playSound(
                 AlienSoundEvents.ENTITY_XENOMORPH_LUNGE.get(),

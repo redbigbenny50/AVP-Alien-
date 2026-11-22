@@ -75,6 +75,11 @@ public final class IsolatedRoyalAscension {
         if (!(royal.level() instanceof ServerLevel serverLevel) || !royal.isAlive()) {
             return;
         }
+
+        // Nov 8 - an arena praetorian or crusher never banks jelly or crowns itself (see ArenaMobs).
+        if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(royal)) {
+            return;
+        }
         if (royal.tickCount % SCAN_INTERVAL_TICKS != 0) {
             return;
         }

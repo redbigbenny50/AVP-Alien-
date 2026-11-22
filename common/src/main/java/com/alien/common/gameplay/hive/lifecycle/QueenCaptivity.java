@@ -212,6 +212,17 @@ public final class QueenCaptivity {
         var captive = isCaptive(queen);
         if (queen.wasCaptive() && !captive) {
             var byKin = queen.consumeFreedByKin();
+
+            // Nov 10 - [tester] a queen let go INSIDE HER OWN HIVE, with her seat still held for her, went off to found
+            // a new hive and dug away from it instead of "getting back on the sac". Capture severs her and holds her
+            // seat (the pending rescue campaign); only a rescue by her kin ever put her back on it. Released by
+            // anyone where she stands in that hive's slab, she now takes her throne back at once - the same restore
+            // a kin rescue does - and no release grace is needed. Released anywhere else: unchanged.
+            if (!byKin && tryRestoreToOriginalHive(queen, kinSlabLocation(queen))) {
+                queen.setWasCaptive(false);
+                return;
+            }
+
             queen.startCaptiveGrace(byKin ? RESCUE_GRACE_TICKS : RELEASE_GRACE_TICKS, byKin);
             Alien.LOGGER.info(
                 "Captivity: queen {} is free ({}) - {}s before she may join, found or dig",

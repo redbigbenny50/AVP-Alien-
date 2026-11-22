@@ -116,6 +116,12 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
             return;
         }
 
+        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
+        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(praetorian)) {
+            return;
+        }
+
         // AIRBORNE, ahead of every gait. Edge-detected: jump fires ONCE on the tick the floor is crossed and HOLDS,
         // and land only plays if a jump actually played, so a one-tick stumble produces neither.
         // ⚠⚠ VERTICAL MOTION IS REQUIRED, NOT JUST !onGround. A mob whose ground contact FLICKERS while it walks

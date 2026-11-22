@@ -49,6 +49,8 @@ public class FacehuggerAnimator extends AzEntityAnimator<Facehugger> {
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Facehugger> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.FACEHUGGER);
+        // Nov 10 - procedural stepping test (/avp plantedfeet on|off); weight 0 until switched on.
+        com.alien.client.animation.FacehuggerPlantedFeet.register(modifiers);
     }
 
     @Override
@@ -57,8 +59,17 @@ public class FacehuggerAnimator extends AzEntityAnimator<Facehugger> {
 
         // BLib pose system (Oct 31) - spring tail; rests on its clip while attacking, netted, riding, etc.
         AzAlienTailPhysics.update(context(), animatable, false);
+        com.alien.client.animation.FacehuggerPlantedFeet.update(context(), animatable);
 
         runPassiveAnimations(animatable);
+    }
+
+    private static boolean isClimbMoving(Facehugger facehugger) {
+        var dx = facehugger.getX() - facehugger.xOld;
+        var dy = facehugger.getY() - facehugger.yOld;
+        var dz = facehugger.getZ() - facehugger.zOld;
+
+        return dx * dx + dy * dy + dz * dz > 4.0E-4;
     }
 
     private void runPassiveAnimations(Facehugger facehugger) {
@@ -94,7 +105,10 @@ public class FacehuggerAnimator extends AzEntityAnimator<Facehugger> {
 
         wasLunging = false;
 
-        var isMovingOnGround = facehugger.isMovingHorizontally.get() && facehugger.onGround();
+        // Nov 9 - no crawl clips: on a wall or ceiling it runs while moving and idles while still.
+        var isMovingOnGround = facehugger.blib$getSurfaceClimbState().isAttached()
+            ? isClimbMoving(facehugger)
+            : facehugger.isMovingHorizontally.get() && facehugger.onGround();
 
         if (facehugger.isUnderWater()) {
             // TODO: swim

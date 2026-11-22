@@ -14,7 +14,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 @Mod(Alien.MOD_ID)
 public class AlienNeoForge {
 
-    public AlienNeoForge() {
+    public AlienNeoForge(net.neoforged.bus.api.IEventBus modBus) {
+        // Nov 1 - item access for this mod's containers on NeoForge (hoppers, storage mods, pipes).
+        modBus.addListener(com.alien.neoforge.storage.NeoForgeContainerItemHandlers::register);
         Alien.initialize();
         // Oct 24 - the pottery sherds in suspicious gravel/sand, as Fabric already has them (NeoForgeArchaeologyLoot).
         com.alien.neoforge.loot.NeoForgeArchaeologyLoot.register();

@@ -92,6 +92,20 @@ public class CrawlingManager implements NBTSerializable {
         return postureTransitionUntilTick > 0L && entity.level().getGameTime() < postureTransitionUntilTick;
     }
 
+    /**
+     * Nov 9 - starts the crawl at once, for a climber that has just slipped off a wall into a crawl-height opening. The
+     * crawl box (not the standing one) is what its body becomes as it lets go; the ordinary tight-space check keeps it
+     * crawling from the next tick while the opening stays low. Does nothing for a caste that cannot crawl.
+     */
+    public void startCrawlForOpening() {
+        if (!canCrawl || isCrawling.get()) {
+            return;
+        }
+
+        isCrawling.set(true);
+        entity.refreshDimensions();
+    }
+
     /** Whether the crawl is FORCED by a detached leg - the collapse case; also read by the client animators. */
     public boolean isLegForcedCrawl() {
         return canCrawlAfterLegLoss
@@ -250,8 +264,14 @@ public class CrawlingManager implements NBTSerializable {
             && entity instanceof Dismemberable dismemberable
             && hasDetachedLegLimb(dismemberable);
 
+        // Nov 9 - never duck into the squeeze crawl while holding a wall or ceiling. Hanging just under a ceiling reads
+        // as a low space, and the crawl would shrink the box and swap the pose out from under the climb. The climbing
+        // route already proved the upright box fits there. Losing a leg still wins: it also ends the climb.
+        var climbing = entity instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph xenomorph
+            && xenomorph.isClimbingSurface();
+
         var wasCrawling = isCrawling.get();
-        var nowCrawling = (canCrawl && isTight && !isChargingATarget()) || hasLegOff;
+        var nowCrawling = (canCrawl && isTight && !isChargingATarget() && !climbing) || hasLegOff;
         isCrawling.set(nowCrawling);
 
         if (wasCrawling != nowCrawling) {

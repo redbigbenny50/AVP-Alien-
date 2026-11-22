@@ -7,9 +7,8 @@ import net.minecraft.world.entity.LivingEntity;
 public interface DamageApplicator {
 
     DamageApplicator DEFAULT = (xenomorph, target) -> {
-        var attackRange = xenomorph.getBbWidth() + 1.0;
-
-        if (xenomorph.distanceTo(target) > attackRange || !xenomorph.getSensing().hasLineOfSight(target)) {
+        // Nov 9 - the shared reach rule, which also covers striking down from a ceiling.
+        if (!xenomorph.canMeleeReach(target)) {
             return;
         }
 

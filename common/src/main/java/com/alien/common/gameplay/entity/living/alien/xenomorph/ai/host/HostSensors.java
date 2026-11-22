@@ -107,6 +107,22 @@ public final class HostSensors {
             return null;
         }
 
+        // 🚨 Nov 13 - NOWHERE TO PUT IT = DO NOT TAKE IT, AND THAT GOES FOR A HUNT THAT IS ALREADY OUT. [tester log
+        // latest-54] a party of four filled the host chamber's eight spots in forty seconds and went on grabbing
+        // villagers; every carrier after the eighth stood at the surface vent holding its host. The hunt was only
+        // checked for room when it was SENT. Now each drone asks before every quarry, and the answer counts the hosts
+        // other carriers are already bringing in (HostLarder). Checked before the entity scan below: with the larder
+        // full the scan is not run at all. CaptureHostAction asks this method again on the tick it grabs, so two
+        // drones cannot both take a host for the last spot.
+        if (xenomorph.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+            // The hive the host would be DELIVERED to - the one whose room matters.
+            var larder = com.alien.common.gameplay.hive.party.HostLarder.deliveryLocation(xenomorph);
+
+            if (larder != null && !com.alien.common.gameplay.hive.party.HostLarder.hasRoomFor(serverLevel, larder, xenomorph)) {
+                return null;
+            }
+        }
+
         var box = xenomorph.getBoundingBox().inflate(HOST_SEARCH_RADIUS);
         var candidates = xenomorph.level()
             .getEntitiesOfClass(LivingEntity.class, box)

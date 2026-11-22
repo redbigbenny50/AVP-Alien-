@@ -23,6 +23,19 @@ import org.jetbrains.annotations.NotNull;
  */
 public class Ovipositor extends Mob implements DataUser {
 
+    /** Nov 7 - [stated] a player's kill has a 5% chance to bring out Cameron (see CameronsFolly). */
+    @Override
+    public void die(@NotNull DamageSource damageSource) {
+        super.die(damageSource);
+
+        if (
+            level() instanceof net.minecraft.server.level.ServerLevel serverLevel
+                && damageSource.getEntity() instanceof net.minecraft.server.level.ServerPlayer killer
+        ) {
+            CameronsFolly.tryAppear(serverLevel, this, killer);
+        }
+    }
+
     /**
      * A static entity does no movement work at all.
      * <p>

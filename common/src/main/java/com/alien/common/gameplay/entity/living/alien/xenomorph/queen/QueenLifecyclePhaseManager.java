@@ -292,6 +292,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
+        // Nov 8 - an arena queen does not develop, locate, dig or found: she only fights (see ArenaMobs).
+        if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(queen)) {
+            return;
+        }
+
         if (queen.tickCount % 20 == 0) {
             sampleHealth();
         }

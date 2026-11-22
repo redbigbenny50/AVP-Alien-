@@ -148,6 +148,20 @@ public final class VentDefenseTask {
     private static final Map<HiveLocation, Set<UUID>> RECALLABLE =
         Collections.synchronizedMap(new WeakHashMap<>());
 
+    /**
+     * Which intruder each fielded defender was called up for (defender id to intruder id), per location.
+     * <p>
+     * Nov 13 - [tester log latest-54] "8 defender(s) emerged" / "banked 8 vent defender(s) that could not reach the
+     * intruders" / "8 defender(s) emerged", four waves in twenty-five seconds. A defender banked for getting nowhere
+     * writes its quarry off so no more are sent at it - but a defender that never HAD a quarry (it came out of the vent
+     * with no line of sight, and nothing it was allowed to target turned up) wrote nothing off, and the next wave went
+     * out for the same intruder. This remembers who each one was sent for, so that case is written off too. Pruned to
+     * the live fielded set every wave ({@link #fieldedAlive}).
+     * </p>
+     */
+    private static final Map<HiveLocation, Map<UUID, UUID>> CALLED_FOR =
+        Collections.synchronizedMap(new WeakHashMap<>());
+
     /** When the territory last became free of intruders, per location. */
     private static final Map<HiveLocation, Long> QUIET_SINCE =
         Collections.synchronizedMap(new WeakHashMap<>());
@@ -273,6 +287,9 @@ public final class VentDefenseTask {
                 continue; // still fighting something it can actually get to
             }
 
+            if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(defender)) {
+                continue; // Nov 8 - frozen, netted or captured: stays where it is
+            }
             bank(location, defender);
             recalled++;
         }
@@ -334,6 +351,10 @@ public final class VentDefenseTask {
             return 0;
         }
         fielded.removeIf(id -> !(level.getEntity(id) instanceof Xenomorph defender) || !defender.isAlive());
+        var calledFor = CALLED_FOR.get(location);
+        if (calledFor != null) {
+            calledFor.keySet().retainAll(fielded); // banked, dead or unloaded defenders drop out of the record
+        }
         return fielded.size();
     }
 
@@ -359,6 +380,14 @@ public final class VentDefenseTask {
             }
             if (quarry != null) {
                 writtenOff.put(quarry.getUUID(), quarry.blockPosition());
+            } else {
+                // Nov 13 - it never took a quarry at all. Write off the intruder it was called up FOR, or the next
+                // wave goes out for that same intruder and comes back the same way (see CALLED_FOR).
+                var calledFor = CALLED_FOR.get(location);
+                var intruderId = calledFor != null ? calledFor.get(id) : null;
+                if (intruderId != null && level.getEntity(intruderId) instanceof LivingEntity intruder) {
+                    writtenOff.put(intruderId, intruder.blockPosition());
+                }
             }
             fielded.remove(id);
             bank(location, defender);
@@ -608,6 +637,10 @@ public final class VentDefenseTask {
                 RECALLABLE
                     .computeIfAbsent(location, $ -> Collections.synchronizedSet(new HashSet<>()))
                     .add(defender.getUUID());
+                // Nov 13 - and who it was called up for, so a defender that never finds a quarry still writes one off.
+                CALLED_FOR
+                    .computeIfAbsent(location, $ -> new java.util.concurrent.ConcurrentHashMap<>())
+                    .put(defender.getUUID(), intruder.getUUID());
                 if (isElite(type)) {
                     elitesSent++;
                 }
@@ -659,12 +692,43 @@ public final class VentDefenseTask {
 
         if (spawnedThisWave > 0) {
             LAST_WAVE.put(location, now);
+            // Nov 13 - and WHO. [tester log latest-54] four waves went out and came back and the log could not say
+            // what for; the line now names the intruders (the first few), so the next log answers that by itself.
             Alien.LOGGER.info(
-                "Hive at {}: {} defender(s) emerged from the vents against intruders.",
+                "Hive at {}: {} defender(s) emerged from the vents against intruders ({}).",
                 location.centerPos(),
-                spawnedThisWave
+                spawnedThisWave,
+                describeIntruders(intruders)
             );
         }
+    }
+
+    /** How many intruders the emergence line names before it says "and N more". */
+    private static final int INTRUDERS_NAMED_IN_LOG = 3;
+
+    /** {@return the intruders as "type at x, y, z", the first few} For the log only. */
+    private static String describeIntruders(List<LivingEntity> intruders) {
+        var text = new StringBuilder();
+        var named = 0;
+
+        for (var intruder : intruders) {
+            if (named >= INTRUDERS_NAMED_IN_LOG) {
+                break;
+            }
+
+            if (named > 0) {
+                text.append("; ");
+            }
+
+            text.append(EntityType.getKey(intruder.getType())).append(" at ").append(intruder.blockPosition().toShortString());
+            named++;
+        }
+
+        if (intruders.size() > named) {
+            text.append("; and ").append(intruders.size() - named).append(" more");
+        }
+
+        return text.toString();
     }
 
     /**

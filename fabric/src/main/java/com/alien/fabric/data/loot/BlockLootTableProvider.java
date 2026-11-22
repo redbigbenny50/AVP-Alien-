@@ -41,19 +41,19 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
     private void generateOtherDrops() {
         dropOther(AberrantAlienResinBlocks.ABERRANT_RESIN_NODE, AberrantAlienResinBlocks.ABERRANT_RESIN);
         dropWhenShearsOrSilkTouch(AberrantAlienResinBlocks.ABERRANT_RESIN_VEIN);
-        dropOther(AberrantAlienResinBlocks.ABERRANT_RESIN_VENT, AberrantAlienResinBlocks.ABERRANT_RESIN);
+        dropSelfWithSilkTouchElse(AberrantAlienResinBlocks.ABERRANT_RESIN_VENT, AberrantAlienResinBlocks.ABERRANT_RESIN);
         dropWhenShearsOrSilkTouch(AberrantAlienResinBlocks.ABERRANT_RESIN_WEB);
         dropOther(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_NODE, IrradiatedAlienResinBlocks.IRRADIATED_RESIN);
         dropWhenShearsOrSilkTouch(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_VEIN);
-        dropOther(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_VENT, IrradiatedAlienResinBlocks.IRRADIATED_RESIN);
+        dropSelfWithSilkTouchElse(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_VENT, IrradiatedAlienResinBlocks.IRRADIATED_RESIN);
         dropWhenShearsOrSilkTouch(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_WEB);
         dropOther(NetherAlienResinBlocks.NETHER_RESIN_NODE, NetherAlienResinBlocks.NETHER_RESIN);
         dropWhenShearsOrSilkTouch(NetherAlienResinBlocks.NETHER_RESIN_VEIN);
-        dropOther(NetherAlienResinBlocks.NETHER_RESIN_VENT, NetherAlienResinBlocks.NETHER_RESIN);
+        dropSelfWithSilkTouchElse(NetherAlienResinBlocks.NETHER_RESIN_VENT, NetherAlienResinBlocks.NETHER_RESIN);
         dropWhenShearsOrSilkTouch(NetherAlienResinBlocks.NETHER_RESIN_WEB);
         dropOther(AlienResinBlocks.RESIN_NODE, AlienResinBlocks.RESIN);
         dropWhenShearsOrSilkTouch(AlienResinBlocks.RESIN_VEIN);
-        dropOther(AlienResinBlocks.RESIN_VENT, AlienResinBlocks.RESIN);
+        dropSelfWithSilkTouchElse(AlienResinBlocks.RESIN_VENT, AlienResinBlocks.RESIN);
         dropWhenShearsOrSilkTouch(AlienResinBlocks.RESIN_WEB);
 
         // Head blocks (floor + wall) drop the matching head item. Both block forms map to the same
@@ -173,6 +173,12 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
         dropSelf(AlienResinBlocks.RESIN_SPINE);
         dropSelf(AlienResinBlocks.RESIN_DOORWAY);
         dropSelf(AlienResinBlocks.RESIN_BRICKS);
+        // Nov 4 - resin facades: every strain facade gives back the neutral facade of its shape.
+        com.alien.common.registry.init.block.AlienFacades.neutralBlocks().values().forEach(this::dropSelf);
+        for (var variant : com.alien.common.model.alien.variant.AlienVariant.VALUES) {
+            com.alien.common.registry.init.block.AlienFacades.strainBlocks(variant)
+                .forEach((shape, block) -> dropOther(block, com.alien.common.registry.init.block.AlienFacades.neutralBlocks().get(shape)));
+        }
         dropSelf(AlienResinBlocks.RESIN_BRICK_STAIRS);
         dropSelf(AlienResinBlocks.RESIN_BRICK_WALL);
         dropSelf(AlienResinBlocks.RESIN_STAIRS);
@@ -326,6 +332,17 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
     public void dropOther(Supplier<? extends Block> blockSupplier, Supplier<? extends ItemLike> itemLikeSupplier) {
         var block = blockSupplier.get();
         dropOther(block, itemLikeSupplier.get());
+        TOUCHED_ENTRIES.add(block);
+    }
+
+    /**
+     * [stated] Nov 1: resin vents are obtainable - with Silk Touch the vent drops itself; anything else still gives its
+     * strain's resin, as before. (Nodes are not obtainable and keep dropping resin.) A player-placed vent is safe: a
+     * vent with no hive goes dormant and re-checks now and then; inside a hive's territory it joins that hive.
+     */
+    public void dropSelfWithSilkTouchElse(Supplier<? extends Block> blockSupplier, Supplier<? extends ItemLike> otherSupplier) {
+        var block = blockSupplier.get();
+        add(block, createSingleItemTableWithSilkTouch(block, otherSupplier.get()));
         TOUCHED_ENTRIES.add(block);
     }
 

@@ -184,6 +184,20 @@ public final class StrandedMemberRecovery {
             return false;
         }
 
+        // Nov 9 - mid-climb is not stranded.
+        if (
+            alien instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph xenomorph
+                && xenomorph.isClimbingSurface()
+        ) {
+            return false;
+        }
+
+        // Nov 8 - frozen solid, netted, captured or AI-off: never banked (a frozen praetorian "vanished" at 10%
+        // health).
+        if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(alien)) {
+            return false;
+        }
+
         // ⚠ Anything with a JOB is legitimately out there - a hunting party, a convoy, a carrier mid-haul. Banking one
         // of those would delete a working unit and look exactly like a despawn.
         if (alien.partyMembership() != null || alien.isMarkedForReserveReturn()) {
@@ -214,7 +228,7 @@ public final class StrandedMemberRecovery {
                 || alien.getType().is(com.alien.common.registry.tag.AlienEntityTypeTags.QUEENS)
                 || alien.partyMembership() != null
                 || alien.isMarkedForReserveReturn()
-                || com.alien.common.gameplay.hive.location.HiveCaptives.isCaptured(alien)
+                || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(alien)
                 || !location.claimedChunks().contains(new net.minecraft.world.level.ChunkPos(alien.blockPosition()))
         ) {
             STILL.remove(alien);
@@ -411,8 +425,11 @@ public final class StrandedMemberRecovery {
                 || alien.isNoAi()
                 || alien.partyMembership() != null
                 || alien.isMarkedForReserveReturn()
-                || com.alien.common.gameplay.hive.location.HiveCaptives.isCaptured(alien)
+                || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(alien)
                 || com.alien.compatibility.avp_predator.PredatorNetProxy.isNetted(alien)
+                // Nov 9 - a xeno on a wall or ceiling is mid-climb, not stranded: never push it off.
+                || (alien instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph xenomorph
+                    && xenomorph.isClimbingSurface())
         ) {
             return false;
         }

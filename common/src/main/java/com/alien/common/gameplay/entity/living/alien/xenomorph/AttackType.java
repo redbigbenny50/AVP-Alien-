@@ -64,7 +64,26 @@ public record AttackType(
         // picks CRAWL_ATTACK before the standing set is ever considered.
         // TO RESTORE THE FULL RULE once every caste has crawl attacks + retreat exists, change this back to:
         // if (xenomorph.getCrawlingManager().isCrawling() != crawlAttack) return false;
-        if (crawlAttack && !xenomorph.getCrawlingManager().isCrawling()) {
+        // Nov 9 - prone includes holding a wall or ceiling: [stated] attacks from a wall "use crawl attack".
+        if (crawlAttack && !xenomorph.isProne()) {
+            return false;
+        }
+
+        // 🚨 Nov 13 - ON A WALL OR CEILING, THE FULL RULE. [stated] "we've been over this all xenos have crawl attacks
+        // ... when on the wall and ceiling they should never stand up to attack cooldown or not."
+        // Every caste's animation file has crawl.attack.left, crawl.attack.right and crawl.attack.bite (checked, all
+        // sixteen), so the reason given above for the half-strength gate is gone - for a body holding a surface.
+        // Read from the code, what could still stand a body up off a wall: (1) a SPECIAL attack - the razor claw's
+        // spin and charge, the ravager's cleave, the crusher's charge, the harbinger's slam and kicks - which the
+        // crawl preference in XenomorphAttackConfig.selectRegular never saw, because it only sorts the regular
+        // attacks; (2) a standing swing already under way when the body took hold. (Regular attacks were already kept
+        // to the crawl set while prone: no crawl attack has a cooldown, so one is always ready.)
+        // Holding a wall or ceiling an attack may be used only if it is drawn prone: a crawl attack, or one this
+        // caste's animator draws with a crawl clip when prone (Xenomorph.isAttackDrawnProne - the razor claw,
+        // chrysalis, crusher and ravager swap clips rather than having separate crawl attack types). Nothing else
+        // starts, whatever is or is not on cooldown, and Xenomorph.tick ends a standing attack already running the
+        // tick the body takes hold. A crawl on the GROUND is unchanged.
+        if (!crawlAttack && xenomorph.isClimbingSurface() && !xenomorph.isAttackDrawnProne(this)) {
             return false;
         }
 

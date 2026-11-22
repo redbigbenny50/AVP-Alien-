@@ -29,9 +29,12 @@ import com.blib.api.common.pathfinding.v1.cache.TerrainCacheRegistry;
 import com.blib.api.common.pathfinding.v1.evaluator.PathBlockBreakingConfig;
 import com.blib.api.common.pathfinding.v1.evaluator.PathCrawlConfig;
 import com.blib.api.common.pathfinding.v1.evaluator.PathLeapConfig;
+import com.blib.api.common.pathfinding.v1.evaluator.PathSurfaceConfig;
 import com.blib.api.common.pathfinding.v1.evaluator.PathWaterConfig;
 import com.blib.api.common.pathfinding.v1.evaluator.TerrainEvaluatorConfig;
 import com.blib.api.common.pathfinding.v1.feature.PathfindingProfile;
+import com.blib.api.common.pathfinding.v1.movement.PathSurfaceClimber;
+import com.blib.api.common.pathfinding.v1.movement.SurfaceClimbState;
 import com.blib.api.common.pathfinding.v1.navigator.PathNavigator;
 import com.blib.api.common.pathfinding.v1.navigator.PathNavigatorConfig;
 import com.blib.api.common.pathfinding.v1.navigator.PathNavigatorUser;
@@ -79,7 +82,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 
-public abstract class Xenomorph extends Alien implements ResinProducer, EntitySenseCacheUser, PathNavigatorUser {
+public abstract class Xenomorph extends Alien implements ResinProducer, EntitySenseCacheUser, PathNavigatorUser, PathSurfaceClimber, com.blib.api.common.pathfinding.v1.movement.ThinBarrierPasser {
 
     private static final float HIVE_INTRUDER_PATH_SEARCH_RANGE = 256.0F;
 
@@ -220,9 +223,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         //
         // ⭐ IT IS AMPHIBIOUS, so this is safe on every caste: it steers by yaw and delta while isUnderWater(), and
         // calls MoveControl.tick() otherwise, which is ordinary land movement unchanged.
-        this.moveControl = new com.blib.api.common.entity.v1.ai.goal.WaterMoveControl(this);
-
+        // Nov 10 - config first: the swim steering needs to know whether this is a nether strain, which swims in lava.
         this.config = config;
+        this.moveControl = new com.blib.api.common.entity.v1.ai.goal.WaterMoveControl(this, isNetherAfflicted());
 
         this.attackDurationInTicks = new DataAccessor<>(this, AlienDataSyncKeys.XENOMORPH_ATTACK_DURATION_IN_TICKS.get());
         this.attackId = new DataAccessor<>(this, AlienDataSyncKeys.XENOMORPH_ATTACK_ID.get());
@@ -289,14 +292,26 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         var evaluatorConfig = TerrainEvaluatorConfig.builder()
             .addTerrain(TerrainType.GROUND, 1.0f)
             .addTerrain(TerrainType.WATER, 1.5f)
-            .withTerrainClassifier(terrainClassifierFor(pathConfig))
+            // Nov 10 - [stated] nether strains "should treat lava the same as water": lava is a swim fluid for them,
+            // classified and planned exactly like water.
+            .withTerrainClassifier(terrainClassifierFor(pathConfig, isNetherAfflicted()))
+            .withAquaticConfig(
+                isNetherAfflicted()
+                    ? com.blib.api.common.pathfinding.v1.evaluator.PathAquaticConfig.lavaSwimmer()
+                    : com.blib.api.common.pathfinding.v1.evaluator.PathAquaticConfig.DEFAULT
+            )
             .withEntitySize(pathConfig.entityWidth(), pathConfig.entityHeight())
             .withCrawlConfig(crawlConfig)
             .withWaterConfig(waterConfig)
             .withBlockBreakingConfig(ownHiveSafeBreakingConfig(pathConfig))
             .withLeapConfig(leapConfig())
+            // Nov 9: walls and ceilings, per caste - planned only when climbing is allowed and is the way to the
+            // target.
+            .withSurfaceConfig(surfaceConfig())
             // Oct 18: dig a blocked step up, so a xeno tunnels a staircase toward a target above it.
             .withStepUpBlockBreaking(true)
+            // Nov 12: the large castes are planned straight across fences and fence gates (blib$passesThinBarriers).
+            .withCanWalkOverFences(blib$passesThinBarriers())
             .withMaxFallDistance(14)
             .withCanOpenDoors(pathConfig.canOpenDoors())
             .build();
@@ -344,17 +359,26 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     private static final java.util.Map<XenomorphPathConfig, com.blib.api.common.pathfinding.v1.terrain.TerrainClassifier> TERRAIN_CLASSIFIERS =
         new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static com.blib.api.common.pathfinding.v1.terrain.TerrainClassifier terrainClassifierFor(XenomorphPathConfig pathConfig) {
-        return TERRAIN_CLASSIFIERS.computeIfAbsent(
+    private static com.blib.api.common.pathfinding.v1.terrain.TerrainClassifier terrainClassifierFor(
+        XenomorphPathConfig pathConfig,
+        boolean swimsInLava
+    ) {
+        // One classifier per (path config, lava) pair, so each keeps its own shared terrain cache: a nether xenomorph
+        // must see lava as swimmable while every other xenomorph of the same size still sees it as impassable.
+        return (swimsInLava ? LAVA_TERRAIN_CLASSIFIERS : TERRAIN_CLASSIFIERS).computeIfAbsent(
             pathConfig,
-            config -> (reader, pos) -> classifyGroundWaterAvoidingHumanRazorWire(reader, pos, config)
+            config -> (reader, pos) -> classifyGroundWaterAvoidingHumanRazorWire(reader, pos, config, swimsInLava)
         );
     }
+
+    private static final java.util.Map<XenomorphPathConfig, com.blib.api.common.pathfinding.v1.terrain.TerrainClassifier> LAVA_TERRAIN_CLASSIFIERS =
+        new java.util.concurrent.ConcurrentHashMap<>();
 
     private static @Nullable TerrainType classifyGroundWaterAvoidingHumanRazorWire(
         LevelReader level,
         BlockPos pos,
-        XenomorphPathConfig pathConfig
+        XenomorphPathConfig pathConfig,
+        boolean swimsInLava
     ) {
         // !!! LEAVES ARE WALKABLE GROUND TO A XENOMORPH, AND THE ROUTER HAS TO AGREE WITH THE COLLISION.
         // BLib's classifyAsGround requires the FEET block to be non-solid, and leaves report solid - so a canopy
@@ -394,7 +418,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             }
         }
 
-        return avoidRazorWire(level, pos, pathConfig, TerrainClassifiers.GROUND_AND_WATER.classify(level, pos));
+        var fluidClassifier = swimsInLava ? TerrainClassifiers.GROUND_AND_SWIM_FLUIDS : TerrainClassifiers.GROUND_AND_WATER;
+        return avoidRazorWire(level, pos, pathConfig, fluidClassifier.classify(level, pos));
     }
 
     /**
@@ -550,6 +575,478 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         return PathLeapConfig.DISABLED;
     }
 
+    // ---------------------------------------------------------------- wall and ceiling climbing (Nov 9)
+
+    /**
+     * Nov 9 - the climbing state BLib keeps for this xenomorph while it is on a wall or ceiling, and the synced data
+     * behind it. BLib moves the body, holds it, lets it go and reports the landing; this class only says WHEN climbing
+     * is allowed ({@link #updateSurfaceClimbPermission}) and HOW each caste climbs ({@link #surfaceConfig}).
+     */
+    // Nov 10 - defined HERE, by this class, not inside Sync.define: vanilla logs a warning on every start when an
+    // entity's synced data is defined from another class.
+    private static final SurfaceClimbState.Sync CLIMB_SYNC = new SurfaceClimbState.Sync(
+        net.minecraft.network.syncher.SynchedEntityData.defineId(Xenomorph.class, net.minecraft.network.syncher.EntityDataSerializers.BYTE),
+        net.minecraft.network.syncher.SynchedEntityData.defineId(
+            Xenomorph.class,
+            net.minecraft.network.syncher.EntityDataSerializers.VECTOR3
+        ),
+        net.minecraft.network.syncher.SynchedEntityData.defineId(
+            Xenomorph.class,
+            net.minecraft.network.syncher.EntityDataSerializers.VECTOR3
+        ),
+        net.minecraft.network.syncher.SynchedEntityData.defineId(
+            Xenomorph.class,
+            net.minecraft.network.syncher.EntityDataSerializers.FLOAT
+        ),
+        net.minecraft.network.syncher.SynchedEntityData.defineId(Xenomorph.class, net.minecraft.network.syncher.EntityDataSerializers.BYTE),
+        net.minecraft.network.syncher.SynchedEntityData.defineId(Xenomorph.class, net.minecraft.network.syncher.EntityDataSerializers.FLOAT)
+    );
+
+    private final SurfaceClimbState climbState = new SurfaceClimbState(this, CLIMB_SYNC);
+
+    private @Nullable PathSurfaceConfig surfaceConfig;
+
+    /** Whether this xenomorph is outside its own hive and heading back into it; refreshed once a second. */
+    private boolean climbingHome;
+
+    private int climbingHomeCheckedAt = Integer.MIN_VALUE;
+
+    private static final int CLIMBING_HOME_REFRESH_TICKS = 20;
+
+    private static final int CLIMB_PERMISSION_INTERVAL_TICKS = 4;
+
+    private static final int CLIMB_PERMISSION_HOLD_TICKS = 40;
+
+    /** {@link #blib$canClimbSurfacesNow()} as of the last permission check; read by the wall jump every tick. */
+    private boolean surfaceClimbCapableNow;
+
+    private int climbReasonSeenAt = Integer.MIN_VALUE / 2;
+
+    /** Client only: whether the climb animation saw this xenomorph attached last tick. */
+    public boolean climbAnimationWasAttached;
+
+    /** Client only: let go of a wall and not yet touched down. */
+    public boolean climbAnimationDropping;
+
+    @Override
+    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        CLIMB_SYNC.defineDefaults(builder);
+    }
+
+    @Override
+    public SurfaceClimbState blib$getSurfaceClimbState() {
+        return climbState;
+    }
+
+    /**
+     * Nov 9 - HOW EACH CASTE CLIMBS. [stated] drones, runners and razor claws climb at full speed and may cross
+     * ceilings; warriors, spitters, prowlers, predaliens and bursters the same ("most of your choices are good");
+     * praetorians, crushers, ravagers, carriers and chrysalises hold walls only, at reduced speed; the queen climbs
+     * walls "slower than praetorians, and NEVER ceilings", and the empress and harbinger are "same as queen".
+     * Walls-only castes crest an overhanging lip up to 2 deep with the mantle. [stated] "boilers dont climb at all",
+     * and juveniles no.
+     * <p>
+     * ⚠ NAMED, NOT DEFAULTED, like {@link #leapConfig}: a caste added later does not climb until someone decides it
+     * does. The path cost per block climbed is the inverse of the climb speed times 1.5, so a slow climber prefers a
+     * reasonable walk round and a fast one does not; all let go from up to 15 blocks, the deepest drop with no fall
+     * damage.
+     * </p>
+     * <p>
+     * 🚨 Nov 13 - [stated] "Everything seems to work except for the larger caste ceiling climbing. Now this was
+     * intentional however the predalien should be the only larger caste that can do it." Read from the code: no caste
+     * over two blocks tall could ever get from a wall on to a ceiling (BLib planned its ceiling holds for a body one
+     * block thick, and a tall body had no hold between the top of its wall and that row). That was three castes on the
+     * list above: the predalien, the razor claw and the spitter. Each now tells BLib how thick it really is lying flat
+     * (predalien 1.99 blocks, razor claw 1.49, spitter 1.25) and BLib plans for that. [stated, the same day, asked
+     * whether the other two should stay off ceilings] "Yes add spitters and razorclaws" - all three are ceiling castes.
+     * No other caste over two blocks tall is.
+     * </p>
+     */
+    public final PathSurfaceConfig surfaceConfig() {
+        if (surfaceConfig == null) {
+            var factor = surfaceClimbSpeedFactor();
+
+            if (factor <= 0.0) {
+                surfaceConfig = PathSurfaceConfig.DISABLED;
+            } else if (climbsCeilings()) {
+                var ceilings = PathSurfaceConfig.wallsAndCeilings((float) (1.5 / factor), SURFACE_LET_GO_DROP);
+                // Lying flat a body is half its height (Alien.CRAWL_HEIGHT_SCALE - the box getDefaultDimensions gives
+                // it under a ceiling). BLib assumes "its crawl height", one block; a body thicker than that says so.
+                var flat = getType().getDimensions().height() * CRAWL_HEIGHT_SCALE;
+                surfaceConfig = flat > config.pathConfig().crawlHeight() ? ceilings.withFlatHeight(flat) : ceilings;
+            } else {
+                surfaceConfig = PathSurfaceConfig.wallsOnly((float) (1.5 / factor), SURFACE_LET_GO_DROP);
+            }
+        }
+
+        return surfaceConfig;
+    }
+
+    private static final int SURFACE_LET_GO_DROP = 15;
+
+    /**
+     * {@return whether this caste may hang from ceilings} Nov 9 - also read by the ceiling ambush.
+     * <p>
+     * Nov 13 - the list as it was ruled on Nov 9. Of the praetorian-sized castes only the predalien is on it ([stated]
+     * "the predalien should be the only larger caste that can do it"); the razor claw and the spitter are on it too
+     * ([stated] "Yes add spitters and razorclaws"). See {@link #surfaceConfig} for what made all three work.
+     * </p>
+     */
+    public boolean climbsCeilings() {
+        return this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.drone.Drone
+            || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.runner.Runner
+            || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.razor_claw.RazorClaw
+            || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.warrior.Warrior
+            || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.spitter.Spitter
+            || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.prowler.Prowler
+            || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.predalien.Predalien
+            || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.burster.Burster;
+    }
+
+    /** {@return the climb speed as a fraction of walking speed; 0 for a caste that never climbs} */
+    private double surfaceClimbSpeedFactor() {
+        if (climbsCeilings()) {
+            return 1.0;
+        }
+
+        if (
+            this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.praetorian.Praetorian
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.crusher.Crusher
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.ravager.Ravager
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.carrier.Carrier
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.chrysalis.Chrysalis
+        ) {
+            return 0.7;
+        }
+
+        if (
+            this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress
+                || this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.harbinger.Harbinger
+        ) {
+            return 0.5;
+        }
+
+        return 0.0;
+    }
+
+    /**
+     * Nov 10 - [tester] climbers would "chill in place" on a wall. With nothing moving it along a route, a xenomorph
+     * holds on only while it has a reason to: a ceiling ambush, a swing in progress, or its target close enough to
+     * strike. Otherwise three seconds, and it lets go and gets on with it.
+     */
+    @Override
+    public int blib$surfaceHoldLimitTicks() {
+        var target = getTarget();
+        // Nov 10 - [log] climbs were planned ("CLIMB reached") and then dropped after three seconds of "nothing moving
+        // it": the route was being re-planned while it hung there. A route on its way - or a target it still chases -
+        // is a reason to hold on.
+        var routeComing = pathNavigator.getState().isPathPending()
+            || hiveIntruderPathNavigator.getState().isPathPending();
+        var reason = ceilingAmbush.isActive()
+            || !attackType.get().isNone()
+            || routeComing
+            || (target != null && target.isAlive() && distanceToSqr(target) <= HOLD_REASON_RANGE * HOLD_REASON_RANGE)
+            || (target != null && target.isAlive() && surfaceClimbCapableNow);
+
+        return reason ? 600 : 60;
+    }
+
+    private static final double HOLD_REASON_RANGE = 4.0;
+
+    /**
+     * 🚨 Nov 12 - THE LARGE CASTES GO STRAIGHT OVER A FENCE. [stated] "Praetorians queens and the larger castes should
+     * be able to just go right over the fence shouldnt they? If not then they also should be able to pass through them.
+     * NO XENO SHOULD GET STUCK ON A FENCE".
+     * <p>
+     * Large is by the body, not by a list of names: taller than {@value #STEPS_OVER_FENCES_HEIGHT} blocks (twice a
+     * fence's height and a little - a praetorian is 3.98, the royals taller) or wider than one block (a crusher is 1.8
+     * and goes through rather than over, which is the other half of what was asked). For these, fences and fence gates
+     * have no collision at all (BLib's ThinBarrierPasser), and their routes are planned to match - not walls: the wall
+     * block is what a marine base's plastic and concrete "walls" are made of. The castes two blocks tall and one wide -
+     * drone, warrior, runner and their like - still climb, vault, and pass a railing at the top of a climb.
+     * </p>
+     */
+    @Override
+    public boolean blib$passesThinBarriers() {
+        var body = getType().getDimensions();
+
+        // ThinBarrierPasser.live(): only where the game really does give these castes no collision with a fence. If
+        // BLib's two mixins did not apply, a large caste is planned for, and behaves, like any other mob at a fence.
+        return (body.height() > STEPS_OVER_FENCES_HEIGHT || body.width() > 1.0F)
+            && com.blib.api.common.pathfinding.v1.movement.ThinBarrierPasser.live();
+    }
+
+    private static final float STEPS_OVER_FENCES_HEIGHT = 2.9F;
+
+    /** Nov 9 - off a wall into a crawl-height opening: start crawling before the box grows back. */
+    @Override
+    public void blib$onSurfaceLetGo(boolean intoCrawlSpace) {
+        if (intoCrawlSpace) {
+            crawlingManager.startCrawlForOpening();
+        }
+    }
+
+    @Override
+    public double blib$getSurfaceClimbSpeedFactor() {
+        return Math.max(0.05, surfaceClimbSpeedFactor());
+    }
+
+    /**
+     * Whether this xenomorph may climb right now. BLib asks every tick while it is on a wall, and a false answer makes
+     * it let go: the {@code xenoWallClimbing} game rule switched off, a cocoon, hibernation, a queen's dig (which owns
+     * her gravity), legs lost to dismemberment, or no AI.
+     */
+    @Override
+    public boolean blib$canClimbSurfacesNow() {
+        return surfaceConfig().enabled()
+            && level().getGameRules().getBoolean(com.alien.common.registry.init.AlienGameRules.XENO_WALL_CLIMBING)
+            && !isNoAi()
+            && cocoonState.get() == CocoonState.NONE
+            && !Boolean.TRUE.equals(isHibernating.get())
+            && !Boolean.TRUE.equals(isDiggingSynced.get())
+            && !crawlingManager.isLegForcedCrawl()
+            && !isSurfaceClimbBlocked();
+    }
+
+    /**
+     * {@return true when this caste's own state forbids climbing right now} - for a caste whose state owns its gravity
+     * or position (the queen hanging from her chains). Checked every tick while climbing.
+     */
+    protected boolean isSurfaceClimbBlocked() {
+        return false;
+    }
+
+    /**
+     * {@return whether the body is prone: squeeze-crawling, or flat on a wall or ceiling} Nov 9 - [stated] attacks from
+     * a wall "use crawl attack", so everything that asks "is it on all fours" for ATTACKS and limb hitbox POSES asks
+     * this. The crawl's own state (its shorter hitbox, its speed penalty, its transition clips) still asks
+     * {@code getCrawlingManager().isCrawling()} - a climber keeps its full upright box.
+     */
+    public boolean isProne() {
+        return crawlingManager.isCrawling() || climbState.isAttached();
+    }
+
+    /**
+     * {@return whether a prone body is moving} - along the floor for a crawl, in any direction for a climb (straight up
+     * a wall is not horizontal movement, but it is still the crawl gait). Picks the limb hitbox pose: crawl vs idle.
+     */
+    public boolean isProneMoving() {
+        if (climbState.isAttached()) {
+            return getDeltaMovement().lengthSqr() > 4.0E-4;
+        }
+
+        return isMovingHorizontally.get() && onGround();
+    }
+
+    /** {@return whether this xenomorph may climb right now, as of the last permission check} Server side. */
+    public boolean isSurfaceClimbCapableNow() {
+        return surfaceClimbCapableNow;
+    }
+
+    /**
+     * Nov 9 - the ceiling ambush: some crowded attackers in a corridor take the ceiling. Server side.
+     */
+    private final com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.CeilingAmbush ceilingAmbush =
+        new com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.CeilingAmbush(this);
+
+    /** {@return this xenomorph's ceiling ambush state} */
+    public com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.CeilingAmbush getCeilingAmbush() {
+        return ceilingAmbush;
+    }
+
+    /**
+     * {@return whether a melee swing at this target can land} The ordinary reach (body width plus one, centre to
+     * centre, with line of sight) - and, Nov 9, striking DOWN from a ceiling: [stated] the ceiling ambushers "strike
+     * from above". From a ceiling the reach is measured to the prey's head: within the ordinary reach across, and no
+     * more than {@value #OVERHEAD_REACH} blocks from the bottom of the clinging body down to the top of the prey.
+     *
+     * @param target the target
+     */
+    public boolean canMeleeReach(LivingEntity target) {
+        // ⚠ Nov 11 - holding a wall narrows the collision box to the climbing width (0.6) so the body fits where its
+        // route was planned; that must not shorten its arms. Reach is measured from the body's real width, as it is
+        // on the ground - a drone on a wall beside its prey reached 1.6 where the same drone standing reached 1.8.
+        var bodyWidth = climbState.isAttached()
+            ? Math.max(getBbWidth(), getType().getDimensions().width() * getScale())
+            : getBbWidth();
+        var attackRange = bodyWidth + 1.0;
+
+        if (!getSensing().hasLineOfSight(target)) {
+            return false;
+        }
+
+        if (distanceTo(target) <= attackRange) {
+            return true;
+        }
+
+        if (!climbState.isAttached() || !climbState.isOnCeiling()) {
+            return false;
+        }
+
+        var dx = target.getX() - getX();
+        var dz = target.getZ() - getZ();
+        var gap = getBoundingBox().minY - target.getBoundingBox().maxY;
+
+        return dx * dx + dz * dz <= attackRange * attackRange && gap >= -0.5 && gap <= OVERHEAD_REACH;
+    }
+
+    private static final double OVERHEAD_REACH = 1.5;
+
+    /**
+     * {@return whether this attack, which is not a crawl attack by type, is drawn with a crawl clip when this caste is
+     * prone} Nov 13 - read by AttackType.canUse: holding a wall or ceiling, only crawl attacks and these may be used
+     * ([stated] "they should never stand up to attack cooldown or not"). False here; the castes whose animators swap a
+     * standing attack for a crawl clip when prone say which (razor claw, chrysalis, crusher, ravager), and the spitter
+     * names its spit, which has a clip of its own for a surface.
+     *
+     * @param attack the attack
+     */
+    public boolean isAttackDrawnProne(AttackType attack) {
+        return false;
+    }
+
+    /** {@return whether this xenomorph is holding a wall or ceiling right now} Synced; safe on either side. */
+    public boolean isClimbingSurface() {
+        return climbState.isAttached();
+    }
+
+    /**
+     * Nov 9 - CONTROLLED: climbing is allowed only when it can be the way to something. [stated] "we also want to
+     * control it so they aren't climbing on everything for no reason" - so a chase (a live target, or a hive intruder),
+     * or getting back into its own hive after falling out of it ("no hive errand crawling unless they fell out of the
+     * hive and need to climb back inside"). Even then BLib only plans a climb when walking cannot reach the target, or
+     * reaches one above only by a long way round.
+     * <p>
+     * Cheap per tick: the navigator ignores a repeat of its current setting, and the hive check runs once a second.
+     * </p>
+     */
+    private void updateSurfaceClimbPermission() {
+        // ⭐ PERF - every 4 ticks, staggered by entity id so a hive's members do not all check on the same tick; every
+        // tick only while actually on a wall, where a change has to land at once.
+        if (!isClimbingSurface() && (tickCount + getId()) % CLIMB_PERMISSION_INTERVAL_TICKS != 0) {
+            return;
+        }
+
+        surfaceClimbCapableNow = blib$canClimbSurfacesNow();
+
+        // ⚠ STILL ON A WALL KEEPS IT ALLOWED. Without that, the moment the reason ended mid-climb - the target died, or
+        // the climb home crossed into the hive's claim - the next route was planned walking-only from mid-air, and the
+        // only walking route from a wall is to let go. Allowed until it is down, it climbs down properly instead.
+        var reason = surfaceClimbCapableNow && (hasLiveChaseTarget() || isClimbingHome() || isClimbingSurface());
+
+        if (reason) {
+            climbReasonSeenAt = tickCount;
+        }
+
+        // ⚠ HYSTERESIS. Allowing climbing re-plans at once with the failure cooldown cleared, so a target that flickers
+        // in and out of view must not flip it every few ticks - each flip would be a fresh search. It turns on the
+        // moment there is a reason and off only after two seconds without one (at once if climbing becomes impossible).
+        var allowed = surfaceClimbCapableNow
+            && (reason || tickCount - climbReasonSeenAt < CLIMB_PERMISSION_HOLD_TICKS);
+
+        pathNavigator.setSurfaceClimbAllowed(allowed);
+        hiveIntruderPathNavigator.setSurfaceClimbAllowed(allowed);
+
+        // Nov 10 - /blib debug climbing: tag this mob's searches while a watcher is near, and say why climbing turned
+        // on or off. One static read when nobody is watching.
+        if (com.blib.api.common.pathfinding.v1.movement.SurfaceClimbDebug.isEnabled()) {
+            var tag = com.blib.api.common.pathfinding.v1.movement.SurfaceClimbDebug.tagIfWatched(this);
+            pathNavigator.setClimbDebugTag(tag, getId());
+            hiveIntruderPathNavigator.setClimbDebugTag(tag, getId());
+
+            if (tag != null && allowed != climbAllowedLogged) {
+                com.blib.api.common.pathfinding.v1.movement.SurfaceClimbDebug.write(
+                    tag,
+                    getId(),
+                    allowed
+                        ? "climbing ALLOWED (" + (hasLiveChaseTarget()
+                            ? "chasing a target"
+                            : isClimbingSurface()
+                                ? "already on a wall"
+                                : isClimbingHome() ? "climbing back into its hive" : "reason held over") + ")"
+                        : "climbing OFF (" + climbOffReason() + ")"
+                );
+            }
+        } else if (climbAllowedLogged != allowed) {
+            pathNavigator.setClimbDebugTag(null, getId());
+            hiveIntruderPathNavigator.setClimbDebugTag(null, getId());
+        }
+
+        climbAllowedLogged = allowed;
+    }
+
+    /** Nov 10 - the last climb permission the climb log reported. */
+    private boolean climbAllowedLogged;
+
+    /** {@return why climbing is off right now, for the climb log} The first condition that fails. */
+    private String climbOffReason() {
+        if (!surfaceConfig().enabled()) {
+            return "this caste cannot climb";
+        }
+        if (!level().getGameRules().getBoolean(com.alien.common.registry.init.AlienGameRules.XENO_WALL_CLIMBING)) {
+            return "game rule xenoWallClimbing is false";
+        }
+        if (isNoAi()) {
+            return "no AI";
+        }
+        if (cocoonState.get() != CocoonState.NONE) {
+            return "cocooned";
+        }
+        if (Boolean.TRUE.equals(isHibernating.get())) {
+            return "hibernating";
+        }
+        if (Boolean.TRUE.equals(isDiggingSynced.get())) {
+            return "digging";
+        }
+        if (crawlingManager.isLegForcedCrawl()) {
+            return "legs lost - forced to crawl";
+        }
+        if (isSurfaceClimbBlocked()) {
+            return "caste state blocks it (suspended, captive or digging royal)";
+        }
+        return "no reason to climb - not chasing anything, not climbing home";
+    }
+
+    private boolean hasLiveChaseTarget() {
+        var target = getTarget();
+
+        return (target != null && target.isAlive()) || getHiveIntruderTargetOrNull() != null;
+    }
+
+    /**
+     * {@return whether this hive member is outside its own hive's claim and its route leads back into it} - the xeno
+     * that fell out of the hive, or into a pit beside it, and has to climb back in.
+     */
+    private boolean isClimbingHome() {
+        if (climbingHomeCheckedAt != Integer.MIN_VALUE && tickCount - climbingHomeCheckedAt < CLIMBING_HOME_REFRESH_TICKS) {
+            return climbingHome;
+        }
+
+        climbingHomeCheckedAt = tickCount;
+        climbingHome = false;
+
+        var own = ownLineageId();
+        var target = pathNavigator.getState().getTargetPos();
+
+        if (own == null || target == null) {
+            return false;
+        }
+
+        var registry = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE;
+        var here = registry.getByChunk(level().dimension(), new net.minecraft.world.level.ChunkPos(blockPosition()));
+
+        if (here != null && own.equals(here.lineageFactionId())) {
+            return false; // inside its own hive: the hive's own ducts and vents are the way round
+        }
+
+        var there = registry.getByChunk(level().dimension(), new net.minecraft.world.level.ChunkPos(target));
+        climbingHome = there != null && own.equals(there.lineageFactionId());
+
+        return climbingHome;
+    }
+
     /** Resin standing inside a claim of this xenomorph's own lineage. O(1) per call: one chunk lookup. */
     private boolean isOwnHiveResin(BlockPos pos, BlockState state) {
         if (!state.is(AlienBlockTags.RESIN)) {
@@ -618,6 +1115,21 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     @Override
     public final PathNavigator getPathNavigator() {
         return getHiveIntruderTargetOrNull() != null ? hiveIntruderPathNavigator : pathNavigator;
+    }
+
+    /**
+     * Nov 10 - NOT SHOVED OFF A WALL BY ITS OWN PACK. Mobs push each other apart, and a xenomorph holding a wall, or
+     * hopping over the top of one, is right where its packmates are climbing too - a shove there sends it back down the
+     * wall or off the far side of a narrow top. Vanilla already exempts a body on a ladder ({@code onClimbable}); this
+     * exempts one on a wall or ceiling, and one mid-hop over the top, the same way.
+     */
+    @Override
+    public boolean isPushable() {
+        if (climbState != null && (climbState.isAttached() || climbState.isCrestHopping())) {
+            return false;
+        }
+
+        return super.isPushable();
     }
 
     public final boolean hasActiveBLibPath() {
@@ -918,6 +1430,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             breakFrenziedRaidObstructions();
             breakRaidContainmentTargets();
             shoulderThroughObstructions();
+            updateSurfaceClimbPermission();
+            ceilingAmbush.tick();
             jumpShortWallTowardTarget();
             // Oct 31 - a xeno outside every hive claim that is stranded on a ledge or wedged in a block is moved the
             // few
@@ -1310,6 +1824,12 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
         var target = getTarget();
         if (target == null || !target.isAlive()) {
+            return;
+        }
+
+        // Nov 9 - [stated] the jump stays only as the fallback when climbing is off or the caste cannot climb: a caste
+        // that climbs now goes UP the wall on a planned route instead of hopping it.
+        if (surfaceClimbCapableNow) {
             return;
         }
 
@@ -1868,7 +2388,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         // ⚠ isInWater(), NOT isUnderWater(). The original tested eyes-submerged, so a xenomorph swimming at the
         // SURFACE - what players actually see - fell through to vanilla's land-mob-in-water handling and crawled.
         // WaterMoveControl above does the steering; this only has to not fight it.
-        if (isControlledByLocalInstance() && isInWater()) {
+        // Nov 10 - and in lava for a nether strain, which treats it exactly like water instead of sinking.
+        if (isControlledByLocalInstance() && (isInWater() || (isNetherAfflicted() && isInLava()))) {
             moveRelative(SWIM_ACCELERATION, vec3);
             move(MoverType.SELF, getDeltaMovement());
             setDeltaMovement(getDeltaMovement().scale(SWIM_DRAG));
@@ -1897,6 +2418,18 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
     @Override
     public @NotNull EntityDimensions getDefaultDimensions(@NotNull Pose pose) {
+        // 🚨 Nov 10 - THE CLIMBING BOX WAS NEVER APPLIED TO A XENOMORPH. This override did not call Alien's, and
+        // Alien's
+        // is where the climbing box lives: narrow (0.6) on a wall, flat under a ceiling. So BLib planned every climbing
+        // cell for a 0.6-wide body while a drone climbed with its full 0.8 - routes over lips, past slabs and onto a
+        // pillar top that the real box could not follow ([tester] stuck under slabs, and drones holding 45 ticks at a
+        // time one step below the top of a pillar, re-planning the same 5-step route every two seconds). Holding a wall
+        // or ceiling, the box is now Alien's.
+        // ⚠ Null while the entity is still being constructed (fields initialise after the superclass constructors).
+        if (climbState != null && climbState.isAttached()) {
+            return super.getDefaultDimensions(pose);
+        }
+
         var defaultDimensions = getType().getDimensions();
         var shouldBeSmall = crawlingManager.isCrawling() || isUnderWater();
         return defaultDimensions.scale(1, shouldBeSmall ? UNDERWATER_HEIGHT_SCALE : 1);
@@ -1936,6 +2469,11 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     @Override
     public void setTarget(@Nullable LivingEntity livingEntity) {
         if (cocoonManager.isLocked() && livingEntity != null) {
+            return;
+        }
+
+        // Nov 7 - Cameron is never a target, so he does not even get hissed at (CameronsFolly).
+        if (com.alien.common.gameplay.entity.living.alien.ovipositor.CameronsFolly.isCameron(livingEntity)) {
             return;
         }
 

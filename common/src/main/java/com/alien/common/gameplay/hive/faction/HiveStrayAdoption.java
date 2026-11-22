@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Takes in the hive's own strays, and kills the ones that belong to somebody else.
+ * Takes in the hive's own strays. Strays of another strain are left for the hive's fighters - never executed here.
  * <p>
  * THE PROBLEM THIS SOLVES. Membership is only ever granted in {@code Alien.finalizeSpawn}, and only to an alien that
  * spawns inside a claimed chunk. Transitions do not go through finalizeSpawn - they carry membership across explicitly
@@ -29,10 +29,10 @@ import java.util.List;
  * leave a hole in its wall open indefinitely with a dozen idle bodies standing in it.
  * </p>
  * <p>
- * THE RULE, exactly as specified: a xenomorph standing in the claim with NO lineage at all is ADOPTED, free. One of a
- * DIFFERENT STRAIN is KILLED. One that belongs to ANOTHER LINEAGE OF THE SAME STRAIN is LEFT ALONE - a neighbour's
- * drone is the neighbour's, and overlapping claims are settled by the territory contest, not by quietly draining the
- * other hive's workforce.
+ * THE RULE: a xenomorph standing in the claim with NO lineage at all is ADOPTED, free. One of a DIFFERENT STRAIN is
+ * LEFT ALONE (Nov 2 - it used to be killed outright; the hive's fighters decide that now). One that belongs to ANOTHER
+ * LINEAGE OF THE SAME STRAIN is LEFT ALONE - a neighbour's drone is the neighbour's, and overlapping claims are settled
+ * by the territory contest, not by quietly draining the other hive's workforce.
  * </p>
  * <p>
  * Adoption costs nothing: host-born xenomorphs are meant to land in the hive's pool and be usable for whatever it
@@ -110,8 +110,13 @@ public final class HiveStrayAdoption {
             }
 
             if (!FactionVariantPolicy.variantMatches(candidate, variant)) {
-                // Unaffiliated but the wrong strain: still a rival standing in the claim.
-                candidate.kill();
+                // \u2b50 Nov 2 - A WRONG-STRAIN STRAY IS NO LONGER EXECUTED. [stated] "you spawn in an irradiated in
+                // the hive
+                // slab it stands there then dies": it cannot join (wrong strain), so it was an unaffiliated rival, and
+                // this
+                // bookkeeping pass killed it outright within ten seconds - no fight, no attacker. Same lesson as the
+                // Oct 10
+                // war waves: whether a rival lives is for the fighting to decide, never for a sweep. It is left alone.
                 culled++;
                 continue;
             }
@@ -124,7 +129,7 @@ public final class HiveStrayAdoption {
 
         if (adopted > 0 || culled > 0) {
             Alien.LOGGER.info(
-                "Hive at {}: adopted {} unaffiliated xenomorph(s) and culled {} rival-strain intruder(s) from its claim.",
+                "Hive at {}: adopted {} unaffiliated xenomorph(s); {} rival-strain stray(s) in its claim left to its fighters.",
                 location.centerPos(),
                 adopted,
                 culled

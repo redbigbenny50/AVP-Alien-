@@ -199,6 +199,17 @@ public final class IrradiatedConversionSweep {
             return false;
         }
 
+        // Nov 4 - a resin facade irradiates in its own shape, keeping its pose and disguise.
+        if (state.getBlock() instanceof com.alien.common.gameplay.block.resin.facade.ResinFacadeBlock) {
+            com.alien.common.gameplay.block.resin.facade.ResinFacades.convertStrain(
+                level,
+                pos,
+                state,
+                com.alien.common.model.alien.variant.AlienVariant.IRRADIATED
+            );
+            return true;
+        }
+
         var target = irradiatedEquivalent(state.getBlock());
         if (target == null) {
             return false;

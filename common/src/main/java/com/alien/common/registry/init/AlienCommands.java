@@ -43,6 +43,8 @@ public class AlienCommands {
         return LiteralArgumentBuilder.<CommandSourceStack>literal(rootName)
             .requires(commandSourceStack -> commandSourceStack.hasPermission(Commands.LEVEL_GAMEMASTERS))
             .then(CountCommand.create())
+            .then(com.alien.common.gameplay.command.TailPhysicsCommand.create())
+            .then(com.alien.common.gameplay.command.PlantedFeetCommand.create())
             .then(HiveDebugCommands.create().then(NearestHiveCommand.create()));
     }
 }

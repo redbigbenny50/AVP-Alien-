@@ -171,6 +171,19 @@ public final class ForcedQueenSettlement {
             return "She takes the jelly, but something went wrong founding here (see the server log)";
         }
 
+        // Nov 8 - mark the hive as founded in place, so daughter siting never re-sites it (and her) underground.
+        var founded = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.get(locationId);
+        if (founded != null) {
+            founded.markFoundInPlace();
+            var faction = Alien.MOD.factions().get(founded.lineageFactionId());
+            if (faction != null && faction.data() instanceof com.alien.common.gameplay.hive.faction.LineageFactionData lineage) {
+                lineage.markDirty();
+            }
+        }
+        if (queen instanceof Queen settled) {
+            settled.setDaughterSitingDone(true);
+        }
+
         Alien.LOGGER.info(
             "Forced settlement: queen {} founded location {} at {} - forced by {}",
             queen.getUUID(),

@@ -71,6 +71,14 @@ public final class HiveStrainNormalisation {
                         continue;
                     }
 
+                    // Nov 4 - a resin facade converts in its own shape, keeping its pose and disguise (a resin
+                    // disguise converts with it). A plain block swap would drop the disguise block on the floor.
+                    if (state.getBlock() instanceof com.alien.common.gameplay.block.resin.facade.ResinFacadeBlock) {
+                        com.alien.common.gameplay.block.resin.facade.ResinFacades.convertStrain(level, pos, state, variant);
+                        converted++;
+                        continue;
+                    }
+
                     var replacement = strainCounterpart(state.getBlock(), strain);
 
                     if (replacement == null) {

@@ -57,7 +57,9 @@ public final class HostHuntPartyDispatch {
         }
 
         // No point hunting hosts we have nowhere to put: require a free host-chamber spot.
-        if (com.alien.common.gameplay.hive.structure.HostChamberSlots.firstFreeSpot(serverLevel, location) == null) {
+        // Nov 13 - and one that no carrier is already bringing a host to (a hunt that just ended can leave carriers
+        // still on their way in). The same count the hunters themselves ask before every quarry - see HostLarder.
+        if (!HostLarder.hasRoomFor(serverLevel, location, null)) {
             return;
         }
 

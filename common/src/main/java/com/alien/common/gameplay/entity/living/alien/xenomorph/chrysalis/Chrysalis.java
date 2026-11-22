@@ -287,6 +287,16 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
         return ChrysalisGOAP.applyAgentProperties(agentBuilder);
     }
 
+    /**
+     * Nov 13 - the attacks this caste's animator draws with a crawl clip when prone (ChrysalisAnimator: the bite as
+     * crawl.attack.bite, the claw and tail as crawl.attack.left/right), so the ones it may use while it holds a wall or
+     * ceiling. See Xenomorph.isAttackDrawnProne. Not the charge: that is its roll, which needs the ground.
+     */
+    @Override
+    public boolean isAttackDrawnProne(AttackType attack) {
+        return attack == CLAW || attack == BITE || attack == TAIL;
+    }
+
     @Override
     public @Nullable Graph<Chrysalis> blib$getGOAPGraphOrNull() {
         return getActiveGOAPGraph(ChrysalisGOAP.GRAPH);

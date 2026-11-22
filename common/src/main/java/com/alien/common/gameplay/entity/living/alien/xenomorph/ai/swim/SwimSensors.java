@@ -30,11 +30,17 @@ public class SwimSensors {
      * </p>
      */
     public static boolean isSubmerged(Xenomorph xenomorph) {
-        if (!xenomorph.isInWater()) {
+        // Nov 10 - a nether strain treats lava exactly like water, swim decisions included.
+        var inLava = xenomorph.isNetherAfflicted() && xenomorph.isInLava();
+
+        if (!xenomorph.isInWater() && !inLava) {
             return false;
         }
 
-        var depth = xenomorph.getFluidHeight(net.minecraft.tags.FluidTags.WATER);
+        var depth = Math.max(
+            xenomorph.getFluidHeight(net.minecraft.tags.FluidTags.WATER),
+            inLava ? xenomorph.getFluidHeight(net.minecraft.tags.FluidTags.LAVA) : 0.0D
+        );
 
         return depth > Math.max(SHALLOW_WATER_DEPTH, xenomorph.getBbHeight() * 0.5D);
     }

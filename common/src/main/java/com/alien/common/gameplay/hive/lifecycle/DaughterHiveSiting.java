@@ -264,7 +264,8 @@ public final class DaughterHiveSiting {
 
     /** The founding rules a queen on foot is held to, asked of the hive's current centre. */
     private static boolean centreBreaksRules(ServerLevel level, HiveLocation location) {
-        if (exemptFromSiteRules(level)) {
+        // Nov 8 - a hive the poison jelly block founded where its queen stood keeps its site: that is the point of it.
+        if (exemptFromSiteRules(level) || location.isFoundInPlace()) {
             return false;
         }
         var centre = location.centerPos();

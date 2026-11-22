@@ -53,7 +53,7 @@ public final class ScaledDamage {
 
     /** The ordinary reach + line-of-sight check every melee applicator shares. */
     public static boolean canReach(Xenomorph xenomorph, LivingEntity target) {
-        var attackRange = xenomorph.getBbWidth() + 1.0;
-        return xenomorph.distanceTo(target) <= attackRange && xenomorph.getSensing().hasLineOfSight(target);
+        // Nov 9 - the shared reach rule, which also covers striking down from a ceiling.
+        return xenomorph.canMeleeReach(target);
     }
 }

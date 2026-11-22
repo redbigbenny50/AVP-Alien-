@@ -6,6 +6,24 @@
     },
     "#avp_alien:ovomorphs",
     {
+      "id": "avp_alien:royal_cocoon",
+      "required": false
+    },
+    {
+      "id": "avp_alien:aberrant_royal_cocoon",
+      "required": false
+    },
+    {
+      "id": "avp_alien:nether_royal_cocoon",
+      "required": false
+    },
+    {
+      "id": "avp_alien:irradiated_royal_cocoon",
+      "required": false
+    },
+    "#avp_alien:queens",
+    "#avp_alien:empresses",
+    {
       "id": "avp_alien:aberrant_carrier",
       "required": false
     },

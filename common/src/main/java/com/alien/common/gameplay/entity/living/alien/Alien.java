@@ -252,9 +252,45 @@ public abstract class Alien extends Monster implements DataUser {
 
     // ⚠ getDefaultDimensions, NOT getDimensions - LivingEntity marks getDimensions FINAL, and this is the hook it
     // calls through to. Overriding here also means the sleeping/pose handling above us keeps working.
+    /** Nov 10 - the widest a body is while climbing; BLib plans climbing cells with the same width. */
+    private static final float CLIMB_WIDTH = (float) com.blib.api.common.pathfinding.v1.evaluator.UnifiedTerrainEvaluator.CLIMB_BODY_WIDTH;
+
     @Override
     protected @NotNull EntityDimensions getDefaultDimensions(@NotNull Pose pose) {
         var dimensions = super.getDefaultDimensions(pose);
+
+        // Nov 9 - THE SLIM CLIMBING BOX. Under a ceiling, or slipping off a wall into a low opening, a climbing body
+        // lies
+        // flat: crawl height, same width, exactly like the crawl below. The box then sits against the ceiling where the
+        // body is drawn instead of hanging two blocks under it, and fits the gaps the body visibly fits. BLib sets the
+        // flag and refreshes the box; it only stands the body back up where the standing box fits.
+        // Nov 10 - ON A WALL THE BODY IS NARROW. Lesson from AzureCortex (Ovomorphosis): a climber is pressed flat to
+        // the face, and BLib now plans every climbing cell with a body at most 0.6 wide - which is what gets it past
+        // stair lips, sills and door frames. The live box narrows to the same width while it holds on, so it fits where
+        // its route goes. Height is unchanged on a wall (the upright ruling); under a ceiling the flat box below
+        // applies.
+        if (
+            this instanceof com.blib.api.common.pathfinding.v1.movement.PathSurfaceClimber climber
+                && climber.blib$getSurfaceClimbState() != null
+                && climber.blib$getSurfaceClimbState().isAttached()
+        ) {
+            // Narrowed exactly when BLib's plan narrows it: a xenomorph whose PATH body fits one block (its route is
+            // planned with the slim width); a large one (path width 2 or more: queens, empresses) keeps its width. Any
+            // other climber (the facehugger) by its own size. getConfig() is null during construction - full width
+            // then.
+            var pathFitsOneBlock = this instanceof Xenomorph xenomorph && xenomorph.getConfig() != null
+                ? xenomorph.getConfig()
+                    .pathConfig()
+                    .entityWidth() <= com.blib.api.common.pathfinding.v1.evaluator.UnifiedTerrainEvaluator.SLIM_CLIMB_MAX_WIDTH
+                : dimensions.width() <= com.blib.api.common.pathfinding.v1.evaluator.UnifiedTerrainEvaluator.SLIM_CLIMB_MAX_WIDTH;
+            var widthScale = pathFitsOneBlock && dimensions.width() > CLIMB_WIDTH ? CLIMB_WIDTH / dimensions.width() : 1.0F;
+
+            if (climber.blib$getSurfaceClimbState().isFlat()) {
+                return dimensions.scale(widthScale, CRAWL_HEIGHT_SCALE);
+            }
+
+            return dimensions.scale(widthScale, 1.0F);
+        }
 
         if (!(this instanceof Xenomorph xenomorph) || !xenomorph.getCrawlingManager().isCrawling()) {
             return dimensions;
@@ -348,7 +384,9 @@ public abstract class Alien extends Monster implements DataUser {
                     || AlienPredicates.isHelplessQueenStrikingKin(this, livingEntity)
                     // ⚠ Her own lineage never aims at her, helpless or not - see isOwnLineageQueen. A queen from
                     // ANOTHER lineage is untouched by this and remains fair game.
-                    || AlienPredicates.isOwnLineageQueen(this, livingEntity))
+                    || AlienPredicates.isOwnLineageQueen(this, livingEntity)
+                    // Nov 7 - Cameron: no strain targets him, by any route (CameronsFolly).
+                    || com.alien.common.gameplay.entity.living.alien.ovipositor.CameronsFolly.isCameron(livingEntity))
         ) {
             return;
         }
@@ -1607,6 +1645,17 @@ public abstract class Alien extends Monster implements DataUser {
             return false;
         }
         return super.shouldBeSaved();
+    }
+
+    /**
+     * Nov 9 - vanilla never deletes an alien on peaceful. {@code Mob.checkDespawn} discards any monster whose
+     * {@code shouldDespawnInPeaceful} is true, persistence or not - queens included - and the hive kept spawning them
+     * back from reserves. PeacefulStasis stores every alien instead and puts it back when the difficulty goes up. Only
+     * the peaceful rule changes: distance despawning and the reserve banking after it are untouched.
+     */
+    @Override
+    protected boolean shouldDespawnInPeaceful() {
+        return false;
     }
 
     @Override

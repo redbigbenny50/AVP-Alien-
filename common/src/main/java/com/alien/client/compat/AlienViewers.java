@@ -52,6 +52,8 @@ public final class AlienViewers {
 
     public static void register() {
         BLibViewers.registerLootDrops(Alien.MOD_ID, Alien.class);
+        // Nov 2 - the approved information pages (where each item comes from, how each mechanic works).
+        AlienInfoPages.register();
 
         // [stated] Oct 24 - "nodes are hive only never player obtainable outside of the give command they shouldnt be
         // in

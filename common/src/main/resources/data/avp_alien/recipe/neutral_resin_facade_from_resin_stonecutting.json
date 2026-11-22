@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": {
+    "tag": "avp_alien:resin_facade_sources"
+  },
+  "result": {
+    "count": 4,
+    "id": "avp_alien:neutral_resin_facade"
+  }
+}

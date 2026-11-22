@@ -1228,6 +1228,9 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         var targetFeetY = anchorY.getAsInt() - SUSPENSION_GAP - getBbHeight();
 
         if (!suspended) {
+            // Nov 9 - let go of any wall first: letting go puts back the gravity she had before she grabbed it, which
+            // would undo the hang if it happened after.
+            com.blib.api.common.pathfinding.v1.movement.SurfaceClimbController.detach(this);
             suspended = true;
             setNoGravity(true);
         }
@@ -1260,10 +1263,21 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         if (this.digging == digging) {
             return;
         }
+        // Nov 9 - off any wall BEFORE the dig takes the gravity flag: letting go restores the flag she had before she
+        // grabbed, and doing that after the dig set it would drop a digging queen through the ground she is in.
+        com.blib.api.common.pathfinding.v1.movement.SurfaceClimbController.detach(this);
         this.digging = digging;
         this.noPhysics = digging;
         setNoGravity(digging);
         isDiggingSynced.set(digging);
+    }
+
+    /** Nov 9 - a hanging or captive queen never climbs. */
+    @Override
+    protected boolean isSurfaceClimbBlocked() {
+        return suspended
+            || digging
+            || com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.isCaptive(this);
     }
 
     @Override
@@ -1355,7 +1369,18 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             if (incapacitationManager.onDamageWhileDown(amount)) {
                 setIncapacitated(false);
                 setNoAi(false);
-                return super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT); // finished off for real
+                // Nov 2 - the finisher must END her. If anything still left her standing (a reduced bullet, bullet
+                // armour,
+                // another mod's damage hook) she takes the /kill damage: it ignores armour and Resistance, and at this
+                // amount
+                // it gets past the brief immunity the blow just gave her. That blow made the player her last attacker,
+                // so
+                // player-kill loot still counts.
+                var finished = super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
+                if (isAlive() && !isDeadOrDying()) {
+                    finished |= super.hurt(damageSources().genericKill(), com.alien.common.util.LethalDamage.AMOUNT);
+                }
+                return finished;
             }
             return true; // absorbed by the bar
         }

@@ -140,8 +140,9 @@ public final class PraetorianLimbHitboxes {
             ? PraetorianAnimationRefs.SWIM_ANIMATION_NAME
             // ⭐ Same crawl-pose match as StandardXenomorphLimbHitboxes - the moving gait and the crawl idle are
             // different poses, and replaying the wrong one puts the limb volumes where the model is not.
-            : praetorian.getCrawlingManager().isCrawling()
-                ? praetorian.isMovingHorizontally.get() && praetorian.onGround()
+            // Nov 9 - a climber is drawn in the crawl pose too.
+            : praetorian.isProne()
+                ? praetorian.isProneMoving()
                     ? PraetorianAnimationRefs.CRAWL_ANIMATION_NAME
                     : PraetorianAnimationRefs.CRAWL_IDLE_ANIMATION_NAME
                 : praetorian.isMovingHorizontally.get() && praetorian.onGround()

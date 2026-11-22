@@ -37,6 +37,11 @@ public class EmpressOvipositorManager implements NBTSerializable {
             return;
         }
 
+        // Nov 8 - an arena empress grows no egg sack and seats at no founding centre (see ArenaMobs).
+        if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(empress)) {
+            return;
+        }
+
         ovipositorCreationCooldown.tick();
 
         var hasOvipositor = hasOvipositor();

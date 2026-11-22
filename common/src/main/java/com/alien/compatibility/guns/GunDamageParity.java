@@ -101,6 +101,16 @@ public final class GunDamageParity {
             return UNAFFECTED;
         }
 
+        // ⭐ A DELIBERATE KILL IS NEVER BALANCED. Nov 2 - the queen and empress finishers end a downed royal with
+        // LethalDamage.AMOUNT carrying the player's own damage source, so a finishing BULLET came through here as an
+        // ordinary gun hit: scaled, held to the 160-a-second budget, then floored to 12.5% - and she lived through the
+        // blow that was meant to end her, stuck in her downed pose. No weapon deals this amount; only a kill does. It
+        // is
+        // also kept out of the budget, so it cannot weaken the next real shot.
+        if (incomingDamage >= com.alien.common.util.LethalDamage.AMOUNT) {
+            return UNAFFECTED;
+        }
+
         // ⚠ The budget map is not thread-safe and damage is only authoritative on the server. The client's copy of
         // the game rules is not synced either, so a client-side hurt() call is simply left alone.
         if (target.level().isClientSide) {

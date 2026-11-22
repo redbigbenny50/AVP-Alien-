@@ -19,7 +19,8 @@ public class SwimToLandAction {
             return Action.Signal.ABORT;
         }
 
-        if (xenomorph.onGround() && !xenomorph.isInWater()) {
+        // Nov 10 - out of lava counts as landed too, for a nether strain that swims in it.
+        if (xenomorph.onGround() && !xenomorph.isInWater() && !(xenomorph.isNetherAfflicted() && xenomorph.isInLava())) {
             return Action.Signal.CONTINUE;
         }
 

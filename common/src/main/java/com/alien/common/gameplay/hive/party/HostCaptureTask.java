@@ -190,6 +190,8 @@ public final class HostCaptureTask {
         }
         carried.stopRiding();
         HostParking.embed(level, carried, spot.pos(), spot.facing());
+        // Nov 13 - one spot fewer, one carrier fewer on its way in: the hive's room is counted afresh (HostLarder).
+        HostLarder.noteDelivered(captor, location);
 
         // ⭐ Oct 1 - BUILD-FREE WEBS THE HOST IN PLACE. [stated] "webbing hosts inplace instead of sticking them to
         // already existing walls". A chamber spot is already a web cell; a build-free spot is open ground, so the web

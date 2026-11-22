@@ -95,6 +95,16 @@ public class Crusher extends Xenomorph implements GOAPUser<Crusher> {
         return CrusherGOAP.applyAgentProperties(agentBuilder);
     }
 
+    /**
+     * Nov 13 - the attacks this caste's animator draws with a crawl clip when prone (CrusherAnimator: the bite as
+     * crawl.attack.bite, the tail and headbutt as crawl.attack.left/right), so the ones it may use while it holds a
+     * wall or ceiling. See Xenomorph.isAttackDrawnProne. Not the charge or its windup.
+     */
+    @Override
+    public boolean isAttackDrawnProne(AttackType attack) {
+        return attack == BITE || attack == TAIL || attack == HEADBUTT;
+    }
+
     @Override
     public @Nullable Graph<Crusher> blib$getGOAPGraphOrNull() {
         return getActiveGOAPGraph(CrusherGOAP.GRAPH);

@@ -433,6 +433,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         if (this.digging == value) {
             return;
         }
+        // Nov 9 - off any wall BEFORE the dig takes the gravity flag (see Queen.setDigging).
+        com.blib.api.common.pathfinding.v1.movement.SurfaceClimbController.detach(this);
         this.digging = value;
         this.noPhysics = value;
         setNoGravity(value);
@@ -637,7 +639,18 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             if (incapacitationManager.onDamageWhileDown(amount)) {
                 setIncapacitated(false);
                 setNoAi(false);
-                return super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT); // finished off for real
+                // Nov 2 - the finisher must END her. If anything still left her standing (a reduced bullet, bullet
+                // armour,
+                // another mod's damage hook) she takes the /kill damage: it ignores armour and Resistance, and at this
+                // amount
+                // it gets past the brief immunity the blow just gave her. That blow made the player her last attacker,
+                // so
+                // player-kill loot still counts.
+                var finished = super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
+                if (isAlive() && !isDeadOrDying()) {
+                    finished |= super.hurt(damageSources().genericKill(), com.alien.common.util.LethalDamage.AMOUNT);
+                }
+                return finished;
             }
 
             return true; // absorbed by the bar
