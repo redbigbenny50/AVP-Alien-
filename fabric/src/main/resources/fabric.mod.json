@@ -15,6 +15,9 @@
 	"icon": "${mod_logo}",
 	"environment": "*",
 	"entrypoints": {
+		"modmenu": [
+			"com.alien.fabric.client.AlienModMenu"
+		],
 		"main": [
 			"com.alien.fabric.AlienFabric"
 		],

@@ -1,0 +1,12 @@
+{
+  "color": "#34BDBA",
+  "dried": "#123F3E",
+  "amount": 1.0,
+  "acid": true,
+  "glow": true,
+  "particle": "avp_alien:irradiated_acid",
+  "dry_seconds": 60,
+  "entities": [
+    "#avp_alien:irradiated_aliens"
+  ]
+}

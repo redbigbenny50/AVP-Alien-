@@ -152,7 +152,7 @@ public class AnchorBlock extends FaceAttachedHorizontalDirectionalBlock implemen
                 && anchor.hasChain()
         ) {
             if (!level.isClientSide) {
-                anchor.release();
+                anchor.release("player " + player.getGameProfile().getName() + " crouch-clicked the anchor");
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
@@ -163,7 +163,12 @@ public class AnchorBlock extends FaceAttachedHorizontalDirectionalBlock implemen
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
         if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof AnchorBlockEntity anchor) {
-            anchor.release();
+            anchor.release(
+                "the anchor block was removed or replaced (now "
+                    + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(newState.getBlock())
+                    + (moved ? ", moved by a piston or contraption" : "")
+                    + ")"
+            );
         }
         super.onRemove(state, level, pos, newState, moved);
     }

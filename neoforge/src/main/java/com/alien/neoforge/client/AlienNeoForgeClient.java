@@ -31,7 +31,8 @@ public class AlienNeoForgeClient {
         // button and the command are the same path rather than two.
         container.registerExtensionPoint(
             net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
-            (ignoredContainer, parent) -> new com.alien.client.screen.HiveConfigEntryScreen(parent)
+            // Nov 30 - now the shared settings screen (/avp alien settings) rather than the old hive config screen.
+            (ignoredContainer, parent) -> com.blib.api.client.settings.v1.SettingsScreen.forConfigButton("alien", parent)
         );
 
         modBus.addListener(ResinAlphaBakedModel::modifyBakingResult);

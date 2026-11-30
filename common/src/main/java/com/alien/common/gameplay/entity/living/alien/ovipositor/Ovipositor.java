@@ -251,11 +251,19 @@ public class Ovipositor extends Mob implements DataUser {
             // The moment it stops being carried, whatever the cause. Pairs with OvipositorManager.logEggsackRemoval:
             // if THIS line appears without one of those, something dismounted it outside the manager entirely.
             var vehicle = getVehicle();
+            // Nov 23 - how old it was and what it was sitting in. An eggsack that loses its royal in its first ticks
+            // was thrown off by something (vanilla dismounts a rider whose eyes are under water, for one), and without
+            // these three facts the six losses in the Nov 23 server log could not be told apart.
+            var eye = net.minecraft.core.BlockPos.containing(getEyePosition());
             com.alien.Alien.LOGGER.info(
-                "Eggsack lost its royal at {} - starting the {}s linger. (vehicle={})",
+                "Eggsack lost its royal at {} - starting the {}s linger. (vehicle={}, age={} ticks, chained={}, fluidAtEye={}, blockAtEye={})",
                 blockPosition(),
                 ABANDONED_LINGER_TICKS / 20,
-                vehicle == null ? "none" : vehicle.getType().toString()
+                vehicle == null ? "none" : vehicle.getType().toString(),
+                tickCount,
+                isChainedEggsack(),
+                net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(level().getFluidState(eye).getType()),
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level().getBlockState(eye).getBlock())
             );
             abandonedAtGameTime = level().getGameTime();
             return;

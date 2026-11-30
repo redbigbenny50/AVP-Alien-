@@ -12,8 +12,12 @@ import net.minecraft.network.chat.Component;
  * for the player who runs it, so the same scene can be watched both ways. Off is the normal state: the legs play their
  * clips. Not saved - a restart is off again.
  * <p>
- * Nov 13 - the same switch now also turns on the drone's procedural limbs (the drone test, DronePlantedLimbs): hands
- * and feet on walls and ceilings, feet when walking upright.
+ * Nov 13 - the same switch now also turns on the drone's procedural limbs (the drone test): hands and feet on walls and
+ * ceilings, feet when walking upright.
+ * </p>
+ * <p>
+ * Nov 30 - and the same for the runner, prowler, burster, warrior, spitter and praetorian; the boiler's feet when
+ * walking only (it never climbs). See XenomorphPlantedLimbs.
  * </p>
  */
 public final class PlantedFeetCommand {
@@ -37,9 +41,10 @@ public final class PlantedFeetCommand {
         source.sendSuccess(
             () -> Component.literal(
                 on
-                    ? "Planted feet ON - facehuggers step on the real ground, walls and ceilings; drones plant their "
-                        + "feet when walking and their hands and feet on walls and ceilings (your client only)."
-                    : "Planted feet OFF - facehugger and drone limbs play their animations."
+                    ? "Planted feet ON - facehuggers step on the real ground, walls and ceilings; drones, runners, "
+                        + "prowlers, bursters, warriors, spitters and praetorians plant their feet when walking and their "
+                        + "hands and feet on walls and ceilings; boilers plant their feet (your client only)."
+                    : "Planted feet OFF - facehugger and xenomorph limbs play their animations."
             ),
             false
         );

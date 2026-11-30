@@ -2,6 +2,7 @@ package com.alien.client.animation.entity;
 
 import com.alien.AlienResources;
 import com.alien.client.animation.AzAlienTailPhysics;
+import com.alien.client.animation.XenomorphPlantedLimbs;
 import com.alien.client.animation.entity.cocoon.CocoonAnimationStateTracker;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.AttackType;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.praetorian.Praetorian;
@@ -67,6 +68,10 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Praetorian> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.LARGE);
+        // Nov 30 - procedural limbs, the drone's settings (hands and feet on walls and ceilings, feet walking); weight
+        // 0 unless /avp
+        // plantedfeet is on.
+        XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.PRAETORIAN);
     }
 
     @Override
@@ -77,6 +82,7 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
 
         // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
+        XenomorphPlantedLimbs.update(context(), animatable, XenomorphPlantedLimbs.Profile.PRAETORIAN, posedByClip);
 
         if (posedByClip) {
             return;

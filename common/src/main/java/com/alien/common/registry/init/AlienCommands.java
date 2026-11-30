@@ -40,11 +40,18 @@ public class AlienCommands {
      * </p>
      */
     private static LiteralArgumentBuilder<CommandSourceStack> root(String rootName) {
+        // Nov 30 - the op check is on each command, not on /avp itself. Brigadier merges every mod's /avp into one
+        // node and keeps the FIRST registration's check for all of it, so a check here locked non-ops out of
+        // /avp alien settings (which they may open to look) and of avp_predator's /avp arena storage too.
         return LiteralArgumentBuilder.<CommandSourceStack>literal(rootName)
-            .requires(commandSourceStack -> commandSourceStack.hasPermission(Commands.LEVEL_GAMEMASTERS))
-            .then(CountCommand.create())
-            .then(com.alien.common.gameplay.command.TailPhysicsCommand.create())
-            .then(com.alien.common.gameplay.command.PlantedFeetCommand.create())
-            .then(HiveDebugCommands.create().then(NearestHiveCommand.create()));
+            .then(opOnly(CountCommand.create()))
+            .then(opOnly(com.alien.common.gameplay.command.TailPhysicsCommand.create()))
+            .then(opOnly(com.alien.common.gameplay.command.PlantedFeetCommand.create()))
+            .then(opOnly(HiveDebugCommands.create().then(NearestHiveCommand.create())));
+    }
+
+    private static <T extends com.mojang.brigadier.builder.ArgumentBuilder<CommandSourceStack, T>> T opOnly(T builder) {
+        var own = builder.getRequirement();
+        return builder.requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS) && own.test(source));
     }
 }

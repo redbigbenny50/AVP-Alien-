@@ -420,6 +420,47 @@ public class OvipositorManager implements NBTSerializable {
         if (hasOvipositor()) {
             return "Queen ALREADY HAS an ovipositor (should be laying).";
         }
+        // Nov 22 - a CAPTIVE grows the chained eggsack through different gates (canCreateChainedEggsack), and this
+        // report only ever listed the founding ones: for a chained queen it showed "on variant resin: false" and
+        // "TOO POOR", neither of which applies to her, and hid the gates that do.
+        if (queen.isInhibited() || queen.getBindManager().chainCount() > 0) {
+            var chains = queen.getBindManager().chainCount();
+            var target = queen.getTarget();
+            var captive = new StringBuilder("CAPTIVE queen - chained eggsack gates (all must be true):\n");
+            captive.append("  wearing an inhibitor:   ").append(queen.isInhibited()).append('\n');
+            captive.append("  chains attached:        ")
+                .append(chains)
+                .append(" of ")
+                .append(QueenBindManager.FULLY_BOUND_CHAINS)
+                .append(" needed -> ")
+                .append(queen.getBindManager().isFullyBound())
+                .append('\n');
+            captive.append("  not targeting anything: ").append(target == null);
+            if (target != null) {
+                captive.append("  (she is targeting ").append(target.getName().getString()).append(')');
+            }
+            captive.append('\n');
+            captive.append("  strain can reproduce:   ")
+                .append(AlienVariantTypes.getFor(queen.getVariant()).canReproduce())
+                .append('\n');
+            captive.append("  regrow wait is over:    ")
+                .append(!ovipositorCreationCooldown.isActive())
+                .append("  (3 minutes after she loses an eggsack)\n");
+            captive.append("  not in a molting cocoon: ").append(!queen.getCocoonManager().shouldRunCocoonAction()).append('\n');
+            captive.append("  not an arena queen:     ")
+                .append(!com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(queen))
+                .append('\n');
+            captive.append("  not a sleeping legacy queen: ").append(!queen.isLegacyDormant()).append('\n');
+            captive.append("  => can grow it now:     ")
+                .append(
+                    canCreateChainedEggsack()
+                        && !queen.getCocoonManager().shouldRunCocoonAction()
+                        && !com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(queen)
+                        && !queen.isLegacyDormant()
+                );
+            return captive.toString();
+        }
+
         var sb = new StringBuilder("Ovipositor gates for nearest queen:\n");
         sb.append("  no target:          ").append(queen.getTarget() == null).append('\n');
         sb.append("  variant canReproduce: ").append(AlienVariantTypes.getFor(queen.getVariant()).canReproduce()).append('\n');
@@ -656,7 +697,21 @@ public class OvipositorManager implements NBTSerializable {
                 settledYaw + OVIPOSITOR_YAW_OFFSET_DEGREES,
                 queen.getXRot()
             );
-            ovipositor.startRiding(queen, true);
+            // 🚨 Nov 23 - a live server log showed a captive queen's eggsack "lost its royal (vehicle=none)" SIX times,
+            // three minutes apart, with no removal logged: she grew it every time the wait ran out and it was never
+            // on her. The result of this mount was thrown away, so a refused mount put a loose eggsack in the world
+            // and restarted her three-minute wait without a word. A forced mount can only be refused by another
+            // mod cancelling the loader's mount event, so that is what is said - and nothing is spawned.
+            var mounted = ovipositor.startRiding(queen, true);
+            if (!mounted) {
+                com.alien.Alien.LOGGER.warn(
+                    "Captive queen {} at {}: her chained eggsack was REFUSED the mount - another mod cancelled it. No eggsack was made; she tries again in {} s.",
+                    queen.getUUID(),
+                    queen.blockPosition(),
+                    OVIPOSITOR_REGROWTH_COOLDOWN.toSeconds()
+                );
+                return;
+            }
             ovipositor.yBodyRot = settledYaw + OVIPOSITOR_YAW_OFFSET_DEGREES;
             ovipositor.yHeadRot = settledYaw;
             // A captive breeder's eggsack must not vanish to far-away despawn while she's contained; the teardown above
@@ -670,6 +725,16 @@ public class OvipositorManager implements NBTSerializable {
             // scratch. See QueenLifecyclePhaseManager.resetDisturbance for why regeneration cannot be relied on to
             // clear it while a player is stood next to her.
             queen.getLifecyclePhaseManager().resetDisturbance();
+
+            // Nov 22 - if something refused the new entity (another mod's spawn limit, a cancelled join), say so:
+            // the regrow wait has just restarted, so otherwise she silently tries again every three minutes.
+            if (!hasOvipositor()) {
+                com.alien.Alien.LOGGER.warn(
+                    "Captive queen {} at {} tried to grow her chained eggsack but it did not attach - something refused the eggsack entity",
+                    queen.getUUID(),
+                    queen.blockPosition()
+                );
+            }
         }
     }
 

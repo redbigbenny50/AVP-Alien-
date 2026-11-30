@@ -6,5 +6,9 @@ import java.util.function.Consumer;
 
 public class EnUsConfigProvider {
 
-    public static final Consumer<FabricLanguageProvider.TranslationBuilder> CONSUMER = builder -> {};
+    public static final Consumer<FabricLanguageProvider.TranslationBuilder> CONSUMER = builder -> {
+        // Nov 26 - screen titles. Never drawn, but the narrator reads them out, and it was reading the raw keys.
+        builder.add("screen.avp_alien.field_manual", "Field Manual");
+        builder.add("screen.avp_alien.hive_config", "Hive Settings");
+    };
 }

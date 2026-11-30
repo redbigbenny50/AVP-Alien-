@@ -1,7 +1,6 @@
 package com.alien.common.gameplay.hive.structure;
 
 import com.alien.common.gameplay.hive.location.HiveLocation;
-import com.alien.common.gameplay.hive.location.HiveLocationRegistry;
 import com.alien.common.registry.init.block.AlienBlocks;
 import com.alien.common.registry.tag.AlienBlockTags;
 import net.minecraft.core.BlockPos;
@@ -85,7 +84,8 @@ public final class HiveStructureUpkeep {
         // WARNING: this turns off BOTH halves - re-stamping damaged hive blocks AND clearing whatever is found in
         // an authored air cell. The second half is what normally stops a player sealing a passage permanently, so
         // with this on a corridor CAN be walled off for good. That is the trade the setting exists to make.
-        if (HiveLocationRegistry.INSTANCE.config().noMaintenance()) {
+        // Nov 26 - and the hiveRepair game rule (HiveRepairRules.repairsOff), which persists with the world.
+        if (HiveRepairRules.repairsOff(level)) {
             return;
         }
 
@@ -161,6 +161,14 @@ public final class HiveStructureUpkeep {
      */
     public static void repairLooseCells(ServerLevel level, HiveLocation location, int budget) {
         var cells = location.flaggedBreachCells();
+
+        // Nov 26 - hiveRepair off: nothing broken is put back, and what was broken while it is off is forgotten, so
+        // turning it on again later does not refill every hole made in the meantime.
+        if (HiveRepairRules.repairsOff(level)) {
+            cells.clear();
+            HiveBreachRepair.standDown(level, location);
+            return;
+        }
 
         if (cells.isEmpty()) {
             return;
@@ -239,7 +247,7 @@ public final class HiveStructureUpkeep {
         // WARNING: this turns off BOTH halves - re-stamping damaged hive blocks AND clearing whatever is found in
         // an authored air cell. The second half is what normally stops a player sealing a passage permanently, so
         // with this on a corridor CAN be walled off for good. That is the trade the setting exists to make.
-        if (HiveLocationRegistry.INSTANCE.config().noMaintenance()) {
+        if (HiveRepairRules.repairsOff(level)) {
             return false;
         }
 

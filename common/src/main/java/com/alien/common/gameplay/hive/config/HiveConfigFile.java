@@ -87,6 +87,11 @@ public final class HiveConfigFile {
             }
 
             HiveLocationRegistry.INSTANCE.setConfig(clamp(config));
+
+            // Nov 30 - [stated] keep the player's values and "overwrite the file with all the new options", so an old
+            // file gains every option added since without anyone deleting it. save writes the live config, which is
+            // the file's values with defaults only where the file had none.
+            save(server);
             Alien.LOGGER.info(
                 "Hive config: loaded {} ({} values applied, {} unknown). Fields absent from the file keep their defaults.",
                 FILE_NAME,
@@ -246,6 +251,14 @@ public final class HiveConfigFile {
      * explanation, not a boot failure over a combination that is easy to reach by accident.
      * </p>
      */
+    /**
+     * Nov 30 - the same floors and ceilings the file gets at load, for a value set on the settings screen, so a value
+     * the mod can't run on (a population ratio of 0, 9 daughter queens) is raised or lowered before it is used.
+     */
+    public static HiveConfig clampSetting(HiveConfig config) {
+        return clamp(config);
+    }
+
     private static HiveConfig clamp(HiveConfig config) {
         config = clampFloor(
             config,

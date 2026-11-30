@@ -221,6 +221,33 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     private static final int MAX_BLOCKED_DIG_ATTEMPTS = 3;
 
     /**
+     * 🚨 Nov 23 BUG FIX - a live server log held 30,495 lines from ONE queen in a little over an hour: standing on
+     * bedrock she could not dig, she was "blocked" three ticks running, abandoned the site, picked another in the SAME
+     * chunk, and was blocked again 30 ms later - about twice a second, for as long as her chunk stayed loaded. The
+     * three-strikes rule assumed a walk and a dig between strikes; when the block under her own feet is the one that
+     * cannot be dug there is no walk, so all three landed in consecutive ticks and nothing ever slowed the loop.
+     * <ul>
+     * <li>One strike per {@link #BLOCKED_DIG_STRIKE_INTERVAL_TICKS}: a block that is still in the way a tick later is
+     * the same failure, not a new one.</li>
+     * <li>After {@link #MAX_BLOCKED_SITES} sites in a row have all been unreachable she stops trying and waits
+     * {@link #BOXED_IN_REST_TICKS} before looking again - a queen sealed in by undiggable blocks cannot dig her way to
+     * anywhere, and whatever changes that (a player, a piston, a broken block) is not hers to cause.</li>
+     * </ul>
+     * None of it is saved: a reload starts her counting again, which costs one short burst at worst.
+     */
+    private static final long BLOCKED_DIG_STRIKE_INTERVAL_TICKS = 100L;
+
+    private static final int MAX_BLOCKED_SITES = 3;
+
+    private static final long BOXED_IN_REST_TICKS = 6000L;
+
+    private long lastBlockedDigGameTime = Long.MIN_VALUE;
+
+    private int blockedSitesInARow;
+
+    private long boxedInUntilGameTime = Long.MIN_VALUE;
+
+    /**
      * Whether this queen has already been cut loose from the hive that raised her. Transient by design - a reload
      * simply re-checks, and the check is idempotent.
      */
@@ -1038,6 +1065,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
         // Arrived at depth. Clear a small air pocket (floor kept at the anchor) so she doesn't suffocate, then enter
         // HIBERNATION: she sleeps at the committed anchor for HIBERNATION_DURATION_TICKS and founds on waking.
+        blockedSitesInARow = 0;
         clearArrivalPocket();
         enterHibernation();
     }
@@ -1675,6 +1703,19 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
+        // Nov 23 - see BLOCKED_DIG_STRIKE_INTERVAL_TICKS. The dig action reports the same blocker every tick; only
+        // the first report in each window is a strike, and none at all counts while she is resting boxed-in.
+        var gameTime = queen.level().getGameTime();
+        if (gameTime < boxedInUntilGameTime) {
+            queen.setDigging(false);
+            return;
+        }
+        if (lastBlockedDigGameTime != Long.MIN_VALUE && gameTime - lastBlockedDigGameTime < BLOCKED_DIG_STRIKE_INTERVAL_TICKS) {
+            queen.setDigging(false);
+            return;
+        }
+        lastBlockedDigGameTime = gameTime;
+
         // !!! THIS SAYS WHICH BLOCK STOPPED HER, AND NOTHING USED TO. A live log showed a queen commit to Y -32 and
         // hibernate at Y 55 - eighty-seven blocks short, treated as an arrival - and there was no way to tell what
         // she hit. isDiggable refuses three things (a block entity, an unbreakable block, anything in
@@ -1717,6 +1758,21 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 blockedDigAttempts
             );
             blockedDigAttempts = 0;
+            blockedSitesInARow++;
+
+            if (blockedSitesInARow >= MAX_BLOCKED_SITES) {
+                blockedSitesInARow = 0;
+                boxedInUntilGameTime = gameTime + BOXED_IN_REST_TICKS;
+                Alien.LOGGER.info(
+                    "Queen lifecycle: {} is boxed in at {} - {} sites in a row could not be reached through undiggable blocks. "
+                        + "She stays put for {} minutes before looking again.",
+                    queen.getUUID(),
+                    queen.blockPosition(),
+                    MAX_BLOCKED_SITES,
+                    BOXED_IN_REST_TICKS / 1200L
+                );
+            }
+
             this.anchor = null;
             enterLocation();
         }

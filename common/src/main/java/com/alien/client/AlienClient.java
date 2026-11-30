@@ -107,6 +107,9 @@ public class AlienClient {
 
         // ReMorphed / Walkers: animate our mobs when a player is morphed into one. Does nothing without Walkers.
         com.alien.compatibility.walkers.client.WalkersShapeAnimations.register();
+
+        // Nov 29 - the alien (cults) page of BLib's faction hub.
+        AlienFactionHub.register(MOD);
     }
 
     private static void registerArmorRenderers() {

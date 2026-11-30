@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>
  * Keyed by network entity id rather than UUID because that is what the payload ships and what the client level can
  * resolve cheaply. Stale entries are self-healing: a hold that ends sends a release, and {@link #holderOf} only returns
- * a holder that still resolves to a {@link Player}, so a recycled id can never draw a chain to the wrong entity.
+ * a holder that still resolves to a {@code Player}, so a recycled id can never draw a chain to the wrong entity.
  */
 public final class CaptureHoldClientState {
 

@@ -130,6 +130,23 @@ public class AnchorBlockEntity extends BlockEntity {
 
     /** Drop this anchor's chain (frees the mob; the mob keeps whatever AI/state it had). */
     public void release() {
+        release("no reason given");
+    }
+
+    /**
+     * As {@link #release()}, saying why. 🚨 Nov 23 - a captive queen lost a chain and nobody could say how: six
+     * different things can take a chain off an anchor and not one of them wrote a line. Every one now passes its reason
+     * here, so the server log names the cause the next time.
+     */
+    public void release(String reason) {
+        if (boundMobId != null && level != null && !level.isClientSide) {
+            com.alien.Alien.LOGGER.info(
+                "Captivity: chain released from the anchor at {} (bound to {}) - {}",
+                getBlockPos().toShortString(),
+                boundMobId,
+                reason
+            );
+        }
         if (
             boundMobId != null
                 && level instanceof ServerLevel server
@@ -167,6 +184,34 @@ public class AnchorBlockEntity extends BlockEntity {
         super.setRemoved();
     }
 
+    /** How often a missing bound mob is looked for, and how long it must stay missing before the chain lets go. */
+    private static final int MISSING_CHECK_INTERVAL_TICKS = 20;
+
+    private static final int MISSING_RELEASE_TICKS = 600;
+
+    /** Consecutive checks at which the bound mob was missing with its whole area loaded. Not saved. */
+    private int missingChecks;
+
+    /** Where the bound mob last stood, while it could be found. Not saved: after a load the anchor itself is used. */
+    private net.minecraft.core.BlockPos lastBoundMobPos;
+
+    /**
+     * Whether a missing mob could only be missing because it is gone: entities are loaded in every chunk within two
+     * chunks of where it last stood (or of this anchor, before it has been seen since loading - a chain is at most 24
+     * blocks, so that still covers it).
+     */
+    private boolean boundMobAreaLoaded(ServerLevel server) {
+        var centre = new net.minecraft.world.level.ChunkPos(lastBoundMobPos != null ? lastBoundMobPos : getBlockPos());
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (!server.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(centre.x + dx, centre.z + dz))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     public void serverTick() {
         // Announce to the index once. Defenders search that index rather than scanning the world for anchor
         // blocks, which would be far too costly from a GOAP sensor.
@@ -178,10 +223,41 @@ public class AnchorBlockEntity extends BlockEntity {
             return;
         }
         Entity entity = server.getEntity(boundMobId);
-        if (!(entity instanceof LivingEntity mob) || !mob.isAlive() || mob.isRemoved()) {
-            release();
+
+        // 🚨🚨 Nov 23 BUG FIX - "NOT FOUND" IS NOT "DEAD". This used to release the chain the first tick the bound mob
+        // could not be found - and a mob that is simply NOT LOADED cannot be found. Mobs are read from disk on their
+        // own schedule, separately from blocks: after a restart or a chunk reload this anchor can be ticking a few
+        // ticks (more on a busy server) before the queen it holds has been read back in. The chain was dropped, the
+        // queen arrived to an anchor no longer bound to her, and her side then dropped it too. Field report: a
+        // captive queen "had a broken chain ... and no one seems to have caused it".
+        //
+        // * FOUND AND DEAD releases at once, as before (a dying mob stays in the world for its death animation).
+        // * NOT FOUND releases only after the mob has been missing for MISSING_RELEASE_TICKS while every chunk it
+        // could be standing in has its entities loaded - i.e. it really is gone (killed outright, despawned, taken
+        // by a capture tool). While any of those chunks is still loading, the clock does not run.
+        if (entity instanceof LivingEntity found && (!found.isAlive() || found.isRemoved())) {
+            release("the bound mob died");
             return;
         }
+        if (!(entity instanceof LivingEntity mob)) {
+            if (server.getGameTime() % MISSING_CHECK_INTERVAL_TICKS == 0) {
+                if (boundMobAreaLoaded(server)) {
+                    missingChecks++;
+                    if (missingChecks * MISSING_CHECK_INTERVAL_TICKS >= MISSING_RELEASE_TICKS) {
+                        missingChecks = 0;
+                        release(
+                            "the bound mob is gone - every chunk in chain reach is loaded and it has been missing for "
+                                + MISSING_RELEASE_TICKS / 20 + " seconds"
+                        );
+                    }
+                } else {
+                    missingChecks = 0;
+                }
+            }
+            return;
+        }
+        missingChecks = 0;
+        lastBoundMobPos = mob.blockPosition();
         if (boundMobNetId != mob.getId()) {
             boundMobNetId = mob.getId();
             syncToClients();

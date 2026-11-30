@@ -328,7 +328,12 @@ public final class QueenCaptivity {
         if (boundId != null && level instanceof ServerLevel serverLevel && serverLevel.getEntity(boundId) instanceof Queen queen) {
             queen.markFreedByKin();
         }
-        anchor.release();
+        anchor.release(
+            "struck off by a rescuer: "
+                + net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(rescuer.getType())
+                + " at "
+                + rescuer.blockPosition().toShortString()
+        );
         return true;
     }
 

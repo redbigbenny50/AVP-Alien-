@@ -2,6 +2,7 @@ package com.alien.client.animation.entity;
 
 import com.alien.AlienResources;
 import com.alien.client.animation.AzAlienTailPhysics;
+import com.alien.client.animation.XenomorphPlantedLimbs;
 import com.alien.client.animation.entity.cocoon.CocoonAnimationStateTracker;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.AttackType;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.runner.Runner;
@@ -77,6 +78,10 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Runner> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.STANDARD);
+        // Nov 30 - procedural limbs, the drone's settings (hands and feet on walls and ceilings, and on the ground: it
+        // goes on all fours); weight 0 unless /avp
+        // plantedfeet is on.
+        XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.QUADRUPED);
     }
 
     @Override
@@ -87,6 +92,7 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
 
         // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
+        XenomorphPlantedLimbs.update(context(), animatable, XenomorphPlantedLimbs.Profile.QUADRUPED, posedByClip);
 
         if (posedByClip) {
             return;

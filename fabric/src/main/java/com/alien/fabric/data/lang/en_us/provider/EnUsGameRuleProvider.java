@@ -67,5 +67,13 @@ public class EnUsGameRuleProvider {
             wallClimbing + ".description",
             "When on, xenomorphs climb walls and ceilings to reach their prey, or to get back into their hive. Boilers and juveniles never climb."
         );
+
+        // [stated] Nov 26 - the hiveRepair game rule.
+        var hiveRepair = AlienGameRules.HIVE_REPAIR.getDescriptionId();
+        builder.add(hiveRepair, "Hive Repair");
+        builder.add(
+            hiveRepair + ".description",
+            "Hives put back broken hive blocks and clear blocks placed inside their rooms. Off: hives leave everything as it is, so you can build inside them. Carving new rooms is unaffected."
+        );
     };
 }

@@ -2,6 +2,7 @@ package com.alien.client.animation.entity;
 
 import com.alien.AlienResources;
 import com.alien.client.animation.AzAlienTailPhysics;
+import com.alien.client.animation.XenomorphPlantedLimbs;
 import com.alien.client.animation.entity.cocoon.CocoonAnimationStateTracker;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.boiler.Boiler;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.boiler.BoilerAnimationRefs;
@@ -68,6 +69,10 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Boiler> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.STANDARD);
+        // Nov 30 - procedural limbs, the drone's settings (walking legs only - boilers never climb); weight 0 unless
+        // /avp
+        // plantedfeet is on.
+        XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.BOILER);
     }
 
     @Override
@@ -78,6 +83,7 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
 
         // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
+        XenomorphPlantedLimbs.update(context(), animatable, XenomorphPlantedLimbs.Profile.BOILER, posedByClip);
 
         if (posedByClip) {
             return;

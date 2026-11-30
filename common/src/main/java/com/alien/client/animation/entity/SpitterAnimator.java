@@ -2,6 +2,7 @@ package com.alien.client.animation.entity;
 
 import com.alien.AlienResources;
 import com.alien.client.animation.AzAlienTailPhysics;
+import com.alien.client.animation.XenomorphPlantedLimbs;
 import com.alien.client.animation.entity.cocoon.CocoonAnimationStateTracker;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.AttackType;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.spitter.Spitter;
@@ -96,6 +97,10 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Spitter> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.STANDARD);
+        // Nov 30 - procedural limbs, the drone's settings (hands and feet on walls and ceilings, feet walking); weight
+        // 0 unless /avp
+        // plantedfeet is on.
+        XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.SPITTER);
     }
 
     @Override
@@ -106,6 +111,15 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
 
         // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
+        // Biped or quad by what it is doing: on all fours (running, pouncing, or standing still after either) the hands
+        // plant too; upright, only the feet.
+        XenomorphPlantedLimbs.update(
+            context(),
+            animatable,
+            XenomorphPlantedLimbs.Profile.SPITTER,
+            posedByClip,
+            spitter -> spitter.isQuadPosture.get()
+        );
 
         if (posedByClip) {
             return;

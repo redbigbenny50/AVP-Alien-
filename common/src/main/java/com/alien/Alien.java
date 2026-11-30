@@ -138,6 +138,10 @@ public class Alien {
 
         AlienCommands.initialize();
 
+        // Nov 30 - the settings screen (/avp alien settings) and the strain bonuses it sets.
+        com.alien.common.config.AlienStrainConfig.load();
+        com.alien.common.settings.AlienSettings.register();
+
         // Networking: hive inspection payloads (request/reply) for the engine workspace inspector.
         AlienNetworking.initialize();
 
@@ -286,6 +290,8 @@ public class Alien {
             if (configLoadedFor != server) {
                 configLoadedFor = server;
                 com.alien.common.gameplay.hive.config.HiveConfigFile.load(server);
+                // Nov 30 - settings changed on the settings screen that waited for this restart.
+                com.blib.api.common.settings.v1.BLibSettings.applyPending(server, "alien");
             }
 
             // Nov 9 - hives are dormant on peaceful: no spawning, growth, income or raids. Their members are in

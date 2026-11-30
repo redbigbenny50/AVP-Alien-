@@ -158,6 +158,24 @@ public final class AlienGameRules {
             MixinGameRulesBooleanValueAccessor.avp_alien$create(true, (server, value) -> {})
         );
 
+    /**
+     * Whether hives repair themselves. ON by default.
+     * <p>
+     * [stated] Nov 26: "some people dont want it and want to be able to build inside of hives without them removing
+     * blocks so a game rule for hiverepair on by default should correct this." OFF: the hive leaves its structure
+     * exactly as it finds it - broken hive blocks are never put back, blocks placed in a room's open space are never
+     * cleared, no repair crew is sent, and any crew already working is stood down. Damage done while it is off is
+     * forgotten, so turning it back on does not suddenly refill every hole. Carving NEW rooms is not repair and carries
+     * on as normal. Read on every repair beat, so it takes effect at once.
+     * </p>
+     */
+    public static final GameRules.Key<GameRules.BooleanValue> HIVE_REPAIR =
+        MixinGameRulesAccessor.avp_alien$register(
+            "hiveRepair",
+            GameRules.Category.MOBS,
+            MixinGameRulesBooleanValueAccessor.avp_alien$create(true, (server, value) -> {})
+        );
+
     private AlienGameRules() {}
 
     public static void initialize() {}

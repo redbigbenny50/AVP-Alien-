@@ -2,6 +2,7 @@ package com.alien.client.animation.entity;
 
 import com.alien.AlienResources;
 import com.alien.client.animation.AzAlienTailPhysics;
+import com.alien.client.animation.XenomorphPlantedLimbs;
 import com.alien.client.animation.entity.cocoon.CocoonAnimationStateTracker;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.AttackType;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.drone.Drone;
@@ -101,8 +102,9 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Drone> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.STANDARD);
-        // Nov 13 - procedural limbs on a wall or ceiling (the drone test); weight 0 unless /avp plantedfeet is on.
-        com.alien.client.animation.DronePlantedLimbs.register(modifiers);
+        // Nov 13 - procedural limbs (the drone test, shared with the other castes Nov 30); weight 0 unless /avp
+        // plantedfeet is on.
+        XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.STANDARD);
     }
 
     @Override
@@ -113,7 +115,7 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
 
         // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
-        com.alien.client.animation.DronePlantedLimbs.update(context(), animatable, posedByClip);
+        XenomorphPlantedLimbs.update(context(), animatable, XenomorphPlantedLimbs.Profile.STANDARD, posedByClip);
 
         if (posedByClip) {
             return;

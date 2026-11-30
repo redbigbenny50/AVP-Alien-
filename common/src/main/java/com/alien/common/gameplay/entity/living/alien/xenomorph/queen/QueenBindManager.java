@@ -313,7 +313,11 @@ public class QueenBindManager {
     /** Snap one chain: the anchor block survives (just freed) and this bind drops. Nothing is dropped. */
     private void snapChain(BlockPos anchorPos) {
         if (queen.level().getBlockEntity(anchorPos) instanceof AnchorBlockEntity anchor) {
-            anchor.release(); // clears the anchor's bind and detaches it here through the bind wiring
+            anchor.release("the queen broke it herself (" + anchors.size() + " chains at the time)"); // clears the
+                                                                                                      // anchor's bind
+                                                                                                      // and detaches it
+                                                                                                      // here through
+                                                                                                      // the bind wiring
         } else {
             detach(anchorPos); // fallback: the anchor block is already gone
         }
@@ -329,6 +333,8 @@ public class QueenBindManager {
         if (queen.bindChainCount.get() != anchors.size()) {
             queen.bindChainCount.set(anchors.size());
         }
+        // Nov 23 - before anything below asks the world about an anchor: see onLoaded.
+        verifyLoadedAnchors();
         resyncShackleSlots();
         if (anchors.isEmpty()) {
             nextSnapRollTick.clear();
@@ -667,21 +673,59 @@ public class QueenBindManager {
      * no longer a live AnchorBlockEntity bound to HER.
      */
     public void onLoaded() {
-        if (queen.level().isClientSide() || anchors.isEmpty()) {
+        // 🚨 Nov 23 BUG FIX - a field report: a captive queen "had a broken chain ... and no one seems to have caused
+        // it". This method used to look every anchor up IN THE WORLD right here, and silently drop any it could not
+        // find - but it is called from readAdditionalSaveData, while she is still being read from disk. Her anchors
+        // can be 24 blocks away, in chunks that are not loaded yet, and the note on reconcileAfterLoad above already
+        // says block entities "are not reliably there yet when her NBT is read". An anchor that simply had not loaded
+        // was treated as an anchor that had been broken: the chain was dropped with no message and no log line, every
+        // time that happened on a restart or a chunk reload.
+        //
+        // Nothing is looked up here any more. Each anchor is marked unverified and checked from her tick, and ONLY
+        // once its own chunk is loaded - see verifyLoadedAnchors.
+        unverifiedAnchors.clear();
+        if (!queen.level().isClientSide()) {
+            unverifiedAnchors.addAll(anchors);
+        }
+    }
+
+    /** Anchors read from her save that have not yet been checked against the world. Not saved. */
+    private final java.util.Set<BlockPos> unverifiedAnchors = new java.util.HashSet<>();
+
+    /**
+     * Checks each unverified anchor once ITS chunk is loaded, and drops a chain only when the block there really is no
+     * longer an anchor bound to her (broken while she was unloaded). An anchor whose chunk is not loaded yet is left
+     * alone and checked again next tick. ⚡ A handful of set lookups a tick, and nothing once all are verified.
+     */
+    private void verifyLoadedAnchors() {
+        if (unverifiedAnchors.isEmpty()) {
             return;
         }
-        var survivors = new ArrayList<BlockPos>(anchors.size());
-        for (var anchorPos : anchors) {
+        var level = queen.level();
+        for (var iterator = unverifiedAnchors.iterator(); iterator.hasNext();) {
+            var anchorPos = iterator.next();
+            if (!anchors.contains(anchorPos)) {
+                iterator.remove();
+                continue;
+            }
+            if (!level.isLoaded(anchorPos)) {
+                continue;
+            }
+            iterator.remove();
             if (
-                queen.level().getBlockEntity(anchorPos) instanceof AnchorBlockEntity anchor
+                level.getBlockEntity(anchorPos) instanceof AnchorBlockEntity anchor
                     && queen.getUUID().equals(anchor.getBoundMobId())
             ) {
-                survivors.add(anchorPos);
+                continue;
             }
-        }
-        if (survivors.size() != anchors.size()) {
-            anchors.clear();
-            anchors.addAll(survivors);
+            Alien.LOGGER.info(
+                "Captivity: queen {} at {} lost the chain to {} - after loading, the block there is {} and is not an anchor bound to her",
+                queen.getUUID(),
+                queen.blockPosition(),
+                anchorPos.toShortString(),
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(anchorPos).getBlock())
+            );
+            detach(anchorPos);
         }
     }
 

@@ -195,11 +195,33 @@ public final class HiveBreachRepair {
 
     /** Drives every open piece job for this location: recruit, steer, animate, and re-stamp on completion. */
     public static void tick(ServerLevel level, HiveLocation location) {
+        // Nov 26 - hiveRepair off (or maintenance off): no crew works, and any crew already out goes back to its jobs.
+        if (HiveRepairRules.repairsOff(level)) {
+            standDown(level, location);
+            return;
+        }
         tickJobs(level, location, JOBS.get(location), false, Integer.MAX_VALUE);
+    }
+
+    /** Nov 26 - drops every repair job this hive has, releasing its drones. Cheap when there are none. */
+    public static void standDown(ServerLevel level, HiveLocation location) {
+        for (var jobs : java.util.List.of(JOBS, LOOSE_JOBS)) {
+            var byKey = jobs.remove(location);
+            if (byKey == null) {
+                continue;
+            }
+            for (var job : byKey.values()) {
+                releaseAll(level, job);
+            }
+        }
     }
 
     /** Drives the loose (corridor / wall) jobs; {@code budget} caps the cells a finished crew restores per beat. */
     public static void tickLoose(ServerLevel level, HiveLocation location, int budget) {
+        if (HiveRepairRules.repairsOff(level)) {
+            standDown(level, location);
+            return;
+        }
         tickJobs(level, location, LOOSE_JOBS.get(location), true, budget);
     }
 
@@ -273,7 +295,8 @@ public final class HiveBreachRepair {
 
             // [stated] Oct 29: "If the hive unloads the repairs can be instant without a drone needed as the player has
             // left." Coming back from unloaded, everything pending is put back on the spot.
-            if (HiveRepairRules.isInstant(location, now)) {
+            // Nov 24 - only damage from before it came back: a block broken since then waits for the timer and a drone.
+            if (HiveRepairRules.isInstant(location, job.breachCells, now)) {
                 releaseAll(level, job);
                 if (complete(level, location, job, loose, origin, placement, budget)) {
                     iterator.remove();

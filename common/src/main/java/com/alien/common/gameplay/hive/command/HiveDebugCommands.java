@@ -2794,6 +2794,17 @@ public final class HiveDebugCommands {
                 ),
             false
         );
+        // Nov 22 - the same states line the queen report has (see inspectQueen).
+        src.sendSuccess(
+            () -> Component.literal(
+                "  state: incapacitated=" + empress.isIncapacitated()
+                    + " moltingCocoon=" + empress.getCocoonManager().shouldRunCocoonAction()
+                    + " arenaMob=" + com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(empress)
+                    + " peacefulWorld=" + com.alien.common.gameplay.hive.lifecycle.PeacefulStasis.isPeaceful(empress.level())
+                    + " buildFree=" + com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+            ),
+            false
+        );
         src.sendSuccess(
             () -> Component.literal("  eggsack: hasOvipositor=" + empress.getEmpressOvipositorManager().hasOvipositor()),
             false
@@ -2911,6 +2922,26 @@ public final class HiveDebugCommands {
         }
         src.sendSuccess(() -> Component.literal(founding.toString()), false);
 
+        // Nov 22 - HER SPECIAL STATES, ALL ON ONE LINE. Every one of these was added after this command was written
+        // and none was ever shown here, so a queen who did nothing because she was captive, asleep, an arena mob or
+        // mid-molt looked exactly like a healthy one. Any "true" below changes what the rest of this report means.
+        src.sendSuccess(
+            () -> Component.literal(
+                "  state: inhibitor=" + queen.isInhibited()
+                    + " chains=" + queen.getBindManager().chainCount() + "/"
+                    + com.alien.common.gameplay.entity.living.alien.xenomorph.queen.QueenBindManager.FULLY_BOUND_CHAINS
+                    + " heldOnChain=" + com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.isHeld(queen)
+                    + " releaseGrace=" + com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.isGraceActive(queen)
+                    + " incapacitated=" + queen.isIncapacitated()
+                    + " onEggsack=" + queen.isRidingOvipositor()
+                    + " moltingCocoon=" + queen.getCocoonManager().shouldRunCocoonAction()
+                    + " arenaQueen=" + com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(queen)
+                    + " legacySleeping=" + queen.isLegacyDormant()
+                    + " peacefulWorld=" + com.alien.common.gameplay.hive.lifecycle.PeacefulStasis.isPeaceful(queen.level())
+                    + " buildFree=" + com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+            ),
+            false
+        );
         src.sendSuccess(() -> Component.literal("  eggsack: " + queen.getOvipositorManager().debugReport()), false);
 
         var lineageIds = new java.util.ArrayList<net.minecraft.resources.ResourceLocation>();

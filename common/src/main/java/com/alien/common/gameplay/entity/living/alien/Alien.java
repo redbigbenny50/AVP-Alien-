@@ -1820,9 +1820,14 @@ public abstract class Alien extends Monster implements DataUser {
         // by her persistence - so whatever removes her is unknown, and this names it: reason + caller stack at the
         // exact moment. Prime suspect: PEACEFUL difficulty, which Monster.checkDespawn honours REGARDLESS of
         // persistence (shouldDespawnInPeaceful is never overridden in this mod). Remove once the culprit is known.
+        // Nov 22 - ONLY FOR A QUEEN THAT HAS LIVED IN THE WORLD. Other mods build a throwaway copy of every entity
+        // type to inspect it and discard it at once (Abyssia does this at server start to find sea animals), which
+        // printed this warning and a full stack for all eight queens and empresses on every boot. Such a copy is
+        // never added to a level, so it has never ticked: tickCount is still 0. A real queen has ticked.
         if (
             !level().isClientSide
                 && !isRemoved()
+                && tickCount > 0
                 && getType().is(AlienEntityTypeTags.QUEENS)
         ) {
             if (removalReason == RemovalReason.UNLOADED_TO_CHUNK || removalReason == RemovalReason.CHANGED_DIMENSION) {
@@ -2581,7 +2586,27 @@ public abstract class Alien extends Monster implements DataUser {
         }
     }
 
+    private static final ResourceLocation netherBuff = com.alien.Alien.MOD.resources().createLocation("nether_buff");
+
+    /**
+     * Nov 30 - which settings this alien's bonuses were last worked out from. The bonuses are only looked at again when
+     * the strain settings or this mob's MOB STATS change, so the per-tick cost stays one comparison.
+     */
+    private int bonusGeneration = Integer.MIN_VALUE;
+
     private void applyVariantBuffs() {
+        // Nov 30 - SERVER ONLY. The percentages now come from a config file (the settings screen's STRAINS page), and
+        // a client joined to a server holds its own copy, not the server's. Health, armor and the rest reach the
+        // client through vanilla's attribute sync, so nothing on the client needs to work them out.
+        if (level().isClientSide()) {
+            return;
+        }
+
+        var generation = com.alien.common.config.AlienStrainConfig.generation() * 31 + com.blib.api.common.settings.v1.MobStats
+            .generation();
+        var refresh = generation != bonusGeneration;
+        bonusGeneration = generation;
+
         // PREDALIEN, and deliberately NOT part of the strain chain below - it is a CASTE buff, not a strain one, so it
         // stacks with whichever strain the predalien happens to be.
         //
@@ -2590,26 +2615,20 @@ public abstract class Alien extends Monster implements DataUser {
         // computed as baseValue * percentage and added with ADD_VALUE, so they SUM against the base rather than
         // compounding. On a 40-health base: +50% is +20, +20% irradiated is +8, and 40 + 20 + 8 = 68 = 1.7x exactly.
         // Aberrant instead subtracts 8, giving 52 = 1.3x.
+        //
+        // Nov 30 - the percentages are the STRAINS settings (defaults are the numbers above), and they are worked out
+        // from the base WITH the MOB STATS change counted in, so a strain's bonus follows the stat set there.
         if (getType().is(AlienEntityTypeTags.PREDALIENS)) {
-            var percentage = 0.5;
-            applyBuff(Attributes.MAX_HEALTH, percentage, predalienBuff);
-            applyBuff(Attributes.ATTACK_DAMAGE, percentage, predalienBuff);
-            applyBuff(Attributes.ARMOR, percentage, predalienBuff);
-            applyBuff(Attributes.ARMOR_TOUGHNESS, percentage, predalienBuff);
+            applyBuffs(com.alien.common.config.AlienStrainConfig.predalien(), predalienBuff, refresh);
         }
 
         if (isAberrant()) {
-            var percentage = -0.2;
-            applyBuff(Attributes.MAX_HEALTH, percentage, aberrantDebuff);
-            applyBuff(Attributes.ATTACK_DAMAGE, percentage, aberrantDebuff);
-            applyBuff(Attributes.ARMOR, percentage, aberrantDebuff);
-            applyBuff(Attributes.ARMOR_TOUGHNESS, percentage, aberrantDebuff);
+            applyBuffs(com.alien.common.config.AlienStrainConfig.aberrant(), aberrantDebuff, refresh);
         } else if (isIrradiated()) {
-            var percentage = 0.2;
-            applyBuff(Attributes.MAX_HEALTH, percentage, irradiatedBuff);
-            applyBuff(Attributes.ATTACK_DAMAGE, percentage, irradiatedBuff);
-            applyBuff(Attributes.ARMOR, percentage, irradiatedBuff);
-            applyBuff(Attributes.ARMOR_TOUGHNESS, percentage, irradiatedBuff);
+            applyBuffs(com.alien.common.config.AlienStrainConfig.irradiated(), irradiatedBuff, refresh);
+        } else if (isNetherAfflicted()) {
+            // Nov 30 - nether had no bonus; it now has a setting, 0 by default, which adds nothing.
+            applyBuffs(com.alien.common.config.AlienStrainConfig.nether(), netherBuff, refresh);
         }
 
         // EMPRESS: a third, independent axis. Strain is what you ARE and caste is what you GREW INTO; this is who
@@ -2621,13 +2640,9 @@ public abstract class Alien extends Monster implements DataUser {
         // dies, she is exiled, the hive leaves her lineage, or the alien simply walks off her territory. The
         // enclosing applyDynamicAttributes rescales current health proportionally in BOTH directions, so losing it
         // wounds rather than kills.
-        if (!level().isClientSide && (tickCount + getId()) % EMPRESS_BUFF_RECHECK_TICKS == 0) {
+        if ((tickCount + getId()) % EMPRESS_BUFF_RECHECK_TICKS == 0) {
             if (isUnderEmpressInfluence()) {
-                var percentage = 0.3;
-                applyBuff(Attributes.MAX_HEALTH, percentage, empressBuff);
-                applyBuff(Attributes.ATTACK_DAMAGE, percentage, empressBuff);
-                applyBuff(Attributes.ARMOR, percentage, empressBuff);
-                applyBuff(Attributes.ARMOR_TOUGHNESS, percentage, empressBuff);
+                applyBuffs(com.alien.common.config.AlienStrainConfig.empress(), empressBuff, true);
             } else {
                 removeBuff(Attributes.MAX_HEALTH, empressBuff);
                 removeBuff(Attributes.ATTACK_DAMAGE, empressBuff);
@@ -2637,15 +2652,45 @@ public abstract class Alien extends Monster implements DataUser {
         }
     }
 
-    private void applyBuff(Holder<Attribute> attribute, double percentage, ResourceLocation resourceLocation) {
+    private void applyBuffs(double percentage, ResourceLocation resourceLocation, boolean refresh) {
+        applyBuff(Attributes.MAX_HEALTH, percentage, resourceLocation, refresh);
+        applyBuff(Attributes.ATTACK_DAMAGE, percentage, resourceLocation, refresh);
+        applyBuff(Attributes.ARMOR, percentage, resourceLocation, refresh);
+        applyBuff(Attributes.ARMOR_TOUGHNESS, percentage, resourceLocation, refresh);
+    }
+
+    /**
+     * Adds a bonus as a share of the base. Nov 30 - with {@code refresh} it is also checked against the settings: a
+     * changed percentage replaces the modifier, and 0% takes it off.
+     */
+    private void applyBuff(Holder<Attribute> attribute, double percentage, ResourceLocation resourceLocation, boolean refresh) {
         var instance = getAttributes().getInstance(attribute);
 
-        if (instance == null || instance.hasModifier(resourceLocation)) {
+        if (instance == null) {
             return;
         }
 
-        var modifier = new AttributeModifier(resourceLocation, instance.getBaseValue() * percentage, AttributeModifier.Operation.ADD_VALUE);
-        instance.addPermanentModifier(modifier);
+        var existing = instance.getModifier(resourceLocation);
+
+        if (existing != null && !refresh) {
+            return;
+        }
+
+        if (percentage == 0.0) {
+            if (existing != null) {
+                instance.removeModifier(resourceLocation);
+            }
+
+            return;
+        }
+
+        var amount = com.blib.api.common.settings.v1.MobStats.effectiveBase(this, attribute) * percentage;
+
+        if (existing != null && Math.abs(existing.amount() - amount) < 1.0E-6) {
+            return;
+        }
+
+        instance.addOrReplacePermanentModifier(new AttributeModifier(resourceLocation, amount, AttributeModifier.Operation.ADD_VALUE));
     }
 
     /**

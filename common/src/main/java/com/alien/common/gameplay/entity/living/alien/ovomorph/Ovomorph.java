@@ -713,12 +713,27 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             return super.mobInteract(player, interactionHand);
         }
 
+        // TEMPORARY Nov 22 diagnostic - see EggCarryDiag.
+        EggCarryDiag.onMobInteract(this, player, interactionHand);
+
         // Nov 11 fix - a tester could not put a carried egg down. Picking up needs an empty main hand, but nothing
         // stops a
         // carrier changing hotbar slots afterwards, and putting down ALSO required an empty hand - so one scroll or
         // number key onto an item left the egg stuck in their arms, with no message. Putting down now takes crouch +
         // right-click on the egg in your arms, whatever is in your hand.
+        // Nov 22 - one press, one action: swallow the repeats of a held right-click just after a pickup or a put-down
+        // (see carryToggledAt). Only the crouch gestures; a plain click still goes through to the block behind.
+        if (interactionHand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && isInCarryTogglePause()) {
+            EggCarryDiag.log(
+                "SERVER click ignored: {} clicked {} within a second of the last pick-up or put-down",
+                EggCarryDiag.name(player),
+                EggCarryDiag.name(this)
+            );
+            return InteractionResult.SUCCESS;
+        }
+
         if (interactionHand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && getVehicle() == player) {
+            EggCarryDiag.log("SERVER put-down by crouch-click on the egg: {}", EggCarryDiag.name(player));
             EggCarrying.putDown(player, this);
             return InteractionResult.SUCCESS;
         }
@@ -754,9 +769,17 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             // laid on resin, placed by a hive), and a refused pickup said nothing. Now it says why.
             var reason = EggCarrying.whyNot(player, this);
             if (reason != null) {
+                EggCarryDiag.log(
+                    "SERVER pick-up refused: {} egg={} reason=\"{}\"",
+                    EggCarryDiag.name(player),
+                    EggCarryDiag.name(this),
+                    reason.getString()
+                );
                 player.displayClientMessage(reason, true);
                 return InteractionResult.SUCCESS;
             }
+
+            EggCarryDiag.log("SERVER pick-up refused with NO reason given: {} egg={}", EggCarryDiag.name(player), EggCarryDiag.name(this));
         }
 
         // Nov 10 - carrying: a plain (not crouching) right-click on the egg in your arms goes through it, to the block
@@ -846,6 +869,46 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
 
     private static final float WALK_PER_BLOCK = 0.6F;
 
+    /**
+     * Nov 22 BUG FIX - "they can't put down eggs when they pick them up". Minecraft repeats a HELD right-click every 4
+     * ticks (Minecraft.rightClickDelay, read from the 1.21.1 source). Putting an egg down places it on the block the
+     * carrier is looking at, so the crosshair is on it again - and with an EMPTY hand the very next repeat, a fifth of
+     * a second later, satisfied the pickup rule and lifted it straight back up. Anyone who held the button a moment too
+     * long saw the egg hop back into their arms. (With an item in hand it could not happen, because pickup needs an
+     * empty hand - which is why it looked random.) The same repeat also put a freshly picked up egg straight down.
+     * <p>
+     * Now a pickup or a put-down is followed by a short pause in which further crouch-clicks on this egg do nothing, so
+     * one press is one action however long the button is held. Not saved: it only matters for a second.
+     */
+    private long carryToggledAt = Long.MIN_VALUE;
+
+    /** A little over a second: long enough to release the button, short enough not to be felt. */
+    private static final long CARRY_TOGGLE_PAUSE_TICKS = 25L;
+
+    /**
+     * 🚨 Nov 23 BUG FIX, found by the EGG-DIAG log on the live server: an egg picked up again within 3 seconds of being
+     * put down fell straight back out of the carrier's arms on the next tick ("egg left the arms" with no put-down,
+     * four times in one session, each 2-3 s after a put-down).
+     * <p>
+     * Vanilla gives every entity that leaves a vehicle a 60-tick boarding cooldown (Entity.removePassenger sets
+     * boardingCooldown = 60) and Entity.canRide answers false while it runs - both read from the 1.21.1 bytecode. A
+     * forced startRiding ignores canRide, so the pickup itself worked; but Alien.tick re-checks canRide for every
+     * riding alien EVERY tick and dismounts it when the answer is no. The egg mounted, and was thrown off one tick
+     * later. Clearing the cooldown as she is lifted is all it needs.
+     */
+    public void clearBoardingCooldown() {
+        this.boardingCooldown = 0;
+    }
+
+    /** Called by EggCarrying when this egg has just been picked up or put down. */
+    public void markCarryToggled() {
+        carryToggledAt = level().getGameTime();
+    }
+
+    public boolean isInCarryTogglePause() {
+        return carryToggledAt != Long.MIN_VALUE && level().getGameTime() - carryToggledAt < CARRY_TOGGLE_PAUSE_TICKS;
+    }
+
     /** Carried in a player's arms: held in front of them, and every whole block they walk is a roll to open. */
     @Override
     public void rideTick() {
@@ -883,6 +946,14 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     public void removeVehicle() {
         if (getVehicle() instanceof Player player) {
             EggCarrying.removeSlow(player);
+            if (!level().isClientSide) {
+                EggCarryDiag.log(
+                    "SERVER egg left the arms of {}: egg={} at {}",
+                    EggCarryDiag.name(player),
+                    EggCarryDiag.name(this),
+                    blockPosition().toShortString()
+                );
+            }
         }
 
         carryWalkFrom = -1.0F;

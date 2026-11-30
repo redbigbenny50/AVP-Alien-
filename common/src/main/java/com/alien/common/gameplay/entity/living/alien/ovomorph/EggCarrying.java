@@ -26,8 +26,10 @@ import org.jetbrains.annotations.Nullable;
  * opening) - the same eggs a hauler xenomorph may pick up.</li>
  * <li><b>Carried</b>: the egg rides you, held in front of you at chest height, facing the way you face. You move a
  * little slower and cannot use items or attack (the two {@code MixinItemStack/Player_EggCarrying} mixins).</li>
- * <li><b>Put down</b>: crouch and right-click the egg again with an empty hand - it goes on the block you are looking
- * at if there is room, otherwise at your feet. It is left behind if you die or log out (a passenger is let go).</li>
+ * <li><b>Put down</b> (Nov 22 - three ways, because the first proved unreliable on a live server): press your DROP key
+ * (it lets go of the egg instead of the item in your hand); or crouch and right-click any block, and it goes on that
+ * block; or crouch and right-click the egg itself. It is left behind if you die or log out (a passenger is let
+ * go).</li>
  * <li><b>The risk</b>: every block you walk, an egg that is not tied shut or frozen has a {@value #OPEN_CHANCE} chance
  * to open in your arms - the egg drops at your feet and its hugger goes straight onto you. Not if you already carry an
  * embryo, wear a helmet in {@code avp_alien:facehugger_resistant_helmets}, are in your post-escape grace, or are in
@@ -122,9 +124,23 @@ public final class EggCarrying {
     }
 
     public static void pickUp(Player player, Ovomorph egg) {
-        if (egg.startRiding(player, true)) {
+        // See Ovomorph.clearBoardingCooldown - without this an egg lifted within 3 s of being set down drops again.
+        egg.clearBoardingCooldown();
+        var mounted = egg.startRiding(player, true);
+        EggCarryDiag.log("SERVER PICKED UP={} player={} egg={}", mounted, EggCarryDiag.name(player), EggCarryDiag.name(egg));
+
+        if (mounted) {
+            egg.markCarryToggled();
             syncCarrier(player);
             applySlow(player);
+            // Nov 22 - nothing told a carrier how to let go, and it is not Carry On's gesture. The keybind component
+            // shows whatever key the player has bound to Drop.
+            player.displayClientMessage(
+                net.minecraft.network.chat.Component.literal("Press ")
+                    .append(net.minecraft.network.chat.Component.keybind("key.drop"))
+                    .append(net.minecraft.network.chat.Component.literal(" to put the egg down.")),
+                true
+            );
             egg.level().playSound(null, egg, SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.8F, 0.8F);
         }
     }
@@ -151,14 +167,42 @@ public final class EggCarrying {
         return player.level().getBlockState(hit.getBlockPos()).useWithoutItem(player.level(), player, hit);
     }
 
-    /** Puts it on the block the player looks at if there is room for it, otherwise at their feet. */
+    /** Puts it on the block the player looks at if there is room for it, otherwise a step in front of them. */
     public static void putDown(Player player, Ovomorph egg) {
-        var at = placeTarget(player, egg);
+        release(player, egg, placeTarget(player, egg));
+    }
 
+    /**
+     * 🚨 Nov 22 BUG FIX - a field report from the live server: a carrier "couldn't place it down, they have to relog to
+     * drop it", with or without an item in hand. The only way to put an egg down was to crouch and right-click THE EGG
+     * ITSELF, which needs two things outside this mod's control: the carrier's own client has to be able to aim at an
+     * entity riding them, and no other mod may cancel the entity right-click first (claim protection does exactly that,
+     * and an admin tool on the same gesture was found doing it too). When either fails the server never hears about it
+     * and the egg is stuck in their arms.
+     * <p>
+     * This puts the egg on the face of the block the carrier crouch-clicked - a block click always reaches the server,
+     * empty hand or not, and is hooked ahead of every protection event (MixinServerPlayerGameMode_EggCarryingPlace).
+     */
+    public static void putDownOn(Player player, Ovomorph egg, net.minecraft.world.phys.BlockHitResult hit) {
+        var spot = hit.getBlockPos().relative(hit.getDirection()).getBottomCenter();
+        var box = egg.getType().getDimensions().makeBoundingBox(spot);
+
+        release(player, egg, player.level().noCollision(egg, box) ? spot : placeTarget(player, egg));
+    }
+
+    private static void release(Player player, Ovomorph egg, Vec3 at) {
         egg.stopRiding();
+        egg.markCarryToggled();
         syncCarrier(player);
         egg.moveTo(at.x, at.y, at.z, player.getYRot() + 180.0F, 0.0F);
         egg.setDeltaMovement(Vec3.ZERO);
+        EggCarryDiag.log(
+            "SERVER PUT DOWN player={} egg={} at {} stillRiding={}",
+            EggCarryDiag.name(player),
+            EggCarryDiag.name(egg),
+            egg.blockPosition().toShortString(),
+            egg.isPassenger()
+        );
         egg.level().playSound(null, egg, SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.8F, 1.1F);
     }
 
@@ -175,6 +219,15 @@ public final class EggCarrying {
             if (player.level().noCollision(egg, box)) {
                 return spot;
             }
+        }
+
+        // Nov 22 - nothing in reach to set it on. It used to land on the carrier's own position, inside them, where
+        // it looked as if nothing had happened. A step in front of them instead, when that is free.
+        var yaw = Math.toRadians(player.getYRot());
+        var ahead = new Vec3(player.getX() - Math.sin(yaw), player.getY(), player.getZ() + Math.cos(yaw));
+
+        if (player.level().noCollision(egg, egg.getType().getDimensions().makeBoundingBox(ahead))) {
+            return ahead;
         }
 
         return player.position();
@@ -239,6 +292,7 @@ public final class EggCarrying {
             return;
         }
 
+        EggCarryDiag.log("SERVER egg OPENED in the arms of {}: egg={}", EggCarryDiag.name(player), EggCarryDiag.name(egg));
         egg.stopRiding();
         syncCarrier(player);
         egg.moveTo(player.getX(), player.getY(), player.getZ(), egg.getYRot(), 0.0F);

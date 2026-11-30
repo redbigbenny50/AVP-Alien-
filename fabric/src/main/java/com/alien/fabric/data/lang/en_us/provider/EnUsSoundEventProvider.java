@@ -30,6 +30,8 @@ public class EnUsSoundEventProvider {
 
         addSound(builder, AlienSoundEvents.ENTITY_QUEEN_ARM_ATTACK, "Queen attacks");
         addSound(builder, AlienSoundEvents.ENTITY_QUEEN_BACK_HAND_ATTACK, "Queen back hand attacks");
+        addSound(builder, AlienSoundEvents.ENTITY_QUEEN_CHAIN_STRUGGLE_1, "Queen strains at her chains");
+        addSound(builder, AlienSoundEvents.ENTITY_QUEEN_CHAIN_STRUGGLE_2, "Queen strains at her chains");
         addSound(builder, AlienSoundEvents.ENTITY_QUEEN_RAM_ATTACK, "Queen ram attacks");
         addSound(builder, AlienSoundEvents.ENTITY_HARBINGER_ROAR_3, "Harbinger roars");
         addSound(builder, AlienSoundEvents.ENTITY_QUEEN_SCREAM, "Queen screams");

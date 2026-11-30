@@ -77,7 +77,7 @@ public class CaptureChainItem extends Item {
             if (anchor.hasChain()) {
                 // Oct 22 - it comes back as the metal it went on as.
                 var anchorMetal = anchor.getChainMetal();
-                anchor.release();
+                anchor.release("player " + player.getGameProfile().getName() + " took the chain off with a capture chain in hand");
                 Block.popResource(serverLevel, pos, com.alien.common.gameplay.capture.CaptureChainMetal.stack(anchorMetal));
                 return InteractionResult.CONSUME;
             }

@@ -1,0 +1,14 @@
+{
+  "color": "#9C9A08",
+  "dried": "#3B3A0B",
+  "amount": 1.0,
+  "acid": true,
+  "particle": "avp_alien:acid",
+  "dry_seconds": 60,
+  "entities": [
+    "#avp_alien:normal_aliens",
+    "#avp_alien:aberrant_aliens",
+    "avp_alien:ovipositor",
+    "avp_alien:empress_ovipositor"
+  ]
+}

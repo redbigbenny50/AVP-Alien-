@@ -116,7 +116,10 @@ public final class VentDefenseTask {
      * ⚠ CLEARED THE MOMENT A DEFENDER SPAWNS, so a hive whose mouth is briefly buried loses nothing.
      * </p>
      */
-    private static final Map<HiveLocation, Long> FAILED_TO_FIELD_SINCE = new java.util.concurrent.ConcurrentHashMap<>();
+    // Nov 26 - weak like every other per-hive map in this class. This one alone was a ConcurrentHashMap, so a hive that
+    // died while its entry was set stayed in memory - with all its claims and structure - for the life of the server.
+    private static final Map<HiveLocation, Long> FAILED_TO_FIELD_SINCE =
+        java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     /** True when this hive has been unable to field a single defender for at least {@code ticks}. */
     public static boolean hasFailedToFieldSince(HiveLocation location, long now, long ticks) {
@@ -605,6 +608,13 @@ public final class VentDefenseTask {
                 continue; // no duct mouth near this intruder - the loaded defenders will have to walk
             }
 
+            // Nov 26 - only the nearest vents, and only those at the intruder's depth when there are any. The list is
+            // sorted nearest first, but defenders were then dealt round-robin across EVERY vent within three chunks -
+            // so with a player deep in the hive, most of a wave came out of surface vents 90 blocks overhead, could not
+            // get down, were banked 30 seconds later and the next wave repeated it (live log: 43 waves, 23 bankings in
+            // one fight).
+            vents = nearestUsableVents(vents, intruder.blockPosition());
+
             int ventIndex = 0;
             int elitesSent = 0; // the guard answers, but does not empty itself for one intruder
             for (int i = 0; i < need; i++) {
@@ -704,6 +714,33 @@ public final class VentDefenseTask {
     }
 
     /** How many intruders the emergence line names before it says "and N more". */
+    /** Vents within this many blocks of the intruder's height count as being at its depth. */
+    private static final int VENT_SAME_DEPTH_BLOCKS = 16;
+
+    /** A wave is dealt across at most this many of the nearest vents. */
+    private static final int VENTS_PER_WAVE = 3;
+
+    /** {@code vents} is sorted nearest first; keeps the nearest few, preferring those at the intruder's depth. */
+    private static List<BlockPos> nearestUsableVents(List<BlockPos> vents, BlockPos intruderPos) {
+        var sameDepth = new java.util.ArrayList<BlockPos>(VENTS_PER_WAVE);
+
+        for (var vent : vents) {
+            if (Math.abs(vent.getY() - intruderPos.getY()) <= VENT_SAME_DEPTH_BLOCKS) {
+                sameDepth.add(vent);
+
+                if (sameDepth.size() == VENTS_PER_WAVE) {
+                    break;
+                }
+            }
+        }
+
+        if (!sameDepth.isEmpty()) {
+            return sameDepth;
+        }
+
+        return vents.subList(0, Math.min(VENTS_PER_WAVE, vents.size()));
+    }
+
     private static final int INTRUDERS_NAMED_IN_LOG = 3;
 
     /** {@return the intruders as "type at x, y, z", the first few} For the log only. */

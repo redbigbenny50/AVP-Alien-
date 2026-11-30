@@ -75,7 +75,21 @@ public final class EggHaulDispatch {
         return chunks;
     }
 
+    /**
+     * Nov 26 - no hauling while the hive is fighting. A worker given an egg drops it the moment it picks an attack
+     * target (EggPickupManager.tick), so during a fight every pass handed the same eggs to new workers and paid up to
+     * nine path probes for it: the live log shows a dispatch line every one to three seconds for 25 minutes of one
+     * fight, the waiting count never going down. The eggs keep; hauling resumes 10 seconds after the last blow.
+     */
+    private static final long COMBAT_QUIET_TICKS = 200L;
+
     public static void run(ServerLevel level, HiveLocation location) {
+        var lastCombat = location.lastCombatDamageTick();
+
+        if (lastCombat > 0L && level.getGameTime() - lastCombat < COMBAT_QUIET_TICKS) {
+            return;
+        }
+
         var structureChunks = haulSourceChunks(location);
 
         if (structureChunks.isEmpty()) {
@@ -135,10 +149,6 @@ public final class EggHaulDispatch {
         // carriers at x=-122 and x=104 and six ovomorphs recovered as stranded. One hash lookup per egg puts the
         // sweep back on the actual footprint.
         waiting.removeIf(ovomorph -> !structureChunks.contains(new ChunkPos(ovomorph.blockPosition())));
-
-        if (waiting.isEmpty()) {
-            return;
-        }
 
         if (waiting.isEmpty()) {
             return;

@@ -100,6 +100,9 @@ public class MixinBlockBehaviour_HiveBreachFlag {
         var location = HiveLocationRegistry.INSTANCE.getByChunk(serverLevel.dimension(), new ChunkPos(blockPos));
 
         if (location != null && location.isAlive()) {
+            // Nov 24 - when it was broken, so a hole made after the hive came back is never repaired instantly.
+            com.alien.common.gameplay.hive.structure.HiveRepairRules.noteBroken(location, blockPos, serverLevel.getGameTime());
+
             // Pass the state that was broken: the repair puts back exactly what was there, with no template lookup.
             location.flagBreachAt(blockPos, blockState);
         }

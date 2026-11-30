@@ -69,6 +69,16 @@ public class EnglishLanguageProvider extends FabricLanguageProvider {
         builder.add("death.attack.ravager_special", "%1$s was eviscerated");
         builder.add("death.attack.ravager_special.player", "%1$s was eviscerated by %2$s");
         builder.add("death.attack.smothering", "%1$s was smothered to death");
+        // Nov 26 - names and death lines that were missing and showed as raw keys.
+        builder.add("entity.avp_alien.acid_spit", "Acid Spit");
+        builder.add("effect.avp_alien.stunned", "Stunned");
+        builder.add("death.attack.acid_spit", "%1$s was melted by %2$s's acid spit");
+        builder.add("death.attack.acid_spit.item", "%1$s was melted by %2$s using %3$s");
+        builder.add("death.attack.acid_spit.player", "%1$s was melted by acid spit while fighting %2$s");
+        builder.add("death.attack.acid.player", "%1$s vaporized in acid while fighting %2$s");
+        builder.add("death.attack.chestbursting.player", "%1$s gave birth while fighting %2$s");
+        builder.add("death.attack.radiation_sickness.player", "%1$s was welcomed to the wasteland while fighting %2$s");
+        builder.add("death.attack.smothering.player", "%1$s was smothered to death while fighting %2$s");
 
         // Effects
         builder.add(AlienMobEffects.getBloodLossHolder().value(), "Blood Loss");
