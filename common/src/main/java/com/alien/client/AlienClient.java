@@ -444,22 +444,22 @@ public class AlienClient {
         MOD.registries().registerGeoBoneItemRendererFromAsset(holder, AlienResources.location(configPath));
     }
 
-    private static void registerBlockEntityRenderers() {
-        // [stated] Oct 23 - the resin and chitin signs, drawn by vanilla's own sign renderers under our two types.
-        MOD.registries()
-            .registerBlockEntityRenderer(
-                com.alien.common.registry.init.AlienSigns.SIGN_BLOCK_ENTITY,
-                net.minecraft.client.renderer.blockentity.SignRenderer::new
-            );
-        MOD.registries()
-            .registerBlockEntityRenderer(
-                com.alien.common.registry.init.AlienSigns.HANGING_SIGN_BLOCK_ENTITY,
-                net.minecraft.client.renderer.blockentity.HangingSignRenderer::new
-            );
-        // ⚠ The sign texture sheet's lookup tables are filled once, from WoodType.values(), the first time vanilla's
-        // Sheets class loads. Our sign types register during mod setup, which is normally earlier - but if anything
-        // touched Sheets first, ours would have no texture and the renderer would fail on them. Filled in here if
-        // missing; a no-op when they are already there.
+    /**
+     * Nov 30 - fills in the sign texture lookups for our sign types, if vanilla's sign sheet didn't already pick them
+     * up.
+     * <p>
+     * Called when the sign renderers are first made, during the resource load, never while mods are still starting.
+     * Touching the sign sheet during startup made it load too early ("Sheets loaded too early" in the log), which can
+     * leave other mods' banner, pot and sign patterns without their textures. A no-op once done, and a no-op for any
+     * type vanilla already has.
+     */
+    private static void fillSignMaterials() {
+        if (signMaterialsFilled) {
+            return;
+        }
+
+        signMaterialsFilled = true;
+
         for (var set : com.alien.common.registry.init.AlienSigns.all()) {
             var woodType = set.woodType();
             net.minecraft.client.renderer.Sheets.SIGN_MATERIALS.putIfAbsent(
@@ -477,6 +477,28 @@ public class AlienClient {
                 )
             );
         }
+    }
+
+    private static boolean signMaterialsFilled;
+
+    private static void registerBlockEntityRenderers() {
+        // [stated] Oct 23 - the resin and chitin signs, drawn by vanilla's own sign renderers under our two types.
+        MOD.registries()
+            .registerBlockEntityRenderer(
+                com.alien.common.registry.init.AlienSigns.SIGN_BLOCK_ENTITY,
+                context -> {
+                    fillSignMaterials();
+                    return new net.minecraft.client.renderer.blockentity.SignRenderer(context);
+                }
+            );
+        MOD.registries()
+            .registerBlockEntityRenderer(
+                com.alien.common.registry.init.AlienSigns.HANGING_SIGN_BLOCK_ENTITY,
+                context -> {
+                    fillSignMaterials();
+                    return new net.minecraft.client.renderer.blockentity.HangingSignRenderer(context);
+                }
+            );
 
         // ⚠ ONE registration for all four strains - they share a block entity type, and the renderer picks the
         // texture off whichever block it finds itself in.

@@ -33,6 +33,16 @@ import com.just.ai.goap.plan.ReplanPolicies;
 
 public class XenomorphGOAP {
 
+    /**
+     * Nov 30 - {@code has_attack_target} for the egg-laying graph only: whether the mob already has a live target.
+     * Reads, never sets, so it can't hand a queen bound to her ovipositor a fight.
+     */
+    private static final com.just.ai.goap.sensor.Sensor.Mono<Xenomorph, Boolean> EGG_LAYER_HAS_ATTACK_TARGET =
+        com.just.ai.goap.sensor.Sensors.map(
+            com.blib.api.common.goap.v1.GOAPSensors.HAS_ATTACK_TARGET.key(),
+            xenomorph -> xenomorph.getTarget() != null && xenomorph.getTarget().isAlive()
+        );
+
     public static <T extends Xenomorph> Graph.Builder<T> applyBaseGraph(Graph.Builder<T> graphBuilder) {
         return graphBuilder
             .apply(XenomorphGOAP::addSensorsPackage)
@@ -74,9 +84,13 @@ public class XenomorphGOAP {
             // attack target, which is exactly what the narrow graph exists to prevent.
             // </p>
             // <p>
-            // The cost of leaving it out is a "no sensor exists for key 'sensed:has_attack_target'" WARNING when a
-            // stale plan from the wide graph is evaluated against this one. A warning is not a crash. Leave it.
+            // Nov 30 - ⭐ SO THE KEY IS ANSWERED BY A SENSOR OF ITS OWN instead: EGG_LAYER_HAS_ATTACK_TARGET below has
+            // no
+            // upstream chain and NO side effect - it only reads the target the mob already has, and never sets one. It
+            // stops the "no sensor exists for key 'sensed:has_attack_target'" warning without giving a bound queen a
+            // target. The composed GOAPSensors.HAS_ATTACK_TARGET is still never added here.
             // </p>
+            .addSensor(EGG_LAYER_HAS_ATTACK_TARGET)
             .addSensor(IdleSensors.IS_BORED)
             .addSensor(com.alien.common.gameplay.entity.living.alien.xenomorph.ai.anchor_break.AnchorBreakSensors.HAS_TARGET_ANCHOR);
     }

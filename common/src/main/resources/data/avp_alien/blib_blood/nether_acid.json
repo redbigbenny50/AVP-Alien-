@@ -5,6 +5,7 @@
   "acid": true,
   "particle": "avp_alien:blue_acid",
   "dry_seconds": 60,
+  "damage_look": "cracks",
   "entities": [
     "#avp_alien:nether_aliens"
   ]
