@@ -41,7 +41,11 @@ public class EggPickupManager implements GameEventListener.Provider<EggPickupReq
         this.unreachableEggUntil = xenomorph.level().getGameTime() + UNREACHABLE_EGG_COOLDOWN_TICKS;
     }
 
-    private boolean isRecentlyUnreachable(Ovomorph ovomorph) {
+    /**
+     * Dec 1 - public so the hive's relay (EggHaulDispatch) asks it too. It handed the egg straight back to the worker
+     * that had just failed to reach it, once a second, for minutes.
+     */
+    public boolean isRecentlyUnreachable(Ovomorph ovomorph) {
         return unreachableEgg != null
             && xenomorph.level().getGameTime() < unreachableEggUntil
             && unreachableEgg.equals(ovomorph.getUUID());

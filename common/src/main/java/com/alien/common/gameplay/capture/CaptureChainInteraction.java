@@ -45,6 +45,19 @@ public final class CaptureChainInteraction {
                 net.minecraft.world.level.block.Block.popResource(serverLevel, mob.blockPosition(), CaptureChainMetal.stack(linkMetal));
                 return InteractionResult.SUCCESS;
             }
+            // Nov 30 - BLib's shared capture rules ([stated] only the shackles catch a yautja: the chain says "This
+            // binding is too weak", unless the yautja is shackled or frozen solid) before this mob is taken hold of or
+            // chained. Letting go of your own hold is never stopped. The reason shows above the hotbar.
+            if (
+                !CaptureHoldManager.isHeldBy(mob, player)
+                    && !com.blib.api.common.capture.v1.CaptureRules.allow(
+                        player,
+                        mob,
+                        com.blib.api.common.capture.v1.CaptureRules.TOOL_CAPTURE_CHAIN
+                    )
+            ) {
+                return InteractionResult.CONSUME;
+            }
             // Already holding a different mob: chain the two together, consuming one capture chain.
             Mob heldOther = CaptureHoldManager.heldBy(serverLevel, player);
             if (

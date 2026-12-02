@@ -65,6 +65,12 @@ public class ResinFacadeBlock extends FacadeBlock {
         return canDisguiseAs(disguise) && disguise.is(AlienBlockTags.RESIN);
     }
 
+    /** [stated] Dec 1: only plastic facades go over other mods' pipes and cables; resin stays hive building. */
+    @Override
+    public boolean coversOtherModsPipes() {
+        return false;
+    }
+
     /** The strain, or null for a neutral facade. */
     public @Nullable AlienVariant getVariant() {
         return variant;

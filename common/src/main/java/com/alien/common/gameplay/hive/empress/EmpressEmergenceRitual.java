@@ -148,6 +148,15 @@ public final class EmpressEmergenceRitual {
 
         var founderId = location.founderId();
         if (founderId != null && serverLevel.getEntity(founderId) == null) {
+            // ⚠ A LOADED CLAIM IS NOT A LOADED QUEEN. The loaded tick runs when ANY claimed chunk exists in memory,
+            // and border/lazy chunks hold no entities - so a seat at the edge of a forceloaded or spawn area never
+            // ticked her in, the wait ran out in 10 s, and the crown was released and re-elected every 10 s forever
+            // (seen live on the server). Only count the wait while her seat's chunk actually has entities loaded.
+            var seatChunk = net.minecraft.world.level.ChunkPos.asLong(location.centerPos());
+            if (!serverLevel.areEntitiesLoaded(seatChunk)) {
+                materializeWaits.remove(lineageFactionId);
+                return;
+            }
             // Chunks are loaded but she has not ticked in yet. Waiting is correct - releasing immediately would
             // thrash the election every time a player walked into the seat hive - but the wait is BOUNDED, so a seat
             // whose queen is genuinely gone eventually surrenders the crown instead of holding it forever.

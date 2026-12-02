@@ -74,6 +74,9 @@ public class Alien {
     }
 
     private static void runInitialization() {
+        // Nov 30 - the capture chain as one of BLib's shared holds (a thawing yautja over 15% breaks out of it).
+        com.alien.common.gameplay.capture.CaptureChainBinding.register();
+
         // No dependencies.
         AlienBlocks.initialize();
         AlienChitinBlocks.initialize();

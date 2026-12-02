@@ -83,6 +83,23 @@ public final class EggHaulDispatch {
      */
     private static final long COMBAT_QUIET_TICKS = 200L;
 
+    /**
+     * Dec 1 - 🚨 THE RELAY LOOP. [tester log] "dispatched 1 hauler(s) to 1 waiting egg(s) out of earshot" once a second
+     * for minutes on end: one egg, handed out, the hand-off undone (the worker could not reach it, or dropped it), and
+     * handed out again on the very next pass - each time paying path probes and a full pickup search. An egg this relay
+     * has handed out is now left for {@link #RELAY_BACKOFF_TICKS} before it is handed out again. The egg's own pickup
+     * call (the 16-block broadcast) is unaffected, so a worker that comes near still answers it at once.
+     */
+    private static final long RELAY_BACKOFF_TICKS = 200L;
+
+    /** When this relay last handed each egg out. Weak, so an egg that dies or unloads takes its entry with it. */
+    private static final java.util.Map<Ovomorph, Long> RELAYED = new java.util.WeakHashMap<>();
+
+    private static boolean recentlyRelayed(ServerLevel level, Ovomorph egg) {
+        var at = RELAYED.get(egg);
+        return at != null && level.getGameTime() - at < RELAY_BACKOFF_TICKS && level.getGameTime() >= at;
+    }
+
     public static void run(ServerLevel level, HiveLocation location) {
         var lastCombat = location.lastCombatDamageTick();
 
@@ -141,6 +158,7 @@ public final class EggHaulDispatch {
                 && !ovomorph.isRooted.get()
                 && !ovomorph.pickupRequestAcknowledged
                 && ovomorph.canBePickedUp()
+                && !recentlyRelayed(level, ovomorph)
         );
 
         // ⚠ THE BOX IS A HULL, SO FILTER BACK DOWN TO THE HIVE. min/max over the structure chunks is a rectangle, and
@@ -206,6 +224,13 @@ public final class EggHaulDispatch {
                 if (probes >= MAX_PATH_PROBES_PER_EGG) {
                     break;
                 }
+
+                // Dec 1 - not a worker that has just failed to reach this very egg (EggPickupManager marks it for
+                // 10 seconds). Skipped before the path probe, so it costs nothing.
+                if (((EggCarrier) worker).getEggPickupManager().isRecentlyUnreachable(egg)) {
+                    continue;
+                }
+
                 probes++;
                 // Oct 2 - through a duct OR on foot. Walking-only left eggs across a hallway unassigned forever.
                 if (com.alien.common.gameplay.hive.vent.DuctRouting.canReach(worker, egg.blockPosition(), false)) {
@@ -220,6 +245,7 @@ public final class EggHaulDispatch {
 
             // setTargetOvomorph marks the egg acknowledged, so it stops broadcasting and no second worker claims it.
             ((EggCarrier) best).getEggPickupManager().setTargetOvomorph(egg);
+            RELAYED.put(egg, level.getGameTime());
             free.remove(best);
             assigned++;
         }
