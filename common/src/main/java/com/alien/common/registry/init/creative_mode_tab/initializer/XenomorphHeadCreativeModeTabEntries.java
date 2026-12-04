@@ -93,6 +93,7 @@ final class XenomorphHeadCreativeModeTabEntries {
     );
 
     private static final List<String> IRRADIATED_HEAD_ITEMS_AFTER_PREDALIEN = List.of(
+        "irradiated_spitter_head",
         "irradiated_chrysalis_head",
         "irradiated_razor_claw_head",
         "irradiated_carrier_head",
