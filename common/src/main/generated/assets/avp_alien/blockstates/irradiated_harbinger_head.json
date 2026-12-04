@@ -1,7 +1,7 @@
 {
   "variants": {
     "": {
-      "model": "avp_alien:item/irradiated_harbinger_head"
+      "model": "avp_alien:block/irradiated_xenomorph_head"
     }
   }
 }

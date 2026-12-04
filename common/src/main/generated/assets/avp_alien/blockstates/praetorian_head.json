@@ -1,7 +1,7 @@
 {
   "variants": {
     "": {
-      "model": "avp_alien:item/praetorian_head"
+      "model": "avp_alien:block/xenomorph_head"
     }
   }
 }

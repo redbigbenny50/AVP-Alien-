@@ -1,6 +1,5 @@
 package com.alien.mixin;
 
-import com.alien.common.gameplay.entity.living.alien.ovomorph.EggCarryDiag;
 import com.alien.common.gameplay.entity.living.alien.ovomorph.EggCarrying;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
@@ -46,16 +45,6 @@ public abstract class MixinServerPlayerGameMode_EggCarryingPlace {
             return;
         }
 
-        // TEMPORARY Nov 22 diagnostic - see EggCarryDiag.
-        EggCarryDiag.log(
-            "SERVER block-click while carrying: player={} crouch={} block={} hand={} pause={}",
-            EggCarryDiag.name(player),
-            player.isShiftKeyDown(),
-            hitResult.getBlockPos().toShortString(),
-            EggCarryDiag.hand(player),
-            egg.isInCarryTogglePause()
-        );
-
         if (!player.isShiftKeyDown()) {
             return;
         }
@@ -65,24 +54,5 @@ public abstract class MixinServerPlayerGameMode_EggCarryingPlace {
         }
 
         cir.setReturnValue(InteractionResult.SUCCESS);
-    }
-
-    /** TEMPORARY Nov 22 diagnostic - a right-click at nothing while carrying. Changes nothing. */
-    @Inject(method = "useItem", at = @At("HEAD"))
-    private void avp_alien$eggDiagAirClick(
-        ServerPlayer player,
-        Level level,
-        ItemStack stack,
-        InteractionHand hand,
-        CallbackInfoReturnable<InteractionResult> cir
-    ) {
-        if (hand == InteractionHand.MAIN_HAND && EggCarrying.isCarrying(player)) {
-            EggCarryDiag.log(
-                "SERVER air-click while carrying: player={} crouch={} hand={}",
-                EggCarryDiag.name(player),
-                player.isShiftKeyDown(),
-                EggCarryDiag.hand(player)
-            );
-        }
     }
 }

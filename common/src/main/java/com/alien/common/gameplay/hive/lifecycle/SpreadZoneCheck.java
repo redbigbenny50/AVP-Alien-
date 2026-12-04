@@ -485,6 +485,13 @@ public final class SpreadZoneCheck {
     }
 
     private static boolean worldHasNoCover(net.minecraft.server.level.ServerLevel level, BlockPos around) {
+        // Dec 3 - A DIMENSION WITH A ROOF ALWAYS HAS COVER. A live log caught a queen standing ON the Nether's bedrock
+        // roof at y 128: the probe looked up from there, found open air to the build limit, and answered "no cover" -
+        // and the answer is cached per dimension, so every later Nether queen refused twice was waved through to found
+        // out in the open for the rest of the server run. The roof is the cover; there is nothing to probe.
+        if (level.dimensionType().hasCeiling()) {
+            return false;
+        }
         var cached = NO_COVER_BY_DIMENSION.get(level.dimension());
         if (cached != null) {
             return cached;

@@ -713,9 +713,6 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             return super.mobInteract(player, interactionHand);
         }
 
-        // TEMPORARY Nov 22 diagnostic - see EggCarryDiag.
-        EggCarryDiag.onMobInteract(this, player, interactionHand);
-
         // Nov 11 fix - a tester could not put a carried egg down. Picking up needs an empty main hand, but nothing
         // stops a
         // carrier changing hotbar slots afterwards, and putting down ALSO required an empty hand - so one scroll or
@@ -724,16 +721,10 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         // Nov 22 - one press, one action: swallow the repeats of a held right-click just after a pickup or a put-down
         // (see carryToggledAt). Only the crouch gestures; a plain click still goes through to the block behind.
         if (interactionHand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && isInCarryTogglePause()) {
-            EggCarryDiag.log(
-                "SERVER click ignored: {} clicked {} within a second of the last pick-up or put-down",
-                EggCarryDiag.name(player),
-                EggCarryDiag.name(this)
-            );
             return InteractionResult.SUCCESS;
         }
 
         if (interactionHand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && getVehicle() == player) {
-            EggCarryDiag.log("SERVER put-down by crouch-click on the egg: {}", EggCarryDiag.name(player));
             EggCarrying.putDown(player, this);
             return InteractionResult.SUCCESS;
         }
@@ -769,17 +760,10 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             // laid on resin, placed by a hive), and a refused pickup said nothing. Now it says why.
             var reason = EggCarrying.whyNot(player, this);
             if (reason != null) {
-                EggCarryDiag.log(
-                    "SERVER pick-up refused: {} egg={} reason=\"{}\"",
-                    EggCarryDiag.name(player),
-                    EggCarryDiag.name(this),
-                    reason.getString()
-                );
                 player.displayClientMessage(reason, true);
                 return InteractionResult.SUCCESS;
             }
 
-            EggCarryDiag.log("SERVER pick-up refused with NO reason given: {} egg={}", EggCarryDiag.name(player), EggCarryDiag.name(this));
         }
 
         // Nov 10 - carrying: a plain (not crouching) right-click on the egg in your arms goes through it, to the block
@@ -946,14 +930,6 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     public void removeVehicle() {
         if (getVehicle() instanceof Player player) {
             EggCarrying.removeSlow(player);
-            if (!level().isClientSide) {
-                EggCarryDiag.log(
-                    "SERVER egg left the arms of {}: egg={} at {}",
-                    EggCarryDiag.name(player),
-                    EggCarryDiag.name(this),
-                    blockPosition().toShortString()
-                );
-            }
         }
 
         carryWalkFrom = -1.0F;

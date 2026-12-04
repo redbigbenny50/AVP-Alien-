@@ -39,7 +39,6 @@
     "MixinPotionBrewingMix_UnwrapHolder",
     "MixinPotionBrewing_UnwrapHolder",
     "MixinProjectileUtil_AllowHittingVehicle",
-    "MixinServerGamePacketListenerImpl_EggCarryDiag",
     "MixinServerLevel_GatedEntitySpawnDeny",
     "MixinServerPlayerGameMode_EggCarryingPlace",
     "MixinServerPlayer_EggCarryingDrop",
@@ -52,7 +51,6 @@
   "client": [
     "client.MixinLocalPlayer_NoBlockingMovementPenalty",
     "client.MixinMinecraft_HostStruggle",
-    "client.MixinMinecraft_EggCarryDiag",
     "client.MixinMinecraft_WalkersShapes",
     "client.MixinMinecraft_ShieldAbility",
     "client.MixinClientLevel_ShieldBlockingProperty",

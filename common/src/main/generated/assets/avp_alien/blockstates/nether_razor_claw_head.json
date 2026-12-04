@@ -1,7 +1,7 @@
 {
   "variants": {
     "": {
-      "model": "avp_alien:item/nether_razor_claw_head"
+      "model": "avp_alien:block/nether_xenomorph_head"
     }
   }
 }

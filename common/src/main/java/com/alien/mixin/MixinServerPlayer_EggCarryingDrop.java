@@ -1,6 +1,5 @@
 package com.alien.mixin;
 
-import com.alien.common.gameplay.entity.living.alien.ovomorph.EggCarryDiag;
 import com.alien.common.gameplay.entity.living.alien.ovomorph.EggCarrying;
 import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -31,7 +30,6 @@ public abstract class MixinServerPlayer_EggCarryingDrop {
             return;
         }
 
-        EggCarryDiag.log("SERVER drop-key while carrying: {}", EggCarryDiag.name(player));
         EggCarrying.putDown(player, egg);
         player.containerMenu.sendAllDataToRemote();
         cir.setReturnValue(false);

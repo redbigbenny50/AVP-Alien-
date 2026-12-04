@@ -317,6 +317,10 @@ public final class XenomorphPlantedLimbs {
                     .stride(5.0f, 0.55f * k)
                     .stepHeight(0.25f * k)
                     .stepTicks(2.0f + slow, 6.0f + slow)
+                    // Dec 2 - in step with the walk or run clip, and eased in and out of each step: see the walking
+                    // legs below.
+                    .clipTimed()
+                    .smoothSteps()
                     .probe(1.2f, 1.0f)
                     .maxDistance(48.0)
                     .build()
@@ -341,6 +345,13 @@ public final class XenomorphPlantedLimbs {
                 .stride(5.0f, 0.55f * k)
                 .stepHeight(0.25f * k)
                 .stepTicks(2.0f + slow, 6.0f + slow)
+                // Dec 2 - [tester] "xeno legs also seem a little awkward with the planted feet setting like if they
+                // were learning to balance on their legs". The feet stepped whenever each fell far enough behind, out
+                // of time with the clip's body bob, hips and arms, and moved at one speed and stopped dead. Now a foot
+                // lifts when the walk or run clip lifts it, comes down when the clip's does, eases in and out of the
+                // step, and standing still tidies up only once (BLib AzPlantedFeet.Builder.clipTimed).
+                .clipTimed()
+                .smoothSteps()
                 // The ground really under each foot: from 1.2 blocks above where the clip has it - over the top of a
                 // full block it is about to step up on to - down to a block below (a step or a slab down).
                 .probe(1.2f, 1.0f)

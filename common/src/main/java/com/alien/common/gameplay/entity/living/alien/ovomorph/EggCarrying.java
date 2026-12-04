@@ -127,7 +127,6 @@ public final class EggCarrying {
         // See Ovomorph.clearBoardingCooldown - without this an egg lifted within 3 s of being set down drops again.
         egg.clearBoardingCooldown();
         var mounted = egg.startRiding(player, true);
-        EggCarryDiag.log("SERVER PICKED UP={} player={} egg={}", mounted, EggCarryDiag.name(player), EggCarryDiag.name(egg));
 
         if (mounted) {
             egg.markCarryToggled();
@@ -196,13 +195,6 @@ public final class EggCarrying {
         syncCarrier(player);
         egg.moveTo(at.x, at.y, at.z, player.getYRot() + 180.0F, 0.0F);
         egg.setDeltaMovement(Vec3.ZERO);
-        EggCarryDiag.log(
-            "SERVER PUT DOWN player={} egg={} at {} stillRiding={}",
-            EggCarryDiag.name(player),
-            EggCarryDiag.name(egg),
-            egg.blockPosition().toShortString(),
-            egg.isPassenger()
-        );
         egg.level().playSound(null, egg, SoundEvents.ARMOR_EQUIP_LEATHER.value(), SoundSource.PLAYERS, 0.8F, 1.1F);
     }
 
@@ -292,7 +284,6 @@ public final class EggCarrying {
             return;
         }
 
-        EggCarryDiag.log("SERVER egg OPENED in the arms of {}: egg={}", EggCarryDiag.name(player), EggCarryDiag.name(egg));
         egg.stopRiding();
         syncCarrier(player);
         egg.moveTo(player.getX(), player.getY(), player.getZ(), egg.getYRot(), 0.0F);
