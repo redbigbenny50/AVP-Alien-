@@ -77,7 +77,7 @@ public final class AlienInfoPages {
             "tracking_pda_7",
             new String[] { "tracking_pda" },
             "Tracking PDA",
-            "Right-click to list every queen you've tagged with a Tracker and where she is (shown in chat for now). Never used up."
+            "Right-click to open its screen: every queen you've tagged with a Tracker, where she is and which dimension she is in. Never used up."
         );
         page(
             "inhibitor_8",

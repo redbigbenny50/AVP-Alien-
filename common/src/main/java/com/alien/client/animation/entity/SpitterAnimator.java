@@ -321,9 +321,11 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
             if (isCrawling) {
                 animFunction = () -> dispatcher.crawl(AzAlienAnimationUtil.crawlAnimationSpeed(spitter));
             } else if (spitter.isMovingQuickly.get()) {
-                animFunction = dispatcher::run;
+                var pace = XenomorphPlantedLimbs.pace(context(), spitter, XenomorphPlantedLimbs.Profile.SPITTER, true);
+                animFunction = () -> dispatcher.run(pace);
             } else {
-                animFunction = dispatcher::walk;
+                var pace = XenomorphPlantedLimbs.pace(context(), spitter, XenomorphPlantedLimbs.Profile.SPITTER, false);
+                animFunction = () -> dispatcher.walk(pace);
             }
         } else {
             // TODO: idle crawl

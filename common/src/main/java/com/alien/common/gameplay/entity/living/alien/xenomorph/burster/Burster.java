@@ -256,4 +256,10 @@ public class Burster extends Xenomorph implements EggCarrier, GOAPUser<Burster>,
             case IRRADIATED -> AlienEntityTypes.IRRADIATED_BURSTER.get();
         };
     }
+
+    /** Dec 4 - its walk and run clips are paced to its real speed, so the run clip takes over sooner (Alien). */
+    @Override
+    protected double runAnimationSpeedThresholdMultiplier() {
+        return PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER;
+    }
 }

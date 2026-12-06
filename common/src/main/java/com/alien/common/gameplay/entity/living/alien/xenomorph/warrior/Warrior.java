@@ -127,4 +127,10 @@ public class Warrior extends Xenomorph implements GOAPUser<Warrior> {
             case IRRADIATED -> AlienEntityTypes.IRRADIATED_WARRIOR.get();
         };
     }
+
+    /** Dec 4 - its walk and run clips are paced to its real speed, so the run clip takes over sooner (Alien). */
+    @Override
+    protected double runAnimationSpeedThresholdMultiplier() {
+        return PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER;
+    }
 }

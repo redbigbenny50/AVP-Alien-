@@ -80,12 +80,44 @@ public class BoilerAnimationDispatcher {
         RUN.dispatchForEntity(boiler);
     }
 
+    /**
+     * Dec 4 - the run clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens it
+     * to the ground the body is really covering, so the feet take whole steps instead of little ones
+     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
+     * given.
+     *
+     * @param speed the playback speed
+     */
+    public void run(float speed) {
+        AzCommand.<Boiler>idempotent()
+            .play(AzAlienAnimationUtil.BODY, BoilerAnimationRefs.RUN_ANIMATION_NAME, AzPlayBehaviors.LOOP)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
+            .build()
+            .dispatchForEntity(boiler);
+    }
+
     public void swim() {
         SWIM.dispatchForEntity(boiler);
     }
 
     public void walk() {
         WALK.dispatchForEntity(boiler);
+    }
+
+    /**
+     * Dec 4 - the walk clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens
+     * it to the ground the body is really covering, so the feet take whole steps instead of little ones
+     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
+     * given.
+     *
+     * @param speed the playback speed
+     */
+    public void walk(float speed) {
+        AzCommand.<Boiler>idempotent()
+            .play(AzAlienAnimationUtil.BODY, BoilerAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
+            .build()
+            .dispatchForEntity(boiler);
     }
 
 }

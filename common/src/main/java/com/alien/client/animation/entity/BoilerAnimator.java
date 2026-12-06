@@ -140,9 +140,11 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
             if (isCrawling) {
                 animFunction = () -> dispatcher.crawl(AzAlienAnimationUtil.crawlAnimationSpeed(boiler));
             } else if (boiler.isMovingQuickly.get()) {
-                animFunction = dispatcher::run;
+                var pace = XenomorphPlantedLimbs.pace(context(), boiler, XenomorphPlantedLimbs.Profile.BOILER, true);
+                animFunction = () -> dispatcher.run(pace);
             } else {
-                animFunction = dispatcher::walk;
+                var pace = XenomorphPlantedLimbs.pace(context(), boiler, XenomorphPlantedLimbs.Profile.BOILER, false);
+                animFunction = () -> dispatcher.walk(pace);
             }
         } else {
             // TODO: idle crawl

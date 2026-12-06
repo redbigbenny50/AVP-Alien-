@@ -142,4 +142,10 @@ public class Praetorian extends Xenomorph implements GOAPUser<Praetorian> {
             case IRRADIATED -> AlienEntityTypes.IRRADIATED_PRAETORIAN.get();
         };
     }
+
+    /** Dec 4 - its walk and run clips are paced to its real speed, so the run clip takes over sooner (Alien). */
+    @Override
+    protected double runAnimationSpeedThresholdMultiplier() {
+        return PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER;
+    }
 }

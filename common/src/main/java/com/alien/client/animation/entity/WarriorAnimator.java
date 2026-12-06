@@ -199,11 +199,14 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
                 // \u2b50 Oct 3 - THE WARRIOR NEVER PLAYED ITS CARRY CLIP. WarriorAnimationDispatcher.walkCarry and the
                 // walk.carry clip both existed; this animator simply never called it. Laden outranks run, as on the
                 // drone: there is no run-carry clip.
-                animFunction = dispatcher::walkCarry;
+                var pace = XenomorphPlantedLimbs.pace(context(), warrior, XenomorphPlantedLimbs.Profile.STANDARD, false);
+                animFunction = () -> dispatcher.walkCarry(pace);
             } else if (warrior.isMovingQuickly.get()) {
-                animFunction = dispatcher::run;
+                var pace = XenomorphPlantedLimbs.pace(context(), warrior, XenomorphPlantedLimbs.Profile.STANDARD, true);
+                animFunction = () -> dispatcher.run(pace);
             } else {
-                animFunction = dispatcher::walk;
+                var pace = XenomorphPlantedLimbs.pace(context(), warrior, XenomorphPlantedLimbs.Profile.STANDARD, false);
+                animFunction = () -> dispatcher.walk(pace);
             }
         } else {
             // TODO: idle crawl

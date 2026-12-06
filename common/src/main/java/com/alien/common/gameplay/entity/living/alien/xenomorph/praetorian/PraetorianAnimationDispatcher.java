@@ -57,8 +57,40 @@ public class PraetorianAnimationDispatcher {
         WALK.dispatchForEntity(praetorian);
     }
 
+    /**
+     * Dec 4 - the walk clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens
+     * it to the ground the body is really covering, so the feet take whole steps instead of little ones
+     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
+     * given.
+     *
+     * @param speed the playback speed
+     */
+    public void walk(float speed) {
+        AzCommand.<Praetorian>idempotent()
+            .play(AzAlienAnimationUtil.BODY, PraetorianAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
+            .build()
+            .dispatchForEntity(praetorian);
+    }
+
     public void run() {
         RUN.dispatchForEntity(praetorian);
+    }
+
+    /**
+     * Dec 4 - the run clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens it
+     * to the ground the body is really covering, so the feet take whole steps instead of little ones
+     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
+     * given.
+     *
+     * @param speed the playback speed
+     */
+    public void run(float speed) {
+        AzCommand.<Praetorian>idempotent()
+            .play(AzAlienAnimationUtil.BODY, PraetorianAnimationRefs.RUN_ANIMATION_NAME, AzPlayBehaviors.LOOP)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
+            .build()
+            .dispatchForEntity(praetorian);
     }
 
     public void swim() {

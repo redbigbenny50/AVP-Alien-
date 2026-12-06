@@ -247,11 +247,14 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
             } else if (AzAlienAnimationUtil.isHauling(drone)) {
                 // Laden. Takes precedence over run: there is no "run carry" animation, and a drone hauling an egg or a
                 // thrashing villager should not be sprinting anyway.
-                animFunction = dispatcher::walkCarry;
+                var pace = XenomorphPlantedLimbs.pace(context(), drone, XenomorphPlantedLimbs.Profile.STANDARD, false);
+                animFunction = () -> dispatcher.walkCarry(pace);
             } else if (drone.isMovingQuickly.get()) {
-                animFunction = dispatcher::run;
+                var pace = XenomorphPlantedLimbs.pace(context(), drone, XenomorphPlantedLimbs.Profile.STANDARD, true);
+                animFunction = () -> dispatcher.run(pace);
             } else {
-                animFunction = dispatcher::walk;
+                var pace = XenomorphPlantedLimbs.pace(context(), drone, XenomorphPlantedLimbs.Profile.STANDARD, false);
+                animFunction = () -> dispatcher.walk(pace);
             }
         } else {
             // TODO: idle crawl

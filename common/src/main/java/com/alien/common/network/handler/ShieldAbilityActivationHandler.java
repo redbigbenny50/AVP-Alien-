@@ -10,7 +10,8 @@ public final class ShieldAbilityActivationHandler {
     private ShieldAbilityActivationHandler() {}
 
     public static void handle(C2SActivateShieldAbilityPayload payload, Player player) {
-        if (player instanceof ServerPlayer serverPlayer) {
+        // Dec 4 - not for a spectator (the same gap as the avp_human smartgun firing from spectator mode).
+        if (player instanceof ServerPlayer serverPlayer && !player.isSpectator()) {
             ShieldAbilityHandler.tryActivate(serverPlayer);
         }
     }

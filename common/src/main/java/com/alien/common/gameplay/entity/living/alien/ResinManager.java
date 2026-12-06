@@ -106,6 +106,13 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
             return false;
         }
 
+        // Dec 4 - this time is the alien's own age in ticks, which is saved - but the age itself starts again from 0
+        // every time the alien is loaded. A saved time ahead of the age is from before the load, and held the spread
+        // back for as long as the alien had been alive before it: the cooldown is over.
+        if (lastSpreadTick > alien.tickCount) {
+            lastSpreadTick = alien.tickCount - SPREAD_COOLDOWN_IN_TICKS;
+        }
+
         if (
             alien.tickCount - lastSpreadTick < SPREAD_COOLDOWN_IN_TICKS
                 || isNodePlacementOnCooldown()

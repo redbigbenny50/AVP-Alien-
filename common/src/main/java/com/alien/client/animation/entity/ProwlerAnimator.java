@@ -196,9 +196,11 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
             if (isCrawling) {
                 animFunction = () -> dispatcher.crawl(AzAlienAnimationUtil.crawlAnimationSpeed(prowler));
             } else if (prowler.isMovingQuickly.get()) {
-                animFunction = dispatcher::run;
+                var pace = XenomorphPlantedLimbs.pace(context(), prowler, XenomorphPlantedLimbs.Profile.QUADRUPED, true);
+                animFunction = () -> dispatcher.run(pace);
             } else {
-                animFunction = dispatcher::walk;
+                var pace = XenomorphPlantedLimbs.pace(context(), prowler, XenomorphPlantedLimbs.Profile.QUADRUPED, false);
+                animFunction = () -> dispatcher.walk(pace);
             }
         } else {
             // TODO: idle crawl

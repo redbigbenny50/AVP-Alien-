@@ -209,9 +209,11 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
             if (isCrawling) {
                 animFunction = () -> dispatcher.crawl(AzAlienAnimationUtil.crawlAnimationSpeed(burster));
             } else if (burster.isMovingQuickly.get()) {
-                animFunction = dispatcher::run;
+                var pace = XenomorphPlantedLimbs.pace(context(), burster, XenomorphPlantedLimbs.Profile.QUADRUPED, true);
+                animFunction = () -> dispatcher.run(pace);
             } else {
-                animFunction = dispatcher::walk;
+                var pace = XenomorphPlantedLimbs.pace(context(), burster, XenomorphPlantedLimbs.Profile.QUADRUPED, false);
+                animFunction = () -> dispatcher.walk(pace);
             }
         } else {
             animFunction = isCrawling ? dispatcher::crawlHold : dispatcher::idle;

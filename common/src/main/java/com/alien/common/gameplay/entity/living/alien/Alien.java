@@ -97,6 +97,24 @@ public abstract class Alien extends Monster implements DataUser {
     private static final double RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER = 0.8D;
 
     /**
+     * Dec 4 - the run threshold for a caste whose walk and run clips are played at the body's real speed
+     * (XenomorphPlantedLimbs.pace): drone, warrior, runner, prowler, burster, spitter, boiler, praetorian.
+     * <p>
+     * [stated] players "describe the walk without the feet as a slide", and "adjust these so the animations and speed
+     * match". Measured: at 0.8 a drone kept its WALK clip up to 5 blocks a second - three times the 1.66 the clip's
+     * feet cover, and faster than its RUN clip's own 4.4 - so ordinary travel (4.3 blocks a second) slid along on a
+     * stroll. (The note above took ground speed to rise in step with the speed a task asks for; it rises with its
+     * square, so "1.0" travel never reached 0.8.) At 0.45 the run clip takes over at 2.8 blocks a second for a drone,
+     * 3.4 for a praetorian: where the walk clip would have to be played about 1.7 times too fast and the run clip about
+     * 0.6 times, both inside what the animator may do.
+     * </p>
+     * <p>
+     * ⚠ ANIMATION ONLY. This picks which clip the client plays; it changes nothing about how fast anything moves.
+     * </p>
+     */
+    protected static final double PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER = 0.45D;
+
+    /**
      * Drop-out fraction for the run gait. The run/walk decision used a single raw threshold, so an alien travelling
      * near it flipped state several times a second - and every flip restarts the animation track into its transition,
      * so neither gait ever advanced. That is what froze the drone's legs while it was digging (start-stop carve work
@@ -986,6 +1004,15 @@ public abstract class Alien extends Monster implements DataUser {
         }
     }
 
+    /**
+     * {@return how fast this alien must be going, as a share of its movement speed attribute in blocks a tick, for its
+     * run clip to play instead of its walk clip} A caste whose clips are paced to its real speed returns
+     * {@link #PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER}.
+     */
+    protected double runAnimationSpeedThresholdMultiplier() {
+        return RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER;
+    }
+
     private boolean updateMovingQuicklyForAnimation() {
         var currentX = getX();
         var currentZ = getZ();
@@ -1005,7 +1032,7 @@ public abstract class Alien extends Monster implements DataUser {
 
         var speedThreshold = Math.max(
             0.01D,
-            getAttributeValue(Attributes.MOVEMENT_SPEED) * RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER
+            getAttributeValue(Attributes.MOVEMENT_SPEED) * runAnimationSpeedThresholdMultiplier()
         );
 
         // Hysteresis: a moving alien must slow well below the entry threshold before it drops back to a walk, so

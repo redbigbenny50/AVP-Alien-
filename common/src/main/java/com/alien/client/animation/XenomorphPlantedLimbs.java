@@ -119,6 +119,17 @@ import java.util.function.Predicate;
  * Both are for going head-first - up, down or along, the way the body points. Sliding sideways or backwards (a shove, a
  * turn not yet finished) the limbs step as they did on Nov 20.
  * </p>
+ * <p>
+ * 🚨 <b>Dec 4 - "they take tiny steps ... the legs sometimes bend weird".</b> [video, Dec 4: praetorians shuffling with
+ * both feet under the body and the knees folded.] Since Dec 2 a foot lifts and lands when the walk clip's does, so how
+ * far a step goes is simply the ground the body covers in one beat of the clip - and the clip always played at one
+ * speed. Measured off the clips (the foot's travel on the ground, per cycle): the drone's walk covers 2.48 blocks in 30
+ * ticks, the praetorian's 3.64. A body creeping along at a fifth of that - the last blocks of a path, a turn, a shove
+ * from another mob; the walk clip plays for any movement at all - took the same number of steps a fifth as long, with
+ * the hips still carried as low as a full stride needs: tiny steps on folded legs. Now the walk, run and walk-carry
+ * clips are played at the speed the body is really going ({@link #pace}), so the steps are whole ones - and, from later
+ * the same day, for every player with or without planted feet, so a walk no longer slides.
+ * </p>
  */
 public final class XenomorphPlantedLimbs {
 
@@ -153,6 +164,21 @@ public final class XenomorphPlantedLimbs {
 
     private static final double AIRBORNE_VERTICAL_EPSILON = 0.08D;
 
+    private static final String PACE_KEY = "avp_alien:xeno_planted_pace";
+
+    /**
+     * ⭐ THE PACE DIALS. Dec 4 - how slow and how fast the walk and run clips may be played to match the body
+     * ({@link #pace}). 0.4: below that a walk reads as slow motion, so a body going slower still takes shorter steps
+     * instead (and BLib measures a clip's beat only up to 64 ticks: AzPlantedFeet.CLIP_PHASE_MAX). 1.75: above that the
+     * legs blur (a walk clip at 1.75 is already stepping as often as the run clip does).
+     */
+    private static final float PACE_MIN = 0.4f;
+
+    private static final float PACE_MAX = 1.75f;
+
+    /** How much of the way to the wanted pace the clip's speed goes each game tick. */
+    private static final float PACE_EASE = 0.3f;
+
     private XenomorphPlantedLimbs() {}
 
     /**
@@ -170,6 +196,10 @@ public final class XenomorphPlantedLimbs {
      * @param size        how much bigger than the drone: strides, reaches, lifts, the claws' bite and how far a limb
      *                    may rest off a face are the drone's times this
      * @param slowerSteps ticks added to both ends of every step's length (a heavier body steps a little slower)
+     * @param walkPace    Dec 4 - the ground the WALK clip covers, blocks a tick, played as authored: twice the foot's
+     *                    travel on the ground, over the clip's length. Read off the clip; if the clip is re-timed or
+     *                    its stride changed, measure again ({@link #pace})
+     * @param runPace     the same for the RUN clip
      */
     public record Profile(
         boolean climbs,
@@ -181,7 +211,9 @@ public final class XenomorphPlantedLimbs {
         float footTipY,
         float footTipZ,
         float size,
-        float slowerSteps
+        float slowerSteps,
+        float walkPace,
+        float runPace
     ) {
 
         /**
@@ -189,19 +221,75 @@ public final class XenomorphPlantedLimbs {
          * about nine pixels down it; the ankle's pivot is at y 3.1 and its far end, where the foot joins, is eight
          * pixels down.
          */
-        public static final Profile STANDARD = new Profile(true, false, 0.35f, -9.0f, 0.3f, 0.0f, -8.0f, 0.0f, 1.0f, 0.0f);
+        public static final Profile STANDARD = new Profile(
+            true,
+            false,
+            0.35f,
+            -9.0f,
+            0.3f,
+            0.0f,
+            -8.0f,
+            0.0f,
+            1.0f,
+            0.0f,
+            // Walk: the foot travels 1.24 blocks on the ground, the clip is 30 ticks. Run: 1.83 in 16.7.
+            0.083f,
+            0.220f
+        );
 
         /**
          * Runner, prowler, burster - the drone's rig to the pixel (forearm to hand 7.45, ankle 8 long), on all fours:
          * their walk, run and idle clips carry the shoulders forward 64 to 112 degrees, hands down at the ground.
          */
-        public static final Profile QUADRUPED = new Profile(true, true, 0.35f, -9.0f, 0.3f, 0.0f, -8.0f, 0.0f, 1.0f, 0.0f);
+        public static final Profile QUADRUPED = new Profile(
+            true,
+            true,
+            0.35f,
+            -9.0f,
+            0.3f,
+            0.0f,
+            -8.0f,
+            0.0f,
+            1.0f,
+            0.0f,
+            // Walk: 0.98 blocks in a 20-tick clip. Run: 1.46 in 10.
+            0.098f,
+            0.293f
+        );
 
         /** The spitter - the same rig a pixel taller; its ankle runs nine pixels (4.1 down to -4.9), not eight. */
-        public static final Profile SPITTER = new Profile(true, true, 0.35f, -9.0f, 0.3f, 0.0f, -9.0f, 0.0f, 1.0f, 0.0f);
+        public static final Profile SPITTER = new Profile(
+            true,
+            true,
+            0.35f,
+            -9.0f,
+            0.3f,
+            0.0f,
+            -9.0f,
+            0.0f,
+            1.0f,
+            0.0f,
+            // Walk: 1.29 blocks in a 30-tick clip. Run (on all fours): 1.53 in 10.
+            0.086f,
+            0.307f
+        );
 
         /** The boiler - the drone's legs, and no wall set: [stated] boilers never climb. */
-        public static final Profile BOILER = new Profile(false, false, 0.35f, -9.0f, 0.3f, 0.0f, -8.0f, 0.0f, 1.0f, 0.0f);
+        public static final Profile BOILER = new Profile(
+            false,
+            false,
+            0.35f,
+            -9.0f,
+            0.3f,
+            0.0f,
+            -8.0f,
+            0.0f,
+            1.0f,
+            0.0f,
+            // The drone's clips: 1.24 blocks in 30 ticks, 1.83 in 16.7.
+            0.083f,
+            0.220f
+        );
 
         /**
          * The praetorian. Forearm pivot y 41.0, hand pivot 12.9 below it and the hand 4.4 long: the palm at fifteen
@@ -219,7 +307,10 @@ public final class XenomorphPlantedLimbs {
             -10.0f,
             -0.5f,
             1.45f,
-            1.0f
+            1.0f,
+            // Walk: the foot travels 1.82 blocks on the ground, the clip is 30 ticks. Run: 2.79 in 16.7.
+            0.121f,
+            0.335f
         );
     }
 
@@ -416,6 +507,84 @@ public final class XenomorphPlantedLimbs {
         }
 
         fade(context, WALK_ID, WALK_ACTIVE_KEY, onGround && !quadLimbs);
+    }
+
+    /**
+     * Dec 4 - how fast to play the walk or run clip so its steps match the ground the body is covering.
+     * <p>
+     * [stated] "Seems they take tiny steps i dont know if that means they need the animation sped up or their speed
+     * increased. Its not a normal step like a person or the animation its like little steps and it looks like in the
+     * video the legs sometimes bend weird". Neither: the clip was too FAST for the body. With the feet timed to the
+     * clip (Dec 2) one step covers what the body covers in one beat of it, so a body going slower than the clip was
+     * drawn for takes that many short steps.
+     * </p>
+     * <p>
+     * The body's speed over the last game tick against the clip's own ({@link Profile#walkPace},
+     * {@link Profile#runPace}, times the body's scale):
+     * </p>
+     * <ul>
+     * <li>FASTER than the clip - the clip is played that much faster, up to {@link #PACE_MAX}: the strides stay the
+     * length the legs were drawn to reach. (A full chase, 11 to 16 blocks a second, is past that for the run clip and
+     * still glides a little.)</li>
+     * <li>SLOWER, with planted feet on - the clip slows by the square root of the difference, down to
+     * {@link #PACE_MIN}, and the steps shorten by the same: at half speed, steps 0.7 as long, 0.7 as often. Slowing the
+     * clip all the way would turn a creep into slow motion; not slowing it at all is the tiny steps.</li>
+     * <li>SLOWER, with planted feet off - the clip slows by the whole difference, down to {@link #PACE_MIN}: feet that
+     * only play the clip cannot shorten their step, and anything less leaves them paddling faster than the ground
+     * passes.</li>
+     * </ul>
+     * <p>
+     * Dec 4, later the same day - FOR EVERYONE, not only with planted feet on. [stated] "some times players describe
+     * the walk without the feet as a slide", and, shown the figures (a drone travelling at 4.3 blocks a second on a
+     * walk clip drawn for 1.66): "Yes adjust these so the animations and speed match". The run clip also takes over
+     * much sooner for these castes (Alien.PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER), so neither clip is stretched
+     * far. Only the clip's speed: nothing here moves the body.
+     * </p>
+     * <p>
+     * Eased over a few ticks so a stumble does not jerk the clip; taken at once when the gait changes (walk to run) or
+     * the body has only just set off.
+     * </p>
+     *
+     * @param context the animation context
+     * @param xeno    the xenomorph
+     * @param profile the caste's settings
+     * @param running true for the run clip, false for a walk clip (walk, walk carry)
+     * @param <T>     the caste
+     * @return the playback speed, 1 as authored
+     */
+    public static <T extends Xenomorph> float pace(
+        AzAnimationContext<T> context,
+        T xeno,
+        Profile profile,
+        boolean running
+    ) {
+        var natural = (running ? profile.runPace() : profile.walkPace()) * xeno.getScale();
+
+        if (!(natural > 1.0E-4f)) {
+            return 1.0f;
+        }
+
+        var dx = xeno.getX() - xeno.xo;
+        var dz = xeno.getZ() - xeno.zo;
+        var ratio = (float) Math.sqrt(dx * dx + dz * dz) / natural;
+        // Planted feet shorten their steps as well as slowing them; feet that just play the clip can only slow it.
+        var shortens = ratio < 1.0f && FacehuggerPlantedFeet.isEnabled();
+        var wanted = Math.max(PACE_MIN, Math.min(PACE_MAX, shortens ? (float) Math.sqrt(ratio) : ratio));
+        // {the pace, the tick it was last worked out, 1 if for the run clip}
+        var memo = (float[]) context.attachments().get(PACE_KEY);
+        var gait = running ? 1.0f : 0.0f;
+        var tick = (float) xeno.tickCount;
+
+        if (memo == null || memo[2] != gait || tick - memo[1] > 5.0f || tick < memo[1]) {
+            memo = new float[] { wanted, tick, gait };
+            context.attachments().put(PACE_KEY, memo);
+        } else if (memo[1] != tick) {
+            // Once a game tick, however many frames are drawn in it.
+            memo[0] += (wanted - memo[0]) * PACE_EASE;
+            memo[1] = tick;
+        }
+
+        return memo[0];
     }
 
     /**

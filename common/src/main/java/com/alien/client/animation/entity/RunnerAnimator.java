@@ -208,9 +208,11 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
             if (isCrawling) {
                 animFunction = () -> dispatcher.crawl(AzAlienAnimationUtil.crawlAnimationSpeed(runner));
             } else if (runner.isMovingQuickly.get()) {
-                animFunction = dispatcher::run;
+                var pace = XenomorphPlantedLimbs.pace(context(), runner, XenomorphPlantedLimbs.Profile.QUADRUPED, true);
+                animFunction = () -> dispatcher.run(pace);
             } else {
-                animFunction = dispatcher::walk;
+                var pace = XenomorphPlantedLimbs.pace(context(), runner, XenomorphPlantedLimbs.Profile.QUADRUPED, false);
+                animFunction = () -> dispatcher.walk(pace);
             }
         } else {
             // TODO: idle crawl

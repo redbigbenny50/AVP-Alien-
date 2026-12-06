@@ -163,9 +163,11 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
             if (isCrawling) {
                 animFunction = () -> dispatcher.crawl(AzAlienAnimationUtil.crawlAnimationSpeed(praetorian));
             } else if (praetorian.isMovingQuickly.get()) {
-                animFunction = dispatcher::run;
+                var pace = XenomorphPlantedLimbs.pace(context(), praetorian, XenomorphPlantedLimbs.Profile.PRAETORIAN, true);
+                animFunction = () -> dispatcher.run(pace);
             } else {
-                animFunction = dispatcher::walk;
+                var pace = XenomorphPlantedLimbs.pace(context(), praetorian, XenomorphPlantedLimbs.Profile.PRAETORIAN, false);
+                animFunction = () -> dispatcher.walk(pace);
             }
         } else {
             animFunction = isCrawling ? dispatcher::crawlHold : dispatcher::idle;
