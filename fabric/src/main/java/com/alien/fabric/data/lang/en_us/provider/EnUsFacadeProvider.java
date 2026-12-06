@@ -56,7 +56,7 @@ public final class EnUsFacadeProvider {
         );
         builder.add(
             "info.avp_alien.resin_facades.shapes",
-            "14 shapes (including the vertical slab and its outside and inside corners), placed like the plastic facades: the tall side faces away from you, corners go on the side you click, clicking an underside places one upside down, and a full slope placed where walls meet on two sides turns sideways into that corner."
+            "14 shapes (including the vertical slab and its outside and inside corners), placed like the plastic facades: the tall side faces away from you, corners go on the side you click, clicking an underside places one upside down, a full slope placed where walls meet on two sides turns sideways into that corner, and facade stairs turn corners next to other facade stairs."
         );
         builder.add(
             "info.avp_alien.resin_facades.strain",

@@ -63,13 +63,20 @@ public final class AlienFacades {
 
     static {
         for (var shape : FacadeShape.values()) {
-            createNeutral(shape);
+            // Dec 6 - the bent stair forms are geometry a Stairs facade takes on, not blocks of their own.
+            if (!shape.isGeometryOnly()) {
+                createNeutral(shape);
+            }
         }
 
         for (var variant : AlienVariant.VALUES) {
             var shapes = new EnumMap<FacadeShape, BLibHolder<Block>>(FacadeShape.class);
 
             for (var shape : FacadeShape.values()) {
+                if (shape.isGeometryOnly()) {
+                    continue;
+                }
+
                 BLibHolder<Block> holder = BLOCKS.createHolder(
                     path(variant, shape),
                     () -> new ResinFacadeBlock(

@@ -59,6 +59,11 @@ public final class ResinFacades {
             result = result.setValue(FacadeBlock.SIDEWAYS, from.getValue(FacadeBlock.SIDEWAYS));
         }
 
+        // Dec 6 - a stair facade keeps its bend when it changes strain.
+        if (from.hasProperty(FacadeBlock.STAIRS_SHAPE) && result.hasProperty(FacadeBlock.STAIRS_SHAPE)) {
+            result = result.setValue(FacadeBlock.STAIRS_SHAPE, from.getValue(FacadeBlock.STAIRS_SHAPE));
+        }
+
         if (from.hasProperty(FacadeBlock.DISGUISED)) {
             result = result.setValue(FacadeBlock.DISGUISED, from.getValue(FacadeBlock.DISGUISED));
         }
