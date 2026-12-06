@@ -1,0 +1,9 @@
+{
+  "name": "avp_irradiated_acid",
+  "color": "#C6FBF7",
+  "dried": "#36C1BE",
+  "amount": 1.0,
+  "entities": [
+    "#avp_alien:irradiated_aliens"
+  ]
+}

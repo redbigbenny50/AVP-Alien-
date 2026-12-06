@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "#avp_alien:normal_aliens",
+      "required": false
+    },
+    {
+      "id": "#avp_alien:aberrant_aliens",
+      "required": false
+    },
+    {
+      "id": "avp_alien:ovipositor",
+      "required": false
+    },
+    {
+      "id": "avp_alien:empress_ovipositor",
+      "required": false
+    }
+  ]
+}

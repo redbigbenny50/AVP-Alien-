@@ -1,0 +1,9 @@
+{
+  "name": "avp_nether_acid",
+  "color": "#4E65E5",
+  "dried": "#1B2350",
+  "amount": 1.0,
+  "entities": [
+    "#avp_alien:nether_aliens"
+  ]
+}

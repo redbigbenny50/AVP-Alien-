@@ -1,0 +1,12 @@
+{
+  "name": "avp_xeno_acid",
+  "color": "#A09E09",
+  "dried": "#3B3A0B",
+  "amount": 1.0,
+  "entities": [
+    "#avp_alien:normal_aliens",
+    "#avp_alien:aberrant_aliens",
+    "avp_alien:ovipositor",
+    "avp_alien:empress_ovipositor"
+  ]
+}
