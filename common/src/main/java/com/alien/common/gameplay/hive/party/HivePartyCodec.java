@@ -135,9 +135,7 @@ public final class HivePartyCodec {
                 composition,
                 materializedMembers,
                 dispatchedTick,
-                tag.contains(NBT_ECONOMY_BIAS)
-                    ? HiveParty.EconomyBias.valueOf(tag.getString(NBT_ECONOMY_BIAS))
-                    : HiveParty.EconomyBias.HARVEST,
+                economyBias(tag.getString(NBT_ECONOMY_BIAS)),
                 tag.getLong(NBT_LAST_ECONOMY_CHECK_TICK)
             );
             case TYPE_BIOMASS_HUNTING -> new HiveParty.BiomassHunting(
@@ -183,6 +181,17 @@ public final class HivePartyCodec {
         return listTag;
     }
 
+    /** The saved bias, or HARVEST for none or for a name this version does not have (it used to throw). */
+    private static HiveParty.EconomyBias economyBias(String name) {
+        for (var bias : HiveParty.EconomyBias.values()) {
+            if (bias.name().equals(name)) {
+                return bias;
+            }
+        }
+
+        return HiveParty.EconomyBias.HARVEST;
+    }
+
     private static Map<UUID, EntityType<?>> decodeMaterializedMembers(ListTag listTag) {
         var members = new HashMap<UUID, EntityType<?>>();
         for (var i = 0; i < listTag.size(); i++) {
@@ -190,8 +199,14 @@ public final class HivePartyCodec {
             if (!tag.hasUUID("EntityId") || !tag.contains("EntityType")) {
                 continue;
             }
-            var entityType = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(tag.getString("EntityType")));
-            members.put(tag.getUUID("EntityId"), entityType);
+            // Dec 6 - a member whose mob type no longer exists is left out. Asking the registry plainly gave back
+            // its default (a pig) for an unknown name, and a broken name stopped the whole load.
+            var entityTypeId = ResourceLocation.tryParse(tag.getString("EntityType"));
+            var entityType = entityTypeId == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(entityTypeId).orElse(null);
+
+            if (entityType != null) {
+                members.put(tag.getUUID("EntityId"), entityType);
+            }
         }
         return members;
     }

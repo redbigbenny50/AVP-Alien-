@@ -166,12 +166,13 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
 
         if (compoundTag.contains(NBT_EMBRYO_TYPE)) {
             var resourceLocationString = compoundTag.getString(NBT_EMBRYO_TYPE);
-            var resourceLocation = ResourceLocation.parse(resourceLocationString);
-            var entityTypeHolderOptional = BuiltInRegistries.ENTITY_TYPE.getHolder(resourceLocation);
+            // Dec 6 - tryParse: a broken name must not stop the mob loading
+            var resourceLocation = ResourceLocation.tryParse(resourceLocationString);
 
-            entityTypeHolderOptional.ifPresent(
-                $ -> this.embryoTypeOption = Option.some(BuiltInRegistries.ENTITY_TYPE.get(resourceLocation))
-            );
+            if (resourceLocation != null) {
+                BuiltInRegistries.ENTITY_TYPE.getOptional(resourceLocation)
+                    .ifPresent(type -> this.embryoTypeOption = Option.some(type));
+            }
         }
 
         if (compoundTag.contains(NBT_PARASITE_GENES)) {

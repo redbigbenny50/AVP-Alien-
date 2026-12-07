@@ -349,8 +349,14 @@ public final class ConvoyCodec {
             if (!tag.hasUUID("EntityId") || !tag.contains("EntityType")) {
                 continue;
             }
-            var entityType = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(tag.getString("EntityType")));
-            members.put(tag.getUUID("EntityId"), entityType);
+            // Dec 6 - a member whose mob type no longer exists is left out. Asking the registry plainly gave back
+            // its default (a pig) for an unknown name, and a broken name stopped the whole load.
+            var entityTypeId = ResourceLocation.tryParse(tag.getString("EntityType"));
+            var entityType = entityTypeId == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(entityTypeId).orElse(null);
+
+            if (entityType != null) {
+                members.put(tag.getUUID("EntityId"), entityType);
+            }
         }
         return members;
     }

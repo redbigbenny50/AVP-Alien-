@@ -663,21 +663,42 @@ public class CocoonManager implements NBTSerializable {
     @Override
     public void load(CompoundTag compoundTag) {
         if (compoundTag.contains(COCOON_STATE_TAG)) {
-            setState(CocoonState.valueOf(compoundTag.getString(COCOON_STATE_TAG)));
+            // Dec 6 - a name this version does not have leaves the state as it is; it used to throw, and an alien that
+            // throws while loading is deleted by the game.
+            var savedState = compoundTag.getString(COCOON_STATE_TAG);
+
+            for (var known : CocoonState.values()) {
+                if (known.name().equals(savedState)) {
+                    setState(known);
+                }
+            }
         }
 
         if (compoundTag.contains(COCOON_TARGET_TYPE_TAG)) {
-            this.targetType = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(compoundTag.getString(COCOON_TARGET_TYPE_TAG)));
+            // Dec 6 - an unknown or broken name leaves the type as it was, instead of a pig or a failed load.
+            var targetId = ResourceLocation.tryParse(compoundTag.getString(COCOON_TARGET_TYPE_TAG));
+
+            if (targetId != null) {
+                BuiltInRegistries.ENTITY_TYPE.getOptional(targetId).ifPresent(type -> this.targetType = type);
+            }
         }
 
         if (compoundTag.contains(COCOON_ALTERNATE_TYPE_TAG)) {
-            this.alternateType = BuiltInRegistries.ENTITY_TYPE.get(
-                ResourceLocation.parse(compoundTag.getString(COCOON_ALTERNATE_TYPE_TAG))
-            );
+            var alternateId = ResourceLocation.tryParse(compoundTag.getString(COCOON_ALTERNATE_TYPE_TAG));
+
+            if (alternateId != null) {
+                BuiltInRegistries.ENTITY_TYPE.getOptional(alternateId).ifPresent(type -> this.alternateType = type);
+            }
         }
 
         if (compoundTag.contains(COCOON_SOURCE_FORM_TAG)) {
-            xenomorph.cocoonSourceForm.set(CocoonSourceForm.valueOf(compoundTag.getString(COCOON_SOURCE_FORM_TAG)));
+            var savedForm = compoundTag.getString(COCOON_SOURCE_FORM_TAG);
+
+            for (var known : CocoonSourceForm.values()) {
+                if (known.name().equals(savedForm)) {
+                    xenomorph.cocoonSourceForm.set(known);
+                }
+            }
         }
 
         if (compoundTag.contains(COCOON_SOURCE_TIME_TAG)) {

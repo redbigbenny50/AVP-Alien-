@@ -347,6 +347,23 @@ public final class HiveLocationRegistry {
         return hasRebuilt;
     }
 
+    /** The id of a lineage faction that exists but has no readable data (it sleeps), or null when there is none. */
+    private static @org.jetbrains.annotations.Nullable ResourceLocation sleepingLineage() {
+        for (var factionId : Alien.MOD.factions().getAllIds()) {
+            if (!LineageIds.isLineageId(factionId)) {
+                continue;
+            }
+
+            var faction = Alien.MOD.factions().get(factionId);
+
+            if (faction != null && faction.data() == null) {
+                return factionId;
+            }
+        }
+
+        return null;
+    }
+
     public void rebuildFromFactions() {
         byId.clear();
         byLineage.clear();
@@ -446,9 +463,21 @@ public final class HiveLocationRegistry {
         // when older code paths removed a HiveLocation without deleting its BLib faction; left in place they show up
         // in the FactionBrowser and make the inspector hang on "(loading…)" since the request handler can't resolve
         // them. (Fixed at the source in LocationRemovalHelper.remove(); this is the catch-up pass for existing saves.)
+        // Dec 6 - a lineage whose saved data could not be read SLEEPS (BLib keeps its data untouched and hands back no
+        // data). Its hives are then not registered here, so every one of them looks like an orphan - and deleting
+        // them would throw away their claims and members for good, over what may be one bad value. While any lineage
+        // sleeps nothing is deleted: a real orphan waits until every lineage can be read again.
+        var lineageAsleep = sleepingLineage();
+        if (lineageAsleep != null) {
+            Alien.LOGGER.error(
+                "HiveLocationRegistry: lineage {} could not be read and is asleep - no hive faction will be deleted as an orphan until it reads again.",
+                lineageAsleep
+            );
+        }
+
         var orphanLocationFactions = 0;
         for (var factionId : new java.util.ArrayList<>(allIds)) {
-            if (!HiveLocationIds.isHiveLocationId(factionId)) {
+            if (lineageAsleep != null || !HiveLocationIds.isHiveLocationId(factionId)) {
                 continue;
             }
             if (byId.containsKey(HiveLocationId.of(factionId))) {
@@ -737,9 +766,21 @@ public final class HiveLocationRegistry {
             }
         }
 
+        // Dec 6 - a lineage whose saved data could not be read SLEEPS (BLib keeps its data untouched and hands back no
+        // data). Its hives are then not registered here, so every one of them looks like an orphan - and deleting
+        // them would throw away their claims and members for good, over what may be one bad value. While any lineage
+        // sleeps nothing is deleted: a real orphan waits until every lineage can be read again.
+        var lineageAsleep = sleepingLineage();
+        if (lineageAsleep != null) {
+            Alien.LOGGER.error(
+                "HiveLocationRegistry: lineage {} could not be read and is asleep - no hive faction will be deleted as an orphan until it reads again.",
+                lineageAsleep
+            );
+        }
+
         var orphanLocationFactions = 0;
         for (var factionId : new java.util.ArrayList<>(Alien.MOD.factions().getAllIds())) {
-            if (!HiveLocationIds.isHiveLocationId(factionId)) {
+            if (lineageAsleep != null || !HiveLocationIds.isHiveLocationId(factionId)) {
                 continue;
             }
             if (byId.containsKey(HiveLocationId.of(factionId))) {

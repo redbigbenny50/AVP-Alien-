@@ -192,6 +192,13 @@ public abstract class Alien extends Monster implements DataUser {
 
     private Option<EntityType<?>> hostTypeOption;
 
+    /**
+     * Dec 6 - the saved host type's name when it is not a mob right now (a marine with avp_human removed, or any other
+     * mod's mob). It is saved back as it was, so one launch without that mod does not turn the alien's host into the
+     * default for good. Cleared as soon as a real host type is set.
+     */
+    private @Nullable String unreadHostType;
+
     private @Nullable ConvoyMembership convoyMembership;
 
     private @Nullable com.alien.common.gameplay.hive.party.PartyMembership partyMembership;
@@ -2441,10 +2448,18 @@ public abstract class Alien extends Monster implements DataUser {
 
         if (compoundTag.contains(NBT_HOST_TYPE)) {
             var resourceLocationString = compoundTag.getString(NBT_HOST_TYPE);
-            var resourceLocation = ResourceLocation.parse(resourceLocationString);
-            var entityTypeHolderOptional = BuiltInRegistries.ENTITY_TYPE.getHolder(resourceLocation);
+            // tryParse: a broken name must not stop the alien loading
+            var resourceLocation = ResourceLocation.tryParse(resourceLocationString);
+            var savedHostType = resourceLocation == null
+                ? null
+                : BuiltInRegistries.ENTITY_TYPE.getOptional(resourceLocation).orElse(null);
 
-            entityTypeHolderOptional.ifPresent($ -> this.hostTypeOption = Option.some(BuiltInRegistries.ENTITY_TYPE.get(resourceLocation)));
+            if (savedHostType != null) {
+                this.hostTypeOption = Option.some(savedHostType);
+                this.unreadHostType = null;
+            } else {
+                this.unreadHostType = resourceLocationString;
+            }
         }
         this.convoyMembership = loadConvoyMembership(compoundTag);
     }
@@ -2461,10 +2476,14 @@ public abstract class Alien extends Monster implements DataUser {
         moltingManager.save(compoundTag);
         compoundTag.putBoolean(NBT_HOST_BORN, hostBorn);
 
-        hostTypeOption.ifSome(hostType -> {
-            var resourceLocation = BuiltInRegistries.ENTITY_TYPE.getKey(hostTypeOption.unwrap());
-            compoundTag.putString(NBT_HOST_TYPE, resourceLocation.toString());
-        });
+        if (unreadHostType != null) {
+            compoundTag.putString(NBT_HOST_TYPE, unreadHostType);
+        } else {
+            hostTypeOption.ifSome(hostType -> {
+                var resourceLocation = BuiltInRegistries.ENTITY_TYPE.getKey(hostTypeOption.unwrap());
+                compoundTag.putString(NBT_HOST_TYPE, resourceLocation.toString());
+            });
+        }
         if (convoyMembership != null) {
             var convoyTag = new CompoundTag();
             convoyTag.putString("LineageFactionId", convoyMembership.lineageFactionId().toString());
@@ -2562,6 +2581,7 @@ public abstract class Alien extends Monster implements DataUser {
 
     public void setHostType(EntityType<?> hostType) {
         this.hostTypeOption = Option.some(hostType);
+        this.unreadHostType = null;
     }
 
     private static final ResourceLocation aberrantDebuff = com.alien.Alien.MOD.resources().createLocation("aberrant_debuff");

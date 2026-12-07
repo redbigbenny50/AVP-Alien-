@@ -53,6 +53,10 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
 
         addCompatibilityTags();
 
+        // Dec 6 - [stated] "our manuals cant seem to go into the chiseled bookshelfs": a chiseled bookshelf only takes
+        // items in vanilla's bookshelf_books tag.
+        getOrCreateTagBuilder(net.minecraft.tags.ItemTags.BOOKSHELF_BOOKS).add(AlienItems.FIELD_MANUAL.get());
+
         // Every strain's resin ball, so the field manual recipe accepts any variant.
         getOrCreateTagBuilder(AlienItemTags.RESIN_BALLS)
             .add(
