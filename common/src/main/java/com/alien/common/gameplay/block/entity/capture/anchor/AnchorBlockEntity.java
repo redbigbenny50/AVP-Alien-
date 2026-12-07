@@ -32,7 +32,7 @@ import java.util.UUID;
  * The link lives only on the anchor side (the bound mob's UUID), so no mob classes are touched. Queens drive their own
  * multi-anchor restriction elsewhere; this entity applies the generic single-chain clamp (Layer 1).
  */
-public class AnchorBlockEntity extends BlockEntity {
+public class AnchorBlockEntity extends BlockEntity implements com.blib.api.common.block.v1.StructurePlacedBlockEntity {
 
     /** Height of the {@code gHandle} pivot ([0, 9.8, 0]) above the mount surface, in blocks (9.8 / 16). */
     private static final double HANDLE_OFFSET = 9.8 / 16.0;
@@ -370,5 +370,15 @@ public class AnchorBlockEntity extends BlockEntity {
     @Override
     public @Nullable Packet<ClientGamePacketListener> getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    /**
+     * Dec 7 - placed by a structure: the saved bound mob is an entity in the world the structure was built in. A
+     * structure gives every entity it places a new id, so the binding can never match - the anchor starts free.
+     */
+    @Override
+    public void onStructurePlaced(net.minecraft.world.level.block.Mirror mirror, net.minecraft.world.level.block.Rotation rotation) {
+        boundMobId = null;
+        setChanged();
     }
 }
