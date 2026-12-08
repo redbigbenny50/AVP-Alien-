@@ -90,26 +90,15 @@ final class ConvoyMaterialization {
             }
         };
 
-        // ⭐⭐ A GUARANTEE THAT CANNOT BE MET NO LONGER KILLS THE WAVE — IT IS JUST NOT MET.
-        //
-        // ⚠⚠ THIS WAS THE "GOT TO 5TH WAVE THEN NOTHING SPAWNED AT ALL" BUG. Returning List.of() here made
-        // spawnNextRaidWave return 0, and its own early-out is composition().getCount() <= 0 - which was FALSE,
-        // because the composition was not empty, it was full of the WRONG CASTES. The later waves guarantee heavies
-        // (praetorian, crusher, harbinger); once those were spent the raid could never field another wave AND never
-        // read as finished, so it hung forever holding ~50 banked members hostage - which is what starved the hive's
-        // own carve sites in the same log ("unstaffed - no free drones, nothing in reserve").
-        //
-        // selectFromPools appends as it goes and only reports failure when it cannot fill the FULL count, so the
-        // partial result is already in `selected` and is kept. A raid that has spent its heavies now throws its
-        // drones instead of standing still: the wave is weaker, which is the correct consequence of having killed
-        // its elites, rather than silence.
+        // A guarantee that can't be met is skipped, not fatal. Returning an empty wave here made a raid that had spent
+        // its heavies hang forever with its banked members. selectFromPools keeps its partial result in `selected`,
+        // so the wave just comes out weaker.
         for (var guarantee : waveConfig.guaranteed()) {
             selectFromPools(selected, selectedCounts, inventory, guarantee.pools(), guarantee.count(), level);
         }
 
-        // Same rule for the general fill: take what it managed. Only a wave that could raise NOBODY is empty, and
-        // that now means the composition is genuinely exhausted - which is exactly the condition the spent check in
-        // LineageConvoyTickTask keys on to send the raid home.
+        // Same for the general fill. Only a wave that raises nobody is empty, which is the spent condition
+        // LineageConvoyTickTask uses to send the raid home.
         selectFromPools(selected, selectedCounts, inventory, waveConfig.pools(), desiredCount - selected.size(), level);
 
         return selected;
@@ -373,10 +362,8 @@ final class ConvoyMaterialization {
         Set<BlockPos> usedSpawnPositions,
         boolean requireClearApproach
     ) {
-        // ⚠ Oct 23 - stops at the TERRAIN floor (HiveWorldHeight.searchFloor), not the build floor. Under a height mod
-        // a column with no spawn spot was walked two thousand blocks down through the void - per column, across a
-        // whole search square, on the server thread. The top stays the build top: a player's base in the sky above the
-        // terrain is still a place a convoy can arrive. Identical without a height mod.
+        // Stop at the terrain floor (HiveWorldHeight.searchFloor), not the build floor: under a height mod a column
+        // could be walked thousands of blocks through the void. The top stays the build top for sky bases.
         var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.searchFloor(level, origin.getY());
         var maxY = level.getMaxBuildHeight() - 2;
         var startY = Math.clamp(origin.getY() + SPAWN_SEARCH_BLOCKS_ABOVE_ORIGIN, minY, maxY);
@@ -423,10 +410,8 @@ final class ConvoyMaterialization {
         BlockPos origin,
         @Nullable Set<BlockPos> usedSpawnPositions
     ) {
-        // ⚠ Oct 23 - stops at the TERRAIN floor (HiveWorldHeight.searchFloor), not the build floor. Under a height mod
-        // a column with no spawn spot was walked two thousand blocks down through the void - per column, across a
-        // whole search square, on the server thread. The top stays the build top: a player's base in the sky above the
-        // terrain is still a place a convoy can arrive. Identical without a height mod.
+        // Stop at the terrain floor (HiveWorldHeight.searchFloor), not the build floor: under a height mod a column
+        // could be walked thousands of blocks through the void. The top stays the build top for sky bases.
         var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.searchFloor(level, origin.getY());
         var maxY = level.getMaxBuildHeight() - 2;
         var startY = Math.clamp(origin.getY() + SPAWN_SEARCH_BLOCKS_ABOVE_ORIGIN, minY, maxY);
@@ -444,8 +429,7 @@ final class ConvoyMaterialization {
     }
 
     private static boolean isValidGroundSpawnPos(EntityType<?> entityType, ServerLevel level, BlockPos pos) {
-        // Oct 23 - a raid wave's spot search fans out around the target; a cell in an unloaded chunk is never a
-        // spawn spot, and checking it must not load the chunk.
+        // A cell in an unloaded chunk is never a spawn spot, and checking it must not load the chunk.
         if (!level.hasChunkAt(pos) || !level.hasChunkAt(pos.below())) {
             return false;
         }

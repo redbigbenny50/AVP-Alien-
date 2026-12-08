@@ -19,34 +19,11 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Makes our mobs animate when a player is morphed into one with ReMorphed / Walkers.
- * <p>
- * [stated] Oct 23 - "this last mod is supposed to let people morph into our models but the animations dont work for
- * them ... see what can be done if anything to make it compatible for the animations to work if this is installed
- * without it affecting the mob entities themselves."
- * </p>
- * <p>
- * ⚠ WHY THEY NEVER MOVED. ReMorphed is a front end for Walkers, and Walkers draws a morph by keeping a client-side copy
- * of the mob (the "shape") and copying the player's position, rotation, walk cycle, swing and ground contact onto it
- * every frame before rendering it. Our animators do not read any of that for the gait: they read flags the SERVER sets
- * while it runs the mob's AI - {@code isMovingHorizontally}, {@code isMovingQuickly},
- * {@code attackType}/{@code attackId}. A shape has no server-side AI, so those flags sat at their defaults forever and
- * every morph stood in its idle clip, sliding along the ground.
- * </p>
- * <p>
- * ⭐ THE FIX USES WALKERS' OWN HOOK. Walkers calls an {@code EntityUpdater} registered for an entity type on that type's
- * shape, every frame, right after its own copying and right before the render. We register one for every avp_alien type
- * and set those same flags from the PLAYER: moving, sprinting, swinging. Nothing else calls it, so a real mob is never
- * touched - and these flags only ever sync server-to-client, so setting them on a client-side copy goes nowhere.
- * </p>
- * <p>
- * ⚠ SOFT DEPENDENCY BY REFLECTION. avp_alien does not compile against Walkers, and nothing here touches a Walkers class
- * unless Walkers is installed. Any failure is logged once and the morph simply looks the way it did before.
- * </p>
- * <p>
- * ⚠ DELIBERATELY NOT MAPPED: crawling. A crawling xenomorph has a smaller hitbox, and Walkers sizes the PLAYER from the
- * shape - flipping the flag on the client alone would shrink the player's box on one side of the connection only.
- * </p>
+ * Animates our mobs when a player is morphed into one with ReMorphed / Walkers. Walkers draws a client-side copy of the
+ * mob (the shape), but our animators read server-set flags ({@code isMovingHorizontally}, {@code isMovingQuickly},
+ * {@code attackType}/{@code attackId}) that a shape never gets. Walkers' per-type {@code EntityUpdater} hook sets them
+ * from the player instead; it only runs on shapes, so real mobs are untouched. Soft dependency by reflection; failures
+ * are logged once. Crawling is not mapped: Walkers sizes the player from the shape, which would desync the hitbox.
  */
 public final class WalkersShapeAnimations {
 
@@ -56,7 +33,7 @@ public final class WalkersShapeAnimations {
 
     private static final String UPDATER_INTERFACE = "tocraft.walkers.api.model.EntityUpdater";
 
-    /** Horizontal travel per tick, squared, above which the morph counts as walking - 0.01 blocks a tick. */
+    /** Horizontal travel per tick, squared, above which the morph counts as walking (0.01 blocks a tick). */
     private static final double MOVING_EPSILON_SQUARED = 1.0E-4;
 
     /** Per-shape bookkeeping for swings. Weak: a shape dropped by Walkers is collected with it. Client thread only. */
@@ -67,7 +44,7 @@ public final class WalkersShapeAnimations {
 
     private WalkersShapeAnimations() {}
 
-    /** The resolved Walkers hook, kept until our entity types exist to be registered with it. */
+    /** The resolved Walkers hook, kept until our entity types exist to register with it. */
     private static java.lang.reflect.Method registerMethod;
 
     private static Object updater;
@@ -76,14 +53,9 @@ public final class WalkersShapeAnimations {
     private static boolean pending;
 
     /**
-     * Call once from client setup. Does nothing when Walkers is not installed.
-     * <p>
-     * 🚨 Oct 23 - [stated] "still animations not working per tester." His log said it outright: "Walkers detected:
-     * morph animations hooked for 0 avp_alien entity types". On NeoForge this runs while mods are being CONSTRUCTED,
-     * before any entity type is registered, so the registry walk found nothing of ours and nothing was hooked (Fabric
-     * runs client setup after registration, which is why it compiled and looked right). Now this only resolves the
-     * hook; the types are handed over by {@link #retryIfPending} on the first client tick that can see them.
-     * </p>
+     * Call once from client setup; does nothing without Walkers. Only resolves the hook: on NeoForge this runs before
+     * our entity types are registered, so {@link #retryIfPending} hands them over on the first client tick that can see
+     * them.
      */
     public static void register() {
         if (!MOD.isLoaded()) {
@@ -132,10 +104,7 @@ public final class WalkersShapeAnimations {
         retryIfPending();
     }
 
-    /**
-     * Hands our entity types to Walkers once they exist. Called every client tick; a single boolean check once done.
-     * Until our types are registered it simply finds none and waits for the next tick.
-     */
+    /** Hands our entity types to Walkers once they exist. Called every client tick; just a boolean check once done. */
     public static void retryIfPending() {
         if (!pending) {
             return;
@@ -164,17 +133,14 @@ public final class WalkersShapeAnimations {
         Alien.LOGGER.info("Walkers detected: morph animations hooked for {} avp_alien entity types", registered);
     }
 
-    /**
-     * One frame of a morphed player's shape. Only ever handed a Walkers shape - never a real mob.
-     */
+    /** One frame of a morphed player's shape. Only ever handed a Walkers shape, never a real mob. */
     private static void update(Player player, LivingEntity shape) {
         if (!(shape instanceof com.alien.common.gameplay.entity.living.alien.Alien alien)) {
             return;
         }
 
-        // ⚠ MEASURED FROM POSITION, NOT DELTA MOVEMENT. On the client a REMOTE player carries no delta movement at all
-        // (their position is interpolated from the server's updates), so reading it would leave every other player's
-        // morph standing still. xo/yo/zo are where the player was a tick ago, for local and remote players alike.
+        // Measured from position, not delta movement: remote players carry no delta movement on the client, while
+        // xo/yo/zo work for local and remote players alike.
         var dx = player.getX() - player.xo;
         var dy = player.getY() - player.yo;
         var dz = player.getZ() - player.zo;
@@ -183,7 +149,7 @@ public final class WalkersShapeAnimations {
         alien.isMovingHorizontally.set(moving);
         alien.isMovingQuickly.set(moving && player.isSprinting());
 
-        // The jump and land clips read the vertical motion; same reason as above for taking it from position.
+        // The jump and land clips read vertical motion, also taken from position.
         shape.setDeltaMovement(dx, dy, dz);
 
         if (alien instanceof Xenomorph xenomorph) {
@@ -192,9 +158,8 @@ public final class WalkersShapeAnimations {
     }
 
     /**
-     * A new swing plays one of the caste's own standing attacks, the way the mob's AI would start one: a new attack
-     * type and a new attack id. The type is cleared when that attack's own duration is up, which hands the body back to
-     * the gait - the animators play no walk or idle while an attack type is set.
+     * A new swing plays one of the caste's standing attacks with a new attack type and id, as the mob's AI would. The
+     * type clears when that attack's duration ends, handing the body back to the gait.
      */
     private static void updateAttack(Player player, Xenomorph xenomorph) {
         var state = STATES.computeIfAbsent(xenomorph, ignored -> new ShapeState());
@@ -219,9 +184,8 @@ public final class WalkersShapeAnimations {
     }
 
     /**
-     * The caste's standing attacks: every {@code static final AttackType} its class (and any parent below Xenomorph)
-     * declares, minus the prone ones - a morph is always upright. Cycled in turn, so repeated swings show the caste's
-     * whole set rather than one clip.
+     * The caste's standing attacks: every {@code static final AttackType} its class (and parents below Xenomorph)
+     * declares, minus prone ones. Cycled in turn so repeated swings show the whole set.
      */
     private static List<AttackType> standingAttacks(Class<?> casteClass) {
         return STANDING_ATTACKS.computeIfAbsent(casteClass, ignored -> {

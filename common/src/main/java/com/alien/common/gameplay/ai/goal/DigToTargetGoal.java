@@ -48,12 +48,8 @@ public class DigToTargetGoal extends Goal {
     private double lastDistanceToTarget = Double.MAX_VALUE;
 
     /**
-     * How many times the block list may be refilled before the dig is written off.
-     * <p>
-     * [stated] "we dont want them to be chasing something unreachable forever though so keep that in mind." Each round
-     * clears everything in reach, so a handful of rounds is a real attempt - and a target that is still unreachable
-     * after that is not going to become reachable by grinding.
-     * </p>
+     * How many times the block list may be refilled before the dig is written off. Each round clears everything in
+     * reach, so a target still unreachable after this many won't become reachable by grinding.
      */
     private static final int MAX_GATHER_ROUNDS = 6;
 
@@ -112,13 +108,9 @@ public class DigToTargetGoal extends Goal {
             return false;
         }
 
-        // !!! AN EMPTY LIST USED TO END THE DIG OUTRIGHT, AND THAT IS THE REPORTED BUG. The list is built ONCE in
-        // start() and never refilled, so the moment the first batch was cleared the goal stopped - reported as "they
-        // dig a bit, reach the bottom of your position, sit there, and then forget about you". It is empty far too
-        // early when the target is overhead, because gatherTargetBlocks casts a straight ray to the eyes and a
-        // near-vertical ray hits almost nothing.
-        //
-        // ⭐ Empty now means "refill on the next tick", bounded by MAX_GATHER_ROUNDS so it still gives up.
+        // An empty list means "refill next tick", bounded by MAX_GATHER_ROUNDS so it still gives up. Ending the dig
+        // here
+        // made mobs stop after the first batch, especially with the target overhead.
         if (targetBlockPositions.isEmpty()) {
             return gatherRounds < MAX_GATHER_ROUNDS;
         }
@@ -168,9 +160,9 @@ public class DigToTargetGoal extends Goal {
             return;
         }
 
-        // ⭐ REFILL RATHER THAN STALL. canContinueToUse keeps the goal alive while there is budget left, so this is
-        // where the next round of blocks is chosen. Re-gathering also re-aims: as the mob eats into the wall its
-        // line to the target changes, which is how a dig follows a target that moved.
+        // Refill rather than stall: re-gathering also re-aims as the mob eats into the wall, so the dig follows a
+        // moving
+        // target.
         if (targetBlockPositions.isEmpty()) {
             if (gatherRounds >= MAX_GATHER_ROUNDS) {
                 return;
@@ -228,7 +220,7 @@ public class DigToTargetGoal extends Goal {
         int mobHeight = Mth.ceil(mob.getBbHeight());
 
         for (var i = 0; i < mobHeight; i++) {
-            for (var j = -mobWidth / 2; j <= mobWidth / 2; j++) { // Loop through the width
+            for (var j = -mobWidth / 2; j <= mobWidth / 2; j++) { // across the mob's width
                 for (var k = -mobWidth / 2; k <= mobWidth / 2; k++) {
                     var from = mob.position().add(j, i + 0.5d, k);
                     var to = target.getEyePosition(1f).add(j, i, k);
@@ -239,7 +231,7 @@ public class DigToTargetGoal extends Goal {
                         rayTraceResult.getType() == HitResult.Type.MISS
                             || targetBlockPositions.contains(rayTraceResult.getBlockPos())
                             || rayTraceResult.getBlockPos().getY() >= mob.level().getMaxBuildHeight()
-                    ) { // ⚠ Oct 23 - the world's own top, not a hard-coded 320: a height mod raises it
+                    ) { // the world's own top, not a hard-coded 320, so height mods work
                         continue;
                     }
 
@@ -254,17 +246,17 @@ public class DigToTargetGoal extends Goal {
                     if (
                         state.hasBlockEntity()
                             || state.getDestroySpeed(mob.level(), rayTraceResult.getBlockPos()) == -1
-                            // TODO: Make this configurable
+                            // TODO: make this configurable
                             || state.getBlock().defaultDestroyTime() >= DESTROY_TIME_LIMIT
-                            // TODO: Make this configurable
+                            // TODO: make this configurable
                             || state.is(AlienBlockTags.XENOMORPH_IMMUNE)
                     ) {
                         continue;
                     }
 
-                    // TODO: Blacklist blocks here
+                    // TODO: blacklist blocks here
 
-                    // TODO: Check if block is below walkable path and exclude.
+                    // TODO: check if the block is below the walkable path and exclude it.
 
                     targetBlockPositions.add(rayTraceResult.getBlockPos());
                 }
@@ -277,33 +269,10 @@ public class DigToTargetGoal extends Goal {
     }
 
     /**
-     * The way up when the target is standing above the mob.
-     * <p>
-     * !!! A NEAR-VERTICAL RAY HITS ALMOST NOTHING, which is why standing on a platform stopped them dead.
-     * gatherTargetBlocks clips from the mob's body to the target's eyes; with the target overhead that line passes
-     * through the one block under their feet and then out into open air, so the list came back nearly empty and the
-     * goal ended. Reported as "they'll dig a bit - reach the bottom of your position - sit there".
-     * </p>
-     * <p>
-     * 🚨 IT CARVES A RAMP, NOT A SHAFT, BECAUSE XENOMORPHS CANNOT CLIMB YET. [stated] "they dont have any climbing
-     * pathing yet ... we built a proposal for one i think a month or 2 ago but we havnt applied it yet." A shaft dug
-     * straight overhead would be actively WORSE than the bug: the mob opens a hole it has no way to ascend and stands
-     * at the bottom of it. Every block chosen here is reachable by walking.
-     * </p>
-     * <p>
-     * ⭐ TWO ROUTES, BOTH WALKABLE, BOTH THINGS HE ASKED FOR - [stated] "if they can reach the block by jumping or
-     * digging out the block the players on or even digging next to them the same Y level and jumping over":
-     * </p>
-     * <ul>
-     * <li>a STAIRCASE toward the target - one step across per step up, clearing the BODY space above each tread and
-     * leaving the tread itself solid to stand on. A one-block rise is what the jump control already handles;</li>
-     * <li>the block the target is STANDING ON, so the floor can simply be taken out from under them. This needs no
-     * movement at all and is the reliable answer when the ramp cannot be cut.</li>
-     * </ul>
-     * <p>
-     * ⚠ ONLY WHEN THE TARGET IS ACTUALLY ABOVE, and only within VERTICAL_ASSAULT_MAX_RISE. A horizontal dig is already
-     * handled by the ray.
-     * </p>
+     * The way up when the target stands above the mob, within VERTICAL_ASSAULT_MAX_RISE: a straight ray to the eyes
+     * hits almost nothing then. Picks the block the target stands on, and a walkable staircase toward them (body space
+     * cleared above each tread, treads left solid). A ramp, not a shaft, so a mob that can't climb isn't left stuck at
+     * the bottom of its own hole.
      */
     private void gatherVerticalAssault(@NotNull LivingEntity target) {
         var mobFeet = mob.blockPosition();
@@ -314,7 +283,7 @@ public class DigToTargetGoal extends Goal {
             return;
         }
 
-        // Take the floor out from under them. Cheapest answer and it needs no pathing at all.
+        // Take the floor out from under them; needs no pathing at all.
         considerBlock(targetFeet.below());
 
         var toTarget = new Vec3(targetFeet.getX() - mobFeet.getX(), 0.0D, targetFeet.getZ() - mobFeet.getZ());
@@ -325,7 +294,7 @@ public class DigToTargetGoal extends Goal {
         var step = toTarget.normalize();
         var mobHeight = Math.max(1, Mth.ceil(mob.getBbHeight()));
 
-        // One across per one up. Clear the body space ABOVE each tread; the tread itself stays solid to walk on.
+        // One across per one up. Clear the body space above each tread; the tread itself stays solid.
         for (var i = 1; i <= rise; i++) {
             var tread = mobFeet.offset(
                 Mth.floor(step.x * i + 0.5D),
@@ -341,7 +310,7 @@ public class DigToTargetGoal extends Goal {
 
     /** Adds a position if it is in reach and diggable - the same rules the ray path applies. */
     private void considerBlock(BlockPos pos) {
-        // ⚠ Oct 23 - the world's own top, not a hard-coded 320 (a height mod raises it). Vanilla: 320, as before.
+        // The world's own top, not a hard-coded 320, so height mods work.
         if (targetBlockPositions.contains(pos) || pos.getY() >= mob.level().getMaxBuildHeight()) {
             return;
         }
@@ -373,30 +342,29 @@ public class DigToTargetGoal extends Goal {
     public boolean isStuck(@NotNull LivingEntity target) {
         double currentDistanceToTarget = mob.distanceToSqr(target);
 
-        // If very close, no need to consider stuck.
+        // Very close: not stuck.
         if (currentDistanceToTarget <= mob.getBbWidth() * mob.getBbWidth()) {
             resetProgress();
             return false;
         }
 
         if (lastPosition == null) {
-            // First call: record initial info.
+            // First call: record the starting point.
             this.lastPosition = mob.position();
             this.lastProgressTick = mob.tickCount;
             this.lastDistanceToTarget = currentDistanceToTarget;
             return false;
         }
 
-        // If mob moved meaningfully closer to target, update progress .
+        // Moved meaningfully closer (by more than 0.5 squared distance): record progress.
         if (currentDistanceToTarget < lastDistanceToTarget - 0.5d) {
-            // must be significantly closer (0.5 blocks^2).
             this.lastPosition = mob.position();
             this.lastProgressTick = mob.tickCount;
             this.lastDistanceToTarget = currentDistanceToTarget;
             return false;
         }
 
-        // If no meaningful progress in 4 ticks, consider stuck.
+        // No meaningful progress in 4 ticks: stuck.
         return mob.tickCount - lastProgressTick >= 4;
     }
 

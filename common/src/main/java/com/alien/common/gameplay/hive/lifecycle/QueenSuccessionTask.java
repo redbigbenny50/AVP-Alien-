@@ -15,44 +15,25 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * THE HIVE REPLACES A KILLED QUEEN OUT OF ITS OWN BANK - once the killer has gone.
- * <p>
- * [stated] "player killing a queen should trigger a replacement if ones available as an option but also once the player
- * leaves."
- * </p>
- * <p>
- * TWO HALVES, AND THE SECOND ONE IS THE WHOLE DESIGN. A hive that can field a queen from the bank should not be
- * finished just because someone killed the one it had - but a replacement that walks out while the killer is still
- * standing in the throne room is a free second kill and a farm. So the succession waits: no intruders anywhere in the
- * claim, and nobody within {@link #WATCH_RADIUS_BLOCKS} of the throne, held for {@link #QUIET_TICKS}. Walk away from a
- * hive you have beheaded and it is not beheaded for long.
- * </p>
- * <p>
- * \u26a0 THIS IS THE FAST PATH, NOT THE ONLY PATH. It only fires when the bank actually HOLDS a queen of this hive's
- * strain. A hive with no banked queen is unaffected and still succeeds the slow way, through
- * {@link QueenlessMaturationTask} walking its leader up the queen track over the proto-hive stage interval. Nothing
- * here replaces that ladder; this just spends a queen the hive already owns instead of growing a new one from a drone.
- * </p>
- * <p>
- * \u26a0 END-STYLE HIVES ARE EXCLUDED. Their succession is the regent praetorian ({@link EndRegent}), fired from the
- * royal's own death, and the End's bank is the player's deliberate stock rather than a breeding economy.
- * </p>
+ * Replaces a killed queen from the hive's own bank once the killer has gone: no intruders in the claim and nobody
+ * within {@link #WATCH_RADIUS_BLOCKS} of the throne for {@link #QUIET_TICKS}. Only when the bank holds a queen of the
+ * hive's strain; otherwise {@link QueenlessMaturationTask} handles succession. End-style hives use {@link EndRegent}.
  */
 public final class QueenSuccessionTask {
 
-    /** Cadence. Five seconds - this only ever does real work in the seconds after a hive loses its queen. */
+    /** Cadence: five seconds. Only does real work just after a hive loses its queen. */
     private static final long INTERVAL_TICKS = 100L;
 
     /** How close a player has to be to the throne to count as still standing over the body. */
     private static final double WATCH_RADIUS_BLOCKS = 64.0;
 
-    /** How long the hive must be left completely alone before the successor comes up. */
+    /** How long the hive must be left alone before the successor comes up (ticks). */
     private static final long QUIET_TICKS = 200L;
 
-    /** Floor between attempts, so a hive that cannot place her does not retry every cadence forever. */
+    /** Minimum gap between attempts, so a hive that can't place her doesn't retry every cadence. */
     private static final long ATTEMPT_COOLDOWN_TICKS = 600L;
 
-    /** Last game tick a player was seen watching this hive. Transient: a restart simply re-arms the quiet timer. */
+    /** Last game tick a player was seen watching this hive. Not saved: a restart re-arms the quiet timer. */
     private static final Map<HiveLocation, Long> LAST_WATCHED = Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final Map<HiveLocation, Long> LAST_ATTEMPT = Collections.synchronizedMap(new WeakHashMap<>());
@@ -67,18 +48,14 @@ public final class QueenSuccessionTask {
         if (!location.isAlive() || location.isInhibited() || location.isExiled()) {
             return;
         }
-        // \u2b50 Oct 3 - HER SEAT IS HELD WHILE SHE IS A CAPTIVE. Chaining now severs a queen from her own hive, so a
-        // queen chained in her own throne room leaves it founderless - and this task would hand the throne to a banked
-        // queen while her kin were still clawing at her chains. QueenlessMaturationTask and BuildFreeVacantThrone
-        // already wait on the rescue campaign; this was the one succession path that did not.
+        // Her seat is held while she is a captive (the rescue campaign is open), as the other succession paths do.
         if (location.rescueCampaign() != null) {
             return;
         }
         if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(level)) {
-            return; // the End's answer to a dead royal is the regent praetorian, not a banked queen
+            return; // The End's answer to a dead royal is the regent praetorian.
         }
-        // Only an ESTABLISHED hive succeeds. A hive still founding has a queen out digging (or has never had one at
-        // all), and handing it a second queen out of the bank would give it two founders racing each other.
+        // Only an established hive succeeds; a founding hive would end up with two founders.
         if (!location.reproductiveEstablished()) {
             return;
         }
@@ -86,9 +63,7 @@ public final class QueenSuccessionTask {
             LAST_WATCHED.remove(location);
             return;
         }
-        // [stated] no ordinary queen replacement while two empires are at war - the hive that loses its queen has
-        // lost. Same gate QueenlessMaturationTask honours before its crowning molt, read here so the two cannot
-        // disagree about whether a hive is allowed a new queen.
+        // No ordinary queen replacement while two empires are at war; same gate QueenlessMaturationTask uses.
         if (com.alien.common.gameplay.hive.war.AlienTerritoryWarSystem.isExcludedFromQueenReplacement(location)) {
             return;
         }
@@ -99,10 +74,10 @@ public final class QueenSuccessionTask {
         }
         var queenType = Queen.getType(variant);
         if (queenType == null) {
-            return; // this strain has no queen form (irradiated) - it repopulates its own way
+            return; // This strain has no queen form (irradiated).
         }
         if (location.localReserves().getReliableCount(queenType) <= 0) {
-            return; // nothing banked to promote; the slow maturation ladder still owns this hive's succession
+            return; // Nothing banked to promote; the slow maturation ladder handles it.
         }
 
         var now = level.getGameTime();
@@ -112,7 +87,7 @@ public final class QueenSuccessionTask {
         }
         var lastWatched = LAST_WATCHED.get(location);
         if (lastWatched != null && now - lastWatched < QUIET_TICKS) {
-            return; // they only just left - let the dust settle before she comes up
+            return; // They only just left: wait out the quiet period.
         }
         var lastAttempt = LAST_ATTEMPT.get(location);
         if (lastAttempt != null && now - lastAttempt < ATTEMPT_COOLDOWN_TICKS) {
@@ -127,8 +102,7 @@ public final class QueenSuccessionTask {
         }
 
         queen.setPersistenceRequired();
-        // She inherits a STANDING hive. Without this she would walk out of it, pick her own anchor somewhere else and
-        // dig a second one - the ordinary lifecycle every never-founded queen runs.
+        // She inherits a standing hive, rather than walking off to dig her own.
         queen.getLifecyclePhaseManager().assumeVacantThrone(location);
         if (location.founderId() == null) {
             location.setFounderId(queen.getUUID());
@@ -142,9 +116,8 @@ public final class QueenSuccessionTask {
     }
 
     /**
-     * Is anyone still standing over the hive? Both questions are asked: the territory scan catches a raider anywhere in
-     * the claim (and already filters creative and spectator players out at its own choke point), and the throne radius
-     * catches someone camping the chamber from a chunk the hive has not claimed.
+     * Is anyone still near the hive? Checks intruders anywhere in the claim (creative/spectator already filtered) and
+     * anyone near the throne from an unclaimed chunk.
      */
     private static boolean isBeingWatched(ServerLevel level, HiveLocation location) {
         if (!HiveTerritoryAggroTask.intrudersInTerritory(level, location).isEmpty()) {
@@ -163,10 +136,10 @@ public final class QueenSuccessionTask {
         return false;
     }
 
-    /** Same throne the war's guard holds: hive centre, one block off the floor. */
+    /** Same throne the war's guard holds: hive centre, one block above the throne floor. */
     private static BlockPos thronePos(net.minecraft.world.level.Level level, HiveLocation location) {
         var centre = location.centerPos();
-        // Oct 1: throneFloorY, not hiveFloorY - in build-free the latter is 24 blocks under the queen, inside rock.
+        // throneFloorY, not hiveFloorY: in build-free the latter is inside rock under the queen.
         return new BlockPos(centre.getX(), location.throneFloorY(level) + 1, centre.getZ());
     }
 }

@@ -7,11 +7,8 @@ import net.minecraft.world.entity.EntityType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Centralized variant lookup + variant-match policy for hive faction joins.
- * <p>
- * Every hive faction tier (variant, lineage, location) is bound to a single {@link AlienVariant}. Cross-variant joins
- * must be rejected — variant factions by definition, lineage factions because their reserves and population are
- * species-keyed, and location factions because they inherit their parent lineage's variant.
+ * Variant lookup and variant-match policy for hive faction joins. Every hive faction tier (variant, lineage, location)
+ * is bound to one {@link AlienVariant}, so cross-variant joins are rejected.
  */
 public final class FactionVariantPolicy {
 
@@ -28,10 +25,7 @@ public final class FactionVariantPolicy {
         return opt.isSome() ? opt.unwrap().variant() : null;
     }
 
-    /**
-     * True iff the entity is an alien of the required variant. False for non-alien entities and for aliens of any other
-     * variant.
-     */
+    /** True if the entity is an alien of the required variant. */
     public static boolean variantMatches(Entity entity, AlienVariant required) {
         return variantMatches(entity.getType(), required);
     }

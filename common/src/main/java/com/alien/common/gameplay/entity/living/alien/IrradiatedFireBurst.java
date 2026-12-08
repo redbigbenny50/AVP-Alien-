@@ -6,19 +6,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * [stated] Oct 19 - "irradiated have the same explosion as nethers do. Which means when a irradiated is on fire and its
- * health is under 10% it has a 50/50 chance to explode". The nether strain's cold burst (avp_human's FrozenSolid),
- * mirrored for the irradiated strain and fire, and owned here so it works without avp_human.
- * <ul>
- * <li>An irradiated alien that is BURNING with health at or under {@value #HEALTH_FRACTION} of its maximum gets ONE
- * roll per fire: {@value #BURST_CHANCE} to burst. Lose the roll and it keeps burning (and may well die of it); it rolls
- * again only after the fire has gone out and caught again - otherwise a burning mob would roll twenty times a second
- * and always explode.</li>
- * <li>The burst: every limb it still has blown off and flung, then an explosion sized to the mob (a drone-sized one at
- * {@value #BURST_BASE_POWER}, bigger mobs harder, at most {@value #BURST_MAX_POWER}) that breaks NO blocks, and it
- * dies. The same numbers as the nether burst.</li>
- * </ul>
- * Server side, from {@link Alien#tick}; the check is two field reads unless the alien is irradiated and on fire.
+ * The irradiated strain's fire burst, mirroring the nether strain's cold burst and owned here so it works without
+ * avp_human. A burning irradiated alien at or under 10% health gets one roll per fire at a 50% chance to burst: all
+ * remaining limbs blown off, a size-scaled explosion (3 for a drone, at most 8) that breaks no blocks, then death. It
+ * rolls again only after the fire goes out and catches again. Server side, from {@link Alien#tick}.
  */
 public final class IrradiatedFireBurst {
 
@@ -46,9 +37,8 @@ public final class IrradiatedFireBurst {
     private IrradiatedFireBurst() {}
 
     /**
-     * [stated] Oct 19 - no carpet of limbs: a world gets at most {@value #MAX_BURSTS_PER_WINDOW} strain bursts a
-     * second. One that is refused simply does not burst this time (it can on a later hit). {@return whether one may go
-     * now}
+     * Caps strain bursts at {@value #MAX_BURSTS_PER_WINDOW} per world per second; a refused burst just doesn't happen.
+     * {@return whether one may go now}
      */
     public static boolean allowBurst(net.minecraft.world.level.Level level) {
         var window = BURST_WINDOWS.computeIfAbsent(level, key -> new long[] { Long.MIN_VALUE, 0L });
@@ -89,8 +79,8 @@ public final class IrradiatedFireBurst {
     }
 
     /**
-     * The strain burst itself, shared with the aberrant strain's radiation rule (Alien.hurt): limbs off and flung, a
-     * size-scaled blast that breaks no blocks, dead. Server side.
+     * The burst itself, also used by the aberrant strain's radiation rule (Alien.hurt): limbs flung, a size-scaled
+     * blast that breaks no blocks, then death. Server side.
      */
     public static void burst(Alien alien) {
         var level = alien.level();

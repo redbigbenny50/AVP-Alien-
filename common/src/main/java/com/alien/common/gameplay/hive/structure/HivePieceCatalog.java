@@ -6,12 +6,8 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.List;
 
 /**
- * The explicit set of hand-authored hive structure pieces, by resource id. The hive structure system uses a curated,
- * hand-authored piece set (not procedurally discovered), so listing the ids explicitly is deliberate: it keeps the
- * assembler's inputs predictable and prevents an unrelated .nbt from ever being pulled into hive generation.
- * <p>
- * Paths are relative to {@code data/avp_alien/structure/} (the loader prefixes the namespace). When you add or rename a
- * piece .nbt, update the matching list here.
+ * The explicit list of hand-authored hive structure pieces, so no unrelated .nbt is ever pulled into hive generation.
+ * Paths are relative to {@code data/avp_alien/structure/}; update the lists when a piece .nbt is added or renamed.
  */
 public final class HivePieceCatalog {
 
@@ -62,12 +58,8 @@ public final class HivePieceCatalog {
     private static final List<String> STRAIN_FOLDER_PREFIXES = List.of("aberrant/", "nether/", "irradiated/");
 
     /**
-     * The strain folder prefix for a lineage variant: {@code ""} (the normal set) for normal and for unknown/null
-     * variants; a mirror folder for each of the three strains that has one.
-     * <p>
-     * IRRADIATED WAS MISSING HERE while its pieces already existed on disk. All 20 of them sit at
-     * {@code hive/irradiated/}, with a tree and piece names identical to nether's, but this method returned {@code ""}
-     * for the strain - so irradiated hives quietly built NORMAL rooms. Nothing errored; they simply looked wrong.
+     * The strain folder prefix for a lineage variant: {@code ""} (the normal set) for normal and unknown/null variants;
+     * the mirror folder for aberrant, nether and irradiated.
      */
     public static String strainFolderPrefix(
         @org.jetbrains.annotations.Nullable com.alien.common.model.alien.variant.AlienVariant variant
@@ -120,14 +112,8 @@ public final class HivePieceCatalog {
     }
 
     /**
-     * ⭐⭐ THE SAME PIECE, IN ANOTHER STRAIN'S SET. Returns {@code id} re-pointed at {@code variant}'s folder, or the id
-     * unchanged when it is already there.
-     * <p>
-     * A piece id encodes its strain as a FOLDER PREFIX ({@code hive/irradiated/...}), so re-straining one is a path
-     * swap rather than a lookup table. That is what lets a converted hive repair itself in its NEW colours - see
-     * {@code HiveStructureUpkeep.restamp}, where the stored {@code BuiltPlacement.pieceId} is frozen at build time and
-     * would otherwise re-lay the pre-conversion strain forever.
-     * </p>
+     * The same piece in another strain's set: {@code id} re-pointed at {@code variant}'s folder, or unchanged when
+     * already there. Lets a converted hive repair itself in its new strain ({@code HiveStructureUpkeep.restamp}).
      */
     public static ResourceLocation forStrain(
         ResourceLocation id,

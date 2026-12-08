@@ -13,32 +13,19 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 
 /**
- * Spring physics on every xenomorph tail (BLib pose system, AzureLib 3.2.3 port, Oct 31).
+ * Spring physics on xenomorph tails (BLib pose system). Each segment is pulled towards its clip pose but keeps
+ * momentum, so the tail trails and whips when the xeno turns or stops; the first segment anchors the chain.
  * <p>
- * The tail still plays its animation: each segment is pulled towards where the clip puts it, so an idle sway or a
- * gallop looks exactly as authored - but now it carries momentum, so the tail trails and whips when the xeno turns,
- * stops or changes direction, and lag builds towards the tip. The first segment stays on the animation and anchors the
- * chain.
- * </p>
- * <p>
- * ⚠ THE TAIL GOES STRAIGHT BACK TO ITS CLIP whenever the clip must be exact: during any attack (tail strikes must land
- * where the hitbox is), while molting or cocooned, netted, resonance-asleep, hibernating, dead, riding something (a
- * facehugger on a face), or with its AI switched off. It fades out in 3 ticks and back in over 10, so nothing snaps.
- * </p>
- * <p>
- * Tuning lives in {@link Profile}: higher stiffness = closer to the animation; damping = how quickly a swing dies out;
- * inertia = how much the tail reacts to the body moving and turning (1 = fully, 0 = only the animation).
- * </p>
+ * The tail goes straight back to its clip whenever it must be exact: attacking, cocooned, netted, resonance-asleep,
+ * hibernating, dead, riding or with no AI. It fades out over 3 ticks and back in over 10. Tuning lives in
+ * {@link Profile}.
  */
 public final class AzAlienTailPhysics {
 
     /**
-     * [stated] Nov 1: OFF unless switched on in game with {@code /avp tailphysics on} (and off again with
-     * {@code /avp tailphysics off}); every restart starts off. With the springs on, tails whipped around at speed
-     * (drone idle) and were pulled out straight and "super long" (queen), so off is the normal state: every tail plays
-     * its clip exactly. While on, {@link Diagnostics} also writes one {@code [TAIL-DIAG]} line per second per xeno
-     * within 32 blocks to latest.log, to find the right settings. This client only (it is drawn here); set from
-     * {@code AlienClientPacketListener#handleTailPhysics}.
+     * Off by default and on every restart; toggled with {@code /avp tailphysics on|off} via
+     * {@code AlienClientPacketListener#handleTailPhysics}. While on, {@link Diagnostics} logs one {@code [TAIL-DIAG]}
+     * line per second per xeno within 32 blocks. Client only.
      */
     private static volatile boolean enabled;
 
@@ -71,12 +58,11 @@ public final class AzAlienTailPhysics {
     private static final double FADE_IN_TICKS = 10.0D;
 
     /**
-     * Key for the last rest state, kept in each animatable's own animation context (so it lives and dies with it, and
-     * two entities can never share it), so a fade starts on the change only, never every frame.
+     * Key for the last rest state, stored in each animatable's own animation context so a fade starts only on a change.
      */
     private static final Object RESTING_KEY = new Object();
 
-    /** The tail chain and how it moves, per model family. Bone names checked against every geo file Oct 31. */
+    /** The tail chain and how it moves, per model family. */
     public enum Profile {
 
         /** drone, warrior, runner, prowler, spitter, boiler, burster: gTail1..gTail12 */
@@ -132,8 +118,7 @@ public final class AzAlienTailPhysics {
         // the tail is exactly the clip and the spring costs nothing.
         modifiers.add(
             ID,
-            // Nov 2 - reacts to the body only; the clip's own tail sway passes through untouched (see
-            // AzAlienTailSpring).
+            // Reacts to body movement only; the clip's own tail sway passes through untouched (see AzAlienTailSpring).
             new AzAlienTailSpring<T>(profile.bones, profile.tip, profile.stiffness, profile.damping, profile.inertia)
         ).defaultWeight(0.0D);
         // Added after the spring, so it runs after it (same priority, later order) and sees its result.
@@ -203,9 +188,8 @@ public final class AzAlienTailPhysics {
     }
 
     /**
-     * Reads, never writes: per xeno, over each second of animation time, how the spring moved its tail. The spring's
-     * own state is private to BLib, so it is measured from the outside - the tail as the clip posed it
-     * ({@code animatedRotation}) against the tail after the spring ({@code currentRotation}).
+     * Read-only: per xeno, over each second of animation time, measures how far the spring moved the tail from its clip
+     * pose ({@code animatedRotation} vs {@code currentRotation}), since the spring's own state is private to BLib.
      */
     static final class Diagnostics<T extends LivingEntity> implements AzPoseModifier<T> {
 

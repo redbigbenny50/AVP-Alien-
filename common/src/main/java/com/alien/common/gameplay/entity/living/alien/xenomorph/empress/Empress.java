@@ -50,22 +50,18 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * ⭐⭐ THE SWIM CLAWS - BOTH ARMS, and the same rule the ravager's double claw follows. [stated] "swim attack slaws
-     * is both arms use the same 50% damage rule if missing 1 arm or doesnt play at all if both are gone."
-     * <p>
-     * ⚠ THE RULE NEEDS BOTH HALVES IN DIFFERENT PLACES, and neither alone expresses it: `requiresAnyArm()` is the "not
-     * at all with no arms" half, and the 50% is priced into the damage below. Using `requiresBothArms()` would collapse
-     * them into one and the half-damage case could never happen.
-     * </p>
+     * Swim claws use both arms, like the ravager's double claw: half damage with one arm missing, unusable with none.
+     * {@code requiresAnyArm()} covers the "none" half and this penalty the other; {@code requiresBothArms()} would lose
+     * the half-damage case.
      */
     private static final float SWIM_CLAWS_MISSING_ARM_PENALTY = 0.5F;
 
-    /** ⭐ Same shape as the queen's: 5x5x3 AOE shove AND wall break, 120s cooldown. See QueenHeadRamAttack. */
+    /** Same shape as the queen's: AOE shove and wall break, 120 s cooldown. See QueenHeadRamAttack. */
     public static final AttackType HEAD_RAM = QueenHeadRamAttack.create("empress_head_ram", 120 * 20, 22);
 
     /**
-     * ⭐ Her bite, and her fallback. Same reasoning as the queen: every other attack she has needs an arm or a tail, so
-     * losing both arms leaves the bite as the only thing the limb gate still admits.
+     * Her bite, and her fallback: every other attack needs an arm or a tail, so with both arms gone the bite is all the
+     * limb gate still allows.
      */
     public static final AttackType BITE = AttackType.builder("empress_bite")
         .requiresHead()
@@ -137,14 +133,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
                 .addRegular(CRAWL_ATTACK)
                 .build()
         )
-        // ⭐ 0.8/sec rather than the 0.5 every other caste inherits.
-        //
-        // ⚠ THIS IS ALSO HER INCAPACITATION CLIMB. The downed bar fills at maxHealth / regen, so at the default 0.5
-        // her 500 health took 1000 seconds - nearly seventeen minutes on the floor against a queen's eight. 0.8
-        // brings her to about ten and a half, which is still longer than a queen as her larger pool should be.
-        //
-        // ⚠ It speeds her ORDINARY out-of-combat healing by the same amount, because it is the same number. That is
-        // intended here, but it is the reason to change this value rather than a separate recovery multiplier.
+        // 0.8/sec instead of the inherited 0.5. This also paces her incapacitation bar (maxHealth / regen): at 0.5 her
+        // 500 health took about 17 minutes on the floor, at 0.8 about 10.5. It speeds ordinary healing equally.
         .healthRegenPerSecond(0.8F)
         .parallelDigCount(4)
         .pushedByFluid(false)
@@ -204,24 +194,9 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * Registers this empress as a member of whichever hive she is currently sitting in.
-     * <p>
-     * 🚨🚨 AN EMPRESS TAKES OVER A LOCATION AS ITS QUEEN, so she must appear in that location's membership like any
-     * other royal - [stated] "empress can now take over locations as their queen and multiple can be in a lineage now
-     * so she should become a member of that location as well not just the lineage". She was only ever bound at the
-     * LINEAGE level, so everything that walks loadedMembersByType could not see her: population counts, the egg-lay
-     * anchor, and the restock capacity check, which skipped its cap entirely when it found no royal and piled eggs on
-     * one block until the entity cram limit killed them.
-     * </p>
-     * <p>
-     * ⭐ DONE HERE RATHER THAN AT EACH SEATING PATH, on purpose. She can arrive at a location by emergence, schism,
-     * forced founding or takeover; binding on her own tick covers every one of them, including any added later, and
-     * re-heals a world whose empress was seated before this existed.
-     * </p>
-     * <p>
-     * ⚠ Throttled and idempotent - LocationMembership.join checks for an existing member before adding, so the steady
-     * state is one map lookup every few seconds.
-     * </p>
+     * Registers this empress as a member of the hive she is sitting in, not just its lineage, so population counts, the
+     * egg-lay anchor and the restock cap can see her. Done on her own tick so every seating path (emergence, schism,
+     * forced founding, takeover) is covered. Throttled and idempotent.
      */
     private void ensureSeatLocationMembership() {
         if (tickCount % SEAT_MEMBERSHIP_INTERVAL_TICKS != 0 || !(level() instanceof ServerLevel serverLevel)) {
@@ -245,17 +220,15 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     public void tick() {
         super.tick();
 
-        // Oct 10 - ⭐ SELF-HEAL A STUCK MOLT FLAG. [tester] an empress who could not be damaged at all, after the
-        // queen's royal cocoon was picked up with a mob-capturing device mid-molt. Capturing re-creates the entity, so
-        // the ritual lost track of her and never undid the molt's invulnerability, and the molt copied it onto the
-        // empress. Nothing in the mod makes an empress invulnerable, so once a second the flag is cleared if set -
-        // which also fixes empresses already stuck like this in existing worlds.
+        // Self-heal a stuck molt flag: capturing a mid-molt cocoon re-creates the entity, so the ritual can't undo the
+        // invulnerability and the molt copies it onto her. Nothing makes an empress invulnerable, so clear it once a
+        // second.
         if (!level().isClientSide && tickCount % 20 == 0 && isInvulnerable()) {
             setInvulnerable(false);
         }
 
-        // [stated] Oct 5: a royal on her sack does not move at all, turning or otherwise - same rule as the queen.
-        // Idle look control would otherwise keep turning her body against the eggsack anchored to her rotation.
+        // A royal on her sack doesn't move or turn, same as the queen; idle look control would twist her against the
+        // sack.
         if (isRidingEmpressOvipositor()) {
             if (seatedYRotLock == null) {
                 seatedYRotLock = yBodyRot;
@@ -275,33 +248,23 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             ensureSeatLocationMembership();
         }
 
-        // ⭐ THE SCREAM, shared with the queen through QueenScreamDefense.ScreamingRoyal - she just calls five.
+        // The scream, shared with the queen through QueenScreamDefense.ScreamingRoyal; she summons five.
         if (!level().isClientSide && QueenScreamDefense.tick(this)) {
             screamId.set(screamId.get() + 1);
         }
 
-        // Once a second, so her regeneration repays the disturbance debt. Without this the bar would only ever climb.
+        // Once a second, so her regeneration repays the disturbance debt.
         if (!level().isClientSide && tickCount % 20 == 0) {
             sampleHealth();
 
-            // ⭐⭐ SITUATION 4 - AN EMPRESS STANDING IN A CROWNLESS HIVE TAKES IT.
-            //
-            // [stated] "they spawn an empress inside an existing hive with a queen but no empress in lineage yet. She
-            // would take over the rule from that queen."
-            //
-            // ⚠ ON HER TICK RATHER THAN ON A PLAYER ACTION, because a player SPAWNS her - there is no interaction to
-            // hook. The same second-cadence sample above is the right place: succession is a rare event and this
-            // costs one registry lookup when nothing is happening.
+            // An empress standing in a crownless hive with a queen takes it over. Checked on her tick because she is
+            // spawned by
+            // a player, so there is no interaction to hook; one registry lookup when nothing is happening.
             com.alien.common.gameplay.hive.empress.ForcedEmpressFounding.tryClaimCrownlessHive(this);
         }
 
-        // !!! NOTHING GROWS INSIDE THE COCOON. The ovipositor manager runs off the ENTITY tick, not off the GOAP
-        // graph, so the exclusive cocoon graph never gated it - a royal mid-molt kept growing an eggsack, which
-        // pushed her out of her own cage before EMERGING. That aborted the handover chain, and since RoyalCocoon has
-        // no tick of its own the abandoned cage then stood there permanently.
-        //
-        // ⚠ Reported as "she left the cocoon and then placed another sack ... it counts her done and she makes a sack
-        // even though shes still molting". One missing check, three visible symptoms.
+        // Nothing grows inside the cocoon: the ovipositor manager runs off the entity tick, not the GOAP graph, so a
+        // mid-molt royal would grow a sack that pushes her out of her own cage.
         if (!getCocoonManager().shouldRunCocoonAction()) {
             empressOvipositorManager.tick();
         }
@@ -315,31 +278,19 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         return Objects.equals(passenger.getType(), AlienEntityTypes.EMPRESS_OVIPOSITOR.get());
     }
 
-    // Where her eggsack rides. EntityUtil.getRelativePosition takes (LATERAL, VERTICAL, FORWARD) relative to body
-    // facing - confirmed from BLib's bytecode, which builds a forward vector, a perpendicular from it, and offsets
-    // from the bounding-box centre.
-    //
-    // All three were copied verbatim from Queen.positionRider. The seat is the FIRST CUBE IN gFullSack - named
-    // queenattachcube in Blockbench - and that one pivot is the only thing worth measuring. Not the hitboxes (both
-    // royals share QUEEN_WIDTH/QUEEN_HEIGHT, so they carry no signal at all) and not the model bounds (the shells
-    // differ in size and lean, but the seat does not move with them):
-    //
-    // ovipositor.geo gFullSack cube pivot [ -47.5053, 24.1, -73.87715 ]
-    // empress_ovipositor.geo gFullSack cube pivot [ -0.7, 24.1, -65.46152 ]
-    // delta [ +46.8053, 0.0, +8.41563 ] = [ +2.9253, 0, +0.5260 ] blocks
-    //
-    // The axis mapping is confirmed by the queen's own value: -(-47.5053)/16 = 2.9691, and her lateral param is 3.
-    // Her seat sits nearly three blocks off her sack's centre line and the parameter cancels it almost exactly. The
-    // empress's seat is all but centred (-0.7u), so she needs almost NO lateral offset - inheriting the queen's 3
-    // threw the sack the better part of three blocks sideways, which is the whole bug.
+    // Where her eggsack rides. EntityUtil.getRelativePosition takes (lateral, vertical, forward) relative to body
+    // facing.
+    // Measured from the seat cube in gFullSack: the empress seat is 2.9253 blocks less lateral and 0.5260 blocks
+    // further
+    // back than the queen's, so the queen's values (3, 0.01, 5.25) are adjusted by that delta.
 
     /** 3 - 2.9253. Her seat is centred where the queen's is not, so this collapses to almost nothing. */
     private static final double OVIPOSITOR_RIDE_LATERAL = 0.0747;
 
-    /** Unchanged - the seat is at the same height on both models (Y 24.1 on each). */
+    /** Unchanged: the seat is at the same height on both models (Y 24.1 on each). */
     private static final double OVIPOSITOR_RIDE_LIFT = 0.01;
 
-    /** 5.25 - 0.5260. Her seat sits slightly further back along the sack, so it rides slightly closer in. */
+    /** 5.25 - 0.5260. Her seat sits slightly further back along the sack. */
     private static final double OVIPOSITOR_RIDE_DISTANCE = 4.724;
 
     @Override
@@ -398,20 +349,9 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * ⭐⭐⭐ SHE DIGS. Same flag, same clips and same rules as the queen.
-     * <p>
-     * [stated] "added the digging animations for the empress. same rules as the queen and speeds."
-     * </p>
-     * <p>
-     * ⚠⚠ SHE NEEDS HER OWN because she has NO LIFECYCLE PHASE MANAGER - the queen's descent lives in a GOAP action
-     * gated on her LOCATION phase, which the empress never enters. A DISPLACED empress (situation 5) is already an
-     * empress by the time she has to go and found, so the queen's path was never available to her, and without this her
-     * six digging clips had no user at all.
-     * </p>
-     * <p>
-     * ⚠ {@code XENOMORPH_IS_DIGGING} is shared with the queen deliberately - the animator reads the same synced flag,
-     * so there is one definition of "is this royal digging" rather than two that can disagree.
-     * </p>
+     * Whether she is digging, synced. She needs her own descent because she has no lifecycle phase manager (the queen's
+     * dig is gated on her LOCATION phase); {@code XENOMORPH_IS_DIGGING} is shared with the queen so the animators
+     * agree.
      */
     public final DataAccessor<Boolean> isDiggingSynced;
 
@@ -424,8 +364,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     public void setDigging(boolean value) {
-        // 🚨 SAME DESYNC AS THE QUEEN'S SETTER. `digging` is transient, isDiggingSynced persists, so after a reload the
-        // early-out below could discard every attempt to clear the flag and leave her animating a dig forever.
+        // `digging` is transient but isDiggingSynced persists, so compare the synced value or a reload could leave her
+        // animating a dig forever.
         if (isDiggingSynced.get() != value) {
             isDiggingSynced.set(value);
         }
@@ -433,7 +373,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         if (this.digging == value) {
             return;
         }
-        // Nov 9 - off any wall BEFORE the dig takes the gravity flag (see Queen.setDigging).
+        // Off any wall before the dig takes the gravity flag (see Queen.setDigging).
         com.blib.api.common.pathfinding.v1.movement.SurfaceClimbController.detach(this);
         this.digging = value;
         this.noPhysics = value;
@@ -442,11 +382,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * ⭐⭐ Sends her digging down to an anchor. She founds when she ARRIVES.
-     * <p>
-     * ⚠ The anchor is held here rather than founding up front, so the spread checks run against where she actually ends
-     * up. Founding immediately is the mistake the queen's forced path made and it is not repeated here.
-     * </p>
+     * Sends her digging down to an anchor; she founds when she arrives, so the spread checks run where she ends up.
      */
     public void beginForcedDescent(BlockPos anchor) {
         this.descentAnchor = anchor;
@@ -463,22 +399,9 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * ⭐⭐⭐ CARRIES HER DOWN TO HER ANCHOR AND FOUNDS WHEN SHE GETS THERE.
-     * <p>
-     * ⚠⚠ WITHOUT THIS, {@code beginForcedDescent} WOULD BE ANOTHER EMPTY HOOK - a flag set, an anchor stored and
-     * nothing that ever moves her or founds anything. That is precisely the shape of bug this pass exists to remove, so
-     * the descent and the founding live together and neither ships without the other.
-     * </p>
-     * <p>
-     * ⭐ SAME RULES AND SPEEDS AS THE QUEEN, deliberately - [stated] "same rules as the queen and speeds". Her dig
-     * speed, her air-drop speed and her arrival tolerance are the queen's numbers, so the two royals descend
-     * identically and a player cannot tell them apart by pace.
-     * </p>
-     * <p>
-     * ⚠ AIR MEANS DROP, copied for the same reason it exists on the queen: the line to an anchor is a diagonal, and
-     * over a gorge that diagonal leaves the ground entirely and reads as casual flight. Unsupported means surrender the
-     * horizontal for the tick and fall straight down at air speed - still noclip, still controlled, no real gravity.
-     * </p>
+     * Carries her down to her anchor and founds on arrival, at the queen's dig speed, air-drop speed and arrival
+     * tolerance. Unsupported over a gap she drops straight down at air speed instead of flying the diagonal (still
+     * noclip, no real gravity).
      */
     private void tickForcedDescent() {
         if (level().isClientSide || descentAnchor == null) {
@@ -507,11 +430,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * She has reached the anchor. Found here, and stop digging.
-     * <p>
-     * ⚠ The spread check runs AT THE ANCHOR rather than where she set out, so a displaced empress cannot end up
-     * founding somewhere the rules would have refused - the ground may well have been claimed while she dug.
-     * </p>
+     * She has reached the anchor: found here and stop digging. The spread check runs at the anchor, since the ground
+     * may have been claimed while she dug.
      */
     private void arriveAtDescentAnchor(ServerLevel serverLevel) {
         var anchor = descentAnchor;
@@ -527,9 +447,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             .foundFromResult(this, anchor, result);
 
         if (locationId == null) {
-            // ⚠⚠ BACK OFF, DO NOT RETRY NEXT TICK. clearDescent() has already run above, so without this she is
-            // immediately eligible to be sent digging again - refused, sent again, once a second, which is the
-            // dig/idle bounce that was reported. A cooldown turns a hard loop into a slow retry.
+            // Back off before retrying: clearDescent() already ran, so without a cooldown she'd be sent again every
+            // second.
             foundingRetryCooldown = FOUNDING_RETRY_COOLDOWN_TICKS;
             com.alien.Alien.LOGGER.info(
                 "Empress {} dug to {} and was refused founding - waiting {}t before trying again",
@@ -540,8 +459,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             return;
         }
 
-        // ⭐ She is the empress of what she just founded, and if she broke away her grace period starts HERE - not
-        // when she left, because the lineage did not exist until this moment.
+        // She is empress of what she just founded; a breakaway's grace period starts now, when the lineage exists.
         var location = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.get(locationId);
         if (location != null) {
             var faction = com.alien.Alien.MOD.factions().get(location.lineageFactionId());
@@ -559,7 +477,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         com.alien.Alien.LOGGER.info("Empress {} founded {} after her descent", getUUID(), locationId);
     }
 
-    /** The queen's numbers, shared on purpose - [stated] "same rules as the queen and speeds". */
+    /** The queen's numbers, shared on purpose. */
     private static final double DESCENT_SPEED = 0.1;
 
     private static final double AIR_DESCENT_SPEED = 0.6;
@@ -571,9 +489,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * HEALTH she must be down before she will leave her eggsack — not damage dealt. Deliberately harder than the
-     * queen's {@link QueenLifecyclePhaseManager#DISTURBANCE_THRESHOLD}: she is the apex of the lineage and should take
-     * real commitment to shift, not a lucky swing.
+     * Health she must lose before she leaves her eggsack (not damage dealt). Higher than the queen's
+     * {@link QueenLifecyclePhaseManager#DISTURBANCE_THRESHOLD}, since she is the apex of the lineage.
      */
     private static final float DISTURBANCE_THRESHOLD = 25.0F;
 
@@ -590,10 +507,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         return empressData.isExiled();
     }
 
-    /**
-     * Send her into exile. One-way, and it takes her ovipositor with it - she guards the chamber from here on and will
-     * never lay another egg.
-     */
+    /** Sends her into exile. One-way: it takes her ovipositor, and she guards the chamber without laying again. */
     public void exile() {
         if (empressData.isExiled()) {
             return;
@@ -608,25 +522,15 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
 
     @Override
     public boolean hurt(@NotNull DamageSource damageSource, float amount) {
-        // Oct 17: a host that attacks an empress loses the hive's mercy. First, BEFORE the finisher bar below can
-        // absorb the blow and return early.
+        // A host that attacks an empress loses the hive's mercy. Before the finisher bar can absorb the blow and
+        // return.
         com.alien.common.gameplay.entity.living.alien.HostMercy.onRoyalStruck(this, damageSource);
 
-        // ⭐⭐ WHILE DOWN, DAMAGE EATS THE FINISHER BAR, NOT HER HEALTH - same as the queen. Checked BEFORE super.hurt
-        // so the bar intercepts the blow rather than her health bar taking it first.
+        // While down, damage drains the finisher bar instead of her health, like the queen. Checked before super.hurt.
         if (!level().isClientSide && isIncapacitated()) {
-            // !!! THE FINISHER USED TO DO NOTHING TO HER. onDamageWhileDown returns TRUE when the bar has been worked
-            // to zero - the moment she is supposed to die - and this branch answered that by returning true and
-            // walking away. She was never un-incapacitated, super.hurt was never called, and NOTHING killed her.
-            // Reported as "the empress is incapacitaed and animated as such but she still does not take damage": the
-            // damage was landing, the bar was draining, and the kill at the end of it was simply missing.
-            //
-            // WARNING: THE QUEEN HAS ALWAYS HAD THE FULL VERSION OF THIS BLOCK. Only the empress was left with the
-            // stub, so every fix that went into the downed-royal system was tested on a queen and worked.
-            //
-            // * An operator kill ENDS her rather than grinding the bar. /kill and /damage carry no attacker entity,
-            // and without this an admin with a stuck empress had no way to remove her at all - the same hole that was
-            // closed on the queen.
+            // When the bar hits zero (onDamageWhileDown returns true) she must actually die, as on the queen. An
+            // operator kill
+            // (/kill, /damage: no attacker entity) ends her outright so a stuck empress can always be removed.
             var downedAttacker = damageSource.getEntity();
             var downedDirect = damageSource.getDirectEntity();
 
@@ -639,13 +543,10 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             if (incapacitationManager.onDamageWhileDown(amount)) {
                 setIncapacitated(false);
                 setNoAi(false);
-                // Nov 2 - the finisher must END her. If anything still left her standing (a reduced bullet, bullet
-                // armour,
-                // another mod's damage hook) she takes the /kill damage: it ignores armour and Resistance, and at this
-                // amount
-                // it gets past the brief immunity the blow just gave her. That blow made the player her last attacker,
-                // so
-                // player-kill loot still counts.
+                // The finisher must end her even if something reduced the blow (bullet armour, another mod's hook): use
+                // the /kill
+                // damage, which ignores armour and Resistance. The blow made the player her last attacker, so
+                // player-kill loot counts.
                 var finished = super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
                 if (isAlive() && !isDeadOrDying()) {
                     finished |= super.hurt(damageSources().genericKill(), com.alien.common.util.LethalDamage.AMOUNT);
@@ -656,18 +557,17 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             return true; // absorbed by the bar
         }
 
-        // ⚠ Lethal damage puts her DOWN rather than killing her, unless the manager refuses (headless, or worn down
-        // past MAX_DOWNS). Also before super, or she would be dead before the question was asked.
+        // Lethal damage puts her down instead of killing her, unless the manager refuses (headless, or past MAX_DOWNS).
+        // Before super, or she'd be dead before the question was asked.
         if (!level().isClientSide && amount >= getHealth() && incapacitationManager.onLethalDamage()) {
             return true;
         }
 
         var wasHurt = super.hurt(damageSource, amount);
         if (wasHurt && !level().isClientSide) {
-            // ANY damage used to tear her off her eggsack - a syringe (0.01 damage), a stray splash potion, a snowball
-            // would all do it. Same disturbance bar the queen uses: one hard blow, or enough small hits before the
-            // accumulator bleeds off. Below that she takes the hit and keeps working, and the retaliation is cleared
-            // with it so her sensors do not simply pull her off a tick later.
+            // Only enough disturbance (one hard blow or many small hits) tears her off her eggsack; below that she
+            // keeps
+            // working, and the retaliation is cleared so her sensors don't pull her off a tick later.
             if (registerDisturbance()) {
                 empressOvipositorManager.abandonOvipositor();
             } else if (empressOvipositorManager.hasOvipositor()) {
@@ -679,11 +579,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * The empress has no lifecycle phase manager, so she keeps her own copy of the disturbance bar.
-     * <p>
-     * Her threshold is her OWN and is higher than the queen's - the two used to share the queen's constants, which made
-     * the apex of the lineage no harder to shift than her daughters. There is no single-blow shortcut here either; a
-     * heavy hit simply clears the bar the moment it is added.
+     * Her own copy of the disturbance bar (she has no lifecycle phase manager), with a higher threshold than the
+     * queen's. A heavy hit simply fills the bar at once.
      */
     private boolean registerDisturbance() {
         sampleHealth();
@@ -697,14 +594,9 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * Follows her health bar in both directions: what she loses is added to the debt, what she regenerates repays it.
-     * Called on every hit and once a second from {@link #tick} — the periodic call is what lets healing count.
-     */
-    /**
-     * Wipes the disturbance debt and re-baselines on her current health, so the threshold measures health lost SINCE
-     * SHE SETTLED rather than across her whole life. Same reasoning as the queen's - the debt is only repaid by
-     * regeneration, and {@code Alien.canHeal} refuses while she holds a target, so a player stood beside her keeps the
-     * bar frozen at whatever her last fight left on it.
+     * Wipes the disturbance debt and re-baselines on her current health, so the threshold measures health lost since
+     * she settled. The debt only repays through regeneration, which {@code Alien.canHeal} refuses while she has a
+     * target.
      */
     public void resetDisturbance() {
         disturbanceAccumulator = 0.0F;
@@ -712,6 +604,10 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         lastKnownMaxHealth = getMaxHealth();
     }
 
+    /**
+     * Follows her health in both directions: losses add to the debt, regeneration repays it. Called on every hit and
+     * once a second from {@link #tick}.
+     */
     private void sampleHealth() {
         var health = getHealth();
         var maxHealth = getMaxHealth();
@@ -722,9 +618,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             return;
         }
 
-        // A MOVING MAXIMUM IS NOT A WOUND - same rule as the queen's. Alien.applyDynamicAttributes scales current
-        // health whenever a strain or empress buff changes the maximum, which would otherwise land on this bar as a
-        // huge phantom wound and stand her up on the next scratch.
+        // A changed maximum is not a wound: Alien.applyDynamicAttributes rescales health when a buff changes the max.
         if (maxHealth != lastKnownMaxHealth) {
             lastKnownHealth = health;
             lastKnownMaxHealth = maxHealth;
@@ -773,7 +667,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     public void readAdditionalSaveData(@NotNull CompoundTag compoundTag) {
         super.readAdditionalSaveData(compoundTag);
         incapacitationManager.load(compoundTag);
-        // ⚠ A downed empress must not come back with her AI switched on.
+        // A downed empress must not come back with her AI switched on.
         incapacitationManager.onLoaded();
         this.crownedAtGameTime = compoundTag.getLong("CrownedAtGameTime");
         empressOvipositorManager.load(compoundTag);
@@ -787,8 +681,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         incapacitationManager.save(compoundTag);
         empressOvipositorManager.save(compoundTag);
         empressData.save(compoundTag);
-        // ⚠ Without this the LOAD above would read a tag nothing ever wrote, and a downed empress would stand back up
-        // on relog with her bar reset - the down state has to round-trip in BOTH directions.
+        // Save the down state too, or a downed empress stands back up on relog with her bar reset.
         incapacitationManager.save(compoundTag);
     }
 
@@ -802,48 +695,27 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * END-STYLE TAKEOVER + duel seniority. [stated] a summoned/spawn-egged empress adopts the lineage the way a
-     * summoned queen takes over ("i would say yes") - if the lineage she belongs to (finalizeSpawn auto-joined her on
-     * placement) has NO empress, she becomes it; the 4-hive election remains the earned route. CROWN TIME is recorded
-     * whenever she first holds a crown - the dual-empress duel uses it for seniority ([stated] "the second empress goes
-     * into exile"): larger crownedAtGameTime = the junior.
+     * When she first held a crown, for dual-empress seniority (larger is junior, and the junior goes into exile). An
+     * end-style summoned empress adopts her lineage's crown if it has none.
      */
     private long crownedAtGameTime;
 
-    /** Ticks of calm banked toward a lone empress founding. Transient - a reload simply starts the wait again. */
+    /** Ticks of calm banked toward a lone empress founding. Transient; a reload starts the wait again. */
     private int loneSettleTicks;
 
     /** Ticks left before a refused founding may be attempted again. */
     private int foundingRetryCooldown;
 
     /**
-     * How long she waits after a refusal before digging again.
-     * <p>
-     * Long enough that a permanently illegal spot costs almost nothing, short enough that ground freed up by a hive
-     * dying nearby is taken within the minute.
-     * </p>
+     * How long she waits after a refusal before digging again: cheap for a permanently illegal spot, quick to use
+     * ground freed by a nearby hive dying.
      */
     private static final int FOUNDING_RETRY_COOLDOWN_TICKS = 20 * 30;
 
     /**
-     * A lone empress - spawn-egged or summoned with no lineage at all - digs down and founds her own hive.
-     * <p>
-     * [stated] "what should happen is she digs to between y 40-26 and does the queens process with no hibernation."
-     * </p>
-     * <p>
-     * !!! WITHOUT THIS SHE COULD NEVER FOUND ANYTHING. departToFound was reachable ONLY from EmpressSchism.relocate,
-     * which only fires when she is displaced from SOMEBODY ELSE'S throne - so an empress with no lineage had no path to
-     * a hive at all. She stood in a field being a very strong mob, which is exactly what was reported.
-     * </p>
-     * <p>
-     * ⚠ NO HIBERNATION, BY DESIGN. The queen's process is developing -> location -> hibernation -> founding; the
-     * empress skips the sleep and keeps the settle delay, so she does not found the instant she is placed.
-     * </p>
-     * <p>
-     * ⚠ ONLY WHEN SHE BELONGS NOWHERE. If she is a member of any lineage, tickCrownAdoption handles her - she takes a
-     * vacant crown, or the schism moves her off an occupied throne. Founding on top of either would be a second,
-     * competing answer to the same question.
-     * </p>
+     * A lone empress (spawn-egged or summoned with no lineage) settles, digs to the forced band and founds her own
+     * hive, like a queen but without hibernation. Only when she belongs nowhere; a lineage member is handled by
+     * tickCrownAdoption or the schism.
      */
     private void tickLoneFounding() {
         if (!(level() instanceof net.minecraft.server.level.ServerLevel serverLevel) || tickCount % 40 != 0) {
@@ -890,13 +762,9 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     /**
-     * A summoned empress claims an EMPTY crown wherever she stands - End or overworld alike. [stated] option 2, Aug 1:
-     * "people will want to rush it and then be like why no work" - a player who kills the queen and force-summons an
-     * empress inside the hive's territory gets a working ruler, not an uncrowned squatter. She only ever takes a crown
-     * that is VACANT (empressId null), so the emergence ritual's legitimate empresses and reigning adoptees are never
-     * usurped; exiles can never re-crown. Queen presence is irrelevant either way - empresses rule ABOVE queens, and a
-     * queenless lineage still heals through QueenlessMaturationTask underneath her. Membership comes from
-     * finalizeSpawn's auto-join, so she must be summoned INSIDE claimed territory.
+     * A summoned empress claims a vacant crown (empressId null) in the lineage she auto-joined on spawn, End or
+     * overworld, so a force-summoned empress inside a hive becomes a working ruler. Never usurps an existing empress,
+     * and exiles never re-crown.
      */
     private void tickCrownAdoption() {
         if (!(level() instanceof net.minecraft.server.level.ServerLevel serverLevel) || tickCount % 40 != 0) {
@@ -952,22 +820,15 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         return screamedAtSecondThreshold;
     }
 
-    /** [stated] "the scream summons 5 praetorians instead of just 3." */
+    /** Her scream summons 5 praetorians instead of 3. */
     @Override
     public int praetoriansSummoned() {
         return 5;
     }
 
     /**
-     * ⭐⭐⭐ SHE GOES DOWN LIKE THE QUEEN - the bar, the rescue, the finisher, all of it.
-     * <p>
-     * [stated] "for her the incapacited cant be chained like queen and cant be inhibited. the other features are the
-     * same. the bar the rescure the finishing off all of it."
-     * </p>
-     * <p>
-     * ⚠⚠ THE MANAGER IS SHARED, NOT COPIED. Chaining and inhibiting were never part of it - they are a separate capture
-     * arc that happens to use the same moment - so the empress gets the whole mechanic simply by holding one.
-     * </p>
+     * She goes down like the queen: bar, rescue and finisher, via the shared incapacitation manager. Chaining and
+     * inhibiting are queen-only and not part of it.
      */
     private final com.alien.common.gameplay.entity.living.alien.xenomorph.queen.QueenIncapacitationManager<Empress> incapacitationManager =
         new com.alien.common.gameplay.entity.living.alien.xenomorph.queen.QueenIncapacitationManager<>(this);
@@ -989,18 +850,15 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         isIncapacitatedSynced.set(value);
     }
 
-    /** \u26a0 Her sack manager is a different type from the queen's, which is the only reason this bridge exists. */
+    /** Bridge for her sack manager, which is a different type from the queen's. */
     @Override
     public void abandonOvipositorForIncapacitation() {
         getEmpressOvipositorManager().abandonOvipositor();
     }
 
     /**
-     * \u2b50\u2b50 SHE CARVES HER OWN CHAMBER - [stated] "the empress now carves too if shes forced in early."
-     * <p>
-     * \u26a0 Shares QUEEN_IS_STAND_DIGGING with the queen deliberately, so there is ONE definition of "this royal is
-     * carving" and the two animators cannot disagree about it.
-     * </p>
+     * Whether she is carving her own chamber, synced. Shares QUEEN_IS_STAND_DIGGING with the queen so the two animators
+     * agree.
      */
     public final DataAccessor<Boolean> standDiggingSynced =
         new DataAccessor<>(this, AlienDataSyncKeys.QUEEN_IS_STAND_DIGGING.get());
@@ -1015,16 +873,13 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         standDiggingSynced.set(value);
     }
 
-    /** \u26a0 Always. She cannot be inhibited and cannot be chained, so nothing can restrain her out of carving. */
+    /** Always true: she can't be inhibited or chained. */
     @Override
     public boolean canCarve() {
         return true;
     }
 
-    /**
-     * ⚠ Her own copy of the queen's crew spawn - she had none, because until now she never founded anything and so
-     * never needed to staff a carve site. Same size, same drone type resolution, same persistence.
-     */
+    /** Her own copy of the queen's founding crew spawn: same size, drone type resolution and persistence. */
     @Override
     public void spawnFoundingCrewForCarve() {
         if (level().isClientSide) {
@@ -1046,7 +901,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         }
     }
 
-    /** Matches the queen's founding crew exactly. */
+    /** Matches the queen's founding crew. */
     private static final int FOUNDING_CREW_SIZE = 4;
 
     @Override
@@ -1058,8 +913,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     private @org.jetbrains.annotations.Nullable Float seatedYRotLock;
 
     /**
-     * Whether she is riding her eggsack. Safe on the CLIENT: the sack is her passenger, and passengers are synced -
-     * unlike the server-only EmpressOvipositorManager.
+     * Whether she is riding her eggsack. Safe on the client: the sack is her passenger, and passengers are synced
+     * (unlike the server-only EmpressOvipositorManager).
      */
     public boolean isRidingEmpressOvipositor() {
         return getPassengers()
@@ -1067,7 +922,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             .anyMatch(passenger -> passenger.getType() == AlienEntityTypes.EMPRESS_OVIPOSITOR.get());
     }
 
-    /** [stated] Oct 5: no movement at all on the sack. Vertical velocity is kept so gravity still settles her. */
+    /** No movement at all on the sack; vertical velocity is kept so gravity still settles her. */
     @Override
     public void travel(@org.jetbrains.annotations.NotNull net.minecraft.world.phys.Vec3 vec3) {
         if (isRidingEmpressOvipositor()) {

@@ -29,7 +29,7 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
     private int previousAttackId = Integer.MIN_VALUE;
 
     /**
-     * Crawl-edge tracker for the posture transitions. Null until first observed so a mid-crawl load doesn't replay a
+     * Last seen crawl state for posture transitions. Null until first observed so a mid-crawl load doesn't replay a
      * drop.
      */
     private Boolean previousCrawling;
@@ -38,13 +38,8 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
     private int crawlOneShotHoldTicks;
 
     /**
-     * ⚠⚠ EXPLICIT SELECTORS. The no-arg tracker hardcodes "molting" + "molt.enter", and this art has NEVER contained a
-     * clip called "molting" - so the loop half of every praetorian→harbinger molt was bind-posing SILENTLY. He was the
-     * LAST caste on the default; with this, every caste in the mod is off it.
-     * <p>
-     * Emerge-oriented: he is a molt DESTINATION only, so there is no enter clip and the tracker makes the cocooning
-     * half by reversing the emerge.
-     * </p>
+     * Explicit selectors: this art has no {@code molting} clip. The harbinger is only a molt destination, so there is
+     * no enter clip and the cocooning half is the emerge reversed.
      */
     private final CocoonAnimationStateTracker<Harbinger> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         harbinger -> HarbingerAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
@@ -57,10 +52,8 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
 
     @Override
     public void registerTracks(AzAnimationTrackContainer<Harbinger> animationTrackContainer) {
-        // The back whips are a PARALLEL layer, not states of the body machine: their bones
-        // (gLeftWhip.. / gRightWhip..) appear in no body clip, so nothing drove them while BODY was the
-        // only track. One track per side, since both whips must move at the same time and a track only
-        // ever plays one clip.
+        // The back whips run on their own tracks (one per side) because no body clip touches their bones, and both
+        // whips must move at once.
         animationTrackContainer.add(
             AzAnimationTrack.builder(this, AzAlienAnimationUtil.BODY)
                 .setTransitionLength(5)
@@ -79,7 +72,7 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** BLib pose system: spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Harbinger> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.ROYAL);
@@ -91,7 +84,7 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip (attacking, netted, etc.).
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
 
         if (posedByClip) {
@@ -107,9 +100,8 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
     private void runPassiveAnimations(Harbinger harbinger) {
         var dispatcher = harbinger.getAnimationDispatcher();
 
-        // Crawl posture transitions - edge-driven one-shots off the synced crawl flag; a leg-loss collapse plays
-        // the same drop clip at double speed with half the hold ([stated]). Above the attack block so a posture
-        // change visually pre-empts a swing; the server blocks NEW attacks for the same window.
+        // Crawl posture transitions, edge-driven off the synced crawl flag. A leg-loss collapse plays the drop clip at
+        // double speed with half the hold. Runs before attacks; the server blocks new attacks for the same window.
         if (crawlOneShotHoldTicks > 0) {
             crawlOneShotHoldTicks--;
             return;
@@ -139,8 +131,8 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(harbinger, attackType);
 
-                // ⭐ POSTURE FIRST. Underwater it has a both-arms claw and a head-only bite - the bite is what a
-                // fully disarmed harbinger still has in the water.
+                // Posture first. Underwater it has a both-arms claw and a head-only bite (all a disarmed harbinger has
+                // left).
                 if (attackType == Harbinger.SWIM_CLAWS) {
                     dispatcher.swimClawsAttack();
                 } else if (attackType == Harbinger.SWIM_BITE) {
@@ -170,9 +162,8 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
                 previousAttackId = attackId;
             }
 
-            // The crawl whipstabs play on their own whip track now, and their clips move nothing but that
-            // side's whip - so the body is free to keep crawling underneath instead of holding on a clip
-            // that never touches it. Every other attack still owns the body.
+            // Crawl whipstabs play only on their whip track, so the body keeps crawling underneath. Every other attack
+            // owns the body.
             var isWhipOnlyAttack = attackType == Harbinger.CRAWL_WHIPSTAB_LEFT
                 || attackType == Harbinger.CRAWL_WHIPSTAB_RIGHT;
 
@@ -181,8 +172,8 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
             }
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
+        // win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(harbinger)) {
             return;
         }
@@ -209,13 +200,9 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
     }
 
     /**
-     * Drives the two whip tracks. This runs every frame regardless of what the body is doing - that is the whole point
-     * of the layer, the whips keep moving through idles, walks and body attacks alike.
-     * <p>
-     * The idle and movement clips are procedural: a single Molang keyframe and no baked motion, so the sway only exists
-     * while the track is actively playing them. The attack pair is authored keyframes and covers both crawling and
-     * attacking. A whipstab owns its own side for the duration of the strike; the opposite whip carries on with the
-     * braced attack loop.
+     * Drives the two whip tracks every frame, whatever the body is doing. Idle and movement clips are procedural (one
+     * Molang keyframe), so the sway only exists while they play. A whipstab owns its side for the strike; the other
+     * whip plays the braced attack loop.
      */
     private void runWhipAnimations(Harbinger harbinger) {
         var dispatcher = harbinger.getAnimationDispatcher();
@@ -228,8 +215,7 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
         Runnable rightWhipFunction;
 
         if (!attackType.isNone()) {
-            // Attacking outranks stance: the whips brace on the authored attack loop whatever the body is
-            // doing, so a swing never reads as a lazy idle sway. The striking side is skipped below.
+            // Attacking outranks stance: both whips brace on the attack loop. The striking side is skipped below.
             leftWhipFunction = dispatcher::leftWhipAttackIdle;
             rightWhipFunction = dispatcher::rightWhipAttackIdle;
         } else if (harbinger.isUnderWater() || isRunning) {
@@ -237,7 +223,7 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
             leftWhipFunction = dispatcher::leftWhipMovement;
             rightWhipFunction = dispatcher::rightWhipMovement;
         } else if (harbinger.isProne()) {
-            // Same braced loop the attacks use - crawling, or holding a wall (Nov 9).
+            // Same braced loop the attacks use: crawling, or holding a wall.
             leftWhipFunction = dispatcher::leftWhipAttackIdle;
             rightWhipFunction = dispatcher::rightWhipAttackIdle;
         } else {
@@ -290,11 +276,8 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
 
         var animation = getAnimation(harbinger, animationName);
 
-        // ⚠⚠ A MISSING CLIP MUST NEVER NPE THE RENDER THREAD. getAnimation returns NULL for a clip the loader
-        // threw away - and GeckoLib discards an ENTIRE clip when one Molang expression fails to parse, so a
-        // single bad keyframe in the art turns this line into a client crash the moment that animation is
-        // selected. That is exactly what killed the game when a queen lost a leg: the forced crawl asked for
-        // crawl.attack.*, which had been discarded, and this dereferenced null.
+        // getAnimation returns null for a clip the loader discarded (one bad Molang expression drops the whole clip),
+        // so guard it rather than crash the render thread.
         if (animation == null) {
             return 1.0f;
         }

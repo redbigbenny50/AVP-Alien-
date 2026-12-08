@@ -161,7 +161,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
     public final DataAccessor<CocoonSourceForm> cocoonSourceForm;
 
-    /** Queen-only in use: true while she is hibernating (front-end Stage 3); drives the client hibernate pose. */
+    /** Queen-only in use: true while she is hibernating; drives the client hibernate pose. */
     public final DataAccessor<Boolean> isHibernating;
 
     /** Queen-only in use: true while she is clip-digging to her anchor; drives the client dig animation. */
@@ -214,16 +214,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     public Xenomorph(EntityType<? extends Xenomorph> entityType, Level level, XenomorphConfig config) {
         super(entityType, level);
 
-        // ⭐⭐⭐ BLIB'S SWIM STEERING, WHICH NOTHING HAS EVER INSTALLED.
-        //
-        // ⚠⚠ WaterMoveControl HAS BEEN IN BLIB THE WHOLE TIME and XenomorphPathConfig NAMES IT IN A COMMENT - as
-        // something the future aquatic caste would use. Every caste that actually exists was left on vanilla's
-        // MoveControl, which does not swim, so the navigator produced perfectly good water paths that nothing could
-        // execute. That is the spin, and it is why fixing individual swim ACTIONS never held.
-        //
-        // ⭐ IT IS AMPHIBIOUS, so this is safe on every caste: it steers by yaw and delta while isUnderWater(), and
-        // calls MoveControl.tick() otherwise, which is ordinary land movement unchanged.
-        // Nov 10 - config first: the swim steering needs to know whether this is a nether strain, which swims in lava.
+        // BLib's WaterMoveControl, so water paths can actually be swum; vanilla's MoveControl does not swim. It is
+        // amphibious: it steers while in water and falls back to MoveControl.tick() on land, so it is safe on every
+        // caste. Config is set first because the steering needs to know whether this nether strain swims in lava.
         this.config = config;
         this.moveControl = new com.blib.api.common.entity.v1.ai.goal.WaterMoveControl(this, isNetherAfflicted());
 
@@ -284,16 +277,15 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         var crawlConfig = config.canCrawl()
             ? PathCrawlConfig.enabled(pathConfig.crawlHeight())
             : PathCrawlConfig.DISABLED;
-        // AVOID means the navigator will not route through water at all — the BLib equivalent of the enderman's
-        // setPathfindingMalus(PathType.WATER, -1.0F). NEUTRAL and PREFER both path as every caste always has.
+        // AVOID never routes through water (BLib's version of setPathfindingMalus(WATER, -1)); NEUTRAL and PREFER path
+        // as usual.
         var waterConfig = pathConfig.waterAffinity() == XenomorphPathConfig.WaterAffinity.AVOID
             ? PathWaterConfig.DISABLED
             : PathWaterConfig.enabled((int) Math.ceil(pathConfig.entityHeight() * UNDERWATER_HEIGHT_SCALE));
         var evaluatorConfig = TerrainEvaluatorConfig.builder()
             .addTerrain(TerrainType.GROUND, 1.0f)
             .addTerrain(TerrainType.WATER, 1.5f)
-            // Nov 10 - [stated] nether strains "should treat lava the same as water": lava is a swim fluid for them,
-            // classified and planned exactly like water.
+            // Nether strains treat lava as a swim fluid, classified and planned exactly like water.
             .withTerrainClassifier(terrainClassifierFor(pathConfig, isNetherAfflicted()))
             .withAquaticConfig(
                 isNetherAfflicted()
@@ -305,12 +297,11 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             .withWaterConfig(waterConfig)
             .withBlockBreakingConfig(ownHiveSafeBreakingConfig(pathConfig))
             .withLeapConfig(leapConfig())
-            // Nov 9: walls and ceilings, per caste - planned only when climbing is allowed and is the way to the
-            // target.
+            // Walls and ceilings per caste, planned only when climbing is allowed and is the way to the target.
             .withSurfaceConfig(surfaceConfig())
-            // Oct 18: dig a blocked step up, so a xeno tunnels a staircase toward a target above it.
+            // Dig a blocked step up, so a xeno tunnels a staircase toward a target above it.
             .withStepUpBlockBreaking(true)
-            // Nov 12: the large castes are planned straight across fences and fence gates (blib$passesThinBarriers).
+            // The large castes are planned straight across fences and fence gates (blib$passesThinBarriers).
             .withCanWalkOverFences(blib$passesThinBarriers())
             .withMaxFallDistance(14)
             .withCanOpenDoors(pathConfig.canOpenDoors())
@@ -326,35 +317,10 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         return new PathNavigator(level, navigatorConfig, classificationCache);
     }
 
-    // 🚨🚨 CLASSIFY FIRST, THEN CHECK RAZOR WIRE - THE ORDER IS THE WHOLE FIX.
-    //
-    // ⚠⚠ THIS FROZE DEDICATED SERVERS. hasBlockInPathVolume ran FIRST and scans a 3x3xheight volume - about 27
-    // getBlockState calls and 27 tag lookups - for EVERY node. BLib's TerrainCacheSection.populate fills a whole 16^3
-    // SECTION (4096 nodes) per call and prePopulateArea fills several per path request, per xenomorph: over 100,000
-    // block lookups per section. The watchdog killed a server with a tick over 60,000 seconds. Two crash logs, both
-    // stacks identical: BlockStateBase.is -> classifyGroundWaterAvoidingHumanRazorWire -> TerrainCacheSection.populate
-    //
-    // ⭐ MOST NODES IN A SECTION ARE NOT WALKABLE AT ALL - solid rock, open air - and their razor-wire status is
-    // irrelevant because they are already unusable. Classifying first costs a couple of lookups and prunes nearly
-    // everything, so the volume scan now runs only on genuine walkable surfaces. Semantics are unchanged: a walkable
-    // node containing razor wire still returns null.
     /**
-     * One shared classifier per path config, rather than a fresh lambda per entity.
-     * <p>
-     * 🚨🚨 THE TERRAIN CACHE IS KEYED ON THE CLASSIFIER INSTANCE - see TerrainCacheRegistry.getOrCreate - so a new
-     * lambda per xenomorph meant A PRIVATE TERRAIN CACHE PER XENOMORPH. Eighty-seven mobs classified the same sections
-     * eighty-seven times over, each populating its own 4096-node sections and holding its own copy in memory, with zero
-     * sharing between mobs that classify terrain identically.
-     * </p>
-     * <p>
-     * ⭐ THERE ARE ONLY EIGHT PATH CONFIGS - SMALL_DOOR through HUGE - and they are shared record constants, so every
-     * warrior genuinely wants the same answers. Sharing the classifier collapses the caches from one-per-entity to
-     * one-per-config: a section any warrior has walked is already classified for every other warrior.
-     * </p>
-     * <p>
-     * ⚠ THE CLASSIFIER MUST STAY PURE for this to be correct - it may read only the level and the position, never the
-     * entity. It does: the only other input is pathConfig, which is the key.
-     * </p>
+     * One shared classifier per path config. The terrain cache is keyed on the classifier instance
+     * (TerrainCacheRegistry.getOrCreate), so a lambda per entity meant a private cache per xenomorph. The classifier
+     * must stay pure: it reads only the level, position and path config.
      */
     private static final java.util.Map<XenomorphPathConfig, com.blib.api.common.pathfinding.v1.terrain.TerrainClassifier> TERRAIN_CLASSIFIERS =
         new java.util.concurrent.ConcurrentHashMap<>();
@@ -363,8 +329,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         XenomorphPathConfig pathConfig,
         boolean swimsInLava
     ) {
-        // One classifier per (path config, lava) pair, so each keeps its own shared terrain cache: a nether xenomorph
-        // must see lava as swimmable while every other xenomorph of the same size still sees it as impassable.
+        // One classifier, and so one shared cache, per (path config, lava) pair: nether xenos swim lava, others can't.
         return (swimsInLava ? LAVA_TERRAIN_CLASSIFIERS : TERRAIN_CLASSIFIERS).computeIfAbsent(
             pathConfig,
             config -> (reader, pos) -> classifyGroundWaterAvoidingHumanRazorWire(reader, pos, config, swimsInLava)
@@ -374,36 +339,24 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     private static final java.util.Map<XenomorphPathConfig, com.blib.api.common.pathfinding.v1.terrain.TerrainClassifier> LAVA_TERRAIN_CLASSIFIERS =
         new java.util.concurrent.ConcurrentHashMap<>();
 
+    // Classify first, then check razor wire. The razor-wire volume scan is ~27 block lookups per node, and BLib
+    // populates whole 16^3 sections at a time, so scanning every node froze dedicated servers. Most nodes are solid or
+    // air and get rejected by classification for a couple of lookups; a walkable node with razor wire still returns
+    // null.
     private static @Nullable TerrainType classifyGroundWaterAvoidingHumanRazorWire(
         LevelReader level,
         BlockPos pos,
         XenomorphPathConfig pathConfig,
         boolean swimsInLava
     ) {
-        // !!! LEAVES ARE WALKABLE GROUND TO A XENOMORPH, AND THE ROUTER HAS TO AGREE WITH THE COLLISION.
-        // BLib's classifyAsGround requires the FEET block to be non-solid, and leaves report solid - so a canopy
-        // classified as impassable and the router steered around whole forests. Making leaves non-colliding without
-        // this would let them walk through leaves they still refuse to path into.
-        //
-        // * SAFE FOR OTHER MOBS. TerrainCacheRegistry.getOrCreate keys its cache on the CLASSIFIER INSTANCE, and this
-        // one is xenomorph-only, so nothing else can inherit the answer.
-        //
-        // ⚠ Standing ON leaves keeps working either way - that path tests the block BELOW, which is unchanged.
+        // Leaves are walkable to a xenomorph. BLib's classifyAsGround needs a non-solid feet block and leaves report
+        // solid, so without this the router avoided whole forests the collision lets them walk through. Safe for other
+        // mobs: the cache is keyed on this xenomorph-only classifier.
         var feet = level.getBlockState(pos);
 
-        // 🚨 RESIN WEBS ARE THE HIVE'S OWN FURNITURE - WALK THROUGH THEM.
-        //
-        // ⚠⚠ ResinWebBlock.entityInside ALREADY lets aliens pass: it only calls makeStuckInBlock on things NOT in the
-        // ALIENS tag. But the block is SOLID, so GROUND_AND_WATER classified the column as impassable and the
-        // navigator refused to route through it - and because resin webs are XENOMORPH_IMMUNE she could not break
-        // one either. A queen whose route crossed her own hive's webbing was walled in by it.
-        //
-        // ⚠ REPORTED with a log of the exact loop: "stopped digging at ... avp_alien:resin_web is undiggable", then
-        // hibernate, wake, retry, forever. [stated] "resin web should let them walk through it without getting stuck
-        // so weird it wasnt letting her pass it."
-        //
-        // ⭐ Same shape as the leaves rule directly below, and safe for the same reason: TerrainCacheRegistry keys its
-        // cache on the CLASSIFIER INSTANCE, and this one is xenomorph-only, so nothing else inherits the answer.
+        // Resin webs are the hive's own furniture: ResinWebBlock already lets aliens pass, but the block is solid and
+        // immune to xeno digging, so without this a queen could be walled in by her own webbing. Safe for the same
+        // reason as the leaves rule below.
         if (feet.is(AlienBlockTags.RESIN_WEBS)) {
             var belowWeb = level.getBlockState(pos.below());
             if (belowWeb.isSolid() && !belowWeb.liquid()) {
@@ -423,11 +376,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * Whether any block is registered in the razor-wire tag at all.
-     * <p>
-     * ⚠ Cached per tag-reload rather than per call: BuiltInRegistries tag membership only changes on a datapack reload,
-     * and this is consulted on every walkable pathfinding node.
-     * </p>
+     * Whether any block is in the razor-wire tag. Cached per tag reload, since it is asked on every walkable node.
      */
     private static boolean hasAnyRazorWire() {
         var tags = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getTag(AlienBlockTags.HUMAN_RAZOR_WIRE);
@@ -445,8 +394,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             return null;
         }
 
-        // ⭐ NO RAZOR WIRE REGISTERED, NO SCAN. Without avp_human the HUMAN_RAZOR_WIRE tag is empty, so the volume
-        // scan could never return true - and every server without that mod was paying for it on every walkable node.
+        // No razor wire registered (no avp_human), so the volume scan can never hit.
         if (!hasAnyRazorWire()) {
             return classified;
         }
@@ -489,18 +437,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * ⭐⭐ Oct 2 - A XENOMORPH NEVER DIGS THROUGH ITS OWN HIVE'S WALLS.
-     * <p>
-     * [stated] "they shouldnt dig through their own hives walls an attack on a rival should be allowed", and "they
-     * should use the vents whenever possible". The shared rule below protected vents and webs but not resin, so a drone
-     * whose walk was blocked inside its own hive could path straight through a wall - which breach repair then rebuilt,
-     * every time. Inside its own hive a blocked xeno now has to go round, or take a duct.
-     * </p>
-     * <p>
-     * ⚠ "Own" means the same LINEAGE, not the same strain - a same-strain rival hive in a war is still a rival, and its
-     * walls stay breakable, as do any resin outside every claim. Raid and frenzy breakouts use their own rules and are
-     * untouched. The check is per-entity, so each mob carries its own policy instead of the old shared static one.
-     * </p>
+     * A xenomorph never digs through its own hive's walls; inside its own hive a blocked xeno must go round or take a
+     * duct. "Own" means the same lineage: a same-strain rival's walls, and resin outside every claim, stay breakable.
+     * Raid and frenzy breakouts use their own rules.
      */
     private PathBlockBreakingConfig ownHiveSafeBreakingConfig(XenomorphPathConfig pathConfig) {
         return new PathBlockBreakingConfig(
@@ -515,14 +454,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * Oct 18 - THE PER-STEP DIG LIMIT FITS THE BODY. It was a flat 2 for every caste, and BLib counts every block the
-     * body overlaps, so nothing taller than a runner could dig through even a level wall, and a step UP (the body's
-     * space at the higher cell plus the headroom it rises through) could never fit. Now: the body's columns times its
-     * height plus the headroom row - a drone or warrior 3, a praetorian 5, a crusher 12.
-     * <p>
-     * ⚠ Capped at {@link #MAX_BLOCKS_PER_STEP} so the 6-tall royals (queen, empress, harbinger) still cannot bulldoze a
-     * staircase or a tunnel. ⚠ This also lets tall castes tunnel through LEVEL walls they could not before - the same
-     * break rules (hardness, own-hive resin, liquids) still decide every block.
+     * Per-step dig limit sized to the body: width squared times (height + 1), so a drone gets 3, a praetorian 5 and a
+     * crusher 12. Capped at {@link #MAX_BLOCKS_PER_STEP} so the royals can't bulldoze tunnels. The usual break rules
+     * still decide each block.
      */
     private static int bodyBreakLimit(XenomorphPathConfig pathConfig) {
         var columns = Math.max(1, pathConfig.entityWidth());
@@ -532,13 +466,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     private static final int MAX_BLOCKS_PER_STEP = 12;
 
     /**
-     * Oct 18 - HOW FAR EACH CASTE LEAPS ACROSS A GAP, for BLib's planned leap. [stated] "Runners furthest (6/9),
-     * drone/warrior 4/7, heavy castes 3/5"; the predalien "can jump further than a normal praetorian" so it leaps with
-     * the drones; and the boiler never leaps - "they run quickly following sound ... they would either fall or stop at
-     * the edge". Standing gap / running gap, in blocks.
-     * <p>
-     * ⚠ NAMED, NOT DEFAULTED: juveniles (adolescents, chestbursters) are Xenomorphs too, and a new caste should not
-     * leap until someone decides it does - so anything not listed gets no leap at all.
+     * How far each caste leaps across a gap, standing / running, in blocks: runners 6/9, drone and warrior (and the
+     * predalien) 4/7, heavy castes 3/5. The boiler never leaps. Named, not defaulted: unlisted castes, juveniles
+     * included, get no leap.
      */
     private PathLeapConfig leapConfig() {
         if (
@@ -575,15 +505,10 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         return PathLeapConfig.DISABLED;
     }
 
-    // ---------------------------------------------------------------- wall and ceiling climbing (Nov 9)
+    // ---------------------------------------------------------------- wall and ceiling climbing
 
-    /**
-     * Nov 9 - the climbing state BLib keeps for this xenomorph while it is on a wall or ceiling, and the synced data
-     * behind it. BLib moves the body, holds it, lets it go and reports the landing; this class only says WHEN climbing
-     * is allowed ({@link #updateSurfaceClimbPermission}) and HOW each caste climbs ({@link #surfaceConfig}).
-     */
-    // Nov 10 - defined HERE, by this class, not inside Sync.define: vanilla logs a warning on every start when an
-    // entity's synced data is defined from another class.
+    // Defined here, not inside Sync.define: vanilla warns on every start when synced data is defined from another
+    // class.
     private static final SurfaceClimbState.Sync CLIMB_SYNC = new SurfaceClimbState.Sync(
         net.minecraft.network.syncher.SynchedEntityData.defineId(Xenomorph.class, net.minecraft.network.syncher.EntityDataSerializers.BYTE),
         net.minecraft.network.syncher.SynchedEntityData.defineId(
@@ -602,6 +527,10 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         net.minecraft.network.syncher.SynchedEntityData.defineId(Xenomorph.class, net.minecraft.network.syncher.EntityDataSerializers.FLOAT)
     );
 
+    /**
+     * BLib's climbing state for this xenomorph. BLib moves, holds and releases the body; this class decides when
+     * climbing is allowed ({@link #updateSurfaceClimbPermission}) and how each caste climbs ({@link #surfaceConfig}).
+     */
     private final SurfaceClimbState climbState = new SurfaceClimbState(this, CLIMB_SYNC);
 
     private @Nullable PathSurfaceConfig surfaceConfig;
@@ -640,28 +569,11 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * Nov 9 - HOW EACH CASTE CLIMBS. [stated] drones, runners and razor claws climb at full speed and may cross
-     * ceilings; warriors, spitters, prowlers, predaliens and bursters the same ("most of your choices are good");
-     * praetorians, crushers, ravagers, carriers and chrysalises hold walls only, at reduced speed; the queen climbs
-     * walls "slower than praetorians, and NEVER ceilings", and the empress and harbinger are "same as queen".
-     * Walls-only castes crest an overhanging lip up to 2 deep with the mantle. [stated] "boilers dont climb at all",
-     * and juveniles no.
-     * <p>
-     * ⚠ NAMED, NOT DEFAULTED, like {@link #leapConfig}: a caste added later does not climb until someone decides it
-     * does. The path cost per block climbed is the inverse of the climb speed times 1.5, so a slow climber prefers a
-     * reasonable walk round and a fast one does not; all let go from up to 15 blocks, the deepest drop with no fall
-     * damage.
-     * </p>
-     * <p>
-     * 🚨 Nov 13 - [stated] "Everything seems to work except for the larger caste ceiling climbing. Now this was
-     * intentional however the predalien should be the only larger caste that can do it." Read from the code: no caste
-     * over two blocks tall could ever get from a wall on to a ceiling (BLib planned its ceiling holds for a body one
-     * block thick, and a tall body had no hold between the top of its wall and that row). That was three castes on the
-     * list above: the predalien, the razor claw and the spitter. Each now tells BLib how thick it really is lying flat
-     * (predalien 1.99 blocks, razor claw 1.49, spitter 1.25) and BLib plans for that. [stated, the same day, asked
-     * whether the other two should stay off ceilings] "Yes add spitters and razorclaws" - all three are ceiling castes.
-     * No other caste over two blocks tall is.
-     * </p>
+     * How each caste climbs. Drones, runners, razor claws, warriors, spitters, prowlers, predaliens and bursters climb
+     * at full speed and may cross ceilings; praetorians, crushers, ravagers, carriers and chrysalises hold walls only,
+     * slower; the queen, empress and harbinger walls only, slower still. Boilers and juveniles don't climb. Path cost
+     * per block is 1.5 / speed factor; all let go from up to 15 blocks. Castes over two blocks tall that cross ceilings
+     * tell BLib their real lying-flat thickness.
      */
     public final PathSurfaceConfig surfaceConfig() {
         if (surfaceConfig == null) {
@@ -671,8 +583,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
                 surfaceConfig = PathSurfaceConfig.DISABLED;
             } else if (climbsCeilings()) {
                 var ceilings = PathSurfaceConfig.wallsAndCeilings((float) (1.5 / factor), SURFACE_LET_GO_DROP);
-                // Lying flat a body is half its height (Alien.CRAWL_HEIGHT_SCALE - the box getDefaultDimensions gives
-                // it under a ceiling). BLib assumes "its crawl height", one block; a body thicker than that says so.
+                // Lying flat a body is CRAWL_HEIGHT_SCALE of its height. BLib assumes one block; a thicker body says
+                // so.
                 var flat = getType().getDimensions().height() * CRAWL_HEIGHT_SCALE;
                 surfaceConfig = flat > config.pathConfig().crawlHeight() ? ceilings.withFlatHeight(flat) : ceilings;
             } else {
@@ -686,12 +598,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     private static final int SURFACE_LET_GO_DROP = 15;
 
     /**
-     * {@return whether this caste may hang from ceilings} Nov 9 - also read by the ceiling ambush.
-     * <p>
-     * Nov 13 - the list as it was ruled on Nov 9. Of the praetorian-sized castes only the predalien is on it ([stated]
-     * "the predalien should be the only larger caste that can do it"); the razor claw and the spitter are on it too
-     * ([stated] "Yes add spitters and razorclaws"). See {@link #surfaceConfig} for what made all three work.
-     * </p>
+     * {@return whether this caste may hang from ceilings} Also read by the ceiling ambush. The predalien is the only
+     * praetorian-sized caste on the list; see {@link #surfaceConfig}.
      */
     public boolean climbsCeilings() {
         return this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.drone.Drone
@@ -732,16 +640,14 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * Nov 10 - [tester] climbers would "chill in place" on a wall. With nothing moving it along a route, a xenomorph
-     * holds on only while it has a reason to: a ceiling ambush, a swing in progress, or its target close enough to
-     * strike. Otherwise three seconds, and it lets go and gets on with it.
+     * With nothing moving it along, a xenomorph holds a wall only while it has a reason (ceiling ambush, a swing, a
+     * close target): up to 30 seconds then, otherwise three seconds.
      */
     @Override
     public int blib$surfaceHoldLimitTicks() {
         var target = getTarget();
-        // Nov 10 - [log] climbs were planned ("CLIMB reached") and then dropped after three seconds of "nothing moving
-        // it": the route was being re-planned while it hung there. A route on its way - or a target it still chases -
-        // is a reason to hold on.
+        // A route being planned, or a target it still chases, is a reason to hold on: climbs were dropping while
+        // re-planning.
         var routeComing = pathNavigator.getState().isPathPending()
             || hiveIntruderPathNavigator.getState().isPathPending();
         var reason = ceilingAmbush.isActive()
@@ -756,31 +662,22 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     private static final double HOLD_REASON_RANGE = 4.0;
 
     /**
-     * 🚨 Nov 12 - THE LARGE CASTES GO STRAIGHT OVER A FENCE. [stated] "Praetorians queens and the larger castes should
-     * be able to just go right over the fence shouldnt they? If not then they also should be able to pass through them.
-     * NO XENO SHOULD GET STUCK ON A FENCE".
-     * <p>
-     * Large is by the body, not by a list of names: taller than {@value #STEPS_OVER_FENCES_HEIGHT} blocks (twice a
-     * fence's height and a little - a praetorian is 3.98, the royals taller) or wider than one block (a crusher is 1.8
-     * and goes through rather than over, which is the other half of what was asked). For these, fences and fence gates
-     * have no collision at all (BLib's ThinBarrierPasser), and their routes are planned to match - not walls: the wall
-     * block is what a marine base's plastic and concrete "walls" are made of. The castes two blocks tall and one wide -
-     * drone, warrior, runner and their like - still climb, vault, and pass a railing at the top of a climb.
-     * </p>
+     * Large castes pass straight through fences and fence gates (BLib's ThinBarrierPasser) and are planned to match:
+     * those taller than {@value #STEPS_OVER_FENCES_HEIGHT} blocks or wider than one. Walls are not included, since
+     * marine base walls are built from wall blocks. Drone-sized castes still climb and vault.
      */
     @Override
     public boolean blib$passesThinBarriers() {
         var body = getType().getDimensions();
 
-        // ThinBarrierPasser.live(): only where the game really does give these castes no collision with a fence. If
-        // BLib's two mixins did not apply, a large caste is planned for, and behaves, like any other mob at a fence.
+        // Only where ThinBarrierPasser is live; if BLib's mixins did not apply, plan like any other mob.
         return (body.height() > STEPS_OVER_FENCES_HEIGHT || body.width() > 1.0F)
             && com.blib.api.common.pathfinding.v1.movement.ThinBarrierPasser.live();
     }
 
     private static final float STEPS_OVER_FENCES_HEIGHT = 2.9F;
 
-    /** Nov 9 - off a wall into a crawl-height opening: start crawling before the box grows back. */
+    /** Off a wall into a crawl-height opening: start crawling before the box grows back. */
     @Override
     public void blib$onSurfaceLetGo(boolean intoCrawlSpace) {
         if (intoCrawlSpace) {
@@ -819,10 +716,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * {@return whether the body is prone: squeeze-crawling, or flat on a wall or ceiling} Nov 9 - [stated] attacks from
-     * a wall "use crawl attack", so everything that asks "is it on all fours" for ATTACKS and limb hitbox POSES asks
-     * this. The crawl's own state (its shorter hitbox, its speed penalty, its transition clips) still asks
-     * {@code getCrawlingManager().isCrawling()} - a climber keeps its full upright box.
+     * {@return whether the body is prone: squeeze-crawling, or flat on a wall or ceiling} Attacks and limb hitbox poses
+     * ask this; the crawl's own state (shorter hitbox, speed, transitions) asks {@code
+     * getCrawlingManager().isCrawling()}.
      */
     public boolean isProne() {
         return crawlingManager.isCrawling() || climbState.isAttached();
@@ -845,9 +741,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         return surfaceClimbCapableNow;
     }
 
-    /**
-     * Nov 9 - the ceiling ambush: some crowded attackers in a corridor take the ceiling. Server side.
-     */
+    /** The ceiling ambush: some crowded attackers in a corridor take the ceiling. Server side. */
     private final com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.CeilingAmbush ceilingAmbush =
         new com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.CeilingAmbush(this);
 
@@ -857,17 +751,14 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * {@return whether a melee swing at this target can land} The ordinary reach (body width plus one, centre to
-     * centre, with line of sight) - and, Nov 9, striking DOWN from a ceiling: [stated] the ceiling ambushers "strike
-     * from above". From a ceiling the reach is measured to the prey's head: within the ordinary reach across, and no
-     * more than {@value #OVERHEAD_REACH} blocks from the bottom of the clinging body down to the top of the prey.
+     * {@return whether a melee swing at this target can land} Ordinary reach is body width plus one, centre to centre,
+     * with line of sight. From a ceiling it strikes down: within that reach across and at most {@value #OVERHEAD_REACH}
+     * blocks from the bottom of its body to the top of the prey.
      *
      * @param target the target
      */
     public boolean canMeleeReach(LivingEntity target) {
-        // ⚠ Nov 11 - holding a wall narrows the collision box to the climbing width (0.6) so the body fits where its
-        // route was planned; that must not shorten its arms. Reach is measured from the body's real width, as it is
-        // on the ground - a drone on a wall beside its prey reached 1.6 where the same drone standing reached 1.8.
+        // Holding a wall narrows the box to the climbing width; reach still uses the real body width.
         var bodyWidth = climbState.isAttached()
             ? Math.max(getBbWidth(), getType().getDimensions().width() * getScale())
             : getBbWidth();
@@ -895,11 +786,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     private static final double OVERHEAD_REACH = 1.5;
 
     /**
-     * {@return whether this attack, which is not a crawl attack by type, is drawn with a crawl clip when this caste is
-     * prone} Nov 13 - read by AttackType.canUse: holding a wall or ceiling, only crawl attacks and these may be used
-     * ([stated] "they should never stand up to attack cooldown or not"). False here; the castes whose animators swap a
-     * standing attack for a crawl clip when prone say which (razor claw, chrysalis, crusher, ravager), and the spitter
-     * names its spit, which has a clip of its own for a surface.
+     * {@return whether this attack, not a crawl attack by type, is drawn with a crawl clip when prone} Read by
+     * AttackType.canUse: on a wall or ceiling only crawl attacks and these may be used. False here; castes whose
+     * animators swap in crawl clips override it.
      *
      * @param attack the attack
      */
@@ -913,44 +802,35 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * Nov 9 - CONTROLLED: climbing is allowed only when it can be the way to something. [stated] "we also want to
-     * control it so they aren't climbing on everything for no reason" - so a chase (a live target, or a hive intruder),
-     * or getting back into its own hive after falling out of it ("no hive errand crawling unless they fell out of the
-     * hive and need to climb back inside"). Even then BLib only plans a climb when walking cannot reach the target, or
-     * reaches one above only by a long way round.
-     * <p>
-     * Cheap per tick: the navigator ignores a repeat of its current setting, and the hive check runs once a second.
-     * </p>
+     * Climbing is allowed only when it leads somewhere: a chase (a live target or hive intruder), or climbing back into
+     * its own hive after falling out. BLib then plans a climb only when walking can't reach the target, or only by a
+     * long way round. The hive check runs once a second.
      */
     private void updateSurfaceClimbPermission() {
-        // ⭐ PERF - every 4 ticks, staggered by entity id so a hive's members do not all check on the same tick; every
-        // tick only while actually on a wall, where a change has to land at once.
+        // Every 4 ticks, staggered by id; every tick while on a wall, where a change has to land at once.
         if (!isClimbingSurface() && (tickCount + getId()) % CLIMB_PERMISSION_INTERVAL_TICKS != 0) {
             return;
         }
 
         surfaceClimbCapableNow = blib$canClimbSurfacesNow();
 
-        // ⚠ STILL ON A WALL KEEPS IT ALLOWED. Without that, the moment the reason ended mid-climb - the target died, or
-        // the climb home crossed into the hive's claim - the next route was planned walking-only from mid-air, and the
-        // only walking route from a wall is to let go. Allowed until it is down, it climbs down properly instead.
+        // Still on a wall keeps it allowed, so it climbs down properly instead of planning a walking route from
+        // mid-air.
         var reason = surfaceClimbCapableNow && (hasLiveChaseTarget() || isClimbingHome() || isClimbingSurface());
 
         if (reason) {
             climbReasonSeenAt = tickCount;
         }
 
-        // ⚠ HYSTERESIS. Allowing climbing re-plans at once with the failure cooldown cleared, so a target that flickers
-        // in and out of view must not flip it every few ticks - each flip would be a fresh search. It turns on the
-        // moment there is a reason and off only after two seconds without one (at once if climbing becomes impossible).
+        // Hysteresis: on at once, off only after two seconds without a reason (at once if climbing becomes impossible),
+        // so a flickering target doesn't trigger a fresh search each flip.
         var allowed = surfaceClimbCapableNow
             && (reason || tickCount - climbReasonSeenAt < CLIMB_PERMISSION_HOLD_TICKS);
 
         pathNavigator.setSurfaceClimbAllowed(allowed);
         hiveIntruderPathNavigator.setSurfaceClimbAllowed(allowed);
 
-        // Nov 10 - /blib debug climbing: tag this mob's searches while a watcher is near, and say why climbing turned
-        // on or off. One static read when nobody is watching.
+        // /blib debug climbing: tag this mob's searches while a watcher is near and log why climbing turned on or off.
         if (com.blib.api.common.pathfinding.v1.movement.SurfaceClimbDebug.isEnabled()) {
             var tag = com.blib.api.common.pathfinding.v1.movement.SurfaceClimbDebug.tagIfWatched(this);
             pathNavigator.setClimbDebugTag(tag, getId());
@@ -977,7 +857,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         climbAllowedLogged = allowed;
     }
 
-    /** Nov 10 - the last climb permission the climb log reported. */
+    /** The last climb permission the climb log reported. */
     private boolean climbAllowedLogged;
 
     /** {@return why climbing is off right now, for the climb log} The first condition that fails. */
@@ -1118,10 +998,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * Nov 10 - NOT SHOVED OFF A WALL BY ITS OWN PACK. Mobs push each other apart, and a xenomorph holding a wall, or
-     * hopping over the top of one, is right where its packmates are climbing too - a shove there sends it back down the
-     * wall or off the far side of a narrow top. Vanilla already exempts a body on a ladder ({@code onClimbable}); this
-     * exempts one on a wall or ceiling, and one mid-hop over the top, the same way.
+     * Not shoved off a wall by its own pack: like vanilla's ladder exemption, a body on a wall or ceiling, or mid-hop
+     * over the top, can't be pushed.
      */
     @Override
     public boolean isPushable() {
@@ -1147,9 +1025,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * ⚠ Bridges the protected regen out to {@code IncapacitatableRoyal}, so the incapacitation bar can be paced by the
-     * same rate she would heal at normally. Implemented once here rather than on each royal, since every royal is a
-     * Xenomorph and none of them override the meaning.
+     * Exposes the protected regen to {@code IncapacitatableRoyal}, so the incapacitation bar heals at the same rate.
      */
     public float healthRegenPerSecondForRecovery() {
         return getHealthRegenPerSecond();
@@ -1161,18 +1037,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * ⭐⭐ HOW FAST THIS XENOMORPH SWINGS. 1.0 is normal; 2.5 means every attack takes 1/2.5 of its authored ticks.
-     * <p>
-     * ⚠ THE ANIMATION FOLLOWS FOR FREE, and that is why this works at all: every animator computes its clip speed as
-     * {@code animation.length() / attackDurationInTicks}, reading the SYNCED duration. Shorten the duration and the
-     * clip speeds up to fit it, in lockstep, on every caste, with no per-caste change. Scaling the clip directly
-     * instead would have desynced the visible swing from the tick the damage lands on.
-     * </p>
-     * <p>
-     * ⚠ Applies to attacks whose executor honours it - see
-     * {@link AttackExecutor#totalDurationInTicks(Xenomorph, AttackType)}. Default is 1.0, so nothing changes for any
-     * caste that does not override this.
-     * </p>
+     * Attack speed: 1.0 is normal, 2.5 means attacks take 1/2.5 of their authored ticks. Animators set clip speed from
+     * the synced duration, so the swing stays in step with the damage tick. Applies where the executor honours it; see
+     * {@link AttackExecutor#totalDurationInTicks(Xenomorph, AttackType)}.
      */
     public float attackSpeedMultiplier() {
         return 1.0F;
@@ -1298,36 +1165,28 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * Transition the visible/synced attack-type without spinning up a new executor. Used by executors that want to swap
-     * animations mid-flight (e.g. windup → active cleave).
+     * Changes the visible/synced attack type without a new executor, for swapping animations mid-attack (e.g. windup to
+     * active cleave).
      */
     public void transitionAttack(AttackType newAttackType, int newDurationInTicks) {
         attackType.set(newAttackType);
         beginAttack(newDurationInTicks);
     }
 
-    // ---- RULE-3 CRAWL RETREAT ------------------------------------------------------------------------------------
-    // [stated] "if a xeno morph is crawling and it loses its arms and so cant do basic attacks it will try to
-    // escape back to the hive. This can be trying to use a surface vent if one is close by or moving to an
-    // unloaded chunk. if it can get there and unload it will rejoin the reserves. if the reserves are full it will
-    // join the host born bank as a bonus." And on the bite: "when both arms are lost its merely used defensively
-    // if it gets attacked or an enemy gets too close. its priority is escaping not killing a target."
-    //
-    // The two escape routes map onto machinery that already exists: reaching a vent inside the hive footprint is
-    // BroodBankTask's marked-returner absorb (the crew-disband walk), and getting far enough away that the chunk
-    // unloads is HiveIdentityReserveUnloadHandler - both now carry the reserves-full -> brood-bonus fallback. This
-    // driver only supplies the missing middle: the mark, the defensive-only targeting, and the steering.
+    // ---- Crawl retreat ----------------------------------------------------------------------------------------------
+    // A crawling xeno that lost both arms escapes to the hive instead of fighting: to a nearby vent (absorbed by
+    // BroodBankTask) or away until its chunk unloads (HiveIdentityReserveUnloadHandler). It bites only in self-defence.
 
-    /** Enemy inside this range keeps (or justifies) a target while retreating - "an enemy gets too close". */
+    /** An enemy inside this range keeps or justifies a target while retreating. */
     private static final double RETREAT_DEFENSE_RANGE_SQUARED = 6.0 * 6.0;
 
-    /** How long a hit keeps its attacker as a valid defensive target - "if it gets attacked". */
+    /** How long a hit keeps its attacker as a valid defensive target. */
     private static final int RETREAT_RETALIATION_TICKS = 100;
 
     /** A vent within this range counts as "close by" and is walked to; beyond it, the xeno flees toward unload. */
     private static final double RETREAT_VENT_RANGE_SQUARED = 64.0 * 64.0;
 
-    /** Whether the CURRENT reserve-return mark was set by the retreat rule (transient - re-derived after load). */
+    /** Whether the current reserve-return mark was set by the retreat rule. Transient: re-derived after load. */
     private boolean crawlRetreatMarked;
 
     private long lastRetreatSteerTick;
@@ -1359,11 +1218,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             markForReserveReturn(level().getGameTime());
         }
 
-        // DEFENSIVE-ONLY TARGETING. A target is kept only while it is genuinely a threat: it hit us recently, or
-        // it is within arm's - well, bite's - reach. Anything further is dropped, which is what turns the crawl
-        // bite (still usable, requiresHead) into a defensive tool: the normal attack machinery fires it against
-        // whatever qualifies here, and the crawl-preference selection already excludes the arm attacks the limbs
-        // can no longer satisfy. With no qualifying threat the target is null and the legs do the talking.
+        // Defensive-only targeting: keep a target only if it hit us recently or is within bite range. The crawl bite
+        // still fires against it; otherwise the target is dropped and it runs.
         var target = getTarget();
         if (target != null) {
             var recentlyHitByTarget = getLastHurtByMob() == target
@@ -1377,10 +1233,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             return; // defend where it stands; escape resumes the moment the threat lapses
         }
 
-        // ESCAPE STEERING, re-issued once a second so the GOAP brain's idle wandering cannot unpick it. A vent
-        // close by is walked to (BroodBankTask absorbs marked returners at vents inside the footprint); otherwise
-        // it moves away from the nearest player, which is exactly the direction chunks unload in - and the unload
-        // handler banks it the moment they do.
+        // Escape steering, re-issued once a second so idle wandering can't undo it: walk to a nearby vent, or else away
+        // from the nearest player, which is where chunks unload.
         var gameTime = level().getGameTime();
         if (gameTime - lastRetreatSteerTick < 20L) {
             return;
@@ -1393,8 +1247,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             return;
         }
 
-        // Creative and spectator are not something to run from - a retreating xenomorph should behave as though
-        // the chamber is empty when the only person in it cannot be touched.
+        // Creative and spectator players are not something to run from.
         var nearestPlayer = level().getNearestPlayer(
             this,
             128.0
@@ -1413,14 +1266,14 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
                 getNavigation().moveTo(away.x, away.y, away.z, 1.0);
             }
         }
-        // No player within 128 blocks: stand still and let the chunk unload around it - that IS the escape.
+        // No player within 128 blocks: stand still and let the chunk unload around it.
     }
 
     @Override
     public void tick() {
         super.tick();
 
-        // Oct 5 - profiler v3 laps; free while no session runs.
+        // Profiler laps; free while no session runs.
         var perfLap = com.blib.api.common.perf.v1.BLibPerf.start();
 
         if (!level().isClientSide) {
@@ -1433,9 +1286,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             updateSurfaceClimbPermission();
             ceilingAmbush.tick();
             jumpShortWallTowardTarget();
-            // Oct 31 - a xeno outside every hive claim that is stranded on a ledge or wedged in a block is moved the
-            // few
-            // blocks it could not manage. Hive members inside a claim are handled by the hive's own sweep.
+            // A xeno outside every hive claim that is stranded on a ledge or wedged in a block is moved the few blocks
+            // it could not manage. Hive members inside a claim are handled by the hive's own sweep.
             com.alien.common.gameplay.hive.economy.StrandedMemberRecovery.tickWild(this);
         }
 
@@ -1518,9 +1370,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
         var detachedLimbs = countDetachedLimbs();
 
-        // Nothing lost and nothing applied: leave the attribute map alone entirely. Previously this removed the
-        // modifier unconditionally EVERY TICK on EVERY xenomorph before checking whether it was needed - an attribute
-        // mutation and a recalculation each time, for the overwhelmingly common case of an alien with all its limbs.
+        // Nothing lost and nothing applied: leave the attribute map alone.
         if (detachedLimbs == lastAppliedDetachedLimbs) {
             return;
         }
@@ -1568,13 +1418,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     private void breakIntersectingCobwebs() {
-        // THROTTLED. This walked the whole hitbox volume every tick on every xenomorph - roughly 24,000 block reads
-        // a second across 100 drones, 90,000 if they are queens - almost always to discover there is no cobweb.
-        //
-        // Only the interval, not a "am I webbed" precondition: vanilla exposes no such check (it keeps the stuck-speed
-        // multiplier private and clears it every tick), and inventing one would mean tracking state that already
-        // exists somewhere less reliable. A cobweb slows an entity for far longer than half a second, so checking ten
-        // times less often loses nothing a player would notice and costs a tenth as much.
+        // Throttled: the hitbox scan is expensive and almost never finds a cobweb, and a web slows a mob far longer
+        // than the interval.
         if (tickCount % COBWEB_SWEEP_INTERVAL_TICKS != 0) {
             return;
         }
@@ -1602,12 +1447,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     private void escapeHumanRazorWire() {
-        // 🚨 UNTHROTTLED, ON EVERY XENOMORPH, EVERY TICK - AND averageIntersectingBlockCenter IS A TRIPLE-NESTED BLOCK
-        // SCAN over the entity's bounding box. That is roughly 8-27 getBlockState calls plus a tag test each, twenty
-        // times a second, per xenomorph, hunting for a block that most worlds do not contain at all.
-        //
-        // ⭐ The same short-circuit the pathfinding classifier uses: if nothing is registered in the tag, the scan can
-        // never find anything, so do not run it. Costs one cached registry lookup instead of a volume scan.
+        // Skip the per-tick bounding-box scan when nothing is in the razor-wire tag, as the path classifier does.
         if (!hasAnyRazorWire()) {
             return;
         }
@@ -1708,14 +1548,10 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     /** The hardness ceiling an ordinary dig respects - kept identical to {@code DigToTargetGoal.DESTROY_TIME_LIMIT}. */
     private static final float SHOULDER_BREAK_DESTROY_TIME_LIMIT = 6.0F;
 
-    /**
-     * Progress per pass while WALKING - [stated] "the walking should break them at the same rate as deliberately
-     * digging". Kept identical to {@code DigToTargetGoal.BREAKING_SPEED}, so simply walking into something is already
-     * as effective as setting out to dig it.
-     */
+    /** Break progress per pass while walking; same as {@code DigToTargetGoal.BREAKING_SPEED}. */
     private static final float SHOULDER_BREAK_BASE_SPEED = 50.0F;
 
-    /** [stated] "running would be 4x that value" - so a charging queen goes through walls at four times a dig. */
+    /** Running breaks blocks at four times the walking rate. */
     private static final float SHOULDER_BREAK_RUN_MULTIPLIER = 4.0F;
 
     /** How far above its own walk pace a caste counts as running. */
@@ -1724,42 +1560,29 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     /** Below this the caste fits through the openings that trap the big ones, so it has no business smashing them. */
     private static final float SHOULDER_BREAK_MIN_HEIGHT = 3.0F;
 
-    /** Half a second. Often enough to keep moving, rare enough not to scan every tick. */
     // #########################
     // ## SHORT-WALL JUMPING ##
     // #########################
 
     /**
-     * ⭐ THE WALL-JUMP DIAL. The tallest wall a drone or warrior will hop rather than be stopped by.
-     * <p>
-     * [stated] "we might want to let the drones and warriors jump up 3 block tall walls" and, on why 3 is modest,
-     * [stated] "we plan to add crawling up walls and ceilings later this is just a prelude to that eventually aliens
-     * could scale even a 7 block wall or more so a jump over 3 isnt too crazy."
-     * </p>
-     * <p>
-     * ⚠ THIS IS NOT {@code maxUpStep} AND MUST NOT BECOME IT. Every alien steps 1.5, and BOTH rush attacks are pinned
-     * to that figure - the Crusher's {@code MAX_TERRAIN_STEP_UP} (1.5) and the Chrysalis's {@code ROLL_WALL_HEIGHT}
-     * (2.0) draw their terrain-vs-wall line from it. Raising the step to 3 would make the Crusher read a 3-block wall
-     * as walkable terrain and never charge-stun, and would leave the roll's wall line BELOW its own step height. A jump
-     * is a velocity impulse and touches neither.
-     * </p>
+     * The tallest wall a drone or warrior hops. This is a jump impulse, not {@code maxUpStep}: the crusher charge and
+     * chrysalis roll draw their terrain-vs-wall lines from the 1.5 step height, so it must not change.
      */
     private static final int WALL_JUMP_MAX_HEIGHT = 3;
 
     /**
-     * Upward impulse, tuned to clear {@link #WALL_JUMP_MAX_HEIGHT} with a little margin.
-     * <p>
-     * Vanilla's 0.42 clears about 1.25 blocks, and apex height goes with the SQUARE of the impulse, so clearing ~3.5
-     * needs roughly 0.42 * sqrt(3.5 / 1.25). Raise this if they clip the lip of a 3-block wall.
-     * </p>
+     * Upward impulse, tuned to clear {@link #WALL_JUMP_MAX_HEIGHT} with a little margin. Apex height goes with the
+     * square of the impulse; vanilla's 0.42 clears about 1.25 blocks.
      */
     private static final double WALL_JUMP_IMPULSE = 0.72;
 
     /** A nudge forward so they clear the lip and land ON the wall instead of sliding back down its face. */
     private static final double WALL_JUMP_FORWARD_BOOST = 0.28;
 
+    /** Half a second between wall-jump checks. */
     private static final int WALL_JUMP_INTERVAL_TICKS = 10;
 
+    /** Half a second between shoulder-break scans. */
     private static final int SHOULDER_BREAK_INTERVAL_TICKS = 10;
 
     /** Roughly 0.05 blocks a tick - enough to tell walking from standing still and being shoved. */
@@ -1769,53 +1592,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     private static final double SHOULDER_BREAK_REACH = 0.25;
 
     /**
-     * The big castes shoulder their way through low openings instead of standing in them looking foolish.
-     * <h2>Why the top half only</h2> [stated] "have it so the top half of the hitbox breaks any blocks the alien is
-     * normally able to break. That means that if its a wall the lower part 'legs' stops it from just plowing through it
-     * and making an uneeded tunnel."
-     * <p>
-     * So a 3-block arch, a low doorway or a stray floating block gets smashed as a harbinger comes through, while a
-     * solid wall still stops it - its legs meet the bottom half, which this never touches. A big xenomorph clears the
-     * ceiling, it does not bore a corridor.
-     * <h2>Who</h2> By HEIGHT, not by a list of castes, because the problem IS height. At 3.98 that is the queen,
-     * empress, harbinger, praetorian, predalien and carrier - [stated] "yeah for them too" - and any tall caste added
-     * later gets it for free. Ravagers, razor claws and chrysalises sit at 2.98 and fit through the gaps that trap the
-     * big ones, so they are naturally below the line. The ovipositor is excluded structurally: it extends Mob, not
-     * Xenomorph, and never pathfinds anyway.
-     * <h2>How fast</h2> PROGRESSIVE, not instant: blocks take damage through the same break-progress manager an
-     * ordinary dig uses, so a wall visibly cracks apart as something large leans into it. WALKING already matches the
-     * full dig rate, and RUNNING is four times that - a harbinger in pursuit does not slow down for architecture at
-     * all.
-     * <h2>When</h2> [stated] "any walking running or similar animation" - not only while chasing. A queen stuck on a
-     * stray block while merely walking looks just as silly. Gated on actually MOVING, so a stationary one never chews
-     * at its own architecture, and on {@code mobGriefing} - [stated] "if mobgriefing is off then i think we should
-     * respect their choice", which is also what every other breaking behaviour here does.
-     * <h2>What it may break</h2> [stated] "this method should also apply to the blocks they can walk and break too, so
-     * the behavior is the same whether they use an attack to break a block or just walk/run through it."
-     * <p>
-     * So this mirrors {@code DigToTargetGoal}'s rule EXACTLY - the one an ordinary dig uses - rather than either of the
-     * two special sets beside it. FRENZY_BREAKABLE is a RAID power and lets them through more than they normally
-     * manage; the containment rule is looser still, permitting anything with a collision shape so a captive can get out
-     * of a box. Walking through a doorway should be neither. A block a xenomorph could have chewed through is a block
-     * it can shoulder aside, and nothing more.
-     */
-    /**
-     * Hops a short wall that is between this xenomorph and its target.
-     * <p>
-     * A REACTION, NOT PATHFINDING. Aliens use the vanilla {@code WalkNodeEvaluator}, which only ever considers a
-     * one-block rise plus step height, so it will never PLAN a route over a wall however capable the mob is. Teaching
-     * it to would mean a custom node evaluator in the hottest code in the game. Instead this waits until they are
-     * actually stopped by something and answers it - which is the visible case anyway.
-     * </p>
-     * <p>
-     * ⚠ DRONES AND WARRIORS ONLY, and that is the point: {@code shoulderThroughObstructions} needs a body at least
-     * {@code SHOULDER_BREAK_MIN_HEIGHT} (3.0) tall, and both of these are 1.98 - so they CANNOT break a wall at all.
-     * Today a waist-high ledge stops them dead. Praetorians and up already answer walls by demolishing them and are
-     * deliberately left alone.
-     * </p>
-     * <p>
-     * TARGET-GATED [stated], so an idle hive does not hop about: they only jump when something is on the other side.
-     * </p>
+     * Hops a short wall between this xenomorph and its target. A reaction to being stopped, not planned pathing. Only
+     * for castes too short to shoulder through walls, and only with a target, so an idle hive doesn't hop about.
      */
     private void jumpShortWallTowardTarget() {
         if (tickCount % WALL_JUMP_INTERVAL_TICKS != 0 || !onGround() || Boolean.TRUE.equals(isCrawling.get())) {
@@ -1827,8 +1605,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             return;
         }
 
-        // Nov 9 - [stated] the jump stays only as the fallback when climbing is off or the caste cannot climb: a caste
-        // that climbs now goes UP the wall on a planned route instead of hopping it.
+        // Only a fallback when the caste can't climb right now: a climber goes up the wall on a planned route instead.
         if (surfaceClimbCapableNow) {
             return;
         }
@@ -1838,8 +1615,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             return;
         }
 
-        // Actually stopped by something, rather than merely near it - horizontalCollision is vanilla's own report
-        // that this tick's movement was clipped.
+        // Actually stopped this tick (horizontalCollision), not merely near something.
         if (!horizontalCollision) {
             return;
         }
@@ -1861,8 +1637,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             }
         }
 
-        // Nothing there (the collision was something else), or too tall to clear - a 4-block wall is a job for a
-        // caste that can demolish it.
+        // Nothing there, or too tall to clear.
         if (topOffset == 0 || topOffset > WALL_JUMP_MAX_HEIGHT) {
             return;
         }
@@ -1884,6 +1659,12 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         hasImpulse = true;
     }
 
+    /**
+     * Large castes (at least {@code SHOULDER_BREAK_MIN_HEIGHT} tall) break blocks against the top half of their hitbox
+     * as they move, so low openings and stray blocks give way while the legs still stop them at a solid wall.
+     * Progressive through the normal break-progress manager, four times faster when running, only while moving and with
+     * mobGriefing on. Breaks only what an ordinary dig could.
+     */
     private void shoulderThroughObstructions() {
         if (getBbHeight() < SHOULDER_BREAK_MIN_HEIGHT || tickCount % SHOULDER_BREAK_INTERVAL_TICKS != 0) {
             return;
@@ -1899,11 +1680,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             return;
         }
 
-        // [stated] "walking should break it at normal speed and running breaks it at 4x speed. that way running
-        // breaks the blocks faster while just walking carves it slower if at all."
-        //
-        // "Running" is measured against the caste's OWN walk speed rather than a flat number, so a queen and a
-        // predalien each get judged by their own gait instead of one threshold suiting neither.
+        // Walking breaks at normal speed, running at 4x. Running is judged against the caste's own walk speed.
         var walkSpeed = getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
         var running = Math.sqrt(speedSquared) > walkSpeed * SHOULDER_BREAK_RUN_FACTOR;
         var breakSpeed = SHOULDER_BREAK_BASE_SPEED * (running ? SHOULDER_BREAK_RUN_MULTIPLIER : 1.0F);
@@ -1931,11 +1708,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * The SAME test an ordinary dig applies, so attacking a block and walking through it agree.
-     * <p>
-     * No block entities, nothing unbreakable, nothing tagged immune, and nothing harder than the dig limit - obsidian
-     * at 50 and iron at 5 are both well clear of a xenomorph's ordinary reach, and stay that way whether it swings at
-     * them or walks into them.
+     * The same test an ordinary dig applies: no block entities, nothing unbreakable, nothing tagged immune, nothing
+     * harder than the dig limit.
      */
     private boolean canShoulderAside(BlockPos pos) {
         var state = level().getBlockState(pos);
@@ -1945,10 +1719,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             && state.getDestroySpeed(level(), pos) != -1.0F
             && state.getBlock().defaultDestroyTime() < SHOULDER_BREAK_DESTROY_TIME_LIMIT
             && !state.is(AlienBlockTags.XENOMORPH_IMMUNE)
-            // RESIN IS THEIR OWN HOUSE. [stated] "exclude resin for now, since the hive clears any obstructions in
-            // the hallways and chambers anyway as part of maintenance." Resin sits well under the hardness ceiling,
-            // so without this a queen jogging down her own corridor would strip the ceiling off it - and the hive
-            // would then rebuild exactly what she just removed.
+            // Not resin: the hive keeps its own corridors clear, and breaking it would only be rebuilt.
             && !state.is(AlienBlockTags.RESIN);
     }
 
@@ -2026,9 +1797,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             breakOrMoveToContainment(containment);
             return true;
         }
-        // \u2b50 Oct 3 - [stated] "they should break the inhibitor if they reach her." No chains and no cage left: if
-        // she
-        // still wears the inhibitor and this raider has reached her, it comes off.
+        // If she still wears the inhibitor and this raider has reached her, it comes off.
         if (nearest.isInhibited() && com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.canReach(this, nearest)) {
             getNavigation().stop();
             com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.tearOffInhibitor(this, nearest);
@@ -2044,12 +1813,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             return true;
         }
 
-        // \u2b50 Oct 3 - [stated] "the rescueers would be trying to break the chain not the anchors ... without it
-        // actually
-        // breaking the anchor so it can still be used for another attempt." A rescue raider strikes the CHAIN once a
-        // second - the same cadence and roll as a kin rescuer (this method runs every 10 ticks, so every other call).
-        // Striking every call doubled the chain-hit sounds for a whole raid crowding one anchor. The anchor block is
-        // never damaged.
+        // A rescue raider strikes the chain, never the anchor, so the anchor stays usable. Once a second, the same
+        // cadence and roll as a kin rescuer (this runs every 10 ticks, so every other call).
         if (level().getBlockEntity(anchorPos) instanceof AnchorBlockEntity anchor && anchor.hasChain()) {
             getNavigation().stop();
             if (tickCount % 20 == 0) {
@@ -2080,10 +1845,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
                 && !isRaidEggFailureCoolingDown(egg.getUUID())
         );
 
-        // ⭐ Oct 2 - NEAREST FIRST, AND AT MOST RAID_EGG_PATH_PROBES PATH SEARCHES. Every egg in 24 blocks used to get
-        // its
-        // own full path search every 10 ticks, per frenzied raider - dozens of searches a second in a raid on a full
-        // nursery. Sorted, the first egg that qualifies IS the nearest, so the answer is unchanged.
+        // Nearest first, with at most RAID_EGG_PATH_PROBES path searches per pass; the first egg that qualifies is the
+        // nearest anyway.
         var sorted = new java.util.ArrayList<>(eggs);
         sorted.sort(java.util.Comparator.comparingDouble(this::distanceToSqr));
         Ovomorph nearest = null;
@@ -2196,8 +1959,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         if (distanceSqr <= RAID_CONTAINMENT_BREAK_RANGE_BLOCKS * RAID_CONTAINMENT_BREAK_RANGE_BLOCKS) {
             return false;
         }
-        // Oct 2: the no-progress timer above already catches a raider that cannot close in; the path re-check only
-        // needs to run now and then, not on every 10-tick pass.
+        // The no-progress timer already catches a raider that can't close in; the path re-check only runs now and then.
         if (tickCount % RAID_EGG_ABANDON_RECHECK_TICKS != 0) {
             return false;
         }
@@ -2349,15 +2111,11 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * Propulsion applied per tick while in water. See the arithmetic in {@link #travel(Vec3)}.
-     * <p>
-     * ⚠ CHANGE THIS AND {@link #SWIM_DRAG} TOGETHER - terminal speed is a*d/(1-d), so the two only mean anything as a
-     * pair. Raising acceleration alone makes them accelerate faster to the same speed.
-     * </p>
+     * Propulsion per tick in water. Change it together with {@link #SWIM_DRAG}: terminal speed is about a*d/(1-d).
      */
     private static final float SWIM_ACCELERATION = 0.025F;
 
-    /** Water drag. Unchanged from the original 0.9; it is the acceleration that was wrong. */
+    /** Water drag. */
     private static final double SWIM_DRAG = 0.9;
 
     @Override
@@ -2367,28 +2125,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             return;
         }
 
-        // 🚨🚨🚨 THIS IS THE WATER BUG, AND IT HAS BEEN HERE THE WHOLE TIME.
-        //
-        // ⚠⚠ TWO FAULTS IN THREE LINES, AND EVERY PREVIOUS "WATER FIX" PATCHED A SWIM *ACTION* INSTEAD.
-        //
-        // 1. `isUnderWater()` MEANS EYES SUBMERGED. A xenomorph swimming at the SURFACE - which is what players
-        // actually see and photograph - never entered this branch at all. It fell through to super.travel, i.e.
-        // vanilla's land-mob-in-water handling, which propels at 0.02 and goes nowhere.
-        //
-        // 2. THE PROPULSION WAS 0.01, HALF of vanilla's already-negligible figure. With the 0.9 drag below, terminal
-        // speed works out at 0.09 blocks/tick - about 1.8 blocks a second, against a player's 4.3 walking. The
-        // navigator steers, the body turns to follow, and almost nothing translates. That is the spin, and it is
-        // also the alien "stuck on a one block ridge" at the water's edge: it could not build enough speed to
-        // climb out.
-        //
-        // ⭐ isInWater() covers surface and submerged alike. SWIM_ACCELERATION is set from the arithmetic rather than
-        // by feel: with drag d, terminal speed is roughly a*d/(1-d), so a = 0.025 gives ~0.225 blocks/tick ≈ 4.5
-        // blocks/sec - a shade quicker than walking, which is what a creature built for hunting through water should
-        // manage, and slow enough that it still reads as swimming.
-        // ⚠ isInWater(), NOT isUnderWater(). The original tested eyes-submerged, so a xenomorph swimming at the
-        // SURFACE - what players actually see - fell through to vanilla's land-mob-in-water handling and crawled.
-        // WaterMoveControl above does the steering; this only has to not fight it.
-        // Nov 10 - and in lava for a nether strain, which treats it exactly like water instead of sinking.
+        // isInWater(), not isUnderWater() (eyes submerged), so a xeno swimming at the surface uses this too. With drag
+        // 0.9, SWIM_ACCELERATION 0.025 gives ~0.225 blocks/tick, a little faster than walking. WaterMoveControl steers;
+        // this only propels. Nether strains treat lava the same way.
         if (isControlledByLocalInstance() && (isInWater() || (isNetherAfflicted() && isInLava()))) {
             moveRelative(SWIM_ACCELERATION, vec3);
             move(MoverType.SELF, getDeltaMovement());
@@ -2418,14 +2157,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
     @Override
     public @NotNull EntityDimensions getDefaultDimensions(@NotNull Pose pose) {
-        // 🚨 Nov 10 - THE CLIMBING BOX WAS NEVER APPLIED TO A XENOMORPH. This override did not call Alien's, and
-        // Alien's
-        // is where the climbing box lives: narrow (0.6) on a wall, flat under a ceiling. So BLib planned every climbing
-        // cell for a 0.6-wide body while a drone climbed with its full 0.8 - routes over lips, past slabs and onto a
-        // pillar top that the real box could not follow ([tester] stuck under slabs, and drones holding 45 ticks at a
-        // time one step below the top of a pillar, re-planning the same 5-step route every two seconds). Holding a wall
-        // or ceiling, the box is now Alien's.
-        // ⚠ Null while the entity is still being constructed (fields initialise after the superclass constructors).
+        // Holding a wall or ceiling, use Alien's climbing box (narrow on a wall, flat under a ceiling) so the body fits
+        // the routes BLib planned. climbState is null while the entity is still being constructed.
         if (climbState != null && climbState.isAttached()) {
             return super.getDefaultDimensions(pose);
         }
@@ -2472,7 +2205,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             return;
         }
 
-        // Nov 7 - Cameron is never a target, so he does not even get hissed at (CameronsFolly).
+        // Cameron is never a target, so he does not even get hissed at (CameronsFolly).
         if (com.alien.common.gameplay.entity.living.alien.ovipositor.CameronsFolly.isCameron(livingEntity)) {
             return;
         }
@@ -2531,10 +2264,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * Oct 7 - the tick this xenomorph last rallied its kin. /blib perf showed the rally costing runners 49 us, the
-     * queen 62 us and praetorians 33 us per tick under steady gunfire: every new hit re-scanned every nearby xenomorph
-     * with a line-of-sight raycast each. A rally at most every {@link #RALLY_INTERVAL_TICKS} ticks answers the same:
-     * the hits in between are left pending (their timestamp not consumed), so the next rally still happens.
+     * The tick this xenomorph last rallied its kin. Rallying rescans nearby xenos with raycasts, so it runs at most
+     * every {@link #RALLY_INTERVAL_TICKS} ticks; hits in between stay pending for the next rally.
      */
     private int lastRallyTick = Integer.MIN_VALUE / 2;
 
@@ -2561,9 +2292,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             if (
                 entity instanceof Xenomorph xenomorph
                     && xenomorph != this
-                    // Only rally OWN-STRAIN xenomorphs: strains are always hostile to one another, so a rival
-                    // strain never answers this one's distress - if anything it is glad someone else is doing
-                    // the hurting.
+                    // Only rally own-strain xenomorphs: strains are always hostile to one another.
                     && java.util.Objects.equals(xenomorph.getVariant(), getVariant())
                     && xenomorph.getTarget() == null
                     && AlienPredicates.canAcquireTarget(xenomorph, attacker)
@@ -2579,15 +2308,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * ⭐⭐ EGGS ARE NO LONGER SHOVED. [stated] "eggs seem to get pushed inside the queens hitbox and they cant get to
-     * it."
-     * <p>
-     * An ovomorph is furniture, not traffic: it is placed deliberately, on a chosen cell, and nothing downstream
-     * expects it to move afterwards. The QUEEN is the worst offender because she is 2.6 blocks wide and shuffles
-     * constantly while laying - every nudge walks a nearby egg further under her, and once it is inside her bounding
-     * box no hauler can path to it. Facehuggers, chestbursters and adolescents were already exempt for the same reason;
-     * the egg was simply missed.
-     * </p>
+     * Eggs are not pushed: an ovomorph stays on the cell it was placed on. The queen shuffling while laying would
+     * otherwise push eggs inside her hitbox, where no hauler can reach them.
      */
     @Override
     protected void doPush(Entity entity) {
@@ -2672,17 +2394,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * ⭐⭐ HOW MANY TIMES THIS ROYAL HAS BEEN REFUSED FOR BEING ON THE SURFACE.
-     * <p>
-     * ⚠ Counted so a world with no cover anywhere cannot make her wander forever - see {@code SpreadZoneCheck}. A live
-     * superflat log showed her refused, re-anchored and re-slept in a loop, drifting further from spawn every pass,
-     * because there was no rock overhead ANYWHERE to find.
-     * </p>
-     * <p>
-     * ⚠ NOT PERSISTED, deliberately. It is a within-attempt patience counter, not a fact about her - and if a reload
-     * resets it she simply searches a little longer, which fails toward the ORIGINAL behaviour rather than toward a
-     * surface hive somebody did not ask for.
-     * </p>
+     * Times this royal has been refused for being on the surface, so a world with no cover can't make her wander
+     * forever (see {@code SpreadZoneCheck}). Not persisted: a reload just makes her search a little longer.
      */
     private int surfaceFoundingAttempts;
 

@@ -15,11 +15,9 @@ import net.minecraft.world.entity.Mob;
 import java.util.ArrayList;
 
 /**
- * Dispatch for {@link HiveParty.SurfaceSpawn} — the vent-seeding "general surface spawn" party. Runs from
- * {@link com.alien.common.gameplay.hive.tick.HiveLocationLoadedTickTask}'s existing 20-tick (once-per-second) cadence,
- * piggybacking on the same slot as {@code CatchUpEngine}/{@code AbstractSpreadAttempt} rather than adding a new
- * scan-interval config, since dispatch is naturally self-limiting: one active party per location at a time, and a new
- * one is only attempted once the prior night's has resolved (see {@link SurfacePartyLifecycleTask}).
+ * Dispatch for {@link HiveParty.SurfaceSpawn}, the vent-seeding surface party. Runs on
+ * {@link com.alien.common.gameplay.hive.tick.HiveLocationLoadedTickTask}'s once-per-second cadence; self-limiting, with
+ * one party per location at a time (see {@link SurfacePartyLifecycleTask}).
  */
 public final class SurfacePartyDispatch {
 
@@ -28,17 +26,12 @@ public final class SurfacePartyDispatch {
     private SurfacePartyDispatch() {}
 
     public static void tryRun(MinecraftServer server, HiveLocation location, HiveConfig config) {
-        // ⚠ BUILD-FREE TOGGLE. A prebuilt interior has no meaningful surface - the heightmap reports the ROOF - so an
-        // indoor map wants this off.
-        //
-        // Gated at the DISPATCH entry rather than deeper in, so a switched-off party type costs nothing at
-        // all - no scan, no vent lookup, no composition drain that has to be refunded.
+        // Build-free toggle: a prebuilt interior has no real surface (the heightmap reports the roof). Gated at entry
+        // so a switched-off party costs nothing.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !config.buildFreeSurfacePartiesEnabled()) {
             return;
         }
-        // Three-day cooldown: a party of this kind is an EVENT, not a conveyor belt. Back-to-back dispatches
-        // drained the reserves as fast as the hive could breed them, so the population never settled and
-        // never got promoted into warriors or prowlers.
+        // Three-day cooldown (PARTY_COOLDOWN_TICKS): a party is an event, not a conveyor belt that drains the reserves.
         var world = server.getLevel(location.dimension());
         if (world == null) {
             return;
@@ -54,12 +47,12 @@ public final class SurfacePartyDispatch {
 
         for (var party : location.parties()) {
             if (party instanceof HiveParty.SurfaceSpawn) {
-                // Already has one out for tonight — one at a time per hive.
+                // Already has one out tonight: one at a time per hive.
                 return;
             }
         }
 
-        // Size scales with claims but is CAPPED - unbounded scaling put 20+ runners on a large hive.
+        // Size scales with claims but is capped.
         var surfaceCap = com.alien.common.gameplay.hive.empress.EmpressCaps.scale(location, config.surfacePartyMaxSize());
         var desiredSize = Math.min(
             surfaceCap,
@@ -71,7 +64,7 @@ public final class SurfacePartyDispatch {
 
         var composition = drainRunners(location, (int) desiredSize);
         if (composition.getCount() <= 0) {
-            // Not enough reserves tonight — try again next night.
+            // Not enough reserves tonight; try again next night.
             return;
         }
 
@@ -147,12 +140,8 @@ public final class SurfacePartyDispatch {
     }
 
     private static BlockPos findSurfaceSpawnPos(ServerLevel level, HiveLocation location, HiveConfig config) {
-        // 🚨 Oct 23 - ONLY LOADED GROUND. This ran while just ONE of the hive's chunks was loaded, picked a random
-        // chunk
-        // out of the WHOLE claim and sampled the surface in every chunk up to SPAWN_SEARCH_RADIUS_CHUNKS around it - a
-        // heightmap read per chunk, and each one loaded (or generated, for a rim chunk nobody had visited) that chunk
-        // synchronously on the server thread. With C2ME and a heavy worldgen pack, one dusk could freeze the server for
-        // many seconds. The party now emerges from ground that is already loaded, or waits for another night.
+        // Only loaded ground: sampling unloaded chunks loaded (or generated) them synchronously on the server thread.
+        // The party emerges from already-loaded ground or waits for another night.
         var claimed = new ArrayList<>(location.claimedChunks());
         claimed.removeIf(chunk -> !level.hasChunk(chunk.x, chunk.z));
         if (claimed.isEmpty()) {
@@ -161,14 +150,12 @@ public final class SurfacePartyDispatch {
         var origin = claimed.get(level.random.nextInt(claimed.size()));
         var originBlock = origin.getMiddleBlockPosition(0);
 
-        // Dimension shape: SKY worlds use the heightmap; ceiled worlds (Nether-like) treat any open SHELF as
-        // surface, searched near the hive's own level. Host-rich biomes are PREFERRED (first match wins), any
-        // valid spot is the fallback - a preference, never a hard filter.
+        // Sky worlds use the heightmap; ceiled worlds treat any open shelf near the hive's level as surface. Host-rich
+        // biomes are preferred, never required.
         var profile = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.get(level);
         var nearY = location.centerPos().getY();
-        // MULTI-TIER SEEDING ([stated]): in a ceiled dimension a third of dispatches seed the shelf search from a
-        // RANDOM tier of the hive's own column instead of the hive's level, so surface parties (and the vents and
-        // claims they leave behind) spread across the nether's stacked shelves rather than clinging to one.
+        // In a ceiled dimension a third of dispatches search from a random tier of the hive's column, so surface
+        // parties spread across stacked shelves.
         if (
             profile.surfaceMode() == com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.SurfaceMode.OPEN_SHELF
                 && level.random.nextInt(3) == 0
@@ -194,7 +181,7 @@ public final class SurfacePartyDispatch {
                     var x = originBlock.getX() + dx * 16 + level.random.nextInt(16);
                     var z = originBlock.getZ() + dz * 16 + level.random.nextInt(16);
                     if (!level.hasChunk(x >> 4, z >> 4)) {
-                        continue; // Oct 23 - never sample a chunk that is not loaded
+                        continue; // never sample a chunk that is not loaded
                     }
                     var surfaceY = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.surfaceY(level, profile, x, z, nearY);
                     if (surfaceY == com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.NO_SURFACE) {
@@ -232,17 +219,14 @@ public final class SurfacePartyDispatch {
         if (!level.getBlockState(pos).isAir() || !level.getBlockState(pos.above()).isAir()) {
             return false;
         }
-        // Base protection (same rules as vent planting - see SurfacePartyLifecycleTask.MAX_VENT_BLOCK_LIGHT):
-        // the runner scout party itself never materializes on lit-up ground (block light 8+) or within 32
-        // blocks of a player.
+        // Base protection (as for vent planting, see SurfacePartyLifecycleTask.MAX_VENT_BLOCK_LIGHT): never on block
+        // light 8+ or within 32 blocks of a player.
         if (
             level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, pos) > SurfacePartyLifecycleTask.MAX_VENT_BLOCK_LIGHT
         ) {
             return false;
         }
-        // ⚠ AlienPredicates.hasNearbyRealPlayer, NOT level.hasNearbyAlivePlayer: vanilla's version drops
-        // spectators but KEEPS creative, so a builder flying over the surface suppressed every scout party within 32
-        // blocks of himself.
+        // AlienPredicates.hasNearbyRealPlayer, not level.hasNearbyAlivePlayer: vanilla's counts creative players.
         if (
             com.alien.common.util.AlienPredicates.hasNearbyRealPlayer(
                 level,
@@ -254,8 +238,7 @@ public final class SurfacePartyDispatch {
         ) {
             return false;
         }
-        // Lava safety: in lava-rich dimensions, non-fireproof strains never surface next to lava - nether morphs
-        // do not care, everyone else digs and walks AROUND it.
+        // Lava safety: non-fireproof strains never surface next to lava.
         if (
             com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.needsLavaSafety(profile, location.lineageVariantOrNull())
                 && !com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isLavaSafe(level, pos, 2)

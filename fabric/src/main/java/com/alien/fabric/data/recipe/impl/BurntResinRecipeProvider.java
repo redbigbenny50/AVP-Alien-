@@ -6,8 +6,7 @@ import com.blib.fabric.data.recipe.util.RecipeUtil;
 import net.minecraft.world.level.block.Blocks;
 
 /**
- * [stated] Oct 20 - the basalt and netherrack stairs, slabs and walls are ordinary building blocks too: the usual
- * vanilla stair, slab and wall recipes from basalt and netherrack, and the stonecutter.
+ * Recipes for the basalt and netherrack stairs, slabs and walls: the usual vanilla crafting and stonecutter recipes.
  */
 public final class BurntResinRecipeProvider {
 

@@ -25,7 +25,7 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
 
     private int previousAttackId = Integer.MIN_VALUE;
 
-    /** ⭐ THE JUMP DIAL - the same 3-tick floor every converted caste uses. RAISE IT if they hop over every slab. */
+    /** Ticks airborne before the jump clip plays, as on every converted caste. Raise it if they hop over every slab. */
     private static final int AIRBORNE_TICKS_BEFORE_JUMP = 3;
 
     /** Blocks per tick of vertical motion below which the entity counts as ground-bound, not falling. */
@@ -36,9 +36,8 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
     private boolean jumpPlayed = false;
 
     /**
-     * ⭐⭐ THE FIRST CASTE WITH BOTH HALVES AUTHORED - enter, loop AND emerge - so it takes the three-selector
-     * constructor and nothing is ever reversed. The two-selector forms would have discarded one of the two real clips
-     * and substituted a reversal of the other.
+     * Both molt halves are authored (enter, loop and emerge), so this uses the three-selector constructor and nothing
+     * is reversed. The two-selector forms would replace one real clip with a reversal of the other.
      */
     private final CocoonAnimationStateTracker<Praetorian> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         praetorian -> PraetorianAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
@@ -64,13 +63,12 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** BLib pose system: spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Praetorian> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.LARGE);
-        // Nov 30 - procedural limbs, the drone's settings (hands and feet on walls and ceilings, feet walking); weight
-        // 0 unless /avp
-        // plantedfeet is on.
+        // Procedural limbs with the drone's settings (hands and feet on walls and ceilings, feet walking); weight 0
+        // unless /avp plantedfeet is on.
         XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.PRAETORIAN);
     }
 
@@ -80,7 +78,7 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
         XenomorphPlantedLimbs.update(context(), animatable, XenomorphPlantedLimbs.Profile.PRAETORIAN, posedByClip);
 
@@ -122,18 +120,15 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
             return;
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle, then land or
+        // crawl.rise on touchdown). Attacks and lunges above still win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(praetorian)) {
             return;
         }
 
-        // AIRBORNE, ahead of every gait. Edge-detected: jump fires ONCE on the tick the floor is crossed and HOLDS,
-        // and land only plays if a jump actually played, so a one-tick stumble produces neither.
-        // ⚠⚠ VERTICAL MOTION IS REQUIRED, NOT JUST !onGround. A mob whose ground contact FLICKERS while it walks
-        // (an uneven floor, resin ledges, a slab lip) would otherwise reach the airborne floor, dispatch the
-        // HOLD_ON_LAST_FRAME jump, and then be blocked from every gait clip below by the jumpPlayed guard - so it
-        // slides along with its pose frozen. Nothing genuinely airborne has zero vertical velocity.
+        // Airborne, ahead of every gait. Jump fires once when the tick floor is crossed and holds; land only plays
+        // after a jump, so a one-tick stumble produces neither. Vertical motion is required, not just !onGround: a mob
+        // whose ground contact flickers on uneven floors would otherwise freeze in the held jump pose while it walks.
         if (praetorian.onGround() || Math.abs(praetorian.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON) {
             if (jumpPlayed) {
                 dispatcher.land();
@@ -206,7 +201,7 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
 
         var animation = getAnimation(praetorian, animationName);
 
-        // ⚠ A missing clip must never NPE the render thread - see DroneAnimator.calculateAttackSpeed.
+        // A missing clip must never NPE the render thread; see DroneAnimator.calculateAttackSpeed.
         if (animation == null) {
             return 1.0f;
         }

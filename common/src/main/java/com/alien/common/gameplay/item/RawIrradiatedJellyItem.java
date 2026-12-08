@@ -15,18 +15,9 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The third jelly, and the one that bites hardest both ways.
- * <p>
- * Royal jelly makes you quick and scourge jelly makes you immovable; this makes you DANGEROUS - Strength IV and Speed
- * IV, two ranks above what either of the others hands out, night vision to see what you are about to hit, and
- * regeneration to keep you standing while you use them.
- * <p>
- * The price is proportional. On top of the usual jelly sickness it dumps a dose of AVPHuman radiation sickness into the
- * eater, which is the worst backlash of any raw jelly by a distance: the other two cost hunger and a short illness,
- * this one poisons you. Anyone eating it is trading their next several minutes for the current fight.
- * <p>
- * The radiation goes through {@link RadiationCompat}, so with AVPHuman absent the buffs land and the backlash simply
- * does not - the item stays usable rather than throwing.
+ * The third jelly: Strength IV and Speed IV, night vision and regeneration, at the price of avp_human radiation
+ * sickness on top of the usual jelly sickness. Without avp_human the buffs still land and the backlash doesn't (via
+ * {@link RadiationCompat}).
  */
 public class RawIrradiatedJellyItem extends Item {
 
@@ -36,26 +27,19 @@ public class RawIrradiatedJellyItem extends Item {
         .alwaysEdible()
         .build();
 
-    /** Strength and Speed IV - amplifier 3 reads as rank IV. */
+    /** Strength and Speed IV (amplifier 3). */
     private static final int BUFF_AMPLIFIER = 3;
 
-    /** Night vision is untiered, so it rides at 0 while its companions sit at IV. */
+    /** Night vision has no tiers. */
     private static final int NIGHT_VISION_AMPLIFIER = 0;
 
     /**
-     * Regeneration I - deliberately rank I, not the II royal jelly gives.
-     * <p>
-     * It very nearly cancels the sickness for as long as the buffs last (eleven damage against twelve healing over the
-     * thirty seconds) and then stops dead while the radiation is entering its tightest phase. The jelly hands you a
-     * window and presents the bill afterwards, rather than taxing you throughout: six hits land in the last ten seconds
-     * with nothing left to offset them, right as Strength and Speed expire too.
+     * Regeneration I (not royal jelly's II): roughly offsets the sickness while the buffs last, then stops just as the
+     * radiation peaks.
      */
     private static final int REGENERATION_AMPLIFIER = 0;
 
-    /**
-     * Rank I, and it does NOT climb with repeat doses the way jelly sickness does - eating a second jelly restarts the
-     * sickness rather than deepening it.
-     */
+    /** Rank I, and it doesn't climb with repeat doses: a second jelly restarts the sickness instead. */
     private static final int RADIATION_SICKNESS_RANK = 0;
 
     public RawIrradiatedJellyItem() {
@@ -79,8 +63,7 @@ public class RawIrradiatedJellyItem extends Item {
             new MobEffectInstance(MobEffects.REGENERATION, JellyConsumption.BUFF_DURATION_TICKS, REGENERATION_AMPLIFIER)
         );
 
-        // AVP: Human's counter when it is there, our own copy of it when it is not - see
-        // RadiationSicknessStatusEffect for why the fallback has to exist at all.
+        // avp_human's exposure counter when present, our own copy of it otherwise (see RadiationSicknessStatusEffect).
         if (AVPHuman.MOD.isLoaded()) {
             RadiationCompat.addExposure(eater, RadiationCompat.EXPOSURE_PER_SICKNESS_LEVEL);
         } else {

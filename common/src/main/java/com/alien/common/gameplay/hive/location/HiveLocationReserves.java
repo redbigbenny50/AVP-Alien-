@@ -19,9 +19,9 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * Variant-aware wrapper around BLib's {@link EntityReserves}. Each location gets one, and it is the authoritative
- * storage for that hive location's abstract members. Population caps gate buying and spawning elsewhere; reserve
- * storage itself is uncapped so already-owned members are not lost when they unload, travel, or return from convoys.
+ * Variant-aware wrapper around BLib's {@link EntityReserves}; the authoritative store of a location's abstract members.
+ * Population caps gate buying and spawning elsewhere; storage itself is uncapped so owned members are never lost when
+ * they unload, travel or return.
  */
 public final class HiveLocationReserves {
 
@@ -34,11 +34,8 @@ public final class HiveLocationReserves {
     private final EntityReserves underlying;
 
     /**
-     * The BROOD BANK: host-born adults the hive absorbed after they finished growing. These are real gains - a body was
-     * caught, implanted, and burst for each one - so they sit outside every population rule: no cap, not counted
-     * against the member cap, and DRAWN ON FIRST whenever anything spawns from reserves. They are also wildcards: when
-     * a caste is needed that neither bank holds, a brood member converts into it 1:1 (a steady host supply can bankroll
-     * warriors, or even scourge units, that the hive never explicitly bought).
+     * The brood bank: host-born adults the hive absorbed. Uncapped, outside the member cap, drawn on first by every
+     * spawn, and usable as wildcards: a brood member converts 1:1 into any caste neither bank holds.
      */
     private final EntityReserves brood;
 
@@ -53,9 +50,7 @@ public final class HiveLocationReserves {
         this.variantSupplier = variantSupplier;
     }
 
-    /**
-     * Adds all of {@code count} to this location's reserves when the entity type matches the location variant.
-     */
+    /** Adds all of {@code count} to this location's reserves when the type matches the location's variant. */
     public boolean tryAdd(EntityType<?> type, int count) {
         if (count <= 0) {
             return false;
@@ -75,17 +70,12 @@ public final class HiveLocationReserves {
         return true;
     }
 
-    /**
-     * Returns already-owned live members to this location. Kept separate for readability at call sites that are
-     * preserving existing population rather than buying new units.
-     */
+    /** Returns already-owned live members to this location (named apart from buying for readability). */
     public boolean addReturningMember(EntityType<?> type, int count) {
         return tryAdd(type, count);
     }
 
-    /**
-     * Returns a persistent already-owned member to this location while preserving its entity NBT and UUID.
-     */
+    /** Returns a persistent owned member to this location, keeping its entity NBT and UUID. */
     public boolean addReturningIdentityMember(Entity entity) {
         if (!accepts(entity.getType())) {
             var required = variantSupplier.get();
@@ -105,7 +95,7 @@ public final class HiveLocationReserves {
         return identity.add(entry);
     }
 
-    /** Bank a host-born member into the brood bank. Uncapped; still variant-gated like every other add. */
+    /** Banks a host-born member into the brood bank. Uncapped; still variant-gated. */
     public boolean addBrood(EntityType<?> type, int count) {
         if (count <= 0 || !accepts(type)) {
             return false;
@@ -114,18 +104,14 @@ public final class HiveLocationReserves {
         return true;
     }
 
-    /** Everything currently in the brood bank, for inspection/debug. */
+    /** Everything in the brood bank, for inspection. */
     public int broodCount() {
         return brood.getCount();
     }
 
     /**
-     * Unconditional spawn-side decrement. Returns true if a unit was successfully consumed; false if the type had zero.
-     * <p>
-     * Draw order: BROOD FIRST (exact type), then the main bank, then a brood WILDCARD - if neither bank holds the
-     * requested caste but the brood holds anything at all, one brood member converts into the request 1:1. Because
-     * every dispatch and top-up in the mod comes through here, host-born gains are spent before simulated stock
-     * everywhere, with no changes at any call site.
+     * Consumes one unit for a spawn; false if none is available. Draws brood (same type) first, then the main bank,
+     * then any brood member as a wildcard.
      */
     public boolean trySpawn(EntityType<?> type) {
         if (!accepts(type)) {
@@ -149,30 +135,14 @@ public final class HiveLocationReserves {
     }
 
     /**
-     * ⭐⭐⭐ THE IDENTITY LIST COUNTS HERE TOO. THIS IS WHY A HIVE SHOWING "1/280" COULD FIELD NOTHING.
-     * <p>
-     * ⚠⚠ THE MOD ALREADY LEARNED THIS ONCE AND ONLY FIXED HALF OF IT. {@code VentDefenseTask.pickReserveType} carries
-     * the comment "getReliableCount, NOT getCount: getCount is the ABSTRACT bank only, so a hive whose whole population
-     * had unloaded into the IDENTITY list read as empty and picked nothing" - and then this method, one layer down,
-     * kept asking {@code underlying.getCount} alone.
-     * </p>
-     * <p>
-     * ⚠⚠ SO THE TWO DISAGREED, AND THE DISAGREEMENT WAS SILENT. pickReserveType saw the identity-banked member and
-     * returned its type; canSpawn looked only at the abstract bank, found nothing, and the caller {@code continue}d
-     * WITHOUT LOGGING. The wave then reported "could field NONE (bank 1, no reachable vent, or every mouth blocked)" -
-     * naming three causes, none of which was the real one. Nothing was blocked and no vent was unreachable: the hive
-     * simply refused to spend a member it could see.
-     * </p>
-     * <p>
-     * ⚠ Deliberately mirrors {@link #getReliableCount(EntityType)} rather than repeating its arithmetic, so the two
-     * cannot drift apart again the way these did.
-     * </p>
+     * Whether a unit of this type can be spawned, counting the identity list as {@link #getReliableCount(EntityType)}
+     * does (not just the abstract bank), plus brood wildcards. Mirrors getReliableCount so the two can't disagree.
      */
     public boolean canSpawn(EntityType<?> type) {
         return accepts(type) && (getReliableCount(type) > 0 || brood.getCount() > 0);
     }
 
-    /** Type-specific availability: main bank plus SAME-TYPE brood (wildcards are not advertised per-type). */
+    /** Type-specific availability: main bank plus same-type brood (wildcards aren't counted per type). */
     public int getCount(EntityType<?> type) {
         return accepts(type) ? underlying.getCount(type) + brood.getCount(type) : 0;
     }
@@ -228,7 +198,7 @@ public final class HiveLocationReserves {
         return identity;
     }
 
-    /** Direct access for callers that need to interoperate with raw BLib APIs. */
+    /** Direct access for callers that work with raw BLib APIs. */
     public EntityReserves underlying() {
         return underlying;
     }

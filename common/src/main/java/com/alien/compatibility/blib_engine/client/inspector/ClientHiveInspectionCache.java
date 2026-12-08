@@ -6,13 +6,9 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Client-side cache for the most-recent {@link S2CHiveInspectionPayload}. The hive inspector sections request a
- * snapshot when the selection swaps to an AVP faction and render against whatever is in this cache; "(loading…)" shows
- * while the reply is in flight.
- * <p>
- * Holds at most one snapshot — selection swaps clear-and-replace. Stale-reply guard: callers compare
- * {@link #current()}'s {@code factionId} against the active selection's faction id before rendering, so a delayed reply
- * for the previous selection doesn't paint over a fresh one.
+ * Client cache for the latest {@link S2CHiveInspectionPayload}, one snapshot at a time. Inspector sections request a
+ * snapshot when an AVP faction is selected and render from here ("(loading...)" meanwhile). Callers compare
+ * {@link #current()}'s {@code factionId} with the selection so a late reply can't paint over a newer one.
  */
 public final class ClientHiveInspectionCache {
 

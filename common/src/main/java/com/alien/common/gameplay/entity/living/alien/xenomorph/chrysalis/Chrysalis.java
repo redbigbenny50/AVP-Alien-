@@ -66,25 +66,14 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
         .build();
 
     /**
-     * ⭐ THE STUNNING HEADBUTT. [stated] "attack charge is basically a headbutt its a hard hitting attack that stuns a
-     * player for 15 seconds, it has a 40s cool down before it can be used again."
-     * <p>
-     * A REGULAR attack on a long cooldown rather than a special: the existing `AttackCooldownTracker` already gates
-     * `selectRegular` on `cooldownInTicks`, so no new timer, GOAP action or sensor is needed. 1.5x its own 10 damage =
-     * 15, comfortably its hardest hit (bite/claw/tail are all 1.0x).
-     * </p>
+     * The stunning headbutt: a regular attack on a long cooldown, so the existing AttackCooldownTracker gates it. 1.5x
+     * its own 10 damage = 15, its hardest hit (bite, claw and tail are 1.0x).
      */
     private static final float CHARGE_DAMAGE_FRACTION = 1.5F;
 
     /**
-     * ⚠ MATCHED TO THE CRUSHER CHARGE. [stated] "lower the stun timer to match the stun from the crusher" -
-     * `CrusherChargeAttack.STUN_DURATION_IN_TICKS` is **30 ticks (1.5 seconds)**, not the 15 seconds first specified.
-     * That is a 10x cut, so it is written as a raw tick count to make the size obvious rather than hidden in a
-     * seconds-times-20 expression.
-     * <p>
-     * ⚠ It is a COPY, not a reference: the crusher's constant is private to its own attack, and coupling the two
-     * castes' balance through one field would mean retuning either one silently retunes the other.
-     * </p>
+     * Matched to the crusher charge's stun (CrusherChargeAttack.STUN_DURATION_IN_TICKS, 30 ticks). A copy, not a
+     * reference, so retuning one caste doesn't silently retune the other.
      */
     private static final int CHARGE_STUN_TICKS = 30;
 
@@ -99,34 +88,19 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     );
 
     /**
-     * ⭐⭐ THE DEFENSIVE CURL. [stated] "the alien goes into the defense stance for 30s while in this stance it takes no
-     * damage. it has a 120s cool down. nothing can get it out of this stance. while in the stance it regenerates health
-     * 3x as fast." - then lowered to 2x on review.
-     * <p>
-     * ⚠ TRIGGER IS MINE, NOT HIS - he specified the stance but not what opens it. It curls when badly hurt, which is
-     * the only reading that makes the 3x regen matter. Change `DEFENSE_HEALTH_FRACTION` if that is wrong.
-     * </p>
+     * The defensive curl: 30 s of no damage with faster regen, on a 120 s cooldown; nothing can end it early. It opens
+     * when badly hurt (see DEFENSE_HEALTH_FRACTION).
      */
     public static final int DEFENSE_DURATION_TICKS = 30 * 20;
 
     public static final int DEFENSE_COOLDOWN_TICKS = 120 * 20;
 
-    /** [stated] lowered from 3x to 2x - see the balance note: 30 untouchable seconds in every 150 is already a lot. */
+    /** Regen multiplier while curled: 30 untouchable seconds in every 150 is already a lot. */
     public static final float DEFENSE_REGEN_MULTIPLIER = 2.0F;
 
     /**
-     * ⭐⭐ THE TELL. [stated] "add red particles to it while its doing the defense curl so the player knows its up to
-     * something tricky unless theres a health up effect in vanilla otherwise the red particles will work."
-     * <p>
-     * ⚠ THERE IS NO VANILLA "HEALING" PARTICLE — I checked. Regeneration has no particle of its own; what a player sees
-     * is the generic potion swirl ({@code ENTITY_EFFECT}) tinted from the effect's colour, and there is no standalone
-     * heal-up puff to borrow. So: red, as he said.
-     * </p>
-     * <p>
-     * ⚠ RED **DUST**, NOT `DAMAGE_INDICATOR` OR `HEART` — both of those already mean something else to a player (a hit
-     * landing, and breeding/taming). Dust carries no prior meaning, so it reads as "this thing is doing something"
-     * rather than as a mis-cue.
-     * </p>
+     * Red dust while curled, so a player knows it is up to something. Vanilla has no standalone healing particle, and
+     * DAMAGE_INDICATOR and HEART already mean something else to players.
      */
     private static final Vector3f DEFENSE_PARTICLE_COLOUR = new Vector3f(0.85F, 0.05F, 0.05F);
 
@@ -137,7 +111,7 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
 
     private static final int DEFENSE_PARTICLE_INTERVAL_TICKS = 5;
 
-    /** ⭐ THE TRIGGER DIAL - curls below this fraction of max health. */
+    /** Curls below this fraction of max health. */
     private static final float DEFENSE_HEALTH_FRACTION = 0.35F;
 
     public static final int ROLL_DURATION_TICKS = 100;
@@ -155,39 +129,23 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     public static final float ROLL_SMASH_WALL_DAMAGE = 60F;
 
     /**
-     * The height at which an obstacle ahead stops being terrain to roll over and becomes a WALL to smash into.
+     * The height at which an obstacle ahead stops being terrain to roll over and becomes a wall: two full blocks. The
+     * test is strict ({@code <}) so an obstacle exactly two blocks tall counts as a wall.
      * <p>
-     * [stated] "if it hits any two block or more obstical it gets stunned" - so TWO FULL BLOCKS is the line. The test
-     * is deliberately STRICT ({@code <}), because an obstacle exactly two blocks tall has its top surface exactly this
-     * far above her feet and must count as a wall, not as the tallest thing she can climb.
-     * </p>
-     * <p>
-     * ⚠ THIS ALSO SETS HER STEP HEIGHT WHILE ROLLING - see {@link #maxUpStep()}. The two MUST agree. Every alien
-     * normally steps 1.5 ({@link Alien#maxUpStep()}), so raising only this figure would open a dead band between 1.5
-     * and 2.0: an obstacle in there would be refused as a wall AND be too tall to climb, leaving her grinding against
-     * it until the stall net stopped her. Raising both keeps "not a wall" and "can get over it" the same statement.
-     * </p>
-     * <p>
-     * The Crusher charge draws its own line at {@code MAX_TERRAIN_STEP_UP} (1.5); the two attacks stay independent.
-     * </p>
+     * This also sets her step height while rolling (see {@link #maxUpStep()}); the two must agree, or a rise between
+     * the normal 1.5 step and 2.0 would be neither a wall nor climbable. The crusher charge keeps its own 1.5 line.
      */
     public static final double ROLL_WALL_HEIGHT = 2.0D;
 
     private static final EntityDimensions ROLLING_DIMENSIONS = EntityDimensions.fixed(1.0F, 1.0F);
 
     /**
-     * Steps as high while rolling as the roll refuses to call a wall.
-     * <p>
-     * Aliens step 1.5 as standard. Now that anything under two blocks is terrain rather than an impact, she has to be
-     * physically able to mount it too - otherwise a 1.75-block rise would be waved through by the wall probe and then
-     * simply block her, and the only thing to end the roll would be the stall net six ticks later. Applies ONLY while
-     * rolling; the moment the roll ends she is back to the ordinary alien step.
-     * </p>
+     * Steps as high while rolling as the roll refuses to call a wall, so anything not a wall can actually be climbed.
+     * Only while rolling; otherwise the ordinary alien step.
      */
     @Override
     public float maxUpStep() {
-        // Null-guarded: isRolling is assigned in the constructor, and vanilla may ask an Entity for its step height
-        // before that point. Falling back to the ordinary alien step is both safe and correct there.
+        // Null-guarded: vanilla may ask for the step height before the constructor assigns isRolling.
         return isRolling != null && Boolean.TRUE.equals(isRolling.get())
             ? (float) ROLL_WALL_HEIGHT
             : super.maxUpStep();
@@ -288,9 +246,8 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     }
 
     /**
-     * Nov 13 - the attacks this caste's animator draws with a crawl clip when prone (ChrysalisAnimator: the bite as
-     * crawl.attack.bite, the claw and tail as crawl.attack.left/right), so the ones it may use while it holds a wall or
-     * ceiling. See Xenomorph.isAttackDrawnProne. Not the charge: that is its roll, which needs the ground.
+     * The attacks this caste's animator draws with a crawl clip when prone (bite, claw, tail), so the ones it may use
+     * on a wall or ceiling. See Xenomorph.isAttackDrawnProne. Not the charge: that is its roll, which needs the ground.
      */
     @Override
     public boolean isAttackDrawnProne(AttackType attack) {
@@ -362,15 +319,8 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     }
 
     /**
-     * Chews through whatever is blocking the roll.
-     * <p>
-     * Called from the tick BEFORE the roll decides to stop, exactly as {@code CrusherChargeAttack} does: damage the
-     * wall, then re-check. If the wall gave way the roll carries on through the hole; only a wall that SURVIVES the
-     * bite ends the roll and stuns. So unbreakable stone, bedrock and anything tagged immune still stop it dead.
-     * <p>
-     * Aimed at the blocks {@link #frontWallPositions} genuinely reported as a wall (plus one block to either side, so
-     * the hole is wide enough to roll through) rather than a blind row at foot level - the old version swept a fixed
-     * 3x1 row one block ahead, which on a slab floor meant it bit the FLOOR it was standing on.
+     * Chews a hole in whatever is blocking the roll: the blocks {@link #frontWallPositions} reported, plus one either
+     * side so the hole is wide enough. The roll ends and stuns regardless (see the roll tick).
      */
     private void breakWallAhead() {
         if (!level().getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
@@ -418,12 +368,9 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     }
 
     /**
-     * The blocks directly ahead that the roll genuinely cannot get past.
-     * <p>
-     * Sweeps the rolling bounding box shifted forward and keeps only blocks whose collision shape actually intersects
-     * it AND whose top surface sits higher than {@link #ROLL_WALL_HEIGHT} above the feet. That second test is the fix:
-     * slabs, stairs, carpets, path blocks and one-block rises are surfaces to climb, not walls to hit, and vanilla
-     * collision resolution steps the Chrysalis over them without any help from us.
+     * The blocks directly ahead that the roll can't get past: those whose collision shape meets the forward-shifted
+     * rolling box and whose top sits higher than {@link #ROLL_WALL_HEIGHT} above her feet. Slabs, stairs and one-block
+     * rises are climbed by vanilla step-up instead.
      */
     private Set<BlockPos> frontWallPositions() {
         var yawRad = rollYaw.get() * Mth.DEG_TO_RAD;
@@ -432,13 +379,8 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
         var reach = getBbWidth() / 2 + ROLL_WALL_PROBE_DISTANCE;
         var body = getBoundingBox().move(forwardX * reach, 0.0, forwardZ * reach);
 
-        // ⚠ THE PROBE MUST REACH UP TO ROLL_WALL_HEIGHT, NOT JUST ACROSS HER BODY.
-        // Rolling she is 1.0 x 1.0, so a probe shaped like her body spans y..y+1 and the floor/ceil below resolves to
-        // exactly ONE block layer - the one at her feet. That layer's top surface is at most one block above her feet,
-        // which is always under the wall threshold, so every block it found was classed as a walkable step and
-        // hasWallAhead() could NEVER return true. She rolled into walls forever and never stunned. Looking up to the
-        // wall height means the block ABOVE the step is examined too, and THAT is the one whose surface clears the
-        // threshold on a two-high obstacle.
+        // The probe must reach up to ROLL_WALL_HEIGHT, not just span her 1x1 rolling body; otherwise it only sees the
+        // layer at her feet, whose top is never above the threshold, and no wall is ever found.
         var probe = new net.minecraft.world.phys.AABB(
             body.minX,
             getY(),
@@ -506,12 +448,8 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     }
 
     /**
-     * The defensive curl: cooldown, duration, and the decision to open it.
-     * <p>
-     * ⚠ IT OPENS ONLY WHEN IT HAS A REASON AND A WAY OUT OF ONE. Curling mid-roll would freeze a rolling body, and
-     * curling while stunned would hand it a free escape from the stun it earned by smashing into a wall - so both are
-     * refused.
-     * </p>
+     * The defensive curl: cooldown, duration, and the decision to open it. Never mid-roll (it would freeze a rolling
+     * body) or while stunned (a free escape from the stun).
      */
     private void tickDefenseState() {
         var cooldown = defenseCooldownTicks.get();
@@ -524,16 +462,8 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
             var remaining = defenseTicksRemaining.get() - 1;
             defenseTicksRemaining.set(remaining);
 
-            // ⭐⭐ IT DOES NOT MOVE. [stated] "it glides around to move when it should be immobile."
-            //
-            // ⚠⚠ STOPPING THE NAVIGATION IS NOT ENOUGH, which is what I had. `stop()` cancels the PATH, but it
-            // leaves the momentum the mob already had, and the GOAP layer re-issues a move the very next tick -
-            // so a curled chrysalis kept sliding along its last heading. Zeroing the horizontal delta every tick
-            // is what actually pins it, and it has to happen EVERY tick because something upstream keeps setting
-            // it again.
-            //
-            // ⚠ VERTICAL MOTION IS LEFT ALONE ON PURPOSE - a curled chrysalis still falls. Freezing Y would hang
-            // it in the air if the floor were broken out from under it, which is a far worse look than sliding.
+            // Pin it: stopping the navigation leaves momentum, and GOAP re-issues moves, so zero the horizontal motion
+            // every tick. Vertical motion is left alone so a curled chrysalis still falls.
             getNavigation().stop();
             setTarget(null);
 
@@ -570,23 +500,8 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     }
 
     /**
-     * ⭐⭐ THE PROPER LEVER FOR "IMMOBILE". [stated] "it glides around to move when it should be immobile", and confirmed
-     * as the defence stance rather than the roll.
-     * <p>
-     * ⚠⚠ ZEROING THE DELTA EACH TICK TREATS THE SYMPTOM; THIS TREATS THE CAUSE. Vanilla consults {@code isImmobile()}
-     * inside {@code LivingEntity.travel}/{@code aiStep} and skips applying movement input entirely when it is true -
-     * the same hook that pins a dead or sleeping mob. With this, nothing upstream even gets the chance to move her, so
-     * there is no momentum left to cancel.
-     * </p>
-     * <p>
-     * ⚠ THE PER-TICK DELTA CLEAR IS KEPT ANYWAY, deliberately. isImmobile stops movement INPUT; it does not cancel
-     * velocity she already carried into the curl, or a shove from something else. Belt and braces, and the two together
-     * are what make "nothing can get it out of this stance" literally true.
-     * </p>
-     * <p>
-     * ⚠ GRAVITY IS UNAFFECTED - isImmobile does not stop falling, which is what we want: a curled chrysalis with the
-     * floor removed should drop, not hang.
-     * </p>
+     * Immobile while curled: vanilla skips movement input entirely when this is true (as for a dead or sleeping mob).
+     * The per-tick velocity clear stays too, for momentum carried into the curl or shoves. Gravity still applies.
      */
     @Override
     protected boolean isImmobile() {
@@ -598,21 +513,14 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     }
 
     /**
-     * The red shimmer that tells a player the curl is up and hitting it is pointless.
-     * <p>
-     * ⚠ SERVER-SIDE `sendParticles`, not a client spawn: this is only reached from the server half of `tick()`, and
-     * `sendParticles` broadcasts to everyone in range - so every player sees the same tell, not just whoever happens to
-     * be simulating.
-     * </p>
+     * The red shimmer that tells players the curl is up. Server-side sendParticles, so every player in range sees it.
      */
     private void spawnDefenseParticles() {
         if (tickCount % DEFENSE_PARTICLE_INTERVAL_TICKS != 0 || !(level() instanceof ServerLevel serverLevel)) {
             return;
         }
 
-        // ⚠ SPAWNED ON THE SHELL, NOT AT THE CENTRE. [stated] "i dont see the red particles" - at getY(0.5) with a
-        // narrow spread they were being born INSIDE the curled body and occluded by its own model. Pushing them
-        // out to the bounding box edge and up to its mid-height puts them where a player can actually see them.
+        // Spawned on the shell edge at mid-height, not the centre, where the curled model hides them.
         serverLevel.sendParticles(
             new DustParticleOptions(DEFENSE_PARTICLE_COLOUR, DEFENSE_PARTICLE_SCALE),
             getX(),
@@ -627,12 +535,8 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     }
 
     /**
-     * ⚠⚠ TAKES NO DAMAGE WHILE CURLED, WITH TWO DELIBERATE EXCEPTIONS.
-     * <p>
-     * `isBypassInvul` covers /kill, the void and creative-mode removal - a mob that could survive those would be an
-     * unkillable world-breaker rather than a tough one, and no design intent covers it. `super` is still consulted so
-     * every existing species rule (radiation immunity, the does-not-hurt-aliens tag) keeps working underneath.
-     * </p>
+     * No damage while curled, except {@code isBypassInvul} sources (/kill, the void), so it can never be unkillable.
+     * {@code super} still applies every existing species rule underneath.
      */
     @Override
     public boolean isInvulnerableTo(@NotNull DamageSource damageSource) {
@@ -643,7 +547,7 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
         return super.isInvulnerableTo(damageSource);
     }
 
-    /** [stated] "while in the stance it regenerates health 3x as fast." */
+    /** Regenerates {@link #DEFENSE_REGEN_MULTIPLIER} times as fast while curled. */
     @Override
     protected float getHealthRegenPerSecond() {
         var base = super.getHealthRegenPerSecond();
@@ -714,17 +618,10 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
             return;
         }
 
-        // horizontalCollision alone is NOT an impact - vanilla raises it for any clipped movement, including the
-        // step-up it is about to perform for us. Only a real wall (or a genuine stall) ends the roll.
+        // horizontalCollision alone is not an impact: vanilla raises it for any clipped movement, including step-ups.
         if (hasWallAhead()) {
-            // Smash a hole in it, then STOP. Always.
-            //
-            // ⚠ THIS DELIBERATELY REVERSES THE PLOW-THROUGH ORDER copied from the Crusher charge. Under that order the
-            // roll re-checked after breaking and CONTINUED if the wall had given way - but ROLL_SMASH_WALL_DAMAGE is
-            // 60F, which flattens ordinary blocks in a single bite, so a wall never survived to trigger the stun. She
-            // simply bored through it a layer per tick, barely moving and never stunning: "hits a wall and keeps
-            // rolling in place, no stun animation". It also contradicts the rule outright - [stated] "if it hits any
-            // two block or more obstical it gets stunned" leaves no room for rolling on through one.
+            // Smash a hole in it, then stop, always. Unlike the crusher charge it doesn't continue through: 60 damage
+            // breaks most blocks in one bite, so the stun would never fire. Any obstacle two blocks or taller stuns.
             breakWallAhead();
             endRoll(true);
             return;
@@ -746,8 +643,8 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     }
 
     /**
-     * Catches anything the wall probe cannot see - wedged against another mob, jammed in an awkward diagonal - so a
-     * blocked roll still ends in an impact instead of grinding in place for the rest of its 100 ticks.
+     * Catches what the wall probe can't see (another mob, an awkward diagonal), so a blocked roll ends in an impact
+     * instead of grinding for the rest of its 100 ticks.
      */
     private boolean isRollStalled() {
         var movedX = getX() - previousRollX;
@@ -774,8 +671,8 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
             return false;
         }
 
-        // HORIZONTAL distance only. A 3D measure grows while the Chrysalis climbs toward a target standing above it,
-        // which would abort a perfectly good uphill roll at the ROLL_MOVING_AWAY_TICK_LIMIT.
+        // Horizontal distance only: a 3D measure grows while climbing toward a target above, aborting a good uphill
+        // roll.
         var dx = target.getX() - getX();
         var dz = target.getZ() - getZ();
         var currentDistanceSqr = dx * dx + dz * dz;

@@ -75,19 +75,11 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
         this.pathNavigator = createPathNavigator(level);
     }
 
-    // ---------------------------------------------------------------- BLib pathfinding + wall climbing (Nov 9)
+    // ---------------------------------------------------------------- BLib pathfinding + wall climbing
 
-    /**
-     * Nov 9 - [stated] "Face huggers yes": they climb walls and ceilings at full speed, like the drones. That needed
-     * them on BLib's pathfinder - they walked with vanilla navigation, which can never plan a climb - so this is also
-     * the move off vanilla navigation for every facehugger movement (chasing a host, reaching a carrier, wandering).
-     * <p>
-     * Climbing is allowed only while it has a host to reach, exactly like a xenomorph's chase, and BLib still plans a
-     * climb only when walking cannot reach the host or reaches one above only by a long way round. A facehugger has no
-     * crawl clips, so on a wall it plays its run cycle while moving and its idle while still.
-     * </p>
-     */
-    // Nov 10 - defined by this class itself: vanilla warns when synced data is defined from another class.
+    // On BLib's pathfinder for all movement so it can climb walls and ceilings like the drones, only while it has a
+    // host to reach. No crawl clips: on a wall it plays its run cycle while moving and idle while still. Defined by
+    // this class itself: vanilla warns when synced data is defined from another class.
     private static final SurfaceClimbState.Sync CLIMB_SYNC = new SurfaceClimbState.Sync(
         net.minecraft.network.syncher.SynchedEntityData.defineId(
             Facehugger.class,
@@ -126,7 +118,7 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
         var evaluatorConfig = TerrainEvaluatorConfig.builder()
             .addTerrain(TerrainType.GROUND, 1.0f)
             .addTerrain(TerrainType.WATER, 1.5f)
-            // Nov 10 - a nether facehugger treats lava exactly like water, as the nether xenomorphs do.
+            // A nether facehugger treats lava like water, as the nether xenomorphs do.
             .withTerrainClassifier(
                 isNetherAfflicted() ? TerrainClassifiers.GROUND_AND_SWIM_FLUIDS : TerrainClassifiers.GROUND_AND_WATER
             )
@@ -159,8 +151,8 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
     }
 
     /**
-     * Nov 10 - a nether facehugger swims through lava the way vanilla swims a mob through water (the same propulsion,
-     * the same 0.8 drag, a gentle sink) instead of sinking like a stone. Every other case is vanilla.
+     * A nether facehugger swims through lava the way vanilla swims a mob through water (same propulsion, 0.8 drag,
+     * gentle sink). Every other case is vanilla.
      */
     @Override
     public void travel(net.minecraft.world.phys.Vec3 movement) {
@@ -180,7 +172,7 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
         CLIMB_SYNC.defineDefaults(builder);
     }
 
-    /** Nov 10 - how long a host stays chased after it was last seen, in ticks. */
+    /** How long a host stays chased after it was last seen, in ticks. */
     private static final int PURSUIT_MEMORY_TICKS = 10 * 20;
 
     /** How far a remembered host may be and still be chased, in blocks. */
@@ -191,8 +183,7 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
     private int pursuedHostSeenTick;
 
     /**
-     * Nov 10 - notes the nearest host this facehugger can see right now, from its target sensor. See
-     * {@link #rememberedPursuit}.
+     * Notes the nearest host this facehugger can see right now, from its target sensor. See {@link #rememberedPursuit}.
      *
      * @param seenHosts the hosts it can see this scan
      */
@@ -216,9 +207,8 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
     }
 
     /**
-     * {@return the host it last saw, while that was recent enough to keep chasing it without sight, else null} [log] a
-     * facehugger climbing a cliff lost sight of the player over the lip and abandoned the climb part way up; this keeps
-     * the chase going for ten seconds after the last sighting, within 32 blocks.
+     * {@return the host it last saw, if recent enough to keep chasing without sight, else null} Keeps a climb going
+     * after the host drops out of view over a ledge.
      */
     public @Nullable LivingEntity rememberedPursuit() {
         var host = pursuedHost;
@@ -237,10 +227,7 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
         return host;
     }
 
-    /**
-     * Nov 10 - while it still chases a host it holds a wall for as long as it needs; with nothing to chase it lets go
-     * after three seconds instead of hanging there.
-     */
+    /** Holds a wall for up to 30 seconds while chasing a host; with nothing to chase it lets go after three seconds. */
     @Override
     public int blib$surfaceHoldLimitTicks() {
         var target = getTarget();
@@ -252,7 +239,7 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
         return climbState;
     }
 
-    /** Nov 10 - not shoved off a wall, or mid-hop over the top of one, by other mobs (see Xenomorph#isPushable). */
+    /** Not shoved off a wall, or mid-hop over the top of one, by other mobs (see Xenomorph#isPushable). */
     @Override
     public boolean isPushable() {
         if (climbState != null && (climbState.isAttached() || climbState.isCrestHopping())) {
@@ -275,10 +262,10 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
             && !(getVehicle() instanceof Carrier);
     }
 
-    /** Climbing only while it has a host to reach, or while it is still on a wall getting down. */
-    /** Nov 10 - the last climb permission the climb log reported. */
+    /** The last climb permission the climb log reported. */
     private boolean climbAllowedLogged;
 
+    /** Climbing only while it has a host to reach, or while it is still on a wall getting down. */
     private void updateSurfaceClimbPermission() {
         // Every 4 ticks, staggered by id; every tick only while on a wall.
         if (!climbState.isAttached() && (tickCount + getId()) % 4 != 0) {
@@ -296,7 +283,7 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
         var allowed = capable && tickCount - climbReasonSeenAt < 40;
         pathNavigator.setSurfaceClimbAllowed(allowed);
 
-        // Nov 10 - /blib debug climbing.
+        // /blib debug climbing.
         if (com.blib.api.common.pathfinding.v1.movement.SurfaceClimbDebug.isEnabled()) {
             var tag = com.blib.api.common.pathfinding.v1.movement.SurfaceClimbDebug.tagIfWatched(this);
             pathNavigator.setClimbDebugTag(tag, getId());
@@ -339,7 +326,7 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
         return getType(alienVariant, isRoyal());
     }
 
-    /** Nov 9 - how far a facehugger smells a bound sacrifice: no line of sight needed. */
+    /** How far a facehugger smells a bound sacrifice: no line of sight needed. */
     private static final double BOUND_SCENT_RANGE = 32.0D;
 
     /** Re-searched every second: many facehuggers share a hive, and this is a box search. */
@@ -350,7 +337,7 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
     private long boundScentTick = Long.MIN_VALUE;
 
     /**
-     * Nov 9 - bound sacrifices this facehugger can smell, cached for a second. Added to what it sees, and ranked first.
+     * Bound sacrifices this facehugger can smell, cached for a second. Added to what it sees, and ranked first.
      *
      * @return valid bound hosts within 32 blocks
      */
@@ -373,7 +360,7 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
     public void tick() {
         super.tick();
 
-        // Oct 6 - profiler v3 laps; free while no session runs.
+        // Profiler laps; free while no session runs.
         var perfLap = com.blib.api.common.perf.v1.BLibPerf.start();
 
         // Spent hugger (embryo implanted): despawn after a Minecraft day if nothing eats it.

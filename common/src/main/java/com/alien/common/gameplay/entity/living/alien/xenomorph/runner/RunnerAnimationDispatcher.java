@@ -89,10 +89,8 @@ public class RunnerAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the run clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens it
-     * to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The run clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered (XenomorphPlantedLimbs.pace). Set every frame, since a playing clip keeps its last speed.
      *
      * @param speed the playback speed
      */
@@ -113,10 +111,8 @@ public class RunnerAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the walk clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens
-     * it to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The walk clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered (XenomorphPlantedLimbs.pace). Set every frame, since a playing clip keeps its last speed.
      *
      * @param speed the playback speed
      */
@@ -128,7 +124,7 @@ public class RunnerAnimationDispatcher {
             .dispatchForEntity(runner);
     }
 
-    /** Crew gait. Speed matches the drone convention: diggers at the default, placers slower. */
+    /** Crew gait, at the drone's convention speed for diggers. */
     public void walkDig() {
         walkDig(0.7F);
     }
@@ -179,9 +175,7 @@ public class RunnerAnimationDispatcher {
             .dispatchForEntity(runner);
     }
 
-    /**
-     * Claw swing, side chosen from the dismemberment state. The runner's "arm" attack is a claw like everyone else's.
-     */
+    /** Claw swing, side chosen from the dismemberment state. */
     public void clawAttack() {
         if (MirroredAttackSide.useLeftArm(runner)) {
             ARM_ATTACK_LEFT.dispatchForEntity(runner);
@@ -202,7 +196,7 @@ public class RunnerAnimationDispatcher {
             .dispatchForEntity(runner);
     }
 
-    /** Crawling claw swing - same side rule. */
+    /** Crawling claw swing, same side rule. */
     public void crawlAttack() {
         var clip = MirroredAttackSide.useLeftArm(runner)
             ? RunnerAnimationRefs.CRAWL_ATTACK_LEFT_ANIMATION_NAME
@@ -214,7 +208,7 @@ public class RunnerAnimationDispatcher {
             .dispatchForEntity(runner);
     }
 
-    /** Crawling bite - not mirrored. */
+    /** Crawling bite, not mirrored. */
     public void crawlBiteAttack() {
         AzCommand.<Runner>replay()
             .play(AzAlienAnimationUtil.BODY, RunnerAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
@@ -222,10 +216,7 @@ public class RunnerAnimationDispatcher {
             .dispatchForEntity(runner);
     }
 
-    /**
-     * ⚠ THE RUNNER BITES IN THE WATER - there is no mirrored swim pair for this caste, so this deliberately does NOT
-     * consult {@link MirroredAttackSide}. [stated] "they dont have a left and right swim attack only a bite".
-     */
+    /** The runner's only swim attack is a bite, so this doesn't consult {@link MirroredAttackSide}. */
     public void swimAttack() {
         AzCommand.<Runner>replay()
             .play(AzAlienAnimationUtil.BODY, RunnerAnimationRefs.SWIM_ATTACK_BITE_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
@@ -233,13 +224,7 @@ public class RunnerAnimationDispatcher {
             .dispatchForEntity(runner);
     }
 
-    /**
-     * Leaving the ground. HOLD_ON_LAST_FRAME so one clip covers any airborne duration.
-     * <p>
-     * ⚠ NOT the lunge. {@code lunge()} is the POUNCE state's animation and is dispatched from {@code isLunging};
-     * borrowing it for airborne once made a runner walking off a ledge play its pounce.
-     * </p>
-     */
+    /** Leaving the ground; holds the last frame for any airtime. Not the lunge, which belongs to the pounce state. */
     public void jump() {
         AzCommand.<Runner>replay()
             .play(AzAlienAnimationUtil.BODY, RunnerAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)

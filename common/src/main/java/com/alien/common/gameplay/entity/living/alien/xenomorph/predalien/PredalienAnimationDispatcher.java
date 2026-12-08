@@ -6,16 +6,9 @@ import com.blib.api.client.animation.v1.command.AzCommand;
 import com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors;
 
 /**
- * Predalien animation dispatch, single-track on {@code BODY}.
- * <p>
- * ⚠ THE MIRRORED METHODS PICK A SIDE THROUGH {@link MirroredAttackSide}, never a fixed clip: one arm gone forces the
- * survivor, both arms alternate for variety, and the seed is the SYNCED attack start time so the choice cannot flip
- * mid-swing and put the limb hitboxes on the opposite arm from the one the player can see moving.
- * </p>
- * <p>
- * ⭐ It NOW has a {@code crawl.attack.bite} clip - his re-export added one, so a prone bite no longer borrows the
- * standing clip.
- * </p>
+ * Predalien animation dispatch, single-track on {@code BODY}. Mirrored methods pick a side through
+ * {@link MirroredAttackSide}: one arm gone forces the survivor, both arms alternate, and the seed is the synced attack
+ * start time so the choice cannot flip mid-swing.
  */
 public class PredalienAnimationDispatcher {
 
@@ -39,7 +32,7 @@ public class PredalienAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, PredalienAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
-    /** ⚠ NOW A REAL AUTHORED CLIP. This used to hold the moving crawl on its last frame; the art ships a loop. */
+    /** Authored looping crawl idle. */
     private static final AzCommand<Predalien> CRAWL_IDLE = AzCommand.<Predalien>idempotent()
         .play(AzAlienAnimationUtil.BODY, PredalienAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
@@ -83,8 +76,8 @@ public class PredalienAnimationDispatcher {
     }
 
     /**
-     * Getting DOWN into the crawl. Blocking and speed-scaled: [stated] a leg torn off plays the SAME clip FASTER, so
-     * the caller passes the speed rather than picking a different animation.
+     * Getting down into the crawl. Blocking and speed-scaled: a leg torn off plays the same clip faster, so the caller
+     * passes the speed.
      */
     public void crawlDrop(float speed) {
         AzCommand.<Predalien>replay()
@@ -101,7 +94,7 @@ public class PredalienAnimationDispatcher {
             .dispatchForEntity(predalien);
     }
 
-    /** The POUNCE. Driven by {@code isLunging} - not an airborne pose, and never to be borrowed as one. */
+    /** The pounce. Driven by {@code isLunging} - not an airborne pose, and never to be borrowed as one. */
     public void lunge() {
         AzCommand.<Predalien>replay()
             .play(AzAlienAnimationUtil.BODY, PredalienAnimationRefs.LUNGE_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
@@ -109,7 +102,7 @@ public class PredalienAnimationDispatcher {
             .dispatchForEntity(predalien);
     }
 
-    /** Leaving the ground. HOLDS on its last frame so one clip covers any airborne duration. */
+    /** Leaving the ground. Holds on its last frame so one clip covers any airborne duration. */
     public void jump() {
         AzCommand.<Predalien>replay()
             .play(AzAlienAnimationUtil.BODY, PredalienAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
@@ -165,7 +158,7 @@ public class PredalienAnimationDispatcher {
             .dispatchForEntity(predalien);
     }
 
-    /** ⚠ HISTORICAL NAME, kept so no caller changes - it is side-PICKED, not right-handed. */
+    /** Historical name, kept for callers - the side is picked, not always right. */
     public void rightClawAttack() {
         clawAttack(1.0F);
     }
@@ -174,7 +167,7 @@ public class PredalienAnimationDispatcher {
         clawAttack(speed);
     }
 
-    /** Mirrored backhand. ⚠ NO ATTACK TYPE DRIVES THIS YET - the art exists, the trigger does not. */
+    /** Mirrored backhand, driven by {@code Predalien.BACKHAND}. */
     public void backhandAttack() {
         backhandAttack(1.0F);
     }
@@ -191,7 +184,7 @@ public class PredalienAnimationDispatcher {
             .dispatchForEntity(predalien);
     }
 
-    /** Swimming bite - single clip, NOT mirrored. */
+    /** Swimming bite - single clip, not mirrored. */
     public void swimAttack() {
         swimAttack(1.0F);
     }
@@ -204,7 +197,7 @@ public class PredalienAnimationDispatcher {
             .dispatchForEntity(predalien);
     }
 
-    /** Mirrored crawling swipe. ⚠ Needs restrictToCrawlAttacks + a crawl AttackType to fire. */
+    /** Crawling bite - single clip, not mirrored. */
     public void crawlBiteAttack() {
         AzCommand.<Predalien>replay()
             .play(

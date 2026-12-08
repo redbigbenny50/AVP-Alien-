@@ -42,13 +42,8 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
     private static final int RESIN_SPREAD_TARGET_SEARCH_RADIUS = 6;
 
     /**
-     * ⭐ HOW FAR A XENO REACHES TO RE-LAY FOREIGN RESIN, and how much of it per spread.
-     * <p>
-     * [stated] "the irradiated xenos are supposed to replace the old resin with their own like how it gets filled in
-     * the first place. so they walk the hive filling the previous resin with their own." Deliberately a SMALL bite on
-     * the ordinary spread cadence rather than a sweep - a converted hive should visibly turn over as its people move
-     * through it, which is also what keeps a big fortress off the server tick.
-     * </p>
+     * How far a xeno reaches to re-lay foreign resin as its own strain, and how many blocks per spread. Small bites on
+     * the normal spread cadence, so a converted hive turns over gradually without loading the tick.
      */
     private static final int FOREIGN_RESIN_SEARCH_RADIUS = 4;
 
@@ -94,9 +89,8 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
     }
 
     public boolean canSpreadResin() {
-        // Founding lockout: members of a queen-founded hive that has not yet established its egg sack do NOT spread
-        // resin. During founding the queen fills her biomass tank and then stamps the resin floor + ovipositor all at
-        // once at COMMIT - no piecemeal resin beforehand. Queenless hives (no founder) are unaffected.
+        // Founding lockout: members of a queen-founded hive without its egg sack yet don't spread resin; the queen
+        // stamps the floor and ovipositor at once on commit. Queenless hives are unaffected.
         var foundingLocation = currentLocation();
         if (
             foundingLocation != null
@@ -106,9 +100,8 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
             return false;
         }
 
-        // Dec 4 - this time is the alien's own age in ticks, which is saved - but the age itself starts again from 0
-        // every time the alien is loaded. A saved time ahead of the age is from before the load, and held the spread
-        // back for as long as the alien had been alive before it: the cooldown is over.
+        // The spread time is the alien's tickCount, which restarts at 0 on load. A saved time ahead of it is from
+        // before the load, so treat the cooldown as over.
         if (lastSpreadTick > alien.tickCount) {
             lastSpreadTick = alien.tickCount - SPREAD_COOLDOWN_IN_TICKS;
         }
@@ -122,7 +115,7 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
             return false;
         }
 
-        // Build in the HIVE'S strain where there is one - see AlienVariantTypes.getForBuild.
+        // Build in the hive's strain where there is one; see AlienVariantTypes.getForBuild.
         var alienVariantType = AlienVariantTypes.getForBuild(alien, currentLocation());
 
         if (!canAttemptResinSpreadAtAlienPosition() || !hasResinSpreadOpportunity(alienVariantType)) {
@@ -146,8 +139,7 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
             return;
         }
 
-        // ⭐ RE-LAY ANY FOREIGN RESIN UNDERFOOT FIRST. This is what turns a converted hive over: its people walk it
-        // and fill the old strain in with their own, a few blocks at a time, on the ordinary spread cadence.
+        // Re-lay any foreign resin underfoot first; this is how a converted hive turns over.
         convertForeignResin(alien.level(), alienVariantType);
 
         // Set the charge so the nearest resin node listener can consume it.
@@ -162,23 +154,21 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
             return;
         }
 
-        // If the alien still has resin even after signalling a resin spread event, that means there was no resin node
-        // to intercept the event. So we try to place a resin node down here.
+        // Resin left after the spread event means no node intercepted it, so try to place a node here.
         if (resinData.resin() > 0) {
             var level = alien.level();
             // Try and find a suitable resin node block location.
             var suitableResinNodeBlockPosOption = findSuitableResinNodeBlockPos(level, alienVariantType);
 
             if (suitableResinNodeBlockPosOption.isNone()) {
-                // Could not find a suitable resin node block position, so reset the node place cooldown and return.
+                // No suitable spot: reset the node placement cooldown and stop.
                 ticksSinceAttemptedNodePlacement = 20 * 10;
                 resinData.setResin(0);
                 return;
             }
 
-            // If the resin holder still has more resin, then we place a resin node manually.
+            // Otherwise place a resin node.
             var resinNodeBlockState = alienVariantType.resinNode().get().defaultBlockState();
-            // Place the resin node block at the suitable position.
             var resinNodePos = suitableResinNodeBlockPosOption.unwrap();
             level.setBlockAndUpdate(resinNodePos, resinNodeBlockState);
             seedPlacedResinNode(level, resinNodePos, resinData.resin());
@@ -217,7 +207,7 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
         if (alien.isInWater() || alien.isUnderWater()) {
             return false;
         }
-        // AND alien must have not been hurt for more than 10 seconds...
+        // ...and must not have been hurt in the last 10 seconds...
         if (alien.tickCount <= alien.getLastHurtTimeInTicks() + (10 * 20)) {
             return false;
         }
@@ -227,8 +217,7 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
     private boolean hasResinSpreadOpportunity(AlienVariantType alienVariantType) {
         var level = alien.level();
 
-        // ⚠ FOREIGN RESIN IS AN OPPORTUNITY IN ITS OWN RIGHT. A converted hive is already fully built, so there is
-        // no air left to spread into and neither clause below would ever fire - the re-laying would never start.
+        // Foreign resin counts as an opportunity: a converted hive has no air left to spread into.
         return !findForeignResin(level, alienVariantType).isEmpty()
             || findSuitableResinNodeBlockPos(level, alienVariantType).isSome()
             || (hasNearbyResinNode(level, alienVariantType) && hasNearbyResinSpreadTarget(level, alienVariantType));
@@ -273,10 +262,7 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
         return false;
     }
 
-    /**
-     * "Is in a hive that's calm enough to spread resin." Under hive, "in a hive" means inside a claimed chunk of any
-     * location; the angry check is the location's boss-bar angry state.
-     */
+    /** Whether the alien is inside any location's claimed chunk and that location's boss bar isn't angry. */
     private boolean isInsideHiveForResinSpread() {
         var location = currentLocation();
         if (location == null) {
@@ -311,11 +297,8 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
     }
 
     /**
-     * Every nearby resin block belonging to a DIFFERENT strain.
-     * <p>
-     * ⚠ Identified by asking {@code AlienVariantTypes} what strain the BLOCK belongs to, not by testing against a list
-     * - so a strain added later is picked up with no change here.
-     * </p>
+     * Every nearby resin block belonging to a different strain, found by asking {@code AlienVariantTypes} which strain
+     * the block belongs to, so new strains need no change here.
      */
     private java.util.List<BlockPos> findForeignResin(Level level, AlienVariantType alienVariantType) {
         var found = new java.util.ArrayList<BlockPos>();
@@ -362,13 +345,11 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
                 continue;
             }
 
-            // ⚠ withPropertiesOf CARRIES THE SHARED BLOCKSTATE OVER - a vein's faces, a vent's facing, waterlogging.
-            // Placing a default state instead would snap every vein flat and re-aim every vent.
+            // withPropertiesOf keeps shared properties (vein faces, vent facing, waterlogging).
             var newState = replacement.withPropertiesOf(oldState);
 
-            // ⚠ A NODE KEEPS ITS SPREAD CURSORS IN A BLOCK ENTITY, and replacing the block destroys them. Both
-            // strains use the same ResinNodeBlockEntity, so its saved tag carries across verbatim - without this
-            // step, converting a hive would silently wipe every spreader in it and the infestation would stall.
+            // Nodes keep their spread cursors in a block entity that the swap destroys. Both strains use
+            // ResinNodeBlockEntity, so copy the saved tag across or the hive's spreading stalls.
             var savedNode = savedNodeData(level, pos);
 
             level.setBlockAndUpdate(pos, newState);
@@ -433,7 +414,6 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
             return Option.some(below);
         }
 
-        // Use mutable block pos for memory efficiency.
         var targetMutablePos = new BlockPos.MutableBlockPos();
         var belowTargetMutablePos = new BlockPos.MutableBlockPos();
 

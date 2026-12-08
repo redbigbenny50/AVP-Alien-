@@ -9,22 +9,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
- * Keeps BLibHolder wrappers out of vanilla's brewing table, so brewed potions can be networked.
- * <p>
- * <b>The bug this fixes.</b> A recipe holding a wrapper cannot be encoded: {@code Registry.asHolderIdMap()} indexes the
- * registry's own {@code Holder.Reference} objects BY IDENTITY, so a wrapper resolves to id -1 and the packet dies with
- * "Unregistered holder in ResourceKey[minecraft:root / minecraft:potion]". Immersive Engineering surfaces it by
- * building a machine recipe for every brewable potion; those ship in {@code update_recipes}, so in a pack with both
- * mods the encode fails and the player is DISCONNECTED ON JOIN.
- * <p>
- * <b>Why here and not at registration.</b> {@code AlienPotions.registerBrewingRecipes} runs during mod init, before the
- * potions are actually in {@code BuiltInRegistries.POTION} - unwrapping there returns NULL and crashes world load
- * instead. {@code addMix} runs from {@code PotionBrewing.bootstrap} during server construction, by which point every
- * holder is bound, so this is the first moment the real reference can be obtained. It is also the LAST moment before
- * the wrapper is stored in a {@code Mix} for good.
- * <p>
- * Falls through untouched for anything that is not a BLibHolder, and for a BLibHolder that somehow still will not bind
- * - a wrapper in the table is a networking bug, but a null in the table is an immediate crash.
+ * Keeps BLibHolder wrappers out of vanilla's brewing table so brewed potions can be networked: a wrapper resolves to id
+ * -1 in {@code update_recipes} and disconnects players on join (seen with Immersive Engineering). Done in
+ * {@code addMix} because registration-time unwrapping runs before the potions are registered. Anything that isn't a
+ * bound BLibHolder passes through untouched.
  */
 @Mixin(PotionBrewing.Builder.class)
 public abstract class MixinPotionBrewing_UnwrapHolder {

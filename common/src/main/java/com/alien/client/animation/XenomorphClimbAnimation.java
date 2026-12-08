@@ -10,29 +10,14 @@ import com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors;
 import com.blib.api.client.animation.v1.command.policy.AzDispatchMode;
 
 /**
- * Nov 9 - the body track while a xenomorph climbs a wall or ceiling, and while it drops from one.
- * <p>
- * [stated] "crawl animation should be used for the wall crawling too ... crawling for the movement and crawl idle if it
- * stops on a wall or ceiling. if it goes to jump down it just falls and turns so that when it lands it does the crawl
- * rise animation or the idle if it doesnt have a crawl rise" - then "anything with land animation is when they drop
- * down. if they dont have a land option like i think the queen for example it would play crawl rise once they touched
- * the ground."
- * </p>
- * <ul>
- * <li>On the surface: {@code crawl} while moving, {@code crawl.idle} while still.</li>
- * <li>Falling after letting go: the last frame of {@code jump} where the caste has one, otherwise {@code idle}.</li>
- * <li>Touching down: {@code land}; for the queen, empress and harbinger, which have none, {@code crawl.rise}.</li>
- * </ul>
- * <p>
- * Each climbing caste's animator calls {@link #tick} right after its attack handling and returns when it answers true,
- * so attacks and lunges still win and every other gait is untouched. The clip lists were checked against each caste's
- * animation file (Nov 9): every climbing caste has crawl and crawl.idle; all but the three royals have jump and land;
- * the three royals have crawl.rise.
- * </p>
+ * The body track while a xenomorph climbs a wall or ceiling, and while it drops from one: {@code crawl} while moving
+ * and {@code crawl.idle} while still on the surface; the last frame of {@code jump} (or {@code idle}) while falling;
+ * {@code land} on touchdown, or {@code crawl.rise} for the queen, empress and harbinger, which have none. Each climbing
+ * caste's animator calls {@link #tick} after its attack handling and returns when it answers true.
  */
 public final class XenomorphClimbAnimation {
 
-    // Built once: these run every client tick for every climbing xeno in view, so no command is rebuilt per tick.
+    // Built once: these run every client tick for every climbing xeno in view.
     private static final AzCommand<Xenomorph> CRAWL_IDLE = AzCommand.<Xenomorph>idempotent()
         .play(AzAlienAnimationUtil.BODY, "crawl.idle", AzPlayBehaviors.LOOP)
         .build();

@@ -4,9 +4,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Stable per-party identifier. Wraps a {@link UUID}, mirroring {@code ConvoyId}'s shape — kept as a distinct type
- * rather than reusing {@code ConvoyId} since parties are a hive-level concept, structurally separate from the
- * empress-gated {@code Convoy} supply-chain system (see {@code HiveParty} for the full distinction).
+ * Stable per-party identifier wrapping a {@link UUID}. Separate from {@code ConvoyId}: parties are a hive-level
+ * concept, apart from the empress convoy system (see {@code HiveParty}).
  */
 public record HivePartyId(UUID value) {
 

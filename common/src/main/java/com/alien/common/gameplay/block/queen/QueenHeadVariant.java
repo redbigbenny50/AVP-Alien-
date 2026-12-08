@@ -1,10 +1,8 @@
 package com.alien.common.gameplay.block.queen;
 
 /**
- * Identifies which queen-texture variant a queen-head block / block-entity uses for rendering. The
- * {@link #entityTextureName} maps to {@code textures/entity/<entityName>.png} — the same stem the asset-driven item
- * renderer configs use under {@code assets/avp_alien/blib/item_renderers/}, so the block renderer can reuse the same
- * texture resolution path.
+ * Queen texture variant of a placed queen head. {@link #entityTextureName()} is the stem of
+ * {@code textures/entity/<name>.png}, the same stem the item renderer configs use.
  */
 public enum QueenHeadVariant {
 

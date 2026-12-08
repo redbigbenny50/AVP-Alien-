@@ -1,20 +1,9 @@
 package com.alien.common.gameplay.entity.living.alien.xenomorph.praetorian;
 
 /**
- * Praetorian clip names, converted to the dotted {@code <context>.<action>[.<side>]} convention (23 clips).
- * <p>
- * THREE MIRRORED PAIRS: the claw, the BACKHAND and the crawl attack. The backhand is new to this convention - only the
- * harbinger had one before - and it mirrors for the same reason the claw does: the arm it has lost is the arm it has
- * lost. The swim attack and the crawl bite are single clips.
- * </p>
- * <p>
- * The swim attack was briefly authored `attack.swim.bite`; he renamed it to `swim.attack.bite` so it matches every
- * other caste. Nothing in the mod reverses context and action any more.
- * </p>
- * <p>
- * ⚠ NO LUNGE. At 3.98 blocks the praetorian does not pounce, and {@code PraetorianAnimator} has never dispatched one -
- * so the absent clip is correct, not a gap.
- * </p>
+ * Praetorian clip names in the dotted {@code <context>.<action>[.<side>]} convention. Three mirrored pairs: claw,
+ * backhand and crawl attack; the swim attack and crawl bite are single clips. No lunge clip: the praetorian doesn't
+ * pounce.
  */
 public class PraetorianAnimationRefs {
 
@@ -35,9 +24,7 @@ public class PraetorianAnimationRefs {
     // #####################
     // ## AIRBORNE ##
     // #####################
-    //
-    // NEW ART. HOLDS on its last frame so one clip stretches to any time in the air; land fires on the tick the
-    // ground is regained, and only if a jump actually played.
+    // Jump holds its last frame for any airtime; land fires on touchdown, only if a jump played.
 
     public static final String JUMP_ANIMATION_NAME = "jump";
 
@@ -64,9 +51,7 @@ public class PraetorianAnimationRefs {
     // #####################
     // ## CRAWL ##
     // #####################
-    //
-    // NEW ART. The praetorian is a TALL caste (3.98), so unlike the runner and prowler it genuinely has to get down
-    // and back up - hence the drop/rise pair the low-slung castes deliberately lack.
+    // A tall caste, so it has the drop/rise pair the low-slung castes lack.
 
     public static final String CRAWL_DROP_ANIMATION_NAME = "crawl.drop";
 
@@ -83,11 +68,7 @@ public class PraetorianAnimationRefs {
     // #####################
     // ## MOLT ##
     // #####################
-    //
-    // ⚠⚠ THE PRAETORIAN IS THE FIRST CASTE TO SHIP ALL THREE: enter, loop AND a separately authored emerge. Every
-    // other caste ships enter+loop (emerge = the enter reversed) or emerge-only (the queen and spitter). That is why
-    // CocoonAnimationStateTracker gained a three-selector constructor - with only the old two, one of these two
-    // authored clips would have been ignored and replaced by a reversal of the other.
+    // Ships enter, loop and a separate emerge; see CocoonAnimationStateTracker's three-selector constructor.
 
     public static final String MOLT_ENTER_ANIMATION_NAME = "molt.enter";
 

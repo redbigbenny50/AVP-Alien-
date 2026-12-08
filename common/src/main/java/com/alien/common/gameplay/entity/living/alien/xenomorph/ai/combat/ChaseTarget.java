@@ -8,19 +8,9 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Oct 8 - STEADY CHASE TARGETS, for every alien that runs something down (combat chase for every caste, and host
- * capture).
- * <h2>WHY</h2> /blib perf, Oct 8: in a cave fight, warriors' MoveToTargetAction cost 245 us per warrior per tick,
- * almost all of it path searches - and a chase that may break blocks never goes async, so each one runs on the server
- * thread. The chase aims at an INTERCEPT point (where the target is going): target position plus its velocity times the
- * time to get there. That point jumps around every tick - a little jitter in the target's velocity, multiplied by the
- * distance, moves it several blocks - and every jump past the navigator's threshold threw the path away and searched
- * again. BLib's chase budget only spaces re-paths out beyond 16 blocks; inside that, which is where fights happen,
- * nothing held them back.
- * <h2>WHAT</h2> Each chaser keeps the point it is steering for, and only takes a new one when the fresh intercept has
- * moved a meaningful amount: 20% of the distance to the target, at least 1.5 blocks and at most 6. Close in (4 blocks
- * or less) it follows to the block, so melee approach is as precise as before. The route that matters - the next few
- * blocks - is the same either way; only the far end of it stops wobbling.
+ * Steady chase targets for every alien that runs something down (combat chase and host capture). The intercept point
+ * jitters every tick and each jump forced a new path search on the server thread. Each chaser now keeps its aim point
+ * until the fresh intercept drifts 20% of the distance (1.5 to 6 blocks); within 4 blocks it follows exactly.
  */
 public final class ChaseTarget {
 

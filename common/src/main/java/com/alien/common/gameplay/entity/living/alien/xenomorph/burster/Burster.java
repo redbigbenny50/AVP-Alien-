@@ -51,16 +51,9 @@ public class Burster extends Xenomorph implements EggCarrier, GOAPUser<Burster>,
     private static final double LIMB_VERTICAL_VELOCITY = 0.14D;
 
     /**
-     * ⭐⭐ THE PRONE ATTACKS. [stated] "the spitter loses one leg and still stands to attack with arms and tail attack it
-     * should only resort to crawl attacks."
-     * <p>
-     * ⚠⚠ THE CLIPS AND THE DISPATCHER METHODS ALREADY EXISTED - what was missing was the ATTACK TYPES. The crawl
-     * preference in {@code XenomorphAttackConfig} restricts a crawling caste to crawl attacks ONLY IF it has any; with
-     * none registered there was nothing to restrict to and it fell straight through to the standing set. A one-legged
-     * burster stood up to swing because there was literally nothing prone to pick.
-     * </p>
+     * Crawl attacks, so a one-legged burster fights prone. Slightly softer than standing, like the predalien's crawl
+     * claw.
      */
-    /** ⚠ Slightly softer than a standing swing, matching the predalien's existing crawl claw. */
     private static final float CRAWL_DAMAGE_FRACTION = 0.8F;
 
     public static final AttackType CRAWL_CLAW = CrawlAttack.create(
@@ -70,7 +63,7 @@ public class Burster extends Xenomorph implements EggCarrier, GOAPUser<Burster>,
         16
     );
 
-    /** ⚠ HEAD, NOT ARM - so a crawling burster that has also lost both arms still has a bite. */
+    /** Head, not arm, so a crawling burster with both arms gone still has a bite. */
     public static final AttackType CRAWL_BITE = CrawlAttack.create(
         "burster_crawl_bite",
         CRAWL_DAMAGE_FRACTION,
@@ -257,7 +250,7 @@ public class Burster extends Xenomorph implements EggCarrier, GOAPUser<Burster>,
         };
     }
 
-    /** Dec 4 - its walk and run clips are paced to its real speed, so the run clip takes over sooner (Alien). */
+    /** Its walk and run clips are paced to its real speed, so the run clip takes over sooner (see Alien). */
     @Override
     protected double runAnimationSpeedThresholdMultiplier() {
         return PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER;

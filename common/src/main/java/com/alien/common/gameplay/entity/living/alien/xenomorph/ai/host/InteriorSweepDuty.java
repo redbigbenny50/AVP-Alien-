@@ -15,52 +15,25 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * A host loose INSIDE the hive is a chore, not an expedition.
- * <p>
- * Livestock wanders in through the vents; a player cuts a captive out of the webbing and it walks off down a corridor.
- * Nothing used to deal with either - {@link HostSensors} only ever let a dispatched {@code HostHunt} party member
- * target a host, so the hive's own workers strolled straight past a cow standing in the nursery.
- * <p>
- * This is deliberately NOT a seventh party type. There is no dispatch, no reserve drain, no member cap: any drone that
- * happens to be near a loose host simply picks it up, the way workers already react to a loose egg. Nobody needs to be
- * <i>sent</i> to deal with a sheep that wandered into the hive.
- * <h2>The guardrails, and why each one is there</h2>
- * <ul>
- * <li><b>Built structure only, not the whole claim.</b> The load-bearing one. On a flat world a claim is enormous and
- * full of surface animals; if the sweep could see the whole claim, every drone in the hive would abandon its chores to
- * fetch sheep out of a field. This is the same failure the worker leash was added to fix.</li>
- * <li><b>Only if a chamber spot is free.</b> Otherwise a drone grabs a cow and stands holding it forever. Same rule the
- * host-hunt dispatch already applies - and, since Nov 13, the hunters themselves while a hunt is out (see
- * {@code HostLarder}). With the larder full, loose livestock is simply left to mill about.</li>
- * <li><b>Drones only.</b> {@code canEntityRideAlien} permits HOSTS on {@code Drone} and nowhere else - a runner
- * physically cannot carry one, so letting it target one would strand it.</li>
- * <li><b>Never while hauling an egg.</b> A carrier mid-run would drop its egg for a cow.</li>
- * </ul>
+ * Lets any drone near a loose host inside the hive pick it up, like workers react to a loose egg; no party needed.
+ * Guardrails: built structure only, not the whole claim (or drones would abandon chores for surface animals); only if
+ * {@code HostLarder} has room; drones only (only they can carry a host); never while hauling an egg.
  */
 public final class InteriorSweepDuty {
 
     private InteriorSweepDuty() {}
 
     /**
-     * TPS guard. {@code isSweeper} backs a GOAP sensor, so it runs for EVERY drone, continuously - and
-     * {@code HostChamberSlots.firstFreeSpot} costs a 32x32 block sweep per chamber group plus an entity query per spot.
-     * Thirty idle drones asking that every sensor pass is tens of thousands of block reads per second for a question
-     * whose answer changes rarely. So "does the hive have room for a host" is a per-hive answer kept for a short while
-     * - Nov 13: by {@code HostLarder}, which every host path now shares (this class used to keep its own copy) - and
-     * "is anything loose in here" is kept below for this long.
+     * TPS guard: {@code isSweeper} backs a GOAP sensor and runs for every drone, so "is anything loose in here" is
+     * cached per hive for this long. The free-spot answer is cached by {@code HostLarder}.
      */
     private static final long FREE_SPOT_TTL_TICKS = 40L; // 2 seconds
 
     /**
-     * Per-hive cache of "is any loose host actually inside the built structure", refreshed at most every
-     * {@link #FREE_SPOT_TTL_TICKS}.
-     * <p>
-     * The other half of the TPS guard. Even with the free-spot answer cached, a healthy hive keeps {@code isSweeper}
-     * true for every idle drone inside it - and each of those drones then runs the 32-radius entity scan in
-     * {@code HostSensors.findCaptureTarget} EVERY sensor pass, hunting for a cow that almost never exists. One AABB
-     * query per hive per 2 seconds answers "is there anything to sweep at all"; the per-drone scans only wake up when
-     * there genuinely is. Parked (webbed) and carried hosts are excluded, or a full larder would hold the flag true
-     * forever and defeat the gate.
+     * Per-hive cache of "is any loose host inside the built structure", refreshed at most every
+     * {@link #FREE_SPOT_TTL_TICKS}, so idle drones skip the per-drone 32-radius scan in
+     * {@code HostSensors.findCaptureTarget} when nothing is there. Parked and carried hosts are excluded, or a full
+     * larder would hold the flag true forever.
      */
     private static final Map<com.alien.common.gameplay.hive.id.HiveLocationId, long[]> LOOSE_HOST_CACHE = new HashMap<>();
 
@@ -85,24 +58,22 @@ public final class InteriorSweepDuty {
             return false;
         }
 
-        // We must be inside the hive proper ourselves - this is a chore, not a patrol. Checked BEFORE the chamber
-        // scan: this is a map lookup, the spot scan is a 1000-block sweep.
+        // Must be inside the hive ourselves; a cheap map lookup, so checked before the scans.
         if (!isInsideHive(location, xenomorph)) {
             return false;
         }
 
-        // Nothing loose to sweep = nothing to do. Checked before the chamber scan; both are cached per hive.
+        // Nothing loose means nothing to do. Cached per hive.
         if (!hasLooseHostCached(serverLevel, location)) {
             return false;
         }
 
-        // Nowhere to put it = do not pick it up. Nov 13 - asked of HostLarder, the one count every host path now
-        // shares: it is kept per hive for a second (the TPS guard this method had of its own), and it counts the hosts
-        // other carriers are already bringing in, so two sweepers no longer take two cows for one spot.
+        // Nowhere to put it means don't pick it up. HostLarder caches this per hive and counts hosts already being
+        // carried in, so two sweepers don't take two cows for one spot.
         return com.alien.common.gameplay.hive.party.HostLarder.hasRoomFor(serverLevel, location, xenomorph);
     }
 
-    /** One entity query over the hive's built footprint: any live, un-parked, un-carried non-alien inside? */
+    /** One entity query over the hive's footprint: any live, un-parked, un-carried non-alien inside? */
     private static boolean hasLooseHostCached(ServerLevel serverLevel, HiveLocation location) {
         long now = serverLevel.getGameTime();
         var entry = LOOSE_HOST_CACHE.get(location.id());
@@ -110,7 +81,7 @@ public final class InteriorSweepDuty {
             return entry[1] != 0L;
         }
         boolean found = false;
-        // Oct 1: build-free has no pieces, so "the hive's footprint" is its claim (see isInsideHive).
+        // Build-free has no pieces, so the footprint is the claim (see isInsideHive).
         var chunks = isBuildFree(location) ? location.claimedChunks() : location.structurePieceByChunk().keySet();
         if (!chunks.isEmpty()) {
             int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
@@ -150,21 +121,13 @@ public final class InteriorSweepDuty {
     }
 
     /**
-     * Is this entity inside the hive's built interior?
-     * <p>
-     * Deliberately the BUILT STRUCTURE ({@code structurePieceByChunk} + {@code withinSlab}), not the claim. The claim
-     * is territory; the structure is the building. A sheep in a field the hive happens to own is a host-hunt's problem,
-     * not a chore.
-     * <p>
-     * Asked of two different things: of a HOST, to decide whether it is loose in the corridors and should be swept up;
-     * and of a CARRIER, to decide whether it can walk its captive straight to the chamber instead of hauling it out to
-     * a surface vent.
+     * Whether this entity is inside the hive's built interior ({@code structurePieceByChunk} + {@code withinSlab}), not
+     * just the claim. Asked of a host (is it loose in the corridors?) and of a carrier (can it walk its captive
+     * straight to the chamber?).
      */
     public static boolean isInsideHive(HiveLocation location, LivingEntity entity) {
         var pos = entity.blockPosition();
-        // ⚠ Oct 1 - BUILD-FREE HAS NO BUILT STRUCTURE, SO THE TEST ABOVE WAS ALWAYS FALSE. Nothing that wandered in was
-        // ever swept up, and a carrier that grabbed a host inside the hive walked it OUT to a surface vent. With no
-        // pieces, the hive is its claim within its band - the same rule HiveVents uses to call a vent STRUCTURE.
+        // Build-free has no built structure, so the hive is its claim within its band (the same rule HiveVents uses).
         if (isBuildFree(location)) {
             return location.claimedChunks().contains(new ChunkPos(pos)) && location.withinSlab(pos.getY());
         }

@@ -20,16 +20,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Server-side registry of mobs currently held by a player via the capture chain.
- * <p>
- * This is the clean replacement for vanilla leashing during the player-held window. Instead of {@code
- * setLeashedTo} — which draws a vanilla rope and hard-spawns a {@code minecraft:lead} when it snaps — the chain
- * registers the hold here. A per-tick tether gently pulls the held mob toward its holder and breaks the hold past a
- * hard distance. Binding the mob to an anchor hands ownership to the anchor and clears the hold.
- * <p>
- * State is transient and server-authoritative: it is never persisted, so a server restart (or the holder/mob leaving)
- * simply frees the mob. Every grab and release is mirrored to nearby clients via {@link S2CCaptureHoldPayload} so the
- * chain can be drawn client-side; the manager itself never touches render state.
+ * Server-side registry of mobs held by a player on a capture chain, replacing vanilla leashing (no rope, no dropped
+ * lead). A per-tick tether pulls the held mob toward its holder and snaps past a hard distance; binding to an anchor
+ * clears the hold. Never persisted, so a restart frees the mob. Grabs and releases are sent to nearby clients via
+ * {@link S2CCaptureHoldPayload} so they can draw the chain.
  */
 public final class CaptureHoldManager {
 
@@ -42,10 +36,10 @@ public final class CaptureHoldManager {
     /** Per-tick pull acceleration cap, in blocks/tick added to the mob's velocity. */
     private static final double MAX_PULL = 0.35;
 
-    /** Follow distance for a limp body - it should stay at heel, not trail six blocks behind like a led animal. */
+    /** Follow distance for a limp body; it stays at heel rather than trailing like a led animal. */
     private static final double LIMP_FOLLOW_DISTANCE = 2.5;
 
-    /** Blocks per tick a dragged body is hauled. Roughly walking pace, so it reads as effort rather than a yank. */
+    /** Blocks per tick a dragged body is hauled; roughly walking pace. */
     private static final double LIMP_DRAG_SPEED = 0.18;
 
     /** Players within this distance of a held mob receive its grab/release packets. */
@@ -66,22 +60,15 @@ public final class CaptureHoldManager {
     private CaptureHoldManager() {}
 
     /**
-     * \u2b50 Oct 3 - A HELD QUEEN. [stated] "When held it counts as 1 chain with a 24 block limit but it doesnt break
-     * at 24 shes being pulled." Held counts as captive (QueenCaptivity.isCaptive), and the hold never snaps for her:
-     * past {@value #QUEEN_HOLD_LENGTH} blocks she is dragged after her holder instead.
+     * A held queen counts as captive (QueenCaptivity.isCaptive) and her hold never snaps: past this many blocks she is
+     * dragged after her holder instead.
      */
     private static final double QUEEN_HOLD_LENGTH = 24.0;
 
-    /**
-     * Safety valve, not a rule: a holder who TELEPORTS this far (ender pearl, command, portal-free warp) cannot drag
-     * her through the world, so the hold lets go rather than leaving a chain stretched across the map.
-     */
+    /** Safety valve: a holder who teleports this far away lets go, rather than stretching a chain across the map. */
     private static final double QUEEN_HOLD_TELEPORT_RELEASE = 64.0;
 
-    /** Register {@code mob} as held by {@code player}, replacing any prior holder. */
-    /**
-     * Oct 22 - the metal of the capture chain each held mob is on (see CaptureChainMetal). Absent = the original look.
-     */
+    /** The capture chain metal of each held mob (see CaptureChainMetal). Absent means the original look. */
     private static final Map<UUID, Integer> METAL = new HashMap<>();
 
     public static int metalOf(Mob mob) {
@@ -92,7 +79,7 @@ public final class CaptureHoldManager {
         hold(mob, player, 0);
     }
 
-    /** Take hold of a mob with a capture chain of this metal. */
+    /** Takes hold of a mob with a capture chain of this metal, replacing any prior holder. */
     public static void hold(Mob mob, Player player, int metal) {
         METAL.put(mob.getUUID(), CaptureChainMetal.valid(metal));
         HELD.put(mob.getUUID(), player.getUUID());
@@ -103,15 +90,14 @@ public final class CaptureHoldManager {
         ) {
             com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.onCaptured(serverLevel, queen);
         }
-        // Chain clank when the mob is grabbed to be walked around (the anchor path plays its own in
-        // AnchorBlockEntity.bind; this covers the hand-held hold, which never touches an anchor).
+        // Chain clank for the hand-held hold (the anchor path plays its own in AnchorBlockEntity.bind).
         if (!mob.level().isClientSide) {
             mob.level().playSound(null, mob.blockPosition(), SoundEvents.CHAIN_PLACE, SoundSource.NEUTRAL, 1.0F, 1.0F);
         }
         broadcast(mob, player.getId());
     }
 
-    /** Release {@code mob} from whoever holds it. No-op if it was not held. */
+    /** Releases {@code mob} from whoever holds it. No-op if it was not held. */
     public static void release(Mob mob) {
         if (HELD.remove(mob.getUUID()) != null) {
             METAL.remove(mob.getUUID());
@@ -157,7 +143,7 @@ public final class CaptureHoldManager {
         return nearest;
     }
 
-    /** Drive the tether for every held mob; prune stale, dead, cross-dimension, or out-of-range entries. */
+    /** Drives the tether for every held mob; prunes stale, dead, cross-dimension or out-of-range entries. */
     public static void tick(MinecraftServer server) {
         if (HELD.isEmpty()) {
             return;
@@ -179,10 +165,9 @@ public final class CaptureHoldManager {
             ) {
                 it.remove();
                 METAL.remove(entry.getKey());
-                // Oct 10 - a DEAD mob still has its id; tell clients the hold is over so they cannot keep a stale entry
-                // that a later entity reusing that id would inherit (a chain drawn to a random mob). Only an unloaded
-                // mob
-                // (null here) cannot be named - the client expires those on its own.
+                // A dead mob still has its id: tell clients the hold is over so a later entity reusing the id doesn't
+                // inherit the
+                // chain. Unloaded mobs (null here) are expired by the client itself.
                 if (mob != null) {
                     broadcast(mob, RELEASE);
                 }
@@ -215,24 +200,15 @@ public final class CaptureHoldManager {
                 broadcast(mob, RELEASE);
                 continue;
             }
-            // Periodic re-announce so a player who entered range mid-hold picks up the chain. Idempotent for clients
-            // that already have it (the client map just overwrites the same entry).
+            // Periodic re-announce so a player who entered range mid-hold sees the chain; idempotent on clients.
             if (resync) {
                 broadcast(mob, holder.getId());
             }
-            // A body with no AI of its own is DRAGGED, not led.
-            //
-            // The velocity tether below assumes the mob helps: it nudges delta movement and lets the mob's own
-            // movement carry it. An entity that is out cold has no effective AI, so vanilla damps its velocity
-            // every tick before travel even runs, and ground friction takes most of what is left - an
-            // incapacitated queen simply sat there no matter how hard she was pulled, and a fishing rod could not
-            // shift her either. Hauling the position directly sidesteps all of that. It still goes through
-            // move(), so walls, ledges and collisions behave normally - she is dragged along the floor, not
-            // teleported through it.
-            // ⭐ A NETTED MOB IS DRAGGED LIMP TOO - [stated] "netted mobs should be dragged limp." The net no longer
-            // uses setNoAi (it cancels serverAiStep instead, Sep 16), so isEffectiveAi() stays TRUE for a netted mob
-            // and it fell through to the velocity tether below - led like a dog on a lead instead of hauled. Asked of
-            // avp_predator through a server-side gate; false whenever the net mod is absent.
+            // A body with no AI, or a netted one, is dragged rather than led: vanilla damps a no-AI mob's velocity, so
+            // the
+            // tether below can't move it. Hauling the position through move() still respects walls and collisions. The
+            // net
+            // keeps isEffectiveAi() true, so it is asked via avp_predator (false when that mod is absent).
             if (!mob.isEffectiveAi() || com.alien.compatibility.avp_predator.PredatorNetServerProxy.isNetted(mob)) {
                 if (dist > LIMP_FOLLOW_DISTANCE) {
                     Vec3 toHolder = holder.position().subtract(mob.position());
@@ -259,7 +235,7 @@ public final class CaptureHoldManager {
         }
     }
 
-    /** Tell every player near {@code mob} about a grab ({@code holderId} = the holder) or release ({@code -1}). */
+    /** Tells every player near {@code mob} about a grab ({@code holderId} = the holder) or release ({@code -1}). */
     private static void broadcast(Mob mob, int holderId) {
         if (!(mob.level() instanceof ServerLevel level)) {
             return;

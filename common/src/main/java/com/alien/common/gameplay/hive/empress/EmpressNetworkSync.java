@@ -17,30 +17,18 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Which lineages belong to an empress's CORRIDOR NETWORK.
- * <p>
- * [stated] design: hives chain through connected territory from her seat. Chosen over a plain radius (nothing to cut)
- * and over bloodline descent (distance-independent, also nothing to cut) precisely because a corridor gives the player
- * a second way in - take a hive in the middle and everything beyond it is severed from her without anyone ever finding
- * her. Losing her costs those lineages the biomass bonuses, the convoys, the raised caps and the stat buff at once.
- * <p>
- * Membership IS `lineage.empressId()`. Adopting a connected lineage onto her id is both the network mechanism and the
- * switch for {@code AlienTerritoryWarSystem.shareEmpressAuthority} - two lineages sharing an empress stop being
- * hostile, which is dead code today for want of anything that could ever give them the same id.
- * <p>
- * A RECONCILE, like {@link EmpressInfluenceSync}: recompute reachability every sweep and set or clear accordingly.
- * Severing a corridor drops the far lineages on the next pass with no event to hook and nothing to forget. It is also
- * the only honest way to model it, since a claim can be lost to decay or a nuke with no notification anywhere.
+ * Which lineages belong to an empress's corridor network: hives chained through connected territory from her seat, so a
+ * player can cut her off by taking a hive in the middle. Membership is {@code lineage.empressId()}, which also makes
+ * them allies in {@code AlienTerritoryWarSystem.shareEmpressAuthority}. A reconcile like {@link EmpressInfluenceSync}:
+ * reachability is recomputed every sweep, so a cut corridor drops the far lineages on the next pass.
  */
 public final class EmpressNetworkSync {
 
     private EmpressNetworkSync() {}
 
     /**
-     * Two locations are corridor-linked when their claimed territory comes within this many chunks. Compared on
-     * claimed-chunk BOUNDING BOXES rather than the full sets - a box is derived in one pass over the claims and the
-     * test is four integer comparisons, where an exact set-adjacency check would be quadratic in claim count on hives
-     * holding up to {@code maxChunksPerLocation} (256) each.
+     * Two locations are corridor-linked when their claimed territory comes within this many chunks. Compared on claim
+     * bounding boxes (four integer comparisons) rather than exact set adjacency.
      */
     private static final int CORRIDOR_GAP_CHUNKS = 8;
 
@@ -51,10 +39,8 @@ public final class EmpressNetworkSync {
             return;
         }
 
-        // Her seat lineage is the one holding the location she is founder of. After the molt the ritual repoints that
-        // location's founderId at her, so this identifies her ORIGIN rather than any lineage she has since adopted -
-        // which matters, because the walk has to start from her seat and not from wherever the network happens to
-        // reach today.
+        // Her seat is the location she is founder of (the ritual repoints founderId at her), so the walk starts from
+        // her origin rather than wherever the network reaches today.
         var seats = new HashMap<UUID, HiveLocation>();
         for (var lineage : lineages) {
             var empressId = lineage.empressId();
@@ -76,12 +62,8 @@ public final class EmpressNetworkSync {
     }
 
     /**
-     * Drop rescue-budget entries for empresses nobody answers to any more.
-     * <p>
-     * Done HERE, on a reconcile, rather than at each of the five places that null an empressId - the task's release,
-     * the ritual's release, exile, her death, and a corridor severing above. Expecting all five to also clean up is the
-     * kind of bookkeeping that survives right up until someone adds a sixth. An id orphaned by any route, including one
-     * not yet invented, disappears on the next sweep.
+     * Drops rescue-budget entries for empresses nobody answers to any more. Done on the reconcile so any route that
+     * clears an empressId is covered.
      */
     private static void pruneRescueBudgets(List<LineageFactionData> lineages) {
         var inUse = new HashSet<UUID>();
@@ -128,8 +110,7 @@ public final class EmpressNetworkSync {
             var current = lineage.empressId();
 
             if (joined) {
-                // A lineage that already answers to a DIFFERENT empress is left alone. Two empresses do not fight over
-                // territory here - whoever reached it first keeps it, and the loser simply has a smaller network.
+                // A lineage answering a different empress is left alone: whoever reached it first keeps it.
                 if (current == null) {
                     lineage.setEmpressId(empressId);
                     announceAdoption(server, lineage);
@@ -146,21 +127,9 @@ public final class EmpressNetworkSync {
     }
 
     /**
-     * ⭐⭐ A LINEAGE HAS JUST BEEN TAKEN INTO THE NETWORK — [stated] "also let it announce if a lineage adopts a hive
-     * especially if its one of the generated hibernated ones", clarified to include an isolated HIVE and not only a
-     * queen. This is that mechanic: corridor adoption absorbs a whole lineage, every hive it holds, in one pass.
-     * </p>
-     * <p>
-     * ⚠⚠⚠ IT ANNOUNCES AT THE ADOPTED HIVES, NEVER AT HER SEAT, AND THAT IS NOT A STYLE CHOICE. Her position is a
-     * designed secret: the ONLY intended way to learn it is the self-reveal on the second rescue transfer, which is the
-     * payoff for a player who pressured her network hard enough to over-extend it. A scream broadcast from her seat
-     * every time the corridor grew would hand that away for free and gut the whole reveal mechanic. Announcing at the
-     * absorbed hive is also simply where the player is: that is the hive they have been watching.
-     * </p>
-     * <p>
-     * ⚠ Fired only on a lineage that had NO empress and now has one — a lineage already answering a different empress
-     * is left alone by the branch above and says nothing.
-     * </p>
+     * Announces that a lineage (every hive it holds) was taken into the network. Announced at the adopted hives, never
+     * at her seat: her position is meant to be found only through the second-rescue reveal. Fires only on a lineage
+     * that had no empress.
      */
     private static void announceAdoption(MinecraftServer server, LineageFactionData lineage) {
         var level = server.getLevel(lineage.dimension());
@@ -176,13 +145,7 @@ public final class EmpressNetworkSync {
         }
     }
 
-    /**
-     * The corridor to this lineage has been cut. Tell whoever is standing there that it worked.
-     * <p>
-     * ⭐ Mirrors {@link #announceAdoption} exactly, including the rule that it fires at the LINEAGE'S OWN HIVES and
-     * never at her seat: severance is the reward for cutting the network, not a second way to find her.
-     * </p>
-     */
+    /** The corridor to this lineage has been cut. Announced at the lineage's own hives, never at her seat. */
     private static void announceSeverance(MinecraftServer server, LineageFactionData lineage) {
         var level = server.getLevel(lineage.dimension());
         if (level == null) {
@@ -203,8 +166,7 @@ public final class EmpressNetworkSync {
         HiveLocation seat,
         ResourceKey<Level> dimension
     ) {
-        // Hoisted: resolving her variant inside the loop made this quadratic in lineages, each pass doing a
-        // containsValue scan of a location map.
+        // Hoisted: resolving her variant inside the loop made this quadratic in lineages.
         var variant = seatVariant(lineages, seat);
 
         var candidates = new ArrayList<HiveLocation>();

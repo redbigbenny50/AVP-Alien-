@@ -13,25 +13,11 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
- * A specialized group of xenomorphs dispatched by a single hive location for a purpose — distinct from {@code Convoy},
- * which is the empress-gated cross-hive supply chain (reinforcement/migration/raid). Parties are hive-level: any hive
- * can raise one from its own reserves, empress or not.
- * <p>
- * Sealed so codecs can dispatch on subtype, mirroring {@code Convoy}'s shape. Ships {@link SurfaceSpawn} first (the
- * vent-seeding "general surface spawn" party — see {@code AVP_Party_System_Design.md} § 1). Five more party types are
- * planned (host hunt, biomass hunting, attack, rescue/recovery, revenge) — the vent-dependent trio (host hunt, biomass
- * hunting, attack) and the target-tracking pair (rescue, revenge) will each add their own {@code final class} here,
- * sharing this interface's common lifecycle (composition, materialization tracking, dispatch bookkeeping) while
- * specializing trigger/spawn/travel behavior per their group.
- * <p>
- * Common semantics across all subtypes:
- * <ul>
- * <li>{@link #composition} — the {@link EntityReserves} bag of unmaterialized members still owed to the world (mirrors
- * {@code Convoy#composition}).</li>
- * <li>{@link #materializedMembers} — live entities currently spawned for this party, tracked by UUID so the resolution
- * task can find and despawn/refund them without a level-wide entity scan.</li>
- * <li>{@link #dispatchedTick} — when the party was minted.</li>
- * </ul>
+ * A group of xenomorphs one hive location sends out for a purpose. Unlike the empress-gated cross-hive {@code Convoy},
+ * any hive can raise one from its own reserves. Sealed so codecs can dispatch on subtype: {@link SurfaceSpawn},
+ * {@link BiomassHunting}, {@link HostHunt} and {@link AttackParty}. All share {@link #composition} (members still owed
+ * to the world), {@link #materializedMembers} (live members by UUID, so resolution needs no entity scan) and
+ * {@link #dispatchedTick}.
  */
 public sealed interface HiveParty {
 
@@ -55,31 +41,11 @@ public sealed interface HiveParty {
     long dispatchedTick();
 
     /**
-     * The night/day "general surface spawn" party — all-Runner, spawns on the surface at night, returns to reserves at
-     * dawn. Seeds the surface vent network the vent-dependent party trio (host hunt, biomass hunting, attack) depends
-     * on to spawn at all.
-     * <p>
-     * Behavior (see {@code AVP_Party_System_Design.md} § 1):
-     * <ul>
-     * <li>Constant baseline: scouts/patrols the surface, using default Runner combat targeting throughout — no custom
-     * combat AI. Killing low-priority/weak targets when the hive's biomass runs low is already handled hive-wide by
-     * {@code AlienPredicates#isTargetThreatAllowed}'s biomass-gated threat tiers (any xenomorph, party member or not,
-     * becomes willing to engage THREAT_2 targets once the hive drops to ≤25% of its biomass cap) — no party-specific
-     * targeting hook is needed or present.</li>
-     * <li>{@link EconomyBias#HARVEST} while {@code AlienPredicates.isLocationLowOnBiomass(location)} is true (the same
-     * 25%-of-cap ratio the hive-wide threat gate uses — single source of truth, no separate party threshold) —
-     * currently a no-op state (reserved for a future party-specific behavior if one is ever needed); combat aggression
-     * already comes from the hive-wide gate above.</li>
-     * <li>{@link EconomyBias#EXPAND} otherwise — may opportunistically claim the chunk a member currently occupies
-     * (subject to the normal claim-cost and territory-radius gates every other claim path already respects). This is
-     * the one bias value with real behavior attached.</li>
-     * <li>On dawn resolution: surviving members refund to the source hive's reserves; a 10% roll may drop a vent +
-     * resin at the party's last known surface position, capped at {@code config.surfacePartyMaxVentsPerClaim()} vents
-     * per chunk, counted against near-surface vents only (see {@code SurfacePartyLifecycleTask}).</li>
-     * </ul>
-     * <p>
-     * {@link #economyBias} and {@link #lastEconomyCheckTick} are re-evaluated periodically while active (dynamic, not
-     * locked in at dispatch) — see {@code SurfacePartyLifecycleTask}.
+     * The night "general surface spawn" party: all runners, out on the surface at night, back to reserves at dawn. It
+     * seeds the surface vents the other three parties need. Combat uses normal targeting (the hive-wide biomass-gated
+     * threat tiers already apply). {@link #economyBias} is re-evaluated while active: {@link EconomyBias#EXPAND} may
+     * claim the chunk a member stands in. At dawn survivors refund, and a {@code surfacePartyVentDropChance} roll may
+     * leave a vent at the last surface position (see {@code SurfacePartyLifecycleTask}).
      */
     final class SurfaceSpawn implements HiveParty {
 
@@ -198,19 +164,11 @@ public sealed interface HiveParty {
     }
 
     /**
-     * Prowler + Warrior (+ bonus Spitters if available) party that hunts for biomass — vent-dependent (needs an
-     * existing surface vent to spawn, and teleports back through it when returning home rather than walking). Kills
-     * feed the hive automatically via the existing {@code HiveBiomassEvents}/{@code MixinLivingEntity_HiveBiomass}
-     * pipeline — no bespoke economy code needed here.
-     * <p>
-     * Unlike {@link SurfaceSpawn}, this party's members are tagged with a {@link PartyMembership} so
-     * {@code AlienPredicates#isTargetThreatAllowed} can recognize them and bypass the hive-wide biomass-gated THREAT_2
-     * restriction — the party's whole purpose is proactively hunting low-danger targets, not just an emergency response
-     * when the hive is already struggling, so it needs a genuine eligibility override rather than inheriting the
-     * hive-wide gate.
-     * <p>
-     * No day/night restriction (unspecified in design, unlike {@link SurfaceSpawn}) — runs on a fixed
-     * {@code config.biomassHuntingPartyDurationTicks()} active duration instead, tracked via {@link #dispatchedTick()}.
+     * Prowlers and warriors (plus bonus spitters if available) hunting biomass. Vent-dependent: spawns at a surface
+     * vent and teleports home through it. Kills feed the hive through the normal biomass events. Members carry a
+     * {@link PartyMembership} so {@code AlienPredicates#isTargetThreatAllowed} lets them hunt low-danger targets
+     * regardless of the biomass gate. Runs for {@code config.biomassHuntingPartyDurationTicks()} from
+     * {@link #dispatchedTick()}.
      */
     final class BiomassHunting implements HiveParty {
 
@@ -305,16 +263,10 @@ public sealed interface HiveParty {
     }
 
     /**
-     * Host hunt (§ 2): drones sent out to bring back a live host for the egg-morphing pipeline.
-     * <p>
-     * Vent-dependent like the rest of the trio - it spawns AT a near-surface vent and cannot dispatch before one
-     * exists. Members are DRONES: they capture rather than kill, and only creatures on the host lists are ever taken
-     * (anything else is simply ignored unless it attacks first). A captured host rides its captor to the nearest
-     * surface vent, which is the hand-off point INTO the hive - hosts are never walked home overland - and is embedded
-     * in a host-chamber spot to await an egg.
-     * <p>
-     * Resolves the same way as {@link BiomassHunting}: a fixed active duration, then instant vent-teleport home and
-     * refund - see {@code HostHuntPartyLifecycleTask}.
+     * Drones sent out to bring back a live host for the egg pipeline. Vent-dependent: spawns at a near-surface vent.
+     * They capture rather than kill and only take host-list creatures; a captured host rides its captor to the nearest
+     * surface vent, the hand-off into the hive's host chambers. Resolves like {@link BiomassHunting}: fixed duration,
+     * then vent-teleport home and refund (see {@code HostHuntPartyLifecycleTask}).
      */
     final class HostHunt implements HiveParty {
 
@@ -409,18 +361,10 @@ public sealed interface HiveParty {
     }
 
     /**
-     * Retribution party — primarily Warriors/Prowlers, also Crushers/Praetorians, dispatched against a specific player
-     * who breached this hive location's claim and lingered while fighting (see {@code AttackCampaign} for the
-     * territorial-intrusion two-wave model). Vent-dependent like {@link HostHunt}. The campaign state (waves sent,
-     * cleared flag) lives on {@code HiveLocation#attackCampaigns}, not on the party itself, since it must persist
-     * across and between wave dispatches.
-     * <p>
-     * Separate from empress-gated raids by design — {@code AVP_Party_System_Design.md} § 4 notes it can reinforce an
-     * active raid, but that cross-system hook (hive-level party topping up a lineage-level raid convoy) is deliberately
-     * deferred; not implemented here.
-     * <p>
-     * Resolves the same way as {@link HostHunt}: a fixed active duration, then instant vent-teleport home and refund —
-     * see {@code AttackPartyLifecycleTask}. Also resolves early if {@link #targetPlayerId} is confirmed dead.
+     * Retribution party (mostly warriors and prowlers, also crushers and praetorians) sent against a player who
+     * breached this hive's claim and lingered while fighting (see {@code AttackCampaign}). Vent-dependent. Campaign
+     * state lives on {@code HiveLocation#attackCampaigns}, since it spans waves. Resolves like {@link HostHunt}, or
+     * early once {@link #targetPlayerId} is confirmed dead (see {@code AttackPartyLifecycleTask}).
      */
     final class AttackParty implements HiveParty {
 
@@ -524,11 +468,9 @@ public sealed interface HiveParty {
     }
 
     /**
-     * Dynamic, periodically re-evaluated economic posture for {@link SurfaceSpawn} (not locked in at dispatch).
-     * {@code HARVEST} = source hive biomass at/below 25% of cap (per {@code AlienPredicates.isLocationLowOnBiomass}) —
-     * currently a no-op state; killing weak targets already happens hive-wide via {@code AlienPredicates}'s
-     * biomass-gated threat tiers, no party-specific behavior needed. {@code EXPAND} = otherwise, may opportunistically
-     * claim.
+     * Economic posture for {@link SurfaceSpawn}, re-evaluated while active. {@code HARVEST} when the source hive is at
+     * or below 25% of its biomass cap ({@code AlienPredicates.isLocationLowOnBiomass}); currently does nothing extra.
+     * {@code EXPAND} otherwise: may opportunistically claim.
      */
     enum EconomyBias {
         HARVEST,

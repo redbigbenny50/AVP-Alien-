@@ -15,17 +15,9 @@ import net.minecraft.world.entity.MobSpawnType;
 import java.util.ArrayList;
 
 /**
- * Filling a converted hive back up: floor, then queen, then everyone else.
- * <h2>Order is not cosmetic</h2> The nuke digs {@code withRadius(DOWN, 32)}. If the crater took the core, there is no
- * ground under the throne, so the FLOOR GOES FIRST and it goes in free - [stated] "just have the entire core floor
- * spawn in for the sake of solid ground". Her, then the retinue around her. Get that order wrong and a queen
- * materializes into a thirty-two block hole. Everything ABOVE the floor is still rebuilt the slow way by the crew, so
- * there is plenty left to watch.
- * <h2>Who wears the crown</h2> [stated] "it would use the reserves royal replacement bank first; if one doesnt exist
- * one of the praetorians/crushers is selected." A banked queen is spawned directly. Failing that a praetorian or
- * crusher is spawned and left for {@code QueenlessMaturationTask}, which already promotes exactly those two castes up
- * the queen track - rather than duplicating its growth logic here. NOTE that task charges royal jelly and holds while a
- * rescue campaign is live, neither of which suits this strain; both are the economy slice's problem, not this one's.
+ * Refills a converted (irradiated) hive in order: the core floor first, free (the nuke crater may have taken it), then
+ * a queen, then the retinue. The crown goes to a banked queen if there is one, otherwise a praetorian or crusher is
+ * spawned for {@code QueenlessMaturationTask} to promote. Everything above the floor is rebuilt by the crew.
  */
 public final class IrradiatedRepopulation {
 
@@ -50,12 +42,7 @@ public final class IrradiatedRepopulation {
         );
     }
 
-    /**
-     * Solid ground under the throne, free of charge.
-     * <p>
-     * Only fills where there is nothing - a crater floor, not a resurfacing - so an intact core is left exactly as it
-     * was and only the hole the blast took is made good.
-     */
+    /** Solid ground under the throne, free. Only fills empty space, so an intact core is untouched. */
     private static void layCoreFloor(ServerLevel level, HiveLocation location) {
         var centre = location.centerPos();
         var floorY = location.hiveFloorY();

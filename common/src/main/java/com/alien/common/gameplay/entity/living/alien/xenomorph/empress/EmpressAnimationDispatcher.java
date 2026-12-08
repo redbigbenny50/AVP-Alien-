@@ -28,7 +28,7 @@ public class EmpressAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, EmpressAnimationRefs.RIDE_EGGSACK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
-    // Previously played SWIM as a stand-in; her crawl clips exist (crawl, crawlidle) and are wired now.
+    // Her own crawl clips (crawl, crawlidle).
     private static final AzCommand<Empress> CRAWL = AzCommand.<Empress>idempotent()
         .play(AzAlienAnimationUtil.BODY, EmpressAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
@@ -64,9 +64,7 @@ public class EmpressAnimationDispatcher {
     }
 
     public void crawl(float speed) {
-        // ⚠⚠ THIS NAMED THE **SWIM** CLIP. A crawling empress on dry land swam on the spot. The static CRAWL
-        // command above was already correct, which is exactly why it survived - the animator calls THIS overload,
-        // not that one, so fixing the constant next to it changed nothing visible.
+        // Must name the crawl clip, not swim: the animator calls this overload, not the static CRAWL command above.
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,
             EmpressAnimationRefs.CRAWL_ANIMATION_NAME,
@@ -108,7 +106,7 @@ public class EmpressAnimationDispatcher {
             .dispatchForEntity(empress);
     }
 
-    /** ⚠ MIRRORED. The side is decided HERE, once per swing, by the shared seeded helper. */
+    /** Mirrored: the side is decided here, once per swing, by the shared seeded helper. */
     public void backhandAttack() {
         backhandAttack(1.0F);
     }
@@ -122,7 +120,7 @@ public class EmpressAnimationDispatcher {
         );
     }
 
-    /** ⚠ MIRRORED. */
+    /** Mirrored. */
     public void swipeDownAttack() {
         swipeDownAttack(1.0F);
     }
@@ -137,9 +135,8 @@ public class EmpressAnimationDispatcher {
     }
 
     /**
-     * ⚠ MIRRORED, THOUGH A TAIL HAS NO LEFT AND RIGHT LIMB. The art authors both sweeps, so the side alternates on the
-     * same seeded helper the arms use - it just never gets refused by a missing limb, because there is only one tail to
-     * lose and losing it disables the attack entirely.
+     * Mirrored even though a tail has no sides: the art has both sweeps, so the side alternates on the same seeded
+     * helper. It is never refused by a missing limb; losing the tail disables the attack entirely.
      */
     public void tailStrikeAttack() {
         tailStrikeAttack(1.0F);
@@ -154,7 +151,7 @@ public class EmpressAnimationDispatcher {
         );
     }
 
-    /** ⚠ MIRRORED crawling swipe - same side rule. */
+    /** Mirrored crawling swipe - same side rule. */
     public void crawlAttack() {
         crawlAttack(1.0F);
     }
@@ -192,12 +189,12 @@ public class EmpressAnimationDispatcher {
         playAttack(EmpressAnimationRefs.SPECIAL_ATTACK_SCREAM_ANIMATION_NAME, 1.0F);
     }
 
-    /** ⚠ Bite in the water when one arm is gone or the swing is refused - see swimClawsAttack. */
+    /** Bite in the water when one arm is gone or the swing is refused - see swimClawsAttack. */
     public void swimBiteAttack() {
         playAttack(EmpressAnimationRefs.SWIM_ATTACK_BITE_ANIMATION_NAME, 1.0F);
     }
 
-    /** ⚠ BOTH ARMS - one authored clip, not a mirrored pair. */
+    /** Both arms - one authored clip, not a mirrored pair. */
     public void swimClawsAttack() {
         playAttack(EmpressAnimationRefs.SWIM_ATTACK_CLAWS_ANIMATION_NAME, 1.0F);
     }
@@ -245,7 +242,7 @@ public class EmpressAnimationDispatcher {
             .dispatchForEntity(empress);
     }
 
-    /** Looping vertical dig at the queen's 70% - [stated] "same rules as the queen and speeds". */
+    /** Looping vertical dig at the queen's speed (0.7). */
     public void digging() {
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,
@@ -316,7 +313,7 @@ public class EmpressAnimationDispatcher {
         INCAPACITATED.dispatchForEntity(empress);
     }
 
-    /** ⚠ Idempotent, like the queen's - a looping sprawl must not restart every tick she stays down. */
+    /** Idempotent, like the queen's: the looping sprawl must not restart every tick she stays down. */
     private static final AzCommand<Empress> INCAPACITATED = AzCommand.<Empress>idempotent()
         .play(AzAlienAnimationUtil.BODY, EmpressAnimationRefs.INCAPACITATED_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();

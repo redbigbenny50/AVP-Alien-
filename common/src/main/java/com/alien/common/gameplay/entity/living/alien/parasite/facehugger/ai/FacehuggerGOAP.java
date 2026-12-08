@@ -28,7 +28,7 @@ public class FacehuggerGOAP {
         return agentBuilder.withReplanPolicy(
             ReplanPolicies.anyOf(
                 ReplanPolicies.ifNoActivePlans(),
-                // Replan every 20 ticks (every 1 second).
+                // Replan every 20 ticks (1 second).
                 ReplanPolicies.custom(context -> context.agent().getActor().tickCount % 20 == 0),
                 ReplanPolicies.custom(context -> {
                     var isOnFire = context.worldState().getOrDefault(GOAPSensors.IS_ON_FIRE.key(), false);
@@ -62,8 +62,8 @@ public class FacehuggerGOAP {
         graphBuilder.addAction(AttachToHostActions.MOVE_TO_HOST);
         graphBuilder.addAction(AttachToHostActions.LUNGE_AT_HOST);
 
-        // Used for sensing attackable targets: the hosts it can see, plus - Nov 9 - any bound sacrifice it can smell
-        // (a victim on avp_predator's sarcophagus altar, within 32 blocks, no line of sight needed).
+        // Attackable targets: hosts it can see, plus any bound sacrifice on avp_predator's sarcophagus altar within 32
+        // blocks (no line of sight needed).
         graphBuilder.addSensor(
             com.just.ai.goap.sensor.Sensors.map(
                 GOAPSensors.NEARBY_ATTACKABLE_TARGETS_KEY,
@@ -86,11 +86,8 @@ public class FacehuggerGOAP {
                         }
                     }
 
-                    // Nov 10 - PURSUIT MEMORY. [log] facehuggers climbing a cliff to a player above all stopped part
-                    // way
-                    // up - "holding still ... actions=[] route=finished", then wandering on the wall: the cliff's lip
-                    // hid the player, and a host it could not SEE stopped being a host at all, so the chase ended
-                    // mid-climb. A host seen in the last few seconds is still chased by where it was.
+                    // Pursuit memory: a host seen in the last few seconds is still chased by where it was, so losing
+                    // sight of it (e.g. behind a cliff lip mid-climb) does not end the chase.
                     facehugger.rememberPursuit(targets);
                     var remembered = facehugger.rememberedPursuit();
 
@@ -102,9 +99,8 @@ public class FacehuggerGOAP {
                 }
             )
         );
-        // Used for sensing attackable targets in a sorted order - Nov 9: a bound sacrifice first ([stated] "Also draws
-        // facehuggers to the bound victim"), then by distance. Same key as GOAPSensors.NEAREST_ATTACKABLE_TARGETS, so
-        // NEAREST_ATTACKABLE_TARGET and HAS_ATTACK_TARGET read it unchanged.
+        // Attackable targets sorted with bound sacrifices first, then by distance. Same key as
+        // GOAPSensors.NEAREST_ATTACKABLE_TARGETS, so NEAREST_ATTACKABLE_TARGET and HAS_ATTACK_TARGET read it unchanged.
         graphBuilder.addSensor(
             com.just.ai.goap.sensor.Sensors.compose(
                 GOAPSensors.NEARBY_ATTACKABLE_TARGETS_KEY,

@@ -11,11 +11,8 @@ import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
 
 /**
- * A burster drops what a ravager drops: chitin and plated chitin, and NO jelly. Both are raid castes, and the scourge
- * tier is spent rather than harvested - the jelly went INTO making them.
- * <p>
- * Bursters previously had NO loot table registered at all, in any strain. They detonate on death, so leaving nothing
- * behind was at least arguable; they now leave what is left of the shell.
+ * A burster drops what a ravager drops: chitin and plated chitin, no jelly. Both are raid castes whose jelly went into
+ * making them.
  */
 public class BursterLootTable {
 

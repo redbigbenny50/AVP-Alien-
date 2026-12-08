@@ -21,56 +21,22 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * An in-progress hive build - one structure piece being physically dug out and resined, instead of instant-stamped.
- * <p>
- * STEP 3 of the construction economy (see {@code AVP_Hive_Construction_Economy_Design.md}): the site now really ticks.
- * {@code HiveRouter.commission} creates it (consuming the frontier socket, registering nothing), and
- * {@link CarveSiteWork} advances it on the loaded-location tick - clumps of the piece's authored air volume clear on a
- * timer, resin trails in behind as bounded patch stamps, and completion runs the one full stamp + the bookkeeping half
- * ({@code finalizePlacement}). Worker drones (the dispatch, the {@code walk dig} animation) are step 5; until then this
- * is the confirmed "ghost carve" - the same pacing and visuals with nobody visibly digging.
- * <h2>Why columns, not cells (design §7a - the column-collapse model)</h2> A hive piece fills a 16-block-tall slab. A
- * floor-standing drone or queen can only reach the lower part of a column; the ceiling and upper walls are out of
- * reach, and wall-crawling does not exist. So the UNIT OF WORK is the vertical {@code (x,z)} column, not the individual
- * block:
- * <ul>
- * <li><b>Excavation:</b> a digger clears the reachable base of a column; the unreachable remainder above "collapses"
- * (implied to have fallen as the material was dug out from under it). The whole column is then excavated.</li>
- * <li><b>Resin fill:</b> a placer fills the reachable base with the authored resin; once every reachable area of the
- * piece is filled, the ceiling / upper blocks "fill in" as a final pass (implied to be the drones' finishing
- * work).</li>
- * </ul>
- * So each column tracks two independent booleans - excavated and filled - and the piece is done when every column is
- * both. This is both the right fiction and simpler bookkeeping than per-cell.
- * <h2>The two sets (design §2, §5)</h2> The real stamp ({@code HiveStructurePlacer}) does two things: it CLEARS the
- * piece's air volume, then PLACES the template's authored blocks. Those map to the site's two concerns:
- * <ul>
- * <li><b>Excavation volume</b> = the template's authored AIR cells, resolved once at hydration via
- * {@code filterBlocks(placeAt, settings, Blocks.AIR)} - exactly the cells the stamp would clear, in world coordinates.
- * structure_void margins are not in the template's block list, so they are never touched, exactly as the stamp respects
- * them today.</li>
- * <li><b>Resin cells</b> = everything else the template authors. The carve tick never enumerates these per cell: fill
- * is a BOUNDED {@code placeInWorld} over a patch of dug columns (floor to reachable height), so patch fill reuses the
- * exact vanilla placement pipeline and can never disagree with the final stamp.</li>
- * </ul>
- * <h2>Persistence (step 3, option (a))</h2> The site saves to NBT on its owning {@link HiveLocation}: piece id,
- * rotation, origin chunk, the consumed socket, the slab band, and the dug/filled column sets. Everything derived from
- * the template (the resolved placement, the air-cell map, the work order) plus the step timers is TRANSIENT - re-built
- * by {@link CarveSiteWork} on the first tick after load. Without this, a save mid-build meant a wedged hive: the socket
- * consumed, the site gone, and the router unable to ever grow past the half-carved hole.
- * <h2>Staffing (design §8.1) - recorded here, dispatched later</h2> Up to 3 diggers and 2 placers, sourced loaded-first
- * then from reserves. The slots are held here; the dispatch and the loaded-vs-reserve sourcing land in step 5.
+ * An in-progress hive build: one structure piece dug out and resined by workers instead of stamped instantly.
+ * {@code HiveRouter.commission} creates it and {@link CarveSiteWork} advances it on the loaded tick. Work is per
+ * {@code (x,z)} column: a worker reaches the base of the 16-tall slab and the rest collapses (dig) or fills in last
+ * (resin). Excavation clears the template's air cells; fill is a bounded {@code placeInWorld} over dug columns, so it
+ * matches the final stamp. Saved on the owning {@link HiveLocation} so a mid-build save never wedges the hive.
  */
 public final class CarveSite {
 
-    /** Max workers per role (design §5). */
+    /** Max workers per role. */
     public static final int MAX_DIGGERS = 3;
 
     public static final int MAX_PLACERS = 2;
 
     /**
-     * How many blocks above the floor a floor-standing worker can work before the rest of the column collapses (dig) or
-     * waits for the roof pass (fill). Design §7a / §8.9 - a tunable constant; 4 is the starting value.
+     * How many blocks above the floor a floor-standing worker reaches before the rest of the column collapses (dig) or
+     * waits for the roof pass (fill).
      */
     public static final int REACH_HEIGHT = 4;
 
@@ -97,12 +63,12 @@ public final class CarveSite {
 
     private static final String NBT_FILLED_COLUMNS = "FilledColumns";
 
-    /** Persisted so a founding core can settle up for time the world was not watching. See CarveSiteWork. */
+    /** Saved so a founding core can catch up on time the world wasn't watching; see CarveSiteWork. */
     private static final String NBT_NEXT_DIG_TICK = "NextDigTick";
 
     private static final String NBT_NEXT_FILL_TICK = "NextFillTick";
 
-    /** Per-column build state: has the column been dug out, and has its resin been placed. */
+    /** Per-column build state: dug out, and resin placed. */
     public static final class ColumnProgress {
 
         private boolean excavated;
@@ -125,58 +91,51 @@ public final class CarveSite {
             this.filled = true;
         }
 
-        /** A column is complete only when both dug and resined. */
+        /** A column is complete only when dug and resined. */
         public boolean isComplete() {
             return excavated && filled;
         }
     }
 
-    // ---- What/where: captured verbatim from the router, unchanged (design §3) ----
+    // ---- What/where: captured from the router, unchanged ----
 
     private final PieceMatch match;
 
     private final @Nullable FrontierSocket connectedTo;
 
-    /** The slab band this piece occupies vertically: [floorY, ceilingY). Captured at commission from the hive. */
+    /** The slab band this piece occupies vertically: [floorY, ceilingY), captured at commission. */
     private final int floorY;
 
     private final int ceilingY;
 
-    // ---- Progress: one entry per (x,z) column of the footprint (design §7a) ----
+    // ---- Progress: one entry per (x,z) column of the footprint ----
 
     private final Map<ColumnKey, ColumnProgress> columns;
 
-    /** Resin biomass still owed for this piece (design §6). Set when the economy wires in (step 4); 0 until then. */
+    /** Resin biomass still owed for this piece. */
     private int resinBiomassOwed;
 
-    // ---- Transient carve-tick state (step 3). NEVER persisted; re-derived by CarveSiteWork.hydrate on the first
-    // tick after commission or load. Package-private on purpose: only CarveSiteWork (same package) drives these. ----
+    // ---- Carve-tick state, rebuilt by CarveSiteWork.hydrate after commission or load (only the dig/fill timers are
+    // saved). Package-private: only CarveSiteWork drives these. ----
 
-    /**
-     * The resolved template + placement offset + settings - the same resolution the stamp uses. Null until hydrated.
-     */
+    /** The resolved template, placement offset and settings, as the stamp uses. Null until hydrated. */
     @Nullable
     HiveStructurePlacer.ResolvedPlacement resolved;
 
-    /**
-     * The template's authored AIR cells (world coords), grouped by the (x,z) column they fall in. Null until hydrated.
-     */
+    /** The template's authored air cells (world coords), grouped by column. Null until hydrated. */
     @Nullable
     Map<ColumnKey, List<BlockPos>> airCellsByColumn;
 
-    /**
-     * Every footprint column, ordered OUTWARD from the connected socket - the dig/fill sweep order. Null until
-     * hydrated.
-     */
+    /** Every footprint column, ordered outward from the connected socket: the dig/fill order. Null until hydrated. */
     @Nullable
     List<ColumnKey> workOrder;
 
-    /** Game time of the next dig step / fill step. 0 = not yet scheduled (first tick schedules them). */
+    /** Game time of the next dig step / fill step. 0 = not yet scheduled (the first tick schedules them). */
     long nextDigTick;
 
     /**
-     * Seeds the dig clock at COMMISSION so an unattended founding core accrues debt from the moment it is created - see
-     * {@code CarveSiteWork.catchUpFoundingDig}, which settles from this value and would find 0 otherwise.
+     * Seeds the dig clock at commission so an unattended founding core accrues time from creation; see
+     * {@code CarveSiteWork.catchUpFoundingDig}, which settles from this value.
      */
     public void startDigClock(long gameTime) {
         if (nextDigTick == 0L) {
@@ -187,40 +146,34 @@ public final class CarveSite {
     long nextFillTick;
 
     /**
-     * FACTUAL starvation (design §6, step 4): true only after a fill patch actually failed to pay - not a prediction
-     * about a low balance. Set by CarveSiteWork when a payment bounces, cleared the moment one succeeds (or the site
-     * completes). Transient on purpose: a reload re-attempts the fill within seconds and re-derives the truth.
+     * True only after a fill patch actually failed to pay, cleared when one succeeds or the site completes. Not saved:
+     * a reload retries the fill within seconds.
      */
     boolean starved;
 
     /**
-     * The live crew (step 5): worker UUID -> role, insertion-ordered. Transient like the timers - workers are
-     * re-sourced after a reload rather than persisted, per design §8.2 ("a build is never lost, only slowed"). Managed
-     * exclusively by {@link CarveWorkers}.
+     * The live crew: worker UUID to role, insertion-ordered. Not saved; workers are re-sourced after a reload. Managed
+     * only by {@link CarveWorkers}.
      */
     final Map<UUID, CarveWorkers.Role> workers = new LinkedHashMap<>();
 
     /**
-     * Whether this site has drafted that worker.
-     * <p>
-     * Public because the idle sensor needs it: a drone on a crew must not read as bored, or its wander plan holds the
-     * MOVE mask and fights this site for the navigator.
-     * </p>
+     * Whether this site has drafted that worker. Public for the idle sensor: a crew member must not read as bored, or
+     * its wander would fight this site for the navigator.
      */
     public boolean hasWorker(UUID uuid) {
         return workers.containsKey(uuid);
     }
 
     /**
-     * The subset of {@link #workers} that was materialized from reserves (vs borrowed loaded drones). These fold back
-     * into reserves at completion, and are exempt from the working-adult member cap while assigned (design §8.5).
+     * Workers materialized from reserves (not borrowed loaded drones). They fold back into reserves at completion and
+     * are exempt from the working-adult member cap while assigned.
      */
     final Set<UUID> materializedWorkers = new HashSet<>();
 
     /**
-     * Founding-core animation state (step 6): whether the queen's stand-dig sequence has started (digStandStart fired)
-     * and whether it has been stopped (digStandStop fired after full excavation). Transient - a reload mid-dig just
-     * restarts the loop.
+     * Founding-core animation state: whether the queen's stand-dig has started and been stopped after full excavation.
+     * Not saved; a reload mid-dig restarts the loop.
      */
     boolean queenDigStarted;
 
@@ -232,15 +185,11 @@ public final class CarveSite {
     long nextUnstaffedLogTick;
 
     /**
-     * Build a site for a piece the router has chosen. Enumerates the footprint into per-column progress trackers, all
-     * starting un-excavated and un-filled. No world reads, no block changes - pure setup.
+     * Builds a site for a piece the router chose: every column starts undug and unfilled. No world reads or changes.
      *
-     * @param match       the piece + rotation + origin, straight from the router
-     * @param connectedTo the frontier socket this piece attaches to (needed at completion, not before). NULL marks the
-     *                    FOUNDING CORE (step 6): the queen chamber has no upstream doorway - the queen digs it around
-     *                    herself, ordered outward from its center, and completion runs the founding tail (royal ring +
-     *                    socket registration) instead of {@code finalizePlacement}.
-     * @param location    the hive (only to read its floor/ceiling band - not mutated)
+     * @param match       the piece, rotation and origin from the router
+     * @param connectedTo the frontier socket it attaches to; null marks the founding core (the queen chamber)
+     * @param location    the hive, read only for its floor/ceiling band
      */
     public CarveSite(PieceMatch match, @Nullable FrontierSocket connectedTo, HiveLocation location) {
         this(match, connectedTo, location.hiveFloorY(), location.hiveCeilingY());
@@ -257,8 +206,8 @@ public final class CarveSite {
     }
 
     /**
-     * One ColumnProgress per block column across every occupied chunk (16x16 columns per chunk), all fresh. The NBT
-     * loader RE-APPLIES the saved dug/filled sets on top of this re-seeding, so progress survives a save mid-build.
+     * One ColumnProgress per block column of every occupied chunk, all fresh. The NBT loader re-applies the saved
+     * dug/filled sets on top.
      */
     private void seedColumns() {
         for (ChunkPos chunk : match.occupiedChunks()) {
@@ -272,9 +221,9 @@ public final class CarveSite {
         }
     }
 
-    // ---- Persistence (design §3 / step-3 option (a)) ----
+    // ---- Persistence ----
 
-    /** Serializes what/where + per-column progress. Transient tick state (template data, timers) is NOT saved. */
+    /** Saves what/where, the dig/fill timers, resin owed and per-column progress; other tick state isn't saved. */
     public CompoundTag save() {
         var tag = new CompoundTag();
         tag.putString(NBT_PIECE, match.piece().id().toString());
@@ -308,10 +257,8 @@ public final class CarveSite {
     }
 
     /**
-     * Rebuilds a site from NBT: piece looked up in the registry by id, columns re-seeded, then the saved dug/filled
-     * sets re-applied. Returns null if the piece no longer exists in the registry (datapack changed under the save) -
-     * the caller MUST then apply the never-wedge fallback (restore the consumed socket) rather than dropping the tag
-     * silently.
+     * Rebuilds a site from NBT. Returns null if the piece no longer exists (datapack changed); the caller must then
+     * apply the never-wedge fallback (restore the consumed socket) rather than silently dropping the tag.
      */
     public static @Nullable CarveSite load(CompoundTag tag, HivePieceRegistry registry, HiveLocation location) {
         var pieceId = ResourceLocation.parse(tag.getString(NBT_PIECE));
@@ -365,9 +312,9 @@ public final class CarveSite {
     }
 
     /**
-     * The FOUNDING CORE (step 6, design §7b): the queen chamber, dug by the queen herself. No upstream socket, dig
-     * ordered outward from the chamber center, fixed queen pace, eggsack gated on {@link #isFullyExcavated()}, and
-     * completion runs the founding tail (royal ring, socket registration) instead of {@code finalizePlacement}.
+     * The founding core: the queen chamber, dug by the queen herself, outward from the centre at a fixed pace. The
+     * eggsack waits on {@link #isFullyExcavated()}, and completion runs the founding tail instead of
+     * {@code finalizePlacement}.
      */
     public boolean isFoundingCore() {
         return connectedTo == null;
@@ -402,25 +349,25 @@ public final class CarveSite {
         this.resinBiomassOwed = owed;
     }
 
-    /** Pays part of the resin debt. Clamped - the debt never goes negative. */
+    /** Pays part of the resin debt; never goes negative. */
     public void payResin(int amount) {
         this.resinBiomassOwed = Math.max(0, this.resinBiomassOwed - amount);
     }
 
     /**
-     * Whether the last fill attempt bounced for lack of biomass (design §6 starvation). While true, the hive's
-     * discretionary spends (expansion claims, caste purchases) stand aside so income finishes this build first.
+     * Whether the last fill bounced for lack of biomass. While true, the hive's discretionary spends (claims, caste
+     * purchases) wait so income finishes this build first.
      */
     public boolean isStarved() {
         return starved;
     }
 
-    /** Reserve-materialized workers currently assigned - exempt from the member cap while digging (design §8.5). */
+    /** Reserve-materialized workers currently assigned; exempt from the member cap while digging. */
     public int materializedWorkerCount() {
         return materializedWorkers.size();
     }
 
-    /** Columns not yet resined - the denominator of the pay-as-you-fill price (step 4). */
+    /** Columns not yet resined: the denominator of the pay-as-you-fill price. */
     public int unfilledColumnCount() {
         var count = 0;
         for (ColumnProgress c : columns.values()) {
@@ -433,7 +380,7 @@ public final class CarveSite {
 
     // ---- Progress queries ----
 
-    /** Every column dug out - excavation phase done, placers can finish whatever is left. */
+    /** Every column dug out: excavation is done and placers finish the rest. */
     public boolean isFullyExcavated() {
         for (ColumnProgress c : columns.values()) {
             if (!c.isExcavated()) {
@@ -443,7 +390,7 @@ public final class CarveSite {
         return true;
     }
 
-    /** Fraction of columns excavated, 0..1 - gates when the resin fill starts trailing in (design §5). */
+    /** Fraction of columns excavated, 0..1; gates when resin fill starts trailing in. */
     public float excavatedFraction() {
         if (columns.isEmpty()) {
             return 1.0f;
@@ -457,7 +404,7 @@ public final class CarveSite {
         return (float) done / columns.size();
     }
 
-    /** Every column both dug and resined - the piece is built and ready for {@code finalizePlacement}. */
+    /** Every column dug and resined: ready for {@code finalizePlacement}. */
     public boolean isComplete() {
         for (ColumnProgress c : columns.values()) {
             if (!c.isComplete()) {
@@ -467,7 +414,7 @@ public final class CarveSite {
         return true;
     }
 
-    /** Fraction of columns fully complete, 0..1 - for debug readouts and progress display. */
+    /** Fraction of columns complete, 0..1, for debug and progress display. */
     public float completionFraction() {
         if (columns.isEmpty()) {
             return 1.0f;
@@ -487,7 +434,7 @@ public final class CarveSite {
         int z
     ) {}
 
-    /** A one-line summary for debug readouts - which piece, where, how far along. */
+    /** One-line debug summary: which piece, where, how far along. */
     public String describe() {
         return "CarveSite[" + match.piece().id() + " @ " + match.originChunk()
             + ", columns=" + columns.size()

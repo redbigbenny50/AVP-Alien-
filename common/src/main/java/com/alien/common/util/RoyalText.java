@@ -6,18 +6,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.regex.Pattern;
 
 /**
- * [stated] Oct 19 - "many of them specify queen even if an empress hive does them please have an optional text that
- * replaces the word queen or queen's with empress or empress's if its an empress sitting hive".
- * <p>
- * One place every hive-voiced line goes through: hand it the text and the hive, and if an EMPRESS sits that hive's
- * throne every "queen" in it becomes "empress", keeping the line's own capitals and grammar - "a queen" becomes "an
- * empress", "queen's" "empress's", "queens" "empresses", "QUEEN" "EMPRESS". A queen-ruled hive's text comes back
- * untouched. Whole words only, so a word merely containing the letters is never rewritten.
- * </p>
- * <p>
- * Only for lines spoken BY the hive about its ruler. A line about some other queen - a daughter being raised, a rival,
- * a captive - is about a queen whatever the hive is, and is not passed through here.
- * </p>
+ * Rewrites "queen" as "empress" in hive-voiced lines when an empress sits the hive's throne, keeping case and grammar
+ * ("a queen" to "an empress", "queen's", "queens", "QUEEN"). Whole words only; queen-ruled hives get the text back
+ * untouched. Only for lines about the hive's own ruler, not daughters, rivals or captives.
  */
 public final class RoyalText {
 
@@ -27,7 +18,7 @@ public final class RoyalText {
 
     private RoyalText() {}
 
-    /** As {@link #forRuler(String, boolean)}, the ruler read from the hive: an empress sits it or not. */
+    /** As {@link #forRuler(String, boolean)}, with the ruler read from the hive. */
     public static String forHive(String text, @Nullable HiveLocation location) {
         return forRuler(text, location != null && location.hasSittingEmpress());
     }

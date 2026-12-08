@@ -38,32 +38,22 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
     private int crawlOneShotHoldTicks;
 
     /**
-     * ⚠⚠ EXPLICIT SELECTORS. The no-arg tracker hardcodes "molting" + "molt.enter", and this art has NEVER contained a
-     * clip called "molting" - so the loop half of every queen→empress molt was bind-posing SILENTLY. She was the LAST
-     * caste still on the default; every other one has now been caught by the same bug.
-     * <p>
-     * Emerge-oriented: she is a molt DESTINATION only, so there is no enter clip and the tracker makes the cocooning
-     * half by reversing the emerge.
-     * </p>
+     * Explicit selectors: the no-arg tracker's "molting" loop doesn't exist in this art. Emerge-oriented, since she is
+     * only ever a molt destination; the tracker reverses the emerge for the cocooning half.
      */
     private final CocoonAnimationStateTracker<Empress> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         empress -> EmpressAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
         empress -> EmpressAnimationRefs.MOLT_EMERGE_ANIMATION_NAME
     );
 
-    /** Edge detection for the scream - the id is bumped server-side each time she screams. */
+    /** Edge detection for the scream; the id is bumped server-side each time she screams. */
     private int previousScreamId = -1;
 
     private int screamHoldTicks;
 
     /**
-     * ⭐⭐ THE SACK IS A THREE-STAGE SEQUENCE FOR HER, WHERE THE QUEEN HAS ONE LOOP. [stated] "she has a sit that
-     * preludes her being on it or when the sack is first summoned. then the loop which plays while she is sitting on it
-     * then if she gets off of it due to attack it plays the getoff animation."
-     * <p>
-     * ⚠ EDGE-DETECTED ON hasOvipositor, not polled: sit fires ONCE as the sack appears and holds its last frame into
-     * the loop, and getoff fires ONCE as it goes. Dispatching either every tick would restart it on frame 0 forever.
-     * </p>
+     * Her sack is a three-stage sequence (the queen has one loop): sit as the sack appears, the loop while on it, and
+     * getoff if she leaves it. Edge-detected on hasOvipositor so each one-shot fires once instead of restarting.
      */
     private Boolean previousHasOvipositor;
 
@@ -87,7 +77,7 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** Spring physics on the tail via the BLib pose system; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Empress> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.ROYAL);
@@ -99,7 +89,7 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
 
         if (posedByClip) {
@@ -121,8 +111,7 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
     private void runPassiveAnimations(Empress empress) {
         var dispatcher = empress.getAnimationDispatcher();
 
-        // ⭐ THE SCREAM OUTRANKS EVERYTHING - it is a scripted panic, and the stun it applies lasts exactly as long
-        // as the clip, so nothing she was doing may animate over it.
+        // The scream outranks everything: its stun lasts exactly as long as the clip.
         var screamId = empress.screamId.get();
 
         if (screamId != previousScreamId) {
@@ -135,10 +124,8 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
             }
         }
 
-        // ⭐⭐⭐ INCAPACITATED OUTRANKS EVERYTHING BELOW IT. She is on the floor; nothing else may animate over that.
-        //
-        // ⚠ Edge-triggered like the queen's: the DROP fires once as she goes down, the LOOP holds while she is there,
-        // and the RISE fires once when she gets up. A looping sprawl dispatched every tick would restart forever.
+        // Incapacitated outranks everything below. Edge-triggered like the queen's: drop once, loop while down, rise
+        // once.
         var downNow = empress.isIncapacitated();
         if (downNow && !previousIncapacitated) {
             previousIncapacitated = true;
@@ -161,10 +148,8 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
             return;
         }
 
-        // ⭐⭐ DIGGING. Same shape and the same synced flag as the queen - one-shots on the edges, loop in between.
-        //
-        // ⚠ Driven off isDiggingSynced because the digging state itself is server-only; the animator sees the flag,
-        // never the descent.
+        // Digging: same shape as the queen's, one-shots on the edges and a loop between. Driven off isDiggingSynced,
+        // since the digging state itself is server-only.
         var diggingNow = empress.isDiggingSynced.get();
         if (diggingNow && !previousDigging) {
             previousDigging = true;
@@ -187,11 +172,8 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
             return;
         }
 
-        // ⭐⭐⭐ THE CARVE. [stated] "the empress now carves too if shes forced in early. that was the entire point."
-        //
-        // ⚠ Same edge-driven triptych as the vertical dig, off its own synced flag: a one-shot plant on the rising
-        // edge, the stand-dig loop while the carve runs, a one-shot pull-out on the falling edge. Set by
-        // CarveSiteWork, which had to be widened from Queen to reach her at all.
+        // The carve: same edge-driven triptych off its own synced flag (plant, stand-dig loop, pull-out), set by
+        // CarveSiteWork.
         var standDiggingNow = empress.isStandDigging();
         if (standDiggingNow && !previousStandDigging) {
             previousStandDigging = true;
@@ -215,7 +197,7 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
             return;
         }
 
-        // ⭐ THE SACK TRANSITIONS. Blocking one-shots, like the crawl pair below.
+        // Sack transitions: blocking one-shots, like the crawl pair below.
         if (sackOneShotHoldTicks > 0) {
             sackOneShotHoldTicks--;
             return;
@@ -238,9 +220,9 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
             return;
         }
 
-        // Crawl posture transitions - edge-driven one-shots off the synced crawl flag; a leg-loss collapse plays
-        // the same drop clip at double speed with half the hold ([stated]). Above the attack block so a posture
-        // change visually pre-empts a swing; the server blocks NEW attacks for the same window.
+        // Crawl posture transitions, edge-driven off the synced crawl flag; a leg-loss collapse plays the drop clip at
+        // double speed with half the hold. Above the attack block so a posture change pre-empts a swing; the server
+        // blocks new attacks for the same window.
         if (crawlOneShotHoldTicks > 0) {
             crawlOneShotHoldTicks--;
             return;
@@ -270,8 +252,9 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(empress, attackType);
 
-                // ⚠ POSTURE FIRST. Underwater the claws are one both-arms clip and the bite is its fallback;
-                // crawling uses the crawl clips or the body snaps upright for the swing.
+                // Posture first. Underwater the claws are one both-arms clip with the bite as fallback; crawling uses
+                // the crawl
+                // clips or the body snaps upright for the swing.
                 if (attackType == Empress.SWIM_CLAWS)
                     dispatcher.swimClawsAttack();
                 else if (empress.isUnderWater())
@@ -296,8 +279,8 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
             return;
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one, the climb owns the body track (crawl / crawl.idle, then land or
+        // crawl.rise on touchdown). Attacks and lunges above still win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(empress)) {
             return;
         }
@@ -329,7 +312,7 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
         String animationName = null;
 
         if (attackType == Empress.SWIPE_DOWN)
-            // Mirrored pair, same length - the right clip stands in for both when measuring.
+            // Mirrored pair of the same length; the right clip stands in for both.
             animationName = EmpressAnimationRefs.SWIPEDOWN_RIGHT_ANIMATION_NAME;
         else if (attackType == Empress.BACKHAND)
             animationName = EmpressAnimationRefs.BACKHAND_RIGHT_ANIMATION_NAME;
@@ -355,11 +338,8 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
 
         var animation = getAnimation(empress, animationName);
 
-        // ⚠⚠ A MISSING CLIP MUST NEVER NPE THE RENDER THREAD. getAnimation returns NULL for a clip the loader
-        // threw away - and GeckoLib discards an ENTIRE clip when one Molang expression fails to parse, so a
-        // single bad keyframe in the art turns this line into a client crash the moment that animation is
-        // selected. That is exactly what killed the game when a queen lost a leg: the forced crawl asked for
-        // crawl.attack.*, which had been discarded, and this dereferenced null.
+        // A missing clip must never NPE the render thread: getAnimation returns null for a clip the loader discarded
+        // (one bad Molang expression drops the whole clip).
         if (animation == null) {
             return 1.0f;
         }

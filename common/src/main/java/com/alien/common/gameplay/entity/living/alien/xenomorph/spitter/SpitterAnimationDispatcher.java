@@ -104,13 +104,7 @@ public class SpitterAnimationDispatcher {
         IDLE.dispatchForEntity(spitter);
     }
 
-    /**
-     * Standing still ON ALL FOURS.
-     * <p>
-     * This is what lets quad be a posture the spitter can hold rather than a pose it snaps out of the moment it stops
-     * running. Chosen by {@code Spitter.isQuadPosture}, never by the gait directly.
-     * </p>
-     */
+    /** Standing still on all fours, so quad is a posture it can hold. Chosen by {@code Spitter.isQuadPosture}. */
     public void quadIdle() {
         QUAD_IDLE.dispatchForEntity(spitter);
     }
@@ -124,10 +118,8 @@ public class SpitterAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the run clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens it
-     * to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The run clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -148,10 +140,8 @@ public class SpitterAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the walk clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens
-     * it to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The walk clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -188,11 +178,7 @@ public class SpitterAnimationDispatcher {
     }
 
     /**
-     * Quad-posture claw swing.
-     * <p>
-     * ⚠ NAME IS HISTORICAL - side is now chosen from the dismemberment state, exactly as in biped posture. A lost arm
-     * is lost in both postures, so the quad set is mirrored too.
-     * </p>
+     * Quad-posture claw swing. Name is historical: the side comes from the dismemberment state, as in biped posture.
      */
     public void rightClawAttackQuad() {
         clawAttackQuad();
@@ -267,7 +253,7 @@ public class SpitterAnimationDispatcher {
             .dispatchForEntity(spitter);
     }
 
-    /** Nov 13 - the spit from a wall or ceiling: the crawl body, the spit's head. See the clip's name. */
+    /** The spit from a wall or ceiling: the crawl body, the spit's head. */
     public void crawlSpitAttack(float speed) {
         AzCommand.<Spitter>replay()
             .play(AzAlienAnimationUtil.BODY, SpitterAnimationRefs.CRAWL_ATTACK_SPIT_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
@@ -305,7 +291,7 @@ public class SpitterAnimationDispatcher {
             .dispatchForEntity(spitter);
     }
 
-    /** Swimming claw swing - the spitter DOES have a mirrored swim pair, unlike the runner and prowler. */
+    /** Swimming claw swing - the spitter does have a mirrored swim pair, unlike the runner and prowler. */
     public void swimAttack() {
         var clip = MirroredAttackSide.useLeftArm(spitter)
             ? SpitterAnimationRefs.SWIM_ATTACK_LEFT_ANIMATION_NAME
@@ -317,7 +303,7 @@ public class SpitterAnimationDispatcher {
             .dispatchForEntity(spitter);
     }
 
-    /** Getting INTO a crawl. A torn-off leg plays the SAME clip faster. */
+    /** Getting into a crawl. A torn-off leg plays the same clip faster. */
     public void crawlDrop(float speed) {
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,

@@ -22,53 +22,29 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Per-queen front-end life-cycle driver: developing → location → hibernation → founding-handoff (see
- * {@code AVP_Queen_Lifecycle_Design.pdf}, Part 1). Owned by {@link Queen}, ticked server-side from
- * {@link Queen#tick()}, and persisted alongside the other queen managers in
- * {@link Queen#addAdditionalSaveData}/{@code readAdditionalSaveData}.
- * <p>
- * <b>Stage 2b scope.</b> {@link QueenLifecyclePhase#DEVELOPING} → {@link QueenLifecyclePhase#LOCATION} →
- * {@link QueenLifecyclePhase#FOUNDING_HANDOFF} are live. On entering LOCATION she commits an anchor — a weighted-Y band
- * pick plus an XZ search that prefers ~16 chunks from existing claims (reusing the exact spacing gate
- * {@code SpreadZoneCheck} enforces, so the spot passes founding). The {@code location_move} GOAP package then clip-digs
- * her there (this manager reconciles her {@code digging} state — noPhysics/noGravity/fire-immunity — each tick); on
- * arrival she carves a small breathable pocket and hands off, founding at the committed anchor. {@code HIBERNATION}
- * arrives in Stage 3, slotting between LOCATION and FOUNDING_HANDOFF (replacing the arrival pocket with the 6x6 clear +
- * 3-day sleep).
- * <p>
- * <b>Single disable point.</b> {@link #isEnabled()} reads the {@code queenFrontEndPhasesEnabled} hive-config flag, so
- * the whole front-end can be toggled at runtime (in-game config inspector / {@code HiveConfigUpdateHandler}) or shipped
- * off by default. When disabled, {@link #isReadyToFound()} returns {@code true} unconditionally and {@link #tick()}
- * no-ops, so the queen founds via the existing path exactly as she does today. No other code changes.
- * <p>
- * <b>Hand-off gate.</b> The only touch-point in the working founding system is {@code HiveManager#tryQueenSettlement},
- * which early-returns while {@link #isReadyToFound()} is {@code false}. That is what holds a
- * developing/locating/hibernating queen back from settling.
+ * Per-queen front-end life cycle: developing -> location -> hibernation -> founding handoff. Owned by {@link Queen},
+ * ticked server-side and saved with the other queen managers. In LOCATION she commits an anchor (weighted-Y band plus a
+ * spaced XZ search) and the {@code location_move} GOAP package digs her there; she then sleeps and hands off to
+ * founding. {@link #isEnabled()} reads the {@code queenFrontEndPhasesEnabled} config flag; when off,
+ * {@link #isReadyToFound()} is always true. {@code HiveManager#tryQueenSettlement} waits on {@link #isReadyToFound()}.
  */
 public class QueenLifecyclePhaseManager implements NBTSerializable {
 
-    /** 5 minutes after adulting, per the design doc's developing window. */
+    /** 5 minutes after becoming adult. */
     public static final int DEVELOPING_DURATION_TICKS = 5 * 60 * 20;
 
     /** Sleep length before she wakes and founds: 3 Minecraft days. Zeroed via the hibernation_skip debug command. */
     public static final int HIBERNATION_DURATION_TICKS = 3 * 24000;
 
     /**
-     * Sleep length for a HAND-PLACED queen (spawn egg, command, dispenser): 1 Minecraft day. [stated] Sep 22 "change
-     * the hand place wait to 1 mc day natural keep 3". A natural wild queen keeps {@link #HIBERNATION_DURATION_TICKS};
-     * a hive-raised daughter still skips the sleep entirely.
+     * Sleep length for a hand-placed queen (spawn egg, command, dispenser): 1 Minecraft day. A natural wild queen keeps
+     * {@link #HIBERNATION_DURATION_TICKS}; a hive-raised daughter skips the sleep.
      */
     public static final int PLACED_HIBERNATION_DURATION_TICKS = 24000;
 
     /**
-     * HEALTH she must be down before she will leave her post — not damage dealt to her.
-     * <p>
-     * The difference matters. Damage dealt is what an attacker rolls; health lost is what actually came off her bar
-     * after armour and absorption, which is the thing a player can see. And because she REGENERATES, healing repays
-     * this debt on its own: the bar falls as she recovers, so there is no artificial decay rate to tune. To move her
-     * you have to take health off faster than she puts it back.
-     * <p>
-     * There is no single-blow shortcut: one heavy hit simply takes this much off her bar at once.
+     * Health she must lose (net of regeneration) before she leaves her post - not damage rolled against her, so armour
+     * and absorption count. Her regeneration repays it, so it takes sustained damage or one heavy hit.
      */
     public static final float DISTURBANCE_THRESHOLD = 15.0F;
 
@@ -87,8 +63,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     private static final double RETURN_ARRIVAL_RADIUS = 2.0;
 
     /**
-     * Sub-state within HIBERNATION (Stage 3b). ASLEEP: held at the anchor, sleep clock running. DEFENDING: roused by
-     * damage, fighting under normal AI, clock paused. RETURNING: walking back to the anchor after the threat clears.
+     * Hibernation sub-state. ASLEEP: held at the anchor, sleep clock running. DEFENDING: roused by damage, fighting
+     * under normal AI, clock paused. RETURNING: walking back to the anchor after the threat clears.
      */
     public enum HibernationActivity {
         ASLEEP,
@@ -96,7 +72,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         RETURNING
     }
 
-    // ---- Weighted target-Y bands (AVP_Queen_Lifecycle_Design.pdf, location phase). Config candidates for later. ----
+    // ---- Weighted target-Y bands for the location phase. ----
     /**
      * How much ground must sit above a committed anchor. Keeps a rolled band from landing in open air on a shallow or
      * superflat world.
@@ -152,25 +128,22 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     /** A hive within this many chunks of a sleeping wild queen wakes and adopts her (matches the spawn margin). */
     private static final int WILD_ADOPTION_RANGE_CHUNKS = 32;
 
-    /** Adoption only proceeds while the lineage is under its member-hive cap (mirrors maxLocationsPerLineage = 8). */
+    /** Adoption only proceeds while the lineage is under this member-hive cap. */
     private static final int WILD_ADOPTION_LINEAGE_CAP = 8;
 
     /** Players within this range hear the awakening broadcast when a wild queen's sleep runs out. */
     private static final double WILD_AWAKENING_BROADCAST_RANGE = 256.0;
 
     /**
-     * [stated] "if it is full and its the same strain she should have the chance to wake up and relocate then found." A
-     * sleeping wild queen whose only same-strain neighbours are at their hive cap does not lie there forever - she
-     * wakes and moves out of that lineage's reach to found her own. She must clear the SAME range that would have let
-     * them adopt her, or she would simply re-qualify for a lineage that still cannot take her.
+     * A sleeping wild queen whose only same-strain neighbours are at their hive cap wakes and moves out of their reach
+     * to found her own. She must clear the same range that would have let them adopt her.
      */
     private static final int CAPPED_LINEAGE_FLEE_CLEARANCE_CHUNKS = WILD_ADOPTION_RANGE_CHUNKS;
 
     /**
-     * [stated] "a force spawning queen should follow the same rules causing the sleeping queen to awaken and then
-     * leave... this would apply to summoned or spawn egg queens." The reaction lives on HER, not on the spawner, so it
-     * covers every arrival the same way: the first-queen guarantee, a spawn egg, a summon, a queen walking past.
-     * Blocks, not chunks - an entity scan wants a box.
+     * Any queen arriving near a sleeper (first-queen guarantee, spawn egg, summon, passing by) wakes her and she
+     * leaves. The reaction lives on the sleeper so every arrival is covered. Blocks, not chunks - an entity scan wants
+     * a box.
      */
     private static final double RIVAL_QUEEN_WAKE_RANGE_BLOCKS = 128.0;
 
@@ -185,9 +158,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
     private int hibernationTicksRemaining;
 
-    /**
-     * Sub-state within HIBERNATION (Stage 3b). Transient — a reload simply restarts her ASLEEP, which is acceptable.
-     */
+    /** Hibernation sub-state. Transient: a reload restarts her ASLEEP. */
     private HibernationActivity hibernationActivity = HibernationActivity.ASLEEP;
 
     /** True for naturally spawned (wild) queens: enables the adoption check and the awakening broadcast. */
@@ -197,9 +168,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     private int disturbanceCalmTicks;
 
     /**
-     * Set for exactly one anchor pick when something drove her off this spot (a capped lineage, a rival queen): the
-     * chunk she is fleeing and how far she must get from it. Consumed and cleared by {@link #pickAnchorChunk()}, so it
-     * is deliberately transient - a reload mid-flight simply leaves her digging to the anchor she already committed.
+     * Set for one anchor pick when something drove her off this spot (a capped lineage, a rival queen): the chunk she
+     * is fleeing and how far she must get from it. Consumed by {@link #pickAnchorChunk()}; transient.
      */
     private @Nullable ChunkPos fleeFromChunk;
 
@@ -212,28 +182,15 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     private int blockedDigAttempts;
 
     /**
-     * How many blocked digs before the site is abandoned and a new one chosen.
-     * <p>
-     * Low on purpose: each attempt costs her a walk and a dig, and the usual cause - another hive's resin between her
-     * and the anchor - will not clear on its own.
-     * </p>
+     * How many blocked digs before the site is abandoned and a new one chosen. Low on purpose: the usual cause (another
+     * hive's resin in the way) won't clear on its own.
      */
     private static final int MAX_BLOCKED_DIG_ATTEMPTS = 3;
 
     /**
-     * 🚨 Nov 23 BUG FIX - a live server log held 30,495 lines from ONE queen in a little over an hour: standing on
-     * bedrock she could not dig, she was "blocked" three ticks running, abandoned the site, picked another in the SAME
-     * chunk, and was blocked again 30 ms later - about twice a second, for as long as her chunk stayed loaded. The
-     * three-strikes rule assumed a walk and a dig between strikes; when the block under her own feet is the one that
-     * cannot be dug there is no walk, so all three landed in consecutive ticks and nothing ever slowed the loop.
-     * <ul>
-     * <li>One strike per {@link #BLOCKED_DIG_STRIKE_INTERVAL_TICKS}: a block that is still in the way a tick later is
-     * the same failure, not a new one.</li>
-     * <li>After {@link #MAX_BLOCKED_SITES} sites in a row have all been unreachable she stops trying and waits
-     * {@link #BOXED_IN_REST_TICKS} before looking again - a queen sealed in by undiggable blocks cannot dig her way to
-     * anywhere, and whatever changes that (a player, a piston, a broken block) is not hers to cause.</li>
-     * </ul>
-     * None of it is saved: a reload starts her counting again, which costs one short burst at worst.
+     * Limits for a queen who keeps hitting undiggable blocks, e.g. standing on bedrock. Only one strike counts per
+     * {@link #BLOCKED_DIG_STRIKE_INTERVAL_TICKS}, and after {@link #MAX_BLOCKED_SITES} unreachable sites in a row she
+     * rests {@link #BOXED_IN_REST_TICKS} before trying again. Not saved; a reload just restarts the count.
      */
     private static final long BLOCKED_DIG_STRIKE_INTERVAL_TICKS = 100L;
 
@@ -254,14 +211,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     private boolean announcedIndependence;
 
     /**
-     * ⭐ SHE WAS RAISED BY A HIVE - remembered at the moment {@link #releaseFromMotherHive()} cuts her loose.
-     * <p>
-     * ⚠⚠ THE TWO RULES COLLIDED. {@link #enterHibernation()} lets a hive-raised daughter skip the 3-day sleep by asking
-     * "is she a member of a hive location?" - but {@link #releaseFromMotherHive()} runs on her FIRST tick and removes
-     * exactly that membership, so by the time she dug to her anchor the answer was always no and every daughter slept
-     * the full 72,000 ticks (an hour of loaded time, frozen whenever her chunk stops ticking). Field report Sep 22:
-     * "daughter queens ... dont make hives. They waited over an hour." Persisted, so a relog cannot lose it.
-     * </p>
+     * Set when {@link #releaseFromMotherHive()} cuts her loose, so {@link #enterHibernation()} still knows she is a
+     * hive-raised daughter (who skips the sleep) after her location membership is gone. Persisted.
      */
     private boolean raisedByHive;
 
@@ -282,9 +233,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         return phase;
     }
 
-    /**
-     * The committed anchor, or null if she has not reached LOCATION yet. Read by the Stage 2b location_move package.
-     */
+    /** The committed anchor, or null if she has not reached LOCATION yet. Read by the location_move package. */
     public @Nullable BlockPos getAnchor() {
         return anchor;
     }
@@ -319,7 +268,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
-        // Nov 8 - an arena queen does not develop, locate, dig or found: she only fights (see ArenaMobs).
+        // An arena queen does not develop, locate, dig or found: she only fights (see ArenaMobs).
         if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(queen)) {
             return;
         }
@@ -328,25 +277,18 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             sampleHealth();
         }
 
-        // Bound queens are frozen: a captured queen does not develop, locate, dig, hibernate, or hand off to founding.
-        // Clear any in-progress dig so she stays physical for the bind clamp, then hold the front-end until fully
-        // released. Without this she resumes the LOCATION dig on reload and soft-locks against the clamp.
-        //
-        // \u26a0\u26a0 Oct 3 - THE INHIBITOR IS HELD HERE TOO NOW. It used to get away without this because the
-        // inhibitor
-        // minted her a personal claim, which made isAlreadyEstablished() true and parked her in FOUNDING_HANDOFF.
-        // Captives hold no claim any more, so without this an inhibited queen reloads as unestablished, runs
-        // DEVELOPING -> LOCATION and DIGS - the Aug 19 bug, by a different road.
+        // Bound or inhibited queens are frozen: no developing, locating, digging, hibernating or handoff. Clear any dig
+        // so
+        // she stays physical for the bind clamp; otherwise she would resume the LOCATION dig on reload. Captives hold
+        // no
+        // claim, so without this an inhibited queen would reload as unestablished and start digging.
         if (com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.isCaptive(queen)) {
             if (queen.isDigging()) {
                 queen.setDigging(false);
             }
-            // \u2b50 CAPTURE WAKES A SLEEPING QUEEN - chains, the inhibitor and the hand-hold alike. [stated] "make
-            // sure
-            // inhibitors or chains can wake up hibernating queens." The inhibitor used to do it by accident (its claim
-            // made her established); chains never did, so a queen chained in her sleep stayed asleep in her chains.
-            // This is the same wake her own sleep clock runs at the end of HIBERNATION, so nothing downstream sees a
-            // difference: the sleep is OVER, not paused - freed later she founds, she does not lie back down.
+            // Capture (chains, inhibitor or hand-hold) wakes a sleeping queen with the same wake her sleep clock runs,
+            // so the
+            // sleep is over, not paused: freed later she founds rather than lying back down.
             if (phase == QueenLifecyclePhase.HIBERNATION || queen.isHibernating.get()) {
                 wakeFromCapture();
             }
@@ -354,41 +296,20 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
-        // 🚨🚨 Oct 23 - A LEGACY-DORMANT QUEEN NOW ACTUALLY SLEEPS.
-        //
-        // [stated] tester on an old-world server: "old queens do NOT enter hibernation and instead stay on the sack".
-        // [stated] the rule: "Old queens should stay asleep unless woken with the command or directly hit."
-        //
-        // ⚠⚠ THE DORMANT FLAG WAS NEVER ENFORCED. LegacyHiveRecovery set it on every legacy queen as she loaded, and
-        // the wake commands read it - but nothing in her own behaviour ever looked at it. A legacy save has no
-        // lifecycle tag, so she loaded as DEVELOPING and simply carried on: still riding the eggsack her old save gave
-        // her, laying, defending, developing toward a founding. "Dormant" was a label on a fully awake queen.
-        //
-        // ⭐ She is parked in the REAL hibernation state - HIBERNATION, ASLEEP, anchored where she lies - so the
-        // existing hibernation GOAP hold pins her (no movement, no target) and the existing sleep pose plays. Only two
-        // things differ from a wild queen's sleep, both deliberate:
-        // - her sleep clock does not run: nothing but the wake command or a player's hit ends it (Queen.hurt);
-        // - she is never roused to DEFEND: a mob that scratches her does not get her up.
-        // Her old eggsack is set down (abandoned, not destroyed - the same as when a queen is downed); when she is
-        // woken she founds through the normal lifecycle and grows a new one.
+        // A legacy-dormant queen sleeps until woken by the command or a player's hit. She is parked in the real
+        // HIBERNATION / ASLEEP state at the spot she lies, so the hibernation hold and sleep pose apply, but her clock
+        // does
+        // not run and she is never roused to defend. Her old eggsack is set down; once woken she founds normally.
         if (queen.isLegacyDormant()) {
             holdLegacyDormant();
             homelessTicks = 0;
             return;
         }
 
-        // AN IRRADIATED QUEEN HAS NO FRONT-END AT ALL. [stated] "she doesnt try to build a hive like how normal
-        // queens do, she just exists... shes just a roaming weapon of radioactive teeth and claws." Developing,
-        // choosing an anchor, digging it out and sleeping in it are every one of them work toward a founding that
-        // can never happen: HiveLocationFoundingService refuses her strain at the door.
-        //
-        // Left to run she completed the whole chain, reached FOUNDING_HANDOFF, and then hammered that refusal on a
-        // ~10s loop for as long as she lived - a tester's log carried 63 identical lines from ONE queen inside ten
-        // minutes. Freezing her here means the attempt is never made rather than made and rejected, and it also
-        // spares her the pointless dig.
-        //
-        // She may still JOIN an existing irradiated hive - that is ordinary membership and never touches this
-        // front-end. Shaped after the bound-queen guard above, including clearing a dig left mid-swing.
+        // An irradiated queen has no front-end: HiveLocationFoundingService refuses her strain, so developing and
+        // digging
+        // would only lead to a refused founding retried forever. She may still join an existing irradiated hive.
+        // Shaped like the bound-queen guard above, including clearing a dig left mid-swing.
         if (com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(queen)) {
             if (queen.isDigging()) {
                 queen.setDigging(false);
@@ -396,10 +317,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
-        // Safety net only: the DIG action owns the digging state (set while it performs, cleared on its finish), so she
-        // is noclip *only* while actively digging — never while idle/combat movement is in control. This just clears
-        // any
-        // lingering flag if she has left LOCATION without the action's finish firing (e.g. an abrupt state change).
+        // Safety net: the dig action owns the digging state, so this only clears a flag left behind if she left
+        // LOCATION
+        // without the action's finish firing.
         if (queen.isDigging() && phase != QueenLifecyclePhase.LOCATION) {
             queen.setDigging(false);
         }
@@ -408,23 +328,13 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
-        // ⭐⭐ SHE LOST HER HIVE. RE-ARM THE FRONT-END SO SHE DIGS A NEW ONE INSTEAD OF SQUATTING ON THE SURFACE.
-        //
-        // ⚠⚠ THIS IS WHY TESTERS SAW HIVES ON TOP OF THE WATER. FOUNDING_HANDOFF is terminal, and
-        // isAlreadyEstablished() below returns true for ANY queen wearing an ovipositor - so a queen who had founded
-        // once could never re-enter LOCATION. When her location went away (migration evacuates the reserves and
-        // removes the source without ever handling the live founder queen; natural decay, war and admin removal do
-        // the same), HiveManager.hasFoundedLocation went false, isReadyToFound stayed true, and settlementTicks
-        // later she founded a fresh hive AT WHATEVER BLOCK SHE WAS STANDING ON. Her own /hive readout said it:
-        // "phase=FOUNDING_HANDOFF ... anchor=null". LOCATION is the ONLY thing that ever puts a queen underground.
-        //
-        // ⚠ IT IS A LOOP, NOT A ONE-OFF: a surface hive cannot build, so it never grows past its core claim, so
-        // it trips the 2-chunk migration floor, so it evacuates, so its queen re-founds on the surface again.
-        //
-        // ⚠ THE OVIPOSITOR GATE IS THE WHOLE DISCRIMINATOR. A daughter queen walking out of her mother's hive is
-        // ALSO in FOUNDING_HANDOFF with no location of her own - and she must be left alone, because she has already
-        // been through LOCATION and is standing on a dug anchor. Only a queen who has been REPRODUCTIVE (and so owns
-        // an ovipositor) can have lost a hive, which makes hasOvipositor() the exact test for "was established".
+        // She lost her hive: re-arm the front-end so she digs a new one. FOUNDING_HANDOFF is terminal, so without this
+        // a
+        // queen whose location went away (migration, decay, war, admin) would found again wherever she stood, often on
+        // the
+        // surface, which loops: a surface hive can't build, migrates, and re-founds on the surface. Only a queen with
+        // an
+        // ovipositor can have lost a hive; a daughter leaving her mother's hive is also homeless but has already dug.
         if (phase == QueenLifecyclePhase.FOUNDING_HANDOFF && shouldRearmAfterHiveLoss()) {
             rearmAfterHiveLoss();
             return;
@@ -434,23 +344,13 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
-        // Migration / already-established guard. A queen restored from a save that predates this system (or any queen
-        // that has already founded) has no front-end to run: if she owns a live location or already has an ovipositor,
-        // jump straight to the inert terminal state so we never re-run developing on an established queen.
+        // Already-established guard: a queen who owns a live location or an ovipositor (including pre-lifecycle saves)
+        // jumps
+        // straight to the terminal state so developing never re-runs.
         if (isAlreadyEstablished()) {
-            // WAKE HER ON THE WAY THROUGH. A queen can acquire a location while still ASLEEP. (This used to be the
-            // inhibitor's personal claim; since Oct 3 the inhibitor mints nothing and the captive guard at the top of
-            // tick() wakes her instead, but any other route to a location while asleep still lands here.)
-            //
-            // The jump below is terminal and sits BEFORE the phase switch, so tickHibernation never runs again -
-            // and tickHibernation is the only thing that ever clears the sleep flag on this path. Left as it was,
-            // an inhibited hibernating queen lay there asleep FOREVER: nothing could wake her, and the
-            // hibernation-skip debug command refused her for no longer being in HIBERNATION ([stated] tester
-            // report: "inhibited queen while she was hibernating tried to wake her up", screenshot showing
-            // "Nearest queen is in phase FOUNDING_HANDOFF, not HIBERNATION").
-            //
-            // Clearing the flag here rather than in the inhibitor covers every route into this jump, not just
-            // that one. Same idiom tryAdoptIntoLineage already uses: clear the flag, then hand off.
+            // Wake her on the way through: a queen can gain a location while still asleep, and the jump below is
+            // terminal, so
+            // tickHibernation would never run again to clear the sleep flag. Same idiom as tryAdoptIntoLineage.
             if (phase == QueenLifecyclePhase.HIBERNATION) {
                 queen.isHibernating.set(false);
                 Alien.LOGGER.info(
@@ -463,23 +363,16 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
-        // Pause the front-end while she is still inside the molt/growth cocoon. A praetorian/crusher that just
-        // metamorphosed exists as a Queen for the tail of the cocoon (destination cocoon + emerge) before her real
-        // life begins; her developing clock should not start until the cocoon clears.
+        // Pause while she is still inside the molt cocoon: a freshly molted queen exists for the tail of the cocoon
+        // before
+        // her developing clock should start.
         if (queen.getCocoonManager().shouldRunCocoonAction()) {
             return;
         }
 
-        // ⭐⭐ A DAUGHTER RAISED INSIDE HER MOTHER'S HIVE MUST BE CUT LOOSE, AND MUST SAY SO.
-        //
-        // ⚠⚠ QueenPromotionService cocoons a praetorian into a queen and STOPS - it sets no phase, and it never
-        // evicts her. She emerges as a MEMBER of the location she was raised in, standing in her mother's claim,
-        // which is ground SpreadZoneCheck Rule 1 will refuse her forever. Reported as "his natural daughters just
-        // wander around and never leave the hive, but his forced ones do" - forced queens work precisely because
-        // they bypass this machine entirely.
-        //
-        // ⭐ And it LOGS. DEVELOPING is silent by design, so a daughter waiting out her five minutes looked
-        // identical to one stuck for good, which is why this took a whole session to see.
+        // A daughter raised inside her mother's hive must be cut loose (and it is logged). QueenPromotionService leaves
+        // her a
+        // member of the location she was raised in, standing on ground SpreadZoneCheck will always refuse her.
         if (!announcedIndependence) {
             announcedIndependence = true;
             releaseFromMotherHive();
@@ -487,9 +380,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
         switch (phase) {
             case DEVELOPING -> tickDeveloping();
-            // \u2b50 Oct 3 - [stated] no digging for 5 minutes after she is freed, released or arrives, outside a
-            // hive's
-            // slab. The phase simply waits; her dig sensor is gated the same way (LocationMoveSensors).
+            // No digging for 5 minutes after she is freed, released or arrives, outside a hive's slab. Her dig sensor
+            // is gated
+            // the same way (LocationMoveSensors).
             case LOCATION -> {
                 if (com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.isGraceBlocking(queen)) {
                     if (queen.isDigging()) {
@@ -505,16 +398,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Drops the membership of the hive that raised her, so the founding rules treat her as her own queen.
-     * <p>
-     * ⚠ MEMBERSHIP ONLY - her lineage, genes and variant are untouched. She is still her mother's daughter; she is
-     * simply no longer counted among that location's members, so nothing treats her as settled and the spacing rules
-     * apply to her the way they would to any founding queen.
-     * </p>
-     * <p>
-     * ⚠ A queen who FOUNDED the location she is in is left alone: she is established, not a daughter waiting to leave,
-     * and isAlreadyEstablished has already handed her off before this runs.
-     * </p>
+     * Drops the membership of the hive that raised her, so founding rules treat her as her own queen. Membership only:
+     * lineage, genes and variant are untouched. A founder never reaches here (isAlreadyEstablished hands her off
+     * first).
      */
     private void releaseFromMotherHive() {
         if (!(queen.level() instanceof ServerLevel)) {
@@ -526,9 +412,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         var released = false;
 
         for (var factionId : new java.util.ArrayList<>(Alien.MOD.factions().getFactionIds(uuid))) {
-            // ⚠ HIVE MEMBERSHIP ONLY - HER LINEAGE STAYS. She is still her mother's daughter, still the same variant,
-            // still carries the family's genes; she simply stops being counted among that LOCATION's members, so
-            // nothing treats her as settled and the founding rules apply to her as they would to any new queen.
+            // Location membership only; her lineage stays.
             if (!com.alien.common.gameplay.hive.id.HiveLocationIds.isHiveLocationId(factionId)) {
                 continue;
             }
@@ -538,9 +422,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 continue;
             }
 
-            // ⚠ NO FOUNDER CHECK NEEDED HERE. isAlreadyEstablished() runs earlier in tick() and hands a queen who
-            // owns a live location straight to FOUNDING_HANDOFF, so by the time this runs she demonstrably founded
-            // nothing - she is a daughter standing in someone else's hive.
+            // No founder check needed: isAlreadyEstablished() runs earlier in tick() and hands any founder off.
 
             faction.membership().removeMember(member);
             released = true;
@@ -569,31 +451,25 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Sends her back through the LOCATION phase with a freshly-chosen anchor. Called when founding is blocked at
-     * settlement because her long-committed anchor is no longer foundable — typically a neighbouring queen founded
-     * nearby during her 3-day hibernation, so the spot that was far enough when she picked it is now too close. She
-     * re-picks an anchor that clears the current spacing (via {@link #pickAnchorChunk()}), clip-digs to it, and
-     * re-hibernates before trying to found again. If she is genuinely boxed in (no far-enough chunk within the search
-     * radius) the re-pick returns her current chunk and she simply retries on the next cycle.
+     * Sends her back through LOCATION with a fresh anchor, used when settlement refuses her committed anchor (typically
+     * a neighbour founded nearby while she slept). She re-picks via {@link #pickAnchorChunk()}, digs and re-hibernates;
+     * if boxed in, the re-pick returns her current chunk and she retries next cycle.
      */
     /**
-     * Entry point for naturally spawned WILD queens: she takes root where she spawned and sleeps. The hibernation clock
-     * only runs while her chunk is entity-ticking, so undisturbed wilderness queens sleep indefinitely - it is
-     * sustained player activity in the area that accumulates the {@link #HIBERNATION_DURATION_TICKS} that finally wakes
-     * her. A solid hit rouses her to defend as usual; a nearby lineage may adopt her (see {@code tryWildAdoption}).
+     * Entry point for naturally spawned wild queens: she takes root where she spawned and sleeps. The clock only runs
+     * while her chunk is entity-ticking, so it is player activity nearby that wakes her. A hit rouses her to defend; a
+     * nearby lineage may adopt her (see {@code tryWildAdoption}).
      */
     /**
-     * RESCUE AFTERMATH, path B (rescuers belong to a lineage): the freed queen joins their lineage as a DAUGHTER QUEEN
-     * through the same adoption recipe wild hibernating queens use - faction resolved, lineage cap enforced, membership
-     * joined, straight to FOUNDING_HANDOFF so she founds her own location UNDER that lineage. Returns false (and
-     * changes nothing) when the lineage is at its location cap - the caller then releases the rescuers home and the
-     * queen strikes out on her own.
+     * Rescue with a lineage: the freed queen joins the rescuers' lineage as a daughter through the wild-adoption recipe
+     * and goes on to found her own location under it. Returns false, changing nothing, when the lineage is at its
+     * location cap; the caller then sends the rescuers home and she strikes out alone.
      */
     public boolean tryAdoptIntoLineage(com.alien.common.gameplay.hive.location.HiveLocation location) {
         if (!isEnabled()) {
             return false;
         }
-        // Oct 3 - same gate as the join itself, asked first so a refusal changes nothing (no wake, no LOCATION).
+        // Same gate as the join itself, asked first so a refusal changes nothing (no wake, no LOCATION).
         if (!com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.mayJoinHive(queen)) {
             return false;
         }
@@ -608,17 +484,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         com.alien.common.gameplay.hive.faction.LocationMembership.join(location, queen);
         queen.isHibernating.set(false);
 
-        // 🚨 SHE NEEDS A SITE, NOT JUST A PHASE. This used to drop her straight into FOUNDING_HANDOFF with anchor
-        // STILL NULL - and the handoff phase does nothing but wait for a site that was never chosen. The comment
-        // above says "so she founds her own location under that lineage"; without an anchor she founds nothing and
-        // stands where she was adopted, forever.
-        //
-        // ⚠⚠ REPORTED REPEATEDLY as "daughter queens go out and sit in the middle of nowhere without creating a hive
-        // around y level 60". A live diag showed it exactly: phase=FOUNDING_HANDOFF, readyToFound=true, anchor=null.
-        //
-        // ⭐ Sending her back through LOCATION is the fix rather than anchoring her here: LOCATION picks a chunk that
-        // respects spacing from the lineage's existing hives, commits a depth, and digs. Anchoring her on the spot
-        // would just found a second hive inside the one that adopted her, which Rule 1 refuses anyway.
+        // She needs a site, not just a phase: FOUNDING_HANDOFF with a null anchor just waits forever. LOCATION picks a
+        // chunk
+        // spaced from the lineage's hives, commits a depth and digs.
         enterLocation();
         announceAdoption();
         Alien.LOGGER.info(
@@ -630,19 +498,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * ⭐ SUCCESSION: this queen takes over a hive that ALREADY EXISTS, rather than going off to dig her own.
-     * <p>
-     * A queen pulled out of the bank to replace a killed one is spawned inside a standing hive with rooms, vents and an
-     * eggsack site already carved. Left to the ordinary lifecycle she would walk out of it, pick a weighted-Y anchor
-     * somewhere else and start a SECOND hive - which is why this exists: it drops her straight into
-     * {@link QueenLifecyclePhase#FOUNDING_HANDOFF}, the terminal inert state meaning "the established systems own her
-     * now", with no locating, no dig and no hibernation.
-     * </p>
-     * <p>
-     * ⚠ Deliberately NOT {@code tryAdoptIntoLineage}, which looks similar. That one is the wild-rescue recipe and
-     * refuses at the 8-location adoption cap - a rule about taking in STRANGERS. A hive replacing its own queen is not
-     * gaining a location and must never be refused for owning too many.
-     * </p>
+     * Succession: this queen takes over an existing hive instead of digging her own, so she goes straight to
+     * {@link QueenLifecyclePhase#FOUNDING_HANDOFF} with no locating, digging or sleep. Deliberately not
+     * {@code tryAdoptIntoLineage}, whose location cap is for taking in strangers.
      */
     public void assumeVacantThrone(com.alien.common.gameplay.hive.location.HiveLocation location) {
         com.alien.common.gameplay.hive.faction.LocationMembership.join(location, queen);
@@ -657,10 +515,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * RESCUE AFTERMATH, paths A/B-overflow (no lineage to join): the freed queen strikes out for a den of her own
-     * through the SAME locating machinery every queen uses - {@code enterLocation()} commits a weighted-Y anchor and
-     * she digs to it, founding a fresh lineage at the end. No-op if she already holds a location or the machine is
-     * disabled.
+     * Rescue without a lineage: the freed queen strikes out for a den of her own via {@code enterLocation()}, founding
+     * a fresh lineage. No-op if she already holds a location or the machine is disabled.
      */
     public void beginFreedRelocation() {
         if (!isEnabled() || phase == QueenLifecyclePhase.LOCATION || phase == QueenLifecyclePhase.FOUNDING_HANDOFF) {
@@ -681,8 +537,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         this.phase = QueenLifecyclePhase.HIBERNATION;
         queen.isHibernating.set(true);
 
-        // A sleeping queen taking root nearby is not announced outright - but instincts notice. The italic whisper
-        // in her strain's color is the quiet tier: no scream, just dread. Waking her earns the scream.
+        // A sleeping queen taking root nearby gets a quiet italic whisper in her strain's colour; waking her earns the
+        // scream.
         broadcastToNearbyPlayers(
             net.minecraft.network.chat.Component
                 .literal("Your instincts warn you danger is near...")
@@ -691,9 +547,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Entry point for THE FIRST wild queen of a world: no slumber, no waiting - she founds right away where she
-     * spawned, with her own genesis line as the world's hive-genesis announcement. Later wild queens use
-     * {@link #beginWildHibernation()} and are discovered, not announced.
+     * Entry point for the first wild queen of a world: she founds right away where she spawned, announced as the
+     * world's hive genesis. Later wild queens use {@link #beginWildHibernation()} and are discovered, not announced.
      */
     public void beginWildImmediateFounding() {
         if (!isEnabled()) {
@@ -713,25 +568,13 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * ⭐⭐ STOP TRYING. Used when the mode has already decided WHERE she founds and that answer was refused.
-     * <p>
-     * ⚠⚠ THE ALTERNATIVE WAS AN INFINITE LOOP. In build-free "founds where placed" mode {@code enterLocation} commits
-     * to her current position, so {@code restartLocationPhase} hands her straight back to the same refused spot. A live
-     * log caught 128 rounds of it in one session, and because she never completes the handoff she never establishes and
-     * NEVER LAYS AN EGG.
-     * </p>
-     * <p>
-     * ⚠ Logged ONCE per queen, not once per attempt: the whole problem was a message a second saying the same thing.
-     * She keeps her anchor and simply stops re-entering the phase, so a mapmaker can move her or clear the neighbouring
-     * hive and nothing has been destroyed in the meantime.
-     * </p>
+     * Stop trying: used when the mode has already decided where she founds (build-free "founds where placed") and that
+     * spot was refused, so re-entering LOCATION would loop back to it. Logged once per queen. She keeps her anchor, so
+     * a mapmaker can move her or clear the neighbouring hive.
      */
     public void haltFoundingInPlace(String reason) {
-        // 🚨🚨 THE FIRST VERSION OF THIS ONLY SILENCED THE LOG. Nothing read the flag, so the settlement detector
-        // banked its timer again, refused her again, re-sent the "This hive still lives" line to every nearby player
-        // and kept the founding dust running - forever. [stated, relayed] "every 5 seconds in my freebuild hive and
-        // the queen is only making black particles and no eggsack." HiveManager now reads isHoldingHaltedFounding()
-        // and stands her down for HALT_RETRY_TICKS between attempts.
+        // HiveManager reads isHoldingHaltedFounding() and stands her down for HALT_RETRY_TICKS between attempts, so the
+        // settlement detector doesn't keep refusing her and re-sending the chat line.
         foundingHaltRetryTick = queen.level().getGameTime() + HALT_RETRY_TICKS;
         if (foundingInPlaceHalted) {
             return;
@@ -764,7 +607,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         foundingHaltRetryTick = 0L;
     }
 
-    /** ⚠ Not persisted - a reload re-tries once, which is the right amount of optimism after a world change. */
+    /** Not persisted: a reload re-tries once. */
     private boolean foundingInPlaceHalted;
 
     /** Game tick at which a halted queen may try once more. Transient, like the flag. */
@@ -782,33 +625,14 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * ⭐⭐⭐ SEND HER DOWN TO A SPECIFIC ANCHOR AND MAKE HER DIG TO IT.
-     * <p>
-     * ⚠⚠ THIS IS WHAT WAS MISSING FROM FORCED FOUNDING. {@code ForcedEmpressFounding} picked a shallow anchor and
-     * called {@code foundNewLineage} straight away, so the LOCATION appeared at depth while she stood where the player
-     * fed her. She never dug, and the descent hook left for the animations was an empty method. [stated] the whole
-     * point was that "she would basically dig straight down and do the carving/building".
-     * </p>
-     * <p>
-     * ⭐ THE DIGGING ITSELF ALREADY EXISTS AND IS NOT DUPLICATED HERE. {@code LocationMoveActions} runs only during the
-     * LOCATION phase - windup, {@code setDigging(true)}, then travel to {@code anchor}. Committing the anchor and
-     * entering that phase is the whole job; the existing action carries her the rest of the way and plays the clips.
-     * </p>
-     * <p>
-     * ⚠ The caller founds when she ARRIVES, not when she is sent - see {@code FOUNDING_HANDOFF}.
-     * </p>
+     * Sends her down to a specific anchor and makes her dig to it (used by forced founding). Commits the anchor and
+     * enters LOCATION; {@code LocationMoveActions} does the actual digging and clips. The caller founds when she
+     * arrives (see {@code FOUNDING_HANDOFF}).
      */
     /**
-     * Drops her straight into the handoff at her current block, from any earlier phase.
-     * <p>
-     * The poison jelly block's mechanism. Same shape as {@link #beginForcedDescent}, aimed at where she is rather than
-     * at a target below her: anchor here, phase terminal, sleep clock cleared.
-     * </p>
-     * <p>
-     * ⚠ THE DIG FLAG AND THE SETTLEMENT TIMER BOTH HAVE TO GO. She may be mid-descent (noPhysics is on and the dig
-     * action is running) or mid-sleep, and the settlement detector banks time independently of the phase machine -
-     * leaving either behind means a queen who founds and then keeps digging, or founds twice.
-     * </p>
+     * Drops her straight into the handoff at her current block from any phase (the poison jelly block's mechanism).
+     * Like {@link #beginForcedDescent} but anchored where she is. Clears the dig flag and the settlement timer too, or
+     * she could keep digging after founding or found twice.
      */
     /** The ordinary-play "found where standing" config flag. Separate from the build-free one - see HiveConfig. */
     public static boolean foundsWhereStanding() {
@@ -846,18 +670,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
     /** Reads her situation and commits a hive anchor (chunk-center XZ + weighted target Y), then enters LOCATION. */
     private void enterLocation() {
-        // \u2b50\u2b50 BUILD-FREE + FOUND-WHERE-PLACED: she founds ON THE SPOT, exactly like the End branch below and
-        // like the world's first wild queen. The mapmaker put her in the reactor room on purpose; locating an anchor
-        // and digging to it would move her out of the set piece - and in a mode with no carving she could not dig
-        // there anyway, so she would stand in LOCATION forever.
-        //
-        // \u26a0 Gated on the SEPARATE queenFoundsWherePlaced flag, not on build-free alone: an open-world player can
-        // run build-free and still want queens that travel and settle on their own, just without carving.
-        // ⭐ TWO FLAGS REACH THIS BRANCH. BuildFreeMode.queenFoundsWherePlaced is the mapmaker's switch and does
-        // nothing unless build-free is on; queenFoundsWhereStanding is the ordinary-play version, added because
-        // [stated] "someone was asking if we can have a config setting to let queens naturally found where they are
-        // standing." Same behaviour, different audiences, and they must stay separate - the build-free one also
-        // zeroes daughter slots, which would be wrong here.
+        // Build-free + queenFoundsWherePlaced, or the ordinary-play queenFoundsWhereStanding flag: she founds on the
+        // spot,
+        // like the End branch below. The two flags stay separate because the build-free one also zeroes daughter slots.
         if (
             (com.alien.common.gameplay.hive.config.BuildFreeMode.queenFoundsWherePlaced() || foundsWhereStanding())
                 && queen.level() instanceof ServerLevel
@@ -873,10 +688,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
-        // END-STYLE: no digging - there is only void below the island. She founds WHERE SHE STANDS, the same shape
-        // the world's first wild queen uses (anchor in place, straight to the handoff), skipping LOCATION and the
-        // hibernation that follows it entirely. The player placed her deliberately; siting the island IS the
-        // placement puzzle, and the fortress rises at the spot they chose.
+        // End-style: only void below the island, so she founds where she stands, skipping LOCATION and hibernation.
         if (
             queen.level() instanceof ServerLevel endCheckLevel
                 && com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(endCheckLevel)
@@ -891,11 +703,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             );
             return;
         }
-        // ⭐⭐ FLAT WORLDS: NO DIGGING, EVER. [stated] Sep 23 "on flat worlds queens should not dig like at all." A
-        // superflat world has a few blocks of dirt over one layer of bedrock - there is nothing to dig into, and the
-        // dig ends pressed against bedrock (a field log caught one queen falling out of the world from there). She
-        // stays exactly where she is and goes straight into her sleep IN PLACE, so every sleep rule still holds:
-        // a hive-raised daughter skips it, a hand-placed queen sleeps one day, a natural wild queen three.
+        // Flat worlds: no digging ever (there is only bedrock under a few blocks of dirt). She sleeps in place, so the
+        // usual
+        // sleep rules still apply.
         if (
             queen.level() instanceof ServerLevel flatCheckLevel
                 && com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.isFlatWorld(flatCheckLevel)
@@ -904,11 +714,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 queen.setDigging(false);
             }
 
-            // 🚨 Oct 24 - "IN PLACE" MUST BE A PLACE SHE MAY FOUND. A queen refused where she stood (too close to a
-            // hive) was put straight back to sleep on the same spot - and an adopted daughter sleeps 0 ticks - so she
-            // woke, was refused, slept and woke again EVERY SECOND, forever: a tester's log caught 900+ rounds of it.
-            // The rule is still "no digging on a flat world", but she now WALKS to the nearest chunk she may found in,
-            // on the surface, and sleeps there. If the spot she is on is already legal, nothing changes.
+            // "In place" must be a place she may found, or a refused queen wakes, is refused and sleeps again every
+            // second.
+            // She walks to the nearest foundable chunk on the surface and sleeps there; a legal spot is unchanged.
             var flatChunk = pickAnchorChunk();
             if (flatChunk.equals(queen.chunkPosition())) {
                 this.anchor = queen.blockPosition();
@@ -943,14 +751,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
         var chunk = pickAnchorChunk();
         var targetY = pickTargetY();
-        // She digs down or settles level - never rises. If she is already at or below the rolled depth
-        // (spawned below her whole band on a deep/flat world, or in a cave), there is nowhere to dig down
-        // to, so anchor at her current Y and she settles in place instead of floating up to the band.
+        // She digs down or settles level, never rises: if already at or below the rolled depth, anchor at her current
+        // Y.
         targetY = Math.min(targetY, queen.blockPosition().getY());
-        // GROUND SAFETY: the weighted band lands squarely in the deepslate lava-lake range. If the chunk is
-        // loaded, walk the anchor column UP from the rolled Y (she only ever digs down, so up is always
-        // reachable) until the anchor cell, its headroom, and its floor are all lava-free. Unloaded chunks are
-        // handled at arrival instead (the pocket carve seals hazards with resin).
+        // Ground safety: in a loaded chunk, walk the anchor up from the rolled Y until the cell, headroom and floor are
+        // lava-free. Unloaded chunks are handled on arrival (the pocket carve seals hazards with resin).
         if (
             queen.level() instanceof ServerLevel foundingLevel
                 && foundingLevel.isLoaded(chunk.getWorldPosition())
@@ -966,18 +771,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             ) {
                 probe = probe.above();
             }
-            // \u2b50 Oct 3 - OUT OF THE WATER GOES DOWN, NOT UP, WHEN UP IS ILLEGAL. Climbing out of a deep lava lake a
-            // few
-            // blocks is right; climbing out of an OCEAN walks the anchor to the sea surface, a site SpreadZoneCheck
-            // always refuses - she re-picks around herself, lands in the same sea, and loops. If the climb ended
-            // somewhere the founding rules would refuse, search DOWN through the water for the first dry pocket in the
-            // seabed rock instead (deeper is always legal by the depth rule).
-            //
-            // \u26a0 WATER ONLY, AND ONLY UNDER A SKY. This is the ocean case. In a ceiling dimension the liquid is a
-            // lava sea:
-            // searching down through it would anchor a non-fireproof queen a block under the lava, and she would have
-            // to
-            // dig through it - so there the old climb stands, and Rule 0 sends her elsewhere as it always did.
+            // In the ocean, climbing out walks the anchor to the sea surface, which SpreadZoneCheck refuses. If the
+            // climb ends
+            // somewhere illegal, search down through the water for the first dry pocket in the seabed instead. Water
+            // under a
+            // sky only: in a ceiling dimension the liquid is lava, so the climb stands there.
             var profile = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.get(foundingLevel);
             var waterAtAnchor = foundingLevel.getFluidState(start).is(net.minecraft.tags.FluidTags.WATER)
                 || foundingLevel.getFluidState(start.above()).is(net.minecraft.tags.FluidTags.WATER);
@@ -991,8 +789,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                     profile,
                     queen.getVariant()
                 );
-                // ⚠ Oct 23 - the TERRAIN floor, not the build floor: under a height mod the build floor is two
-                // thousand blocks of void below the seabed.
+                // The terrain floor, not the build floor: under a height mod the build floor is far below the seabed.
                 var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(foundingLevel) + 6;
                 for (var down = start; down.getY() >= minY; down = down.below()) {
                     if (
@@ -1026,9 +823,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     private void tickLocation() {
-        // A queen already mid-dig on a flat world when this rule arrived (or saved mid-dig) stops where she is.
-        // Oct 24 - a SURFACE anchor (the walk to a legal chunk, see enterLocation) is the one exception: she walks to
-        // it and sleeps there. Anything below the surface is a dig, and a flat world never digs.
+        // A flat-world queen already mid-dig stops where she is. The one exception is a surface anchor (the walk to a
+        // legal chunk, see enterLocation): she walks there and sleeps.
         if (
             queen.level() instanceof ServerLevel flatCheckLevel
                 && com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.isFlatWorld(flatCheckLevel)
@@ -1063,8 +859,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
-        // Arrived at depth. Clear a small air pocket (floor kept at the anchor) so she doesn't suffocate, then enter
-        // HIBERNATION: she sleeps at the committed anchor for HIBERNATION_DURATION_TICKS and founds on waking.
+        // Arrived: clear a small air pocket (floor kept) so she doesn't suffocate, then enter HIBERNATION at the
+        // anchor.
         blockedSitesInARow = 0;
         clearArrivalPocket();
         enterHibernation();
@@ -1074,11 +870,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
      * Begins the sleep at the committed anchor. The hibernation GOAP hold pins her here and runs the sleep animation.
      */
     /**
-     * True when a hive genuinely promoted and sent this queen. Membership ALONE is not enough - finalizeSpawn
-     * auto-joins any xenomorph spawned inside a claimed chunk, so a spawn-egged queen placed in territory was instantly
-     * a "member" and skipped her sleep ([stated] "wild queen hibernation is still ending in 1 second"; the log's
-     * "sleeping 0 ticks" was this). The player-placed flag breaks the tie: transitions never call finalizeSpawn, so a
-     * promoted daughter can never carry it, while an egg or command queen always does.
+     * True when a hive genuinely promoted and sent this queen. Membership alone isn't enough: finalizeSpawn auto-joins
+     * any xenomorph spawned in a claim, so a spawn-egg queen would skip her sleep. The player-placed flag breaks the
+     * tie, since transitions never call finalizeSpawn.
      */
     private boolean wasDispatchedByAHive() {
         if (queen.isPlayerPlaced()) {
@@ -1091,10 +885,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             if (com.alien.common.gameplay.hive.id.HiveLocationIds.isHiveLocationId(factionId)) {
                 return true;
             }
-            // A daughter saved BEFORE the raisedByHive flag existed has already lost her location membership, but
-            // her LINEAGE membership is never touched by the release. Wild queens are excluded by wildSpawned (they
-            // only ever gain a lineage by founding or adoption, both of which hand off without sleeping), and
-            // player-placed queens by the check above - so a lineage member here is a hive-raised daughter.
+            // A daughter saved before raisedByHive existed has lost her location membership but kept her lineage. Wild
+            // and
+            // player-placed queens are excluded above, so a lineage member here is a hive-raised daughter.
             if (!wildSpawned && com.alien.common.gameplay.hive.id.LineageIds.isLineageId(factionId)) {
                 return true;
             }
@@ -1105,27 +898,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     private void enterHibernation() {
         this.phase = QueenLifecyclePhase.HIBERNATION;
 
-        // A HIVE-RAISED queen does not sleep. Hibernation is the WILD queen's bargain: she takes root alone in the
-        // open with nothing to protect her, so she waits out a long vulnerable sleep before she is strong enough to
-        // found. A daughter promoted inside a defended hive has already had that protection - she was raised in the
-        // chamber, escorted out, and dispatched with orders - so she founds on arrival.
-        //
-        // This is not only pacing. The sleep clock ONLY advances while her chunk is entity-ticking, so a dispatched
-        // daughter whose player wandered off would sleep forever and never found - and her mother hive would have
-        // already spent the jelly, the praetorian, and one of its two lifetime daughters on her. It also made a
-        // WATCHED hive spread an hour slower than an ignored one, since the unloaded path mints its daughter
-        // outright.
-        //
-        // Zero rather than a skipped phase so the existing wake-and-hand-off path runs unchanged on the next tick.
-        // NOT `wildSpawned`. That was the first attempt and it was wrong: the flag is set only on the two genuinely
-        // WILD paths, so a queen placed by egg or command is false too - and she skipped the sleep entirely,
-        // waking the same tick she entered. A live log caught it exactly: "entering HIBERNATION ... sleeping 0
-        // ticks" followed 42ms later by "woke from HIBERNATION".
-        //
-        // The real question is whether a HIVE SENT HER. A daughter promoted by QueenPromotionService carries her
-        // mother's location membership across the molt, so she already belongs to a hive; a wild or hand-spawned
-        // queen belongs to nothing. Only the dispatched one skips - she was raised in a defended chamber and left
-        // with orders, which is the whole reason she does not need to lie dormant first.
+        // A hive-raised daughter does not sleep: hibernation is the wild queen's price for founding alone, and the
+        // clock only
+        // runs while her chunk ticks, so a dispatched daughter could otherwise sleep forever. Zero rather than a
+        // skipped
+        // phase, so the normal wake-and-handoff runs next tick.
         this.hibernationTicksRemaining = wasDispatchedByAHive()
             ? 0
             : queen.isPlayerPlaced() ? PLACED_HIBERNATION_DURATION_TICKS : HIBERNATION_DURATION_TICKS;
@@ -1133,10 +910,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         this.disturbanceCalmTicks = 0;
         queen.isHibernating.set(true);
 
-        // Settle her onto the pocket floor (anchor Y) instead of wherever she stopped digging. She arrives within the
-        // arrival radius — typically a block or two above the anchor — and the hold then zeroes her velocity, which
-        // would otherwise pin her floating in the middle of the cleared pocket. Snapping her down puts her on the
-        // floor.
+        // Snap her down to the pocket floor (anchor Y); she arrives a block or two above it and the hold would
+        // otherwise pin
+        // her floating.
         if (anchor != null) {
             queen.setPos(anchor.getX() + 0.5, anchor.getY(), anchor.getZ() + 0.5);
         }
@@ -1149,7 +925,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         );
     }
 
-    /** Counts the sleep down; on completion hands off to the founding system (Stage 3a: undisturbed sleep only). */
+    /** Counts the sleep down; on completion hands off to the founding system. */
     private void tickHibernation() {
         switch (hibernationActivity) {
             case ASLEEP -> tickHibernationAsleep();
@@ -1197,9 +973,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             }
         }
 
-        // A daughter who went to sleep under the old rule is holding a full 72,000-tick countdown she was never meant
-        // to
-        // have. Wake her the next time she ticks rather than make every existing world wait out the hour.
+        // A daughter who went to sleep under the old rule holds a full 72,000-tick countdown; wake her on her next
+        // tick.
         if (hibernationTicksRemaining > 0 && !wildSpawned && wasDispatchedByAHive()) {
             Alien.LOGGER.info(
                 "Queen lifecycle: {} is a hive-raised daughter - skipping the {} tick sleep she should never have had",
@@ -1234,17 +1009,15 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * A sleeping wild queen inside a same-strain lineage's 32-chunk reach wakes and is adopted: she joins that
-     * lineage's membership (variant-gated by {@code LocationMembership.join}) and hands off to founding, so her hive
-     * becomes another member of the adopting lineage instead of starting a fresh one. Lineages at their member-hive cap
-     * leave her sleeping.
+     * A sleeping wild queen inside a same-strain lineage's {@link #WILD_ADOPTION_RANGE_CHUNKS}-chunk reach wakes and
+     * joins that lineage (variant-gated by {@code LocationMembership.join}), founding as another member hive. Lineages
+     * at their member-hive cap leave her sleeping.
      */
     private boolean tryWildAdoption() {
         if (!(queen.level() instanceof ServerLevel serverLevel)) {
             return false;
         }
-        // Oct 3 - no adoption during her grace outside a slab. LocationMembership.join would refuse anyway; asking
-        // here stops her being woken and sent off as "adopted" by a join that never happened.
+        // No adoption during her grace outside a slab; asking here stops a wake for a join that would be refused.
         if (!com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.mayJoinHive(queen)) {
             return false;
         }
@@ -1281,8 +1054,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 continue;
             }
             if (lineage.locationsById().size() >= WILD_ADOPTION_LINEAGE_CAP) {
-                // Her own strain, in reach, with no room for her. Remember it and keep looking - another lineage of
-                // the same strain may still have a seat, and being adopted always beats moving.
+                // Her own strain, in reach, but full. Remember it and keep looking: another same-strain lineage may
+                // have room.
                 cappedNeighbour = location;
                 continue;
             }
@@ -1290,9 +1063,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             com.alien.common.gameplay.hive.faction.LocationMembership.join(location, queen);
             queen.isHibernating.set(false);
 
-            // 🚨 SAME MISSING ANCHOR AS tryAdoptIntoLineage. "waking to found" needs a SITE; the handoff phase only
-            // waits for one. Straight to FOUNDING_HANDOFF with anchor==null leaves her standing where she was
-            // adopted, which is the "daughter queens sit in the middle of nowhere at y 60" report.
+            // Same as tryAdoptIntoLineage: she needs a site, so send her through LOCATION rather than a bare handoff.
             enterLocation();
             announceAdoption();
             Alien.LOGGER.info(
@@ -1316,11 +1087,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * [stated] the rival-queen half of the same rule: a queen arriving near her - forced by the first-queen guarantee,
-     * dropped from a spawn egg, summoned, or simply passing through - wakes her and she leaves. Strain does not matter
-     * here: two queens do not share ground, and a queen with no hive behind her has nobody to send after a sleeper, so
-     * moving away IS the resolution. An established hive that grows a claim over her is the other case entirely - that
-     * one is an execution, and it lives in DormantQueenPurge.
+     * A queen arriving near a sleeper (first-queen guarantee, spawn egg, summon, passing through) wakes her and she
+     * leaves, whatever the strain: two queens don't share ground. A hive claim growing over her is handled by
+     * DormantQueenPurge.
      */
     private boolean tryFleeRivalQueen() {
         if (!(queen.level() instanceof ServerLevel serverLevel)) {
@@ -1332,8 +1101,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             if (other == queen || !other.isAlive()) {
                 continue;
             }
-            // Two sleepers side by side is a spawn-spacing question, not a threat - neither of them is doing
-            // anything. It is the WAKING queen, the one about to claim this ground, that moves her.
+            // Two sleepers side by side is a spawn-spacing matter; only a waking queen moves her.
             if (Boolean.TRUE.equals(other.isHibernating.get())) {
                 continue;
             }
@@ -1366,7 +1134,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         beginFreedRelocation();
     }
 
-    /** "You have awakened a slumbering nightmare" — sent to every player whose activity accumulated her sleep clock. */
+    /** "You have awakened a slumbering nightmare" - sent to every player whose activity accumulated her sleep clock. */
     private void broadcastWildAwakening() {
         broadcastToNearbyPlayers(
             net.minecraft.network.chat.Component
@@ -1377,11 +1145,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Both adoption routes announce identically, so they share one call.
-     * <p>
-     * ⚠ Fired AFTER the membership join and the phase handoff, so the line is only ever heard for an adoption that
-     * actually took — the cap and faction checks above both bail before reaching it.
-     * </p>
+     * Both adoption routes announce the same way. Fired after the join and handoff, so only a successful adoption is
+     * heard.
      */
     private void announceAdoption() {
         if (queen.level() instanceof ServerLevel adoptionLevel) {
@@ -1396,8 +1161,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
     /**
      * As {@link #broadcastToNearbyPlayers(net.minecraft.network.chat.Component)}, optionally led by the queen's scream
-     * for the loud tiers (genesis and awakening). Sound and text share one audience so no player ever hears a scream
-     * without its line or reads a line without its scream. The hibernating whisper stays silent by design.
+     * for the loud tiers (genesis, awakening). Sound and text share one audience. The hibernating whisper stays silent.
      */
     private void broadcastToNearbyPlayers(net.minecraft.network.chat.Component message, boolean withQueenScream) {
         if (!(queen.level() instanceof ServerLevel serverLevel)) {
@@ -1461,16 +1225,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Registers a hit against her composure and reports whether it was enough to make her abandon her post.
-     * <p>
-     * [stated] "the queen gets off her eggsack too easily when damaged... when he used a syringe on her she got up. so
-     * we need to have it be multiple sustained small hits or a hard damaging hit will get her up. so if someone hits
-     * her accidentally or uses the syringe item it wont make her abandon her duty to fight."
-     * <p>
-     * ONE WAY UP: {@link #DISTURBANCE_THRESHOLD} of HEALTH lost, net of everything she has regenerated back. A syringe
-     * takes 0.01 off her - fifteen hundred of them would do it, if her regeneration did not repay them faster than any
-     * hand can click. Deliberately measured from her HEALTH rather than the damage rolled against her, so armour and
-     * absorption count for her exactly as a player would expect.
+     * Registers a hit against her composure and reports whether it was enough to make her leave her post. The only way
+     * up is {@link #DISTURBANCE_THRESHOLD} health lost net of regeneration, so an accidental hit or a syringe never
+     * moves her.
      *
      * @return true if she has been roused and should be allowed to retaliate
      */
@@ -1478,8 +1235,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         sampleHealth();
 
         if (disturbanceAccumulator >= DISTURBANCE_THRESHOLD) {
-            // Logged because this bug was misdiagnosed twice for want of exactly these three numbers. Fires only on an
-            // actual rouse, which is rare - not per hit, not per tick.
+            // Logged only on an actual rouse, which is rare.
             Alien.LOGGER.info(
                 "Queen roused off her eggsack: {} health lost (threshold {}), now at {}/{}.",
                 String.format("%.2f", disturbanceAccumulator),
@@ -1487,19 +1243,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 String.format("%.1f", queen.getHealth()),
                 String.format("%.1f", queen.getMaxHealth())
             );
-            // ⭐⭐⭐ A PLAYER WHO CROSSES THE THRESHOLD ENDS THE HIBERNATION FOR GOOD.
-            //
-            // [stated] testers reported "attacking a queen sleeping makes her wake up attack then go back to sleep",
-            // and [stated] the fix should be "player damage crossing a threshold" rather than any hit at all.
-            //
-            // ⚠⚠ THE THRESHOLD IS DELIBERATELY UNCHANGED. She still has to lose DISTURBANCE_THRESHOLD health faster
-            // than she regenerates it - a single poke moves nothing, because regeneration repays the debt on its own.
-            // What changes is only what happens AFTER that bar is genuinely emptied: an ambient mob that manages it
-            // still just gets a fight and she resettles, but a PLAYER who does gets a hive.
-            //
-            // ⚠ Making ANY player hit wake her permanently would have deleted the whole mechanic - one arrow would
-            // force every wild queen in the world to found, which is the opposite of the patience hibernation exists
-            // to impose and the same impatience the forced-empress feature charges a royal jelly block for.
+            // A player who crosses the threshold ends the hibernation for good; a mob that does only gets a fight and
+            // she
+            // resettles. The threshold itself is unchanged, so one stray hit still never wakes a wild queen.
             if (queen.wasDisturbedByPlayer() && phase == QueenLifecyclePhase.HIBERNATION) {
                 hibernationTicksRemaining = 0;
                 Alien.LOGGER.info(
@@ -1516,8 +1262,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Follows her health bar in both directions: what she loses is added to the debt, what she regenerates repays it.
-     * Called on every hit and once a second from {@link #tick} — the periodic call is what lets healing count.
+     * Follows her health bar both ways: losses add to the debt, regeneration repays it. Called on every hit and once a
+     * second from {@link #tick}, which is what lets healing count.
      */
     private void sampleHealth() {
         var health = queen.getHealth();
@@ -1529,15 +1275,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             return;
         }
 
-        // ⚠ A MOVING MAXIMUM IS NOT A WOUND, and this is what actually stood her up.
-        // Alien.applyDynamicAttributes re-checks strain and empress buffs every 40 ticks, and when the MAXIMUM moves
-        // it SCALES current health to match (`setHealth(getHealth() * (after / before))`). So an empress unloading and
-        // taking her influence buff with her drops a queen's current health by the whole buff percentage in one tick -
-        // tens of points on a royal health pool, many times the threshold - without a single blow landing. The bar
-        // then sat over the line until something touched her, and the next hit of ANY size read it and roused her.
-        // That is why a syringe still worked after the bar was reset at mount time: the reset happens when she sits
-        // down, the buff flicker happens later.
-        // Re-baselining instead of accumulating keeps real damage counted and attribute arithmetic out of it.
+        // A moving maximum is not a wound. Alien.applyDynamicAttributes rescales current health when max health changes
+        // (e.g. an empress buff ending), which would read as a big loss and rouse her on the next touch. Re-baseline
+        // instead.
         if (maxHealth != lastKnownMaxHealth) {
             lastKnownHealth = health;
             lastKnownMaxHealth = maxHealth;
@@ -1549,28 +1289,16 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Wipes the disturbance debt and re-baselines on her CURRENT health.
-     * <p>
-     * Called when she settles onto an eggsack, so the threshold means "health lost SINCE SHE SAT DOWN" rather than
-     * health lost across her whole life.
-     * </p>
-     * <p>
-     * ⚠ WHY THIS IS NECESSARY, and it is not obvious. The debt is only repaid by REGENERATION, and
-     * {@code Alien.canHeal} refuses to heal her while {@code getTarget() != null} or within 10s of being hurt. A player
-     * standing next to her keeps re-acquiring as a target between hits, so a queen with a player nearby heals NOTHING
-     * and the debt never unwinds. Any queen who had already lost {@value #DISTURBANCE_THRESHOLD} health earlier in her
-     * life was therefore sitting permanently over the line, and the next hit of ANY size - a 0.01 syringe - read the
-     * stale bar and stood her up instantly. The threshold was working; the bar it read was not hers to spend.
-     * </p>
+     * Wipes the disturbance debt and re-baselines on her current health; called when she settles onto an eggsack, so
+     * the threshold means health lost since she sat down. Needed because {@code Alien.canHeal} won't heal her while she
+     * has a target or was hurt recently, so with a player nearby an old debt would never unwind.
      */
     public void resetDisturbance() {
         disturbanceAccumulator = 0.0F;
         lastKnownHealth = queen.getHealth();
         lastKnownMaxHealth = queen.getMaxHealth();
 
-        // ⚠ THE PLAYER FLAG CLEARS WITH THE BAR, and it has to. The bar is what a player must fill to move her; if
-        // the flag outlived it, a queen poked once and left alone for days would be evicted the moment a skeleton
-        // happened to finish the job. They are two halves of the same "somebody is currently attacking her" state.
+        // The player flag clears with the bar: both mean "somebody is currently attacking her".
         queen.clearDisturbedByPlayer();
     }
 
@@ -1626,9 +1354,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Threat test for the defend/return loop: an attack target, a recent hit, or a survival-mode player inside her
-     * chunk (a hostile lingering in her territory keeps her awake even after the hits stop). Damage itself is not
-     * tested here — that is the wake trigger ({@link #registerDisturbance}); this only gates when she may resettle.
+     * Threat test for the defend/return loop: an attack target, a recent hit, or a survival player in her chunk. Damage
+     * itself is the wake trigger ({@link #registerDisturbance}); this only gates when she may resettle.
      */
     private boolean isThreatPresent() {
         if (queen.getTarget() != null) {
@@ -1676,12 +1403,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Whether the dig may pass through this block. True for air/open space, blocks resin can replace
-     * ({@link AlienBlockTags#RESIN_REPLACEABLE}), and blocks aliens can break — the latter mirrors
-     * {@code Xenomorph.canPathBreakBlock}'s block test (no block entity, breakable, not
-     * {@link AlienBlockTags#XENOMORPH_IMMUNE}). The mob-griefing gate is intentionally omitted: this is the queen's
-     * lifecycle movement, not block-breaking, and her founding must not depend on that rule. Undiggable blocks
-     * (bedrock, obsidian and other immune/reinforced blocks, block-entities) stop her.
+     * Whether the dig may pass through this block: air, {@link AlienBlockTags#RESIN_REPLACEABLE}, or anything aliens
+     * can break (no block entity, breakable, not {@link AlienBlockTags#XENOMORPH_IMMUNE}). Mob griefing is deliberately
+     * not checked: founding must not depend on it.
      */
     public static boolean isDiggable(Level level, BlockPos pos) {
         var state = level.getBlockState(pos);
@@ -1694,17 +1418,17 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Called by the dig action when an undiggable block blocks her path to the anchor before she reaches it: she can't
-     * pass, so she settles where she stands. Retargets the anchor to her current block, which trips the normal arrival
-     * flow (pocket-clear + hand-off) on the next tick.
+     * Called by the dig action when an undiggable block stops her: she stops digging (the anchor is kept) so the
+     * navigator can route around it. After {@code MAX_BLOCKED_DIG_ATTEMPTS} strikes she abandons the site and re-picks.
      */
     public void onDigBlocked(BlockPos blocker) {
         if (phase != QueenLifecyclePhase.LOCATION) {
             return;
         }
 
-        // Nov 23 - see BLOCKED_DIG_STRIKE_INTERVAL_TICKS. The dig action reports the same blocker every tick; only
-        // the first report in each window is a strike, and none at all counts while she is resting boxed-in.
+        // See BLOCKED_DIG_STRIKE_INTERVAL_TICKS: only the first report in each window is a strike, and none count while
+        // she
+        // rests boxed-in.
         var gameTime = queen.level().getGameTime();
         if (gameTime < boxedInUntilGameTime) {
             queen.setDigging(false);
@@ -1716,10 +1440,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         }
         lastBlockedDigGameTime = gameTime;
 
-        // !!! THIS SAYS WHICH BLOCK STOPPED HER, AND NOTHING USED TO. A live log showed a queen commit to Y -32 and
-        // hibernate at Y 55 - eighty-seven blocks short, treated as an arrival - and there was no way to tell what
-        // she hit. isDiggable refuses three things (a block entity, an unbreakable block, anything in
-        // XENOMORPH_IMMUNE) and they want very different answers, so the next report should not have to guess.
+        // Log which block stopped her: isDiggable refuses block entities, unbreakable blocks and XENOMORPH_IMMUNE, and
+        // each
+        // needs a different answer.
         var state = queen.level().getBlockState(blocker);
         Alien.LOGGER.info(
             "Queen lifecycle: {} stopped digging at {} - {} is undiggable (blockEntity={}, unbreakable={}, immune={}). "
@@ -1734,23 +1457,13 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             anchor == null ? -1 : queen.blockPosition().getY() - anchor.getY()
         );
 
-        // 🚨🚨 BEING BLOCKED IS NOT ARRIVING. This used to do `this.anchor = queen.blockPosition()`, which threw away
-        // the anchor she had COMMITTED to and declared wherever she got stuck to be her hive site.
-        //
-        // ⚠⚠ THAT CREATED AN ENDLESS LOOP, caught in full by a live log: she commits to chunk [-12,-12] at
-        // {x=-184, z=-184}, digs a few blocks, hits an avp_alien:resin_web (which is XENOMORPH_IMMUNE, so she can
-        // never break it), has her anchor rewritten to {x=12, z=-44} - 196 blocks from where she was going -
-        // hibernates there, wakes, is refused because that chunk is already claimed, re-picks the SAME distant
-        // anchor, hits the SAME web, and repeats forever. Reported as "she will try to dig then rehibernate".
-        //
-        // ⭐ The anchor is now kept. A blocked dig is a routing problem, not a destination: she stops digging so the
-        // navigator can walk around the obstruction and resume from the other side. Her committed site is unchanged.
+        // Being blocked is not arriving: keep the committed anchor. Rewriting it to where she got stuck caused an
+        // endless
+        // hibernate-wake-refuse loop. She stops digging so the navigator can walk around the obstruction.
         blockedDigAttempts++;
         queen.setDigging(false);
 
-        // ⚠ AFTER ENOUGH FAILURES THE SITE ITSELF IS THE PROBLEM - typically because the only route to it runs
-        // through another hive's resin. Re-pick rather than grind: enterLocation chooses a fresh chunk that respects
-        // spacing, and the counter resets with it.
+        // After enough failures the site itself is the problem (usually another hive's resin in the way): re-pick.
         if (blockedDigAttempts >= MAX_BLOCKED_DIG_ATTEMPTS) {
             Alien.LOGGER.info(
                 "Queen lifecycle: {} could not reach her site after {} blocked digs - choosing a different one",
@@ -1784,12 +1497,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * As above, at an arbitrary position.
-     * <p>
-     * ⚠⚠ PUBLIC BECAUSE THE SETTLE PATH NEEDS IT TOO. This carve only ever ran from {@code tickLocation}, i.e. for a
-     * queen who walked to a committed anchor — so a queen who SETTLED WHERE SHE STOOD was never dug out and could found
-     * while sealed in terrain. {@code HiveManager} now calls this on that path as well. [stated] "when shes in solid
-     * blocks shes supposed to dig out a cube of air around her."
+     * As above, at an arbitrary position. Public because HiveManager also calls it for a queen who settles where she
+     * stands, so she isn't left sealed in terrain.
      */
     public static void clearArrivalPocket(Queen queen, @Nullable BlockPos anchor) {
         if (anchor == null || !(queen.level() instanceof ServerLevel serverLevel)) {
@@ -1811,8 +1520,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 for (var dy = 0; dy < ARRIVAL_POCKET_HEIGHT; dy++) {
                     var pos = anchor.offset(dx, dy, dz);
                     var state = serverLevel.getBlockState(pos);
-                    // Liquid in the pocket volume (lake edge) is sealed to resin at the RIM and cleared inside:
-                    // the outermost ring becomes a resin dam so the lake can't re-flood the pocket.
+                    // Liquid in the pocket is sealed to resin at the rim and cleared inside, so the lake can't re-flood
+                    // it.
                     if (state.liquid()) {
                         boolean rim = Math.abs(dx) == ARRIVAL_POCKET_RADIUS || Math.abs(dz) == ARRIVAL_POCKET_RADIUS;
                         serverLevel.setBlock(pos, rim ? resin : Blocks.AIR.defaultBlockState(), 3);
@@ -1829,28 +1538,23 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Picks the anchor chunk. If her current chunk is already far enough from every existing location she digs in
-     * place; otherwise she searches outward for the nearest far-enough chunk (the "prefer to relocate ~16 chunks away"
-     * rule), and if boxed in on all sides within the search radius she settles for her current chunk (the "settle for
-     * what she can get" rule — that overlap case is a parked design item). The far-enough test is the exact gate
-     * {@code SpreadZoneCheck} enforces, so any chunk returned here that isn't the boxed-in fallback will pass founding.
+     * Picks the anchor chunk: her current chunk if it is already far enough from every location, otherwise the nearest
+     * far-enough chunk, or her current chunk if boxed in. The far-enough test is the same gate {@code SpreadZoneCheck}
+     * enforces, so any non-fallback result will pass founding.
      */
     private ChunkPos pickAnchorChunk() {
         var dimension = queen.level().dimension();
         var minimum = HiveLocationRegistry.INSTANCE.config().minimumHiveLocationDistanceChunks();
         var current = queen.chunkPosition();
 
-        // If she can already found where she stands, she does - no need to relocate at all. A queen who was DRIVEN
-        // off this spot is the exception: staying put is the one answer she is not allowed to give.
+        // If she can already found where she stands, she does - unless she was driven off this spot.
         if (SpreadZoneCheck.wouldAllow(queen, current) && clearsFleeZone(current)) {
             return clearFleeZone(current);
         }
 
-        // She can't found here (too close to a hive). Rather than crawl outward from HERSELF (which lands her at
-        // a distance that depends on where she happens to stand - up to the neighbour's whole spread zone), aim
-        // directly for the nearest hive's minimum-spacing RING: the closest legal chunk to her that sits exactly
-        // `minimum` chunks from that hive's centre. A daughter queen thus settles right at the 16-chunk gap, on
-        // the side facing her, and never digs further than she must.
+        // Too close to a hive: aim for the nearest hive's minimum-spacing ring, the closest legal chunk that sits
+        // exactly
+        // `minimum` chunks from its centre, so she never digs further than she must.
         var nearest = nearestLocation(dimension, current);
         if (nearest != null) {
             var ringPick = nearestFoundableOnSpacingRing(nearest, current, minimum);
@@ -1859,8 +1563,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             }
         }
 
-        // Fallback: no hive found to space away from (or its whole spacing ring was blocked). Crawl outward from
-        // her for the nearest foundable chunk - the old behaviour, kept only as a last resort.
+        // Fallback: no hive to space from (or its ring is blocked). Crawl outward from her for the nearest foundable
+        // chunk.
         var random = queen.getRandom();
         for (var radius = 1; radius <= MAX_ANCHOR_SEARCH_RADIUS_CHUNKS; radius++) {
             var ring = farEnoughChunksInRing(current, radius, dimension, minimum);
@@ -1906,11 +1610,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * The foundable chunk on {@code hive}'s minimum-spacing ring (Chebyshev square of radius {@code minimum} around its
-     * centre) that is closest to {@code toward} - i.e. the least she has to move to reach a legal 16-chunk gap. Walks
-     * the ring outward one step at a time so if the ideal ring is partly blocked (another hive's spread zone clips it)
-     * she takes the next-closest legal chunk rather than overshooting. Returns null only if no chunk from the ring out
-     * to the search cap is foundable.
+     * The foundable chunk on {@code hive}'s minimum-spacing ring (Chebyshev radius {@code minimum}) closest to
+     * {@code toward}. Walks outward ring by ring if the ideal ring is blocked. Null if nothing up to the search cap
+     * works.
      */
     private ChunkPos nearestFoundableOnSpacingRing(HiveLocation hive, ChunkPos toward, int minimum) {
         var centre = new ChunkPos(hive.centerPos());
@@ -1997,20 +1699,15 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         } else {
             rolled = randomBetween(random, VERY_RARE_Y_MIN, VERY_RARE_Y_MAX);
         }
-        // The bands above are hand-tuned OVERWORLD depths; other dimensions have fundamentally different vertical
-        // shape (the Nether's floor is Y 0 - the deep bands would aim below its bedrock). Remap the rolled Y into
-        // this dimension's own depth band, preserving the weighted shape; identity in the overworld.
+        // The bands are overworld depths; remap the rolled Y into this dimension's own band, keeping the weighting.
         if (queen.level() instanceof ServerLevel bandLevel) {
             var profile = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.get(bandLevel);
             rolled = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.remapFromOverworldBand(rolled, profile);
 
-            // !!! THE BAND IS A PREFERENCE; THE TERRAIN IS THE AUTHORITY. The rolled Y assumes a world whose ground is
-            // above it - on a SUPERFLAT world the surface is around y 4, so the very-rare band (25-45) is OPEN SKY and
-            // she would commit to an anchor in mid-air. Reported for the empress with a screenshot of a hive standing
-            // on legs; her band has the identical flaw.
-            //
-            // ⚠ WORLD_SURFACE, not MOTION_BLOCKING - leaves and fluids must not read as ground. That distinction is
-            // what stopped queens founding on top of forests; see SpreadZoneCheck.isTooShallow.
+            // The band is a preference; the terrain decides. On a superflat world the rarer bands are open sky, so keep
+            // the
+            // anchor MIN_TERRAIN_COVER_BLOCKS under the WORLD_SURFACE heightmap (same choice as
+            // SpreadZoneCheck.isTooShallow).
             var here = queen.blockPosition();
             var surface = bandLevel.getHeight(
                 net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,
@@ -2018,8 +1715,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 here.getZ()
             );
             var deepestAllowed = surface - MIN_TERRAIN_COVER_BLOCKS;
-            // ⚠ Oct 23 - the TERRAIN floor (HiveWorldHeight), not the build floor: identical in a normal world, and
-            // under a height mod it keeps her out of the void below the bedrock.
+            // The terrain floor (HiveWorldHeight), not the build floor: same in a normal world, but keeps her out of
+            // the void
+            // under a height mod.
             var floor = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(bandLevel) + 1;
 
             rolled = deepestAllowed < floor ? floor : Math.max(floor, Math.min(rolled, deepestAllowed));
@@ -2039,9 +1737,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     private int homelessTicks;
 
     /**
-     * Grace before a homeless established queen is re-armed. Deliberately SHORTER than {@code settlementTicks} (200) so
-     * the re-arm always wins the race against her founding where she stands, while still absorbing any transient blip
-     * in the location registry.
+     * Grace before a homeless established queen is re-armed. Shorter than {@code settlementTicks} (200) so the re-arm
+     * wins the race against her founding where she stands, while absorbing transient registry blips.
      */
     private static final int HOMELESS_REARM_GRACE_TICKS = 60;
 
@@ -2061,23 +1758,13 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Puts a queen who has lost her hive back at the start of the founding sequence: she picks a fresh weighted-Y
-     * anchor and digs to it, exactly as she did the first time.
-     * <p>
-     * ⚠ THE EGGSACK IS DROPPED FIRST, and it has to be. It is what makes {@code isAlreadyEstablished()} true, so
-     * leaving it on would send her straight back to FOUNDING_HANDOFF on the very next tick - and a queen dragging a
-     * sack down a fresh dig shaft was never the intent anyway. The sack lingers on the ground for its own 120s and her
-     * 180s regrowth cooldown starts on its own, so she raises a new one once the new chamber is hers.
-     * </p>
-     * <p>
-     * ⚠ The settlement timer is FORGOTTEN too. It banks out-of-combat time independently of the phase machine, so
-     * without this she would arrive at her new anchor with the clock already most of the way run and found early.
-     * </p>
+     * Puts a queen who has lost her hive back at the start of founding: a fresh weighted-Y anchor and a dig. Her
+     * eggsack is dropped first (it makes {@code isAlreadyEstablished()} true) and the settlement timer is forgotten, so
+     * she doesn't arrive with it already run down.
      */
     /**
-     * ⚠ PUBLIC FOR A SECOND CALLER: an empress taking a hive DISPLACES its queen, and a displaced ruler is in exactly
-     * the state this method exists for — she has a lifecycle but no longer a hive. Reusing it means the succession path
-     * inherits the build-free branch below for free rather than growing its own copy that would forget it.
+     * Public for a second caller: an empress taking a hive displaces its queen, who then needs exactly this, build-free
+     * branch included.
      */
     public void rearmAfterHiveLoss() {
         homelessTicks = 0;
@@ -2085,12 +1772,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             "Queen lifecycle: {} has no hive left - dropping her eggsack and re-entering LOCATION to dig a new one",
             queen.getUUID()
         );
-        // \u26a0\u26a0 BUILD-FREE + FOUND-WHERE-PLACED: RE-FOUND ON THE SPOT, DO NOT SEND HER TO DIG.
-        //
-        // The re-arm exists to rescue a queen orphaned by a migration - it drops her back into LOCATION so she picks
-        // an anchor and digs a fresh hive. In a mode with no carving that strands her permanently: LOCATION never
-        // completes, so she wanders with no hive and no way to make one. This is the same trap the daughter-slot
-        // clamp avoids, reached from the other direction.
+        // Build-free + found-where-placed: re-found on the spot. With no carving, LOCATION could never complete.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.queenFoundsWherePlaced() || foundsWhereStanding()) {
             queen.getOvipositorManager().abandonOvipositor();
             this.anchor = queen.blockPosition();
@@ -2146,17 +1828,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 QueenLifecyclePhase.DEVELOPING
             );
         } else {
-            // ⚠⚠ NO PHASE TAG = A PRE-LIFECYCLE SAVE. This is the ONLY place that can tell, and until now nothing
-            // acted on it: Queen.loadedWithoutLifecycleState was read twice by LegacyHiveRecovery and set to true
-            // NOWHERE, so the intended discriminator was dead and the UUID tables were doing all the work alone.
-            //
-            // ⭐ [stated] Sep 28: legacy means "the original avp mod" or "avp_alien 0.1.4 and prior"; 0.2.x is where
-            // new queens appeared. A 0.2.x queen ALWAYS writes this tag, so she can never be caught here - which is
-            // what makes wiring the flag safe rather than a change in who counts as legacy.
-            //
-            // ⚠ Left on DEVELOPING deliberately: the enum has no unset value, so the phase alone can never
-            // distinguish a legacy queen from a new one. THIS FLAG IS THE ONLY SIGNAL. Do not try to infer it from
-            // the phase later.
+            // No phase tag means a pre-lifecycle save (the original mod or avp_alien 0.1.4 and earlier); every 0.2.x
+            // queen writes
+            // it. This flag is the only signal, since the phase defaults to DEVELOPING either way.
             queen.markLoadedWithoutLifecycleState();
         }
 

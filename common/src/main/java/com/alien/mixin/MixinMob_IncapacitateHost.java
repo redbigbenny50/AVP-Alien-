@@ -38,15 +38,9 @@ public abstract class MixinMob_IncapacitateHost extends LivingEntity implements 
     }
 
     /**
-     * A carried host does not fight back - or do anything else - while it is the captor's recorded cargo.
-     * <p>
-     * capture() calls removeFreedom(), but that only disables a GOAP agent; a VANILLA mob has none, and its Brain/goal
-     * AI was never touched - so a carried piglin kept its full combat brain and could kill the drone hauling it.
-     * Cancelling serverAiStep suspends sensing, targeting, attacks and item use for exactly the ticks the carry
-     * bookkeeping covers - TRANSIENT by construction, unlike setNoAi(true), which persists in NBT and would leave a
-     * permanently brainless mob if any drop path (captor killed mid-haul) missed the restore. On drop its AI simply
-     * resumes; delivery then parks it under noAi as before. The outgoing-damage guard in MixinLivingEntity_Host
-     * backstops anything this cannot reach.
+     * A carried host does nothing while it is the captor's recorded cargo. removeFreedom() only stops a GOAP agent, so
+     * vanilla mob AI is suspended by cancelling serverAiStep. Transient, unlike setNoAi(true), so a missed restore
+     * can't leave a mob brainless; MixinLivingEntity_Host also blocks its outgoing damage.
      */
     @Inject(at = @At("HEAD"), method = "serverAiStep", cancellable = true)
     private void avp_alien$carriedHostsDoNotAct(CallbackInfo callbackInfo) {

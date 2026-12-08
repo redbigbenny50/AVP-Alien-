@@ -5,17 +5,9 @@ import com.just.ai.goap.condition.expression.Expressions;
 import com.just.ai.goap.goal.Goal;
 
 /**
- * Goal for the founding navigate-to-center behaviour (Option B).
- * <p>
- * {@link #BE_AT_CENTER} wants a founding queen to be standing at her hive center. It is only eligible while she is
- * founding and not already there, and — exactly like {@code IdleGoals.SATISFY_BOREDOM} — it stands down whenever she
- * has an attack target. That {@code HAS_ATTACK_TARGET == false} precondition is what lets her break off to defend or
- * chase an intruder; combat takes over, and once the target is gone this goal re-activates and pulls her home.
- * <p>
- * Patrolling/wandering within the claim is handled by the ordinary idle package; that behaviour stays active when she
- * is already at center (this goal's preconditions no longer hold), and the cheap cost on {@code GO_TO_CENTER}
- * re-asserts the pull the moment she drifts away. The net effect is "free to patrol and defend inside the claim, but
- * always gravitating back to center".
+ * Goal for a founding queen to stand at her hive centre. Only eligible while founding and away from the centre, and
+ * like {@code IdleGoals.SATISFY_BOREDOM} it stands down while she has an attack target, so she can defend and then
+ * return. Idle patrol still runs at the centre; the cheap {@code GO_TO_CENTER} cost pulls her back when she drifts.
  */
 public final class FoundingMoveGoals {
 

@@ -11,10 +11,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Client-side view of the synced head-attachment profiles, pre-baked from the JSON's model-pixel units into blocks so
- * the renderer never converts per frame. Replaced wholesale by {@code AlienClientPacketListener} whenever an
- * {@code S2CHeadAttachmentDataPayload} arrives (player load and datapack reload). Lookup is by entity type registry id,
- * so third-party host types resolve exactly like vanilla ones.
+ * Client copy of the synced head-attachment profiles, pre-converted from model pixels to blocks so the renderer never
+ * converts per frame. {@code AlienClientPacketListener} replaces it whole on each {@code S2CHeadAttachmentDataPayload}
+ * (player load and datapack reload). Keyed by entity type id.
  */
 public final class HeadAttachmentClientCache {
 
@@ -25,9 +24,8 @@ public final class HeadAttachmentClientCache {
     private HeadAttachmentClientCache() {}
 
     /**
-     * All values in blocks. Null offsets mean "use the renderer's default formula"; {@code referenceHeight} was already
-     * authored in blocks (it describes the host's hitbox, not the model) so it is carried through unconverted — null
-     * means "no per-individual scaling".
+     * All values in blocks. Null offsets mean "use the renderer's default formula". {@code referenceHeight} is already
+     * in blocks (host hitbox, not model) and is passed through as is; null means no per-individual scaling.
      */
     public record BakedHeadAttachment(
         Vec3 size,

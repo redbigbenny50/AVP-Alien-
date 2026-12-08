@@ -41,7 +41,7 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
     protected void addTags(HolderLookup.Provider wrapperLookup) {
         addArmors();
 
-        // [stated] Oct 23 - the resin and chitin signs in vanilla's sign item tags.
+        // The resin and chitin signs in vanilla's sign item tags.
         var signItems = getOrCreateTagBuilder(net.minecraft.tags.ItemTags.SIGNS);
         var hangingSignItems = getOrCreateTagBuilder(net.minecraft.tags.ItemTags.HANGING_SIGNS);
 
@@ -53,8 +53,7 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
 
         addCompatibilityTags();
 
-        // Dec 6 - [stated] "our manuals cant seem to go into the chiseled bookshelfs": a chiseled bookshelf only takes
-        // items in vanilla's bookshelf_books tag.
+        // A chiseled bookshelf only takes items in vanilla's bookshelf_books tag.
         getOrCreateTagBuilder(net.minecraft.tags.ItemTags.BOOKSHELF_BOOKS).add(AlienItems.FIELD_MANUAL.get());
 
         // Every strain's resin ball, so the field manual recipe accepts any variant.
@@ -66,13 +65,8 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
                 AlienItems.NETHER_RESIN_BALL.get()
             );
 
-        // Acid-resistant items
-        // Nov 4 - [stated] "any full resin block" cuts into Resin Facades: every avp_alien resin block whose collision
-        // is
-        // a full cube - resin, bricks, ribbed, smooth, bone, etched, stretched, tendril, spine, doorway, in every
-        // strain -
-        // read from the real blocks, so new full resin blocks join on their own. Not block-entity blocks (containers),
-        // not the facades themselves, not slabs, stairs, walls, veins, webs, vents or nodes (none are full cubes).
+        // Every avp_alien resin block with a full-cube collision cuts into Resin Facades, in every strain, read from
+        // the real blocks so new ones join on their own. Block entities, facades and partial blocks are excluded.
         var facadeSources = getOrCreateTagBuilder(com.alien.common.registry.init.block.AlienFacades.FACADE_SOURCES);
 
         for (var block : BuiltInRegistries.BLOCK) {
@@ -92,6 +86,7 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
                 facadeSources.add(block.asItem());
             }
         }
+        // Acid-immune items
 
         getOrCreateTagBuilder(AlienItemTags.ACID_IMMUNE)
             .addTag(AlienItemTags.CHITIN_ARMORS)
@@ -106,35 +101,16 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
                 AlienItems.PLATED_ABERRANT_CHITIN.get(),
                 AlienItems.PLATED_IRRADIATED_CHITIN.get()
             )
-            // ⭐⭐ AVP: PREDATOR'S VERITANIUM SET. Veritanium is Yautja alloy — the species hunts inside hives, so
-            // gear that dissolves on the floor of one defeats the entire fantasy. Reported from play: a predator's
-            // boots wore through in seconds standing in acid.
-            //
-            // ⚠⚠ ONLY THE BOOTS ARE ACTUALLY READ — AcidEntityDamageUtil checks the FEET slot and nothing else. The
-            // whole set is listed because chitin is, and because a chest- or head-slot check added later would
-            // otherwise silently miss these.
-            //
-            // ⭐ Membership here means TOTAL immunity, not resistance: the check returns before `damageFootwear` AND
-            // before any entity damage, so the boots lose no durability and the wearer takes no harm. That is the
-            // stated intent — [stated] "pred boots should not lose durability in acid".
-            //
-            // ⚠⚠ NAMED BY STRING, NEVER BY IMPORT. `PredatorItemTags`/`PredatorArmorItems` are modCompileOnly, so
-            // they are on the COMPILE classpath and not the RUNTIME one — and datagen runs on the runtime classpath.
-            // An import compiles perfectly and then throws NoClassDefFoundError the moment datagen touches it,
-            // killing THIS ENTIRE PROVIDER and every item tag the mod ships. See siblingEntityTag in
-            // AlienEntityTypeTagProvider for the full account; an `isLoaded()` guard is no better, because it is
-            // always false at datagen and the entries simply vanish.
-            //
-            // ⚠ addOptional: an id that does not resolve is DROPPED at load, never a validation failure — so this is
-            // harmless when avp_predator is absent.
+            // AVP: Predator's veritanium set is fully acid-immune; only the feet slot is read today. Named by string:
+            // those classes are modCompileOnly and datagen would throw NoClassDefFoundError (see siblingEntityTag in
+            // AlienEntityTypeTagProvider). addOptional drops unresolved ids, so this is harmless without avp_predator.
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_predator", "jungle_predator_helmet"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_predator", "jungle_predator_chestplate"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_predator", "jungle_predator_leggings"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_predator", "jungle_predator_boots"));
 
-        // VANILLA tag, not BLib's deprecated DECORATIVE_POT_SHERDS. Nothing in BLib 419 reads that constant any
-        // more, and `minecraft:decorated_pot_sherds` is the tag vanilla itself checks when crafting a decorated
-        // pot - so this both clears the deprecation and lets our sherds actually be used in one.
+        // Vanilla's decorated_pot_sherds tag, which is what decorated pot crafting checks; BLib's constant is
+        // deprecated.
         getOrCreateTagBuilder(ItemTags.DECORATED_POT_SHERDS)
             .add(
                 AlienItems.OVOID_POTTERY_SHERD.get(),
@@ -332,13 +308,8 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
             .addTag(AlienItemTags.NETHER_CHITIN_ARMOR)
             .addTag(AlienItemTags.NORMAL_CHITIN_ARMOR);
 
-        // BLibItemTags.FIRE_RESISTANT_ARMORS was deprecated for removal in BLib 0.3.0-alpha.419 and NOTHING in
-        // BLib reads it any more, so populating it did nothing. Removed rather than suppressed.
-        //
-        // ⚠ IF nether chitin armour is meant to grant fire resistance to the wearer, that behaviour has to live
-        // somewhere in avp_alien now - nothing in this repo implements it, and the tag it was relying on is
-        // dead. The armour items themselves are still fireproof via their item properties; it is the WEARER
-        // effect that has no owner.
+        // BLibItemTags.FIRE_RESISTANT_ARMORS is deprecated and unread, so it is no longer populated. The nether chitin
+        // armour items are still fireproof; nothing gives the wearer fire resistance.
 
         getOrCreateTagBuilder(AlienItemTags.PLATED_CHITIN_ARMORS)
             .addTag(AlienItemTags.PLATED_ABERRANT_CHITIN_ARMOR)

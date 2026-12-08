@@ -22,7 +22,7 @@ public class CrawlingManager implements NBTSerializable {
 
     private static final ResourceLocation CRAWLING_MOVEMENT_SPEED_MODIFIER = AlienResources.location("crawling_movement_speed");
 
-    /** Matches Xenomorph.SHOULDER_BREAK_RUN_FACTOR, so "running" means the same thing to both systems. */
+    /** Matches Xenomorph's shoulder-break run factor, so "running" means the same thing to both systems. */
     private static final double CHARGE_RUN_FACTOR = 1.15;
 
     private static final float BASE_CRAWL_SLOWDOWN = 0.1F;
@@ -35,10 +35,7 @@ public class CrawlingManager implements NBTSerializable {
 
     private final DataAccessor<Boolean> isCrawling;
 
-    /**
-     * Whether this entity type is permitted to crawl at all. Owned by the manager so callers (movement, animation,
-     * dismemberment-eligibility) can ask one source of truth instead of poking at entity-class instanceof checks.
-     */
+    /** Whether this entity type can crawl at all; the one place movement, animation and dismemberment ask. */
     private final boolean canCrawl;
 
     /** Allows a giant caste to keep its normal standing behavior but crawl after a leg is detached. */
@@ -78,24 +75,22 @@ public class CrawlingManager implements NBTSerializable {
     }
 
     /**
-     * Last crawl value this manager has OBSERVED, used for edge detection. Null until the first server tick so a
-     * freshly loaded entity that saved mid-crawl does not replay a drop clip on login - the first observation just
-     * records, only genuine flips fire.
+     * Last observed crawl value, for edge detection. Null until the first server tick so an entity loaded mid-crawl
+     * doesn't replay a drop clip.
      */
     private Boolean lastObservedCrawling;
 
     /** Game time until which the current posture transition blocks navigation and new attacks (0 = not blocking). */
     private long postureTransitionUntilTick;
 
-    /** True while a crawl ENTER/EXIT transition clip is playing - navigation is stopped and AttackType.canUse gates. */
+    /** True while a crawl enter/exit clip plays: navigation is stopped and AttackType.canUse refuses new attacks. */
     public boolean isPostureTransitioning() {
         return postureTransitionUntilTick > 0L && entity.level().getGameTime() < postureTransitionUntilTick;
     }
 
     /**
-     * Nov 9 - starts the crawl at once, for a climber that has just slipped off a wall into a crawl-height opening. The
-     * crawl box (not the standing one) is what its body becomes as it lets go; the ordinary tight-space check keeps it
-     * crawling from the next tick while the opening stays low. Does nothing for a caste that cannot crawl.
+     * Starts the crawl at once, for a climber slipping off a wall into a crawl-height opening. The normal tight-space
+     * check keeps it crawling while the opening stays low. Does nothing for a caste that can't crawl.
      */
     public void startCrawlForOpening() {
         if (!canCrawl || isCrawling.get()) {
@@ -106,7 +101,7 @@ public class CrawlingManager implements NBTSerializable {
         entity.refreshDimensions();
     }
 
-    /** Whether the crawl is FORCED by a detached leg - the collapse case; also read by the client animators. */
+    /** Whether the crawl is forced by a detached leg (the collapse case); also read by the client animators. */
     public boolean isLegForcedCrawl() {
         return canCrawlAfterLegLoss
             && entity instanceof Dismemberable dismemberable
@@ -114,9 +109,8 @@ public class CrawlingManager implements NBTSerializable {
     }
 
     /**
-     * Edge detection for the crawl transitions ([stated] blocking drop/rise clips; leg-loss collapse = same drop clip
-     * faster, so its block is HALVED to match the doubled playback). Runs after the state write each server tick;
-     * castes that don't implement the listener flip instantly, exactly as before.
+     * Fires crawl transitions on a real flip; a leg-loss collapse blocks for half as long to match its doubled
+     * playback. Runs after the state write each server tick. Castes without the listener flip instantly.
      */
     private void detectPostureFlip() {
         var nowCrawling = isCrawling();
@@ -189,35 +183,13 @@ public class CrawlingManager implements NBTSerializable {
 
         var path = navigation.getPath();
 
-        // THE ROUTE ITSELF ASKING TO CRAWL STILL WINS OUTRIGHT. This is the navigator saying the path it chose
-        // needs a crawl to be walkable at all - a real doorway it must fit through. Ducking THAT is correct and
-        // is not what the sustained test below is trying to prevent.
+        // The path asking for a crawl (a real low doorway on the route) always wins.
         var pathRequestsCrawl = entity instanceof PathNavigatorUser navigatorUser
             && navigatorUser.getPathNavigator().getPostureView().shouldCrawl();
 
-        // ⭐⭐⭐ SUSTAINED LOW CEILING, NOT A SINGLE LOW BLOCK. [stated] "it is supposed to only crawl if the
-        // entire hallways is short or it loses a leg. just going under a doorway shouldnt lock it."
-        //
-        // ⚠⚠ THIS USED TO BE AN OR-CHAIN across the current position, the previous path node and the next one,
-        // so ONE low block anywhere in that window dropped the whole body. Combined with isTightSpace scanning
-        // standingHeight - 1 of headroom, a PRAETORIAN (3.98 tall, so 3 blocks of scan) read almost every hive
-        // corridor and doorway as tight and crawled essentially all the time indoors - which in turn made its
-        // crawl attacks its ordinary combat mode instead of the exception they are meant to be.
-        //
-        // Now every sampled position must be low: the ceiling has to hold across the stretch it is standing in
-        // and moving through, which is the difference between a short hallway and an arch it passes under.
-        // ⭐⭐ CACHE THE GEOMETRIC PART ONLY. Three DIFFERENT positions are tested per tick - the entity's own
-        // block, the previous path node and the next - so a cache keyed on a single position would evict itself on
-        // every call and cost more than it saved. Keyed on all three together it holds while the mob stays put on the
-        // same path, which for a stationary or slow xenomorph is nearly always.
-        //
-        // ⚠ WHY IT IS WORTH CACHING: each isTightSpace walks the entity's full standing height plus four horizontal
-        // neighbours, so a 3.98-block caste paid roughly fifteen getBlockState calls EVERY TICK to re-answer an
-        // identical question. Bounded per entity rather than per pathfinding node, so never as severe as the terrain
-        // classifier was - but it scales with mob count and a hive has hundreds.
-        //
-        // ⚠⚠ ONLY THE BLOCK SCAN IS CACHED. Everything below still runs every tick, because it depends on live state
-        // - a lost leg, a charge in progress, the path asking for a crawl - and must not be frozen for ten ticks.
+        // Otherwise crawl only under a sustained low ceiling: the current block, previous and next path nodes must all
+        // be low, so a single low arch doesn't drop the body. Only the block scan is cached (keyed on all three
+        // positions); the live checks below (lost leg, charge, path request) run every tick.
         var previousNode = path != null && path.getNextNodeIndex() < path.getNodeCount()
             ? path.getPreviousNode()
             : null;
@@ -264,9 +236,8 @@ public class CrawlingManager implements NBTSerializable {
             && entity instanceof Dismemberable dismemberable
             && hasDetachedLegLimb(dismemberable);
 
-        // Nov 9 - never duck into the squeeze crawl while holding a wall or ceiling. Hanging just under a ceiling reads
-        // as a low space, and the crawl would shrink the box and swap the pose out from under the climb. The climbing
-        // route already proved the upright box fits there. Losing a leg still wins: it also ends the climb.
+        // Never squeeze-crawl while holding a wall or ceiling: hanging under a ceiling reads as low space and the crawl
+        // would swap the pose out from under the climb. Losing a leg still wins (it also ends the climb).
         var climbing = entity instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph xenomorph
             && xenomorph.isClimbingSurface();
 
@@ -299,9 +270,7 @@ public class CrawlingManager implements NBTSerializable {
             return false;
         }
 
-        // ⭐ THE CRUSHER IS BROADER THAN EVERYONE ELSE. [stated] "if any of its limbs except tail are shot off it can
-        // only crawl." Its bulk sits on all four quarters, so losing an arm topples it just as a leg does - whereas
-        // every other caste only collapses on a LEG. The tail is excluded because it carries nothing.
+        // The crusher collapses on any lost limb except the tail; every other caste only on a leg.
         var collapsesOnAnyLimb = entity instanceof Crusher;
 
         for (var definition : LimbDefinitionRegistry.getDefinitions(entity.getType())) {
@@ -376,26 +345,8 @@ public class CrawlingManager implements NBTSerializable {
     }
 
     /**
-     * Whether the space at {@code blockPos} is too low for this mob to stand in.
-     * <p>
-     * This used to test ONLY {@code blockPos.above()} - a single block, one up from the feet. That is head height for a
-     * player-sized mob and is correct for one, but a praetorian is 3.98 tall: the block one above its feet is its own
-     * TORSO space, which is empty in any corridor it can enter at all. So the test returned false, the mob never
-     * crawled, and a 4-block-tall caste simply stood at a 3-block doorway it was perfectly capable of crawling under.
-     * The taller the caste, the more of its body the check ignored.
-     * <p>
-     * Now it scans the whole column the mob needs to STAND in - feet to {@code ceil(height)} - and reports tight if
-     * anything blocks it. Crawling scales height to 40%, so a 3.98 caste drops to 1.99 and needs two blocks rather than
-     * four, which is what makes a low doorway passable.
-     */
-    /**
-     * Whether the low ceiling CONTINUES into the neighbouring tiles it could actually walk to.
-     * <p>
-     * Only OPEN neighbours are judged - a wall beside it says nothing about the ceiling, and counting walls as "not
-     * low" would stop it ever crawling in a proper 1-wide corridor, which is precisely where it should. If every side
-     * is walled (a nook barely its own size) there is nothing to corroborate with, so its own tile stands as the
-     * answer.
-     * </p>
+     * Whether the low ceiling continues into the open neighbouring tiles. Walls get no vote, so a 1-wide corridor still
+     * counts; if every side is walled, its own tile stands as the answer.
      */
     private boolean neighboursAreAlsoLow(BlockPos blockPos) {
         var level = entity.level();
@@ -418,6 +369,7 @@ public class CrawlingManager implements NBTSerializable {
         return true; // every open side was low too (or it is boxed in), so the ceiling genuinely holds
     }
 
+    /** Whether anything solid (not leaves) sits in the column above {@code blockPos} up to the standing height. */
     private boolean isTightSpace(BlockPos blockPos) {
         var level = entity.level();
         var standingHeight = Math.max(1, Mth.ceil(entity.getType().getDimensions().height()));
@@ -426,13 +378,8 @@ public class CrawlingManager implements NBTSerializable {
             var pos = blockPos.above(offset);
             var state = level.getBlockState(pos);
 
-            // !!! LEAVES ARE NOT A CEILING. [stated] "xenomorphs should not have to crawl or duck under leaves
-            // especially the big ones." A canopy answers entityCanStandOn, so every xenomorph tall enough to reach
-            // one was forced into a crawl for walking under a tree - and a 3.98 caste checks four blocks up, so the
-            // big ones were permanently ducking in any forest.
-            //
-            // * Paired with the collision mixin that lets them walk THROUGH leaves: without this they would stop
-            // colliding with the canopy and still crouch under it.
+            // Leaves are not a ceiling, so xenos don't duck under trees (a collision mixin also lets them walk
+            // through).
             if (state.is(net.minecraft.tags.BlockTags.LEAVES)) {
                 continue;
             }

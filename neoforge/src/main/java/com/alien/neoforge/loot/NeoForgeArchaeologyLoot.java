@@ -14,19 +14,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * avp_alien's additions to vanilla loot on NeoForge: the pottery sherds in suspicious gravel and sand, and (Oct 24) the
- * music disc fragments in ancient city and dungeon chests.
- * <p>
- * 🚨 Oct 24 - [stated] "potterysherds should be in suspicious sand and gravel." They are on Fabric: its
- * {@code LootTableModifier} adds them to the ocean ruins' archaeology tables through Fabric's loot event. That class is
- * Fabric-only, and NeoForge had nothing in its place - so on NeoForge the four sherds could never be found at all.
- * </p>
- * <p>
- * This is the same change, made the same way: each sherd is added as one more weight-1 entry in the table's pools, so
- * brushing finds it exactly as often as on Fabric - one entry among the table's own, never an extra item (brushing
- * keeps only the first item a roll gives, so an extra pool would have been wrong). Cold ocean ruins (suspicious
- * gravel): the ovoid and royalty sherds. Warm ocean ruins (suspicious sand): the parasite and vector sherds.
- * </p>
+ * avp_alien's additions to vanilla loot on NeoForge: pottery sherds in suspicious gravel and sand, and music disc
+ * fragments in ancient city and dungeon chests. Fabric's {@code LootTableModifier} is Fabric-only, so this mirrors it.
+ * Each sherd is one more weight-1 entry in the archaeology table's pool (brushing keeps only a roll's first item, so an
+ * extra pool would be wrong): cold ocean ruins get ovoid and royalty, warm ocean ruins get parasite and vector.
  */
 public final class NeoForgeArchaeologyLoot {
 
@@ -41,7 +32,7 @@ public final class NeoForgeArchaeologyLoot {
         if (key == null) {
             return;
         }
-        // Oct 24 - the music disc fragments in ancient city and dungeon chests: pools of their own (AlienVanillaLoot).
+        // Music disc fragments in ancient city and dungeon chests, as pools of their own (AlienVanillaLoot).
         var table = event.getTable();
         if (table != null && !table.isFrozen()) {
             for (var pool : com.alien.common.data.loot.AlienVanillaLoot.extraPools(key)) {

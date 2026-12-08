@@ -14,14 +14,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Nov 22 - crouch + right-click a BLOCK puts a carried egg down on it ({@link EggCarrying#putDownOn}).
- * <p>
- * A block click reaches the server whatever is (or is not) in the hand, and this is the very top of the server's
- * handling of it - ahead of the loader's right-click-block event, so no claim protection can refuse a carrier setting
- * down what is already in their arms. Nothing else about the click happens: no block is used and no item is placed.
- * <p>
- * The repeats of a held button are swallowed for the egg's short pause after a pickup, so picking one up while looking
- * past it at a block does not set it straight back down.
+ * Crouch + right-click a block puts a carried egg down on it ({@link EggCarrying#putDownOn}). Runs at the top of the
+ * server's handling, ahead of the loader's event, so claim protection can't refuse it; nothing else about the click
+ * happens. Held-button repeats are ignored during the short pause after a pickup.
  */
 @Mixin(ServerPlayerGameMode.class)
 public abstract class MixinServerPlayerGameMode_EggCarryingPlace {

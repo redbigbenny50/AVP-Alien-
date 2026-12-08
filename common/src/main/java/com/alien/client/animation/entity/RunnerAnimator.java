@@ -29,13 +29,9 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
     private boolean wasLunging;
 
     /**
-     * ⭐ THE JUMP DIAL - the same 3-tick floor every other converted caste uses.
-     * <p>
-     * A TIME floor, not a height one: the animator cannot know how far something INTENDS to fall, only how long it has
-     * been off the ground. Stepping UP a 1-block rise never reaches this code (maxUpStep is 1.5, so onGround stays
-     * true), but walking off a ledge or crossing stairs, slabs and resin ribs can flick it false for a tick or two.
-     * RAISE THIS if they look like they are hopping over every step.
-     * </p>
+     * Ticks airborne before the jump clip plays (the same 3 as other castes). A time floor, since the animator only
+     * knows how long it has been off the ground; stairs, slabs and resin ribs can drop onGround for a tick or two.
+     * Raise it if runners hop over every step.
      */
     private static final int AIRBORNE_TICKS_BEFORE_JUMP = 3;
 
@@ -47,8 +43,8 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
     private boolean jumpPlayed = false;
 
     /**
-     * Runner molt: {@code molt.enter} -> {@code molt.loop} -> emerge. Only the LOOP is overridden while the other
-     * castes still ship {@code molting}; ENTER-ORIENTED, so the clip runs backwards to emerge.
+     * Runner molt: {@code molt.enter}, {@code molt.loop}, then the enter clip reversed to emerge. Only the loop name is
+     * overridden.
      */
     private final CocoonAnimationStateTracker<Runner> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         runner -> RunnerAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
@@ -74,13 +70,12 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** Spring physics on the tail via the BLib pose system; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Runner> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.STANDARD);
-        // Nov 30 - procedural limbs, the drone's settings (hands and feet on walls and ceilings, and on the ground: it
-        // goes on all fours); weight 0 unless /avp
-        // plantedfeet is on.
+        // Procedural limbs with the quadruped profile (hands and feet on walls and ceilings, all fours on the ground);
+        // weight 0 unless /avp plantedfeet is on.
         XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.QUADRUPED);
     }
 
@@ -90,7 +85,7 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
         XenomorphPlantedLimbs.update(context(), animatable, XenomorphPlantedLimbs.Profile.QUADRUPED, posedByClip);
 
@@ -106,15 +101,9 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
     private void runPassiveAnimations(Runner runner) {
         var dispatcher = runner.getAnimationDispatcher();
 
-        // ⭐⭐ THE LUNGE IS A ONE-SHOT AND MUST BE DISPATCHED ONCE, NOT EVERY TICK.
-        //
-        // ⚠⚠ LUNGE is an AzCommand.replay() - re-dispatching RESTARTS it from frame 0. Sending it on every tick of
-        // the lunge state pinned the body to the opening frame for the whole leap, so the mob slid along in a
-        // FROZEN POSE. [stated] "it seems to start but it just glides without moving its limbs." It also RETURNS,
-        // so the gait below never ran either - which is why walk and idle looked missing entirely while run and
-        // crawl (reached in other states) were fine.
-        //
-        // ⚠ Same trap as the jump clips: edge-detect the flip, then let the clip own the track for its length.
+        // The lunge is a replay() one-shot: dispatch it once on the rising edge, since re-sending it every tick
+        // restarts
+        // it from frame 0 and freezes the pose.
         if (runner.isLunging.get()) {
             if (!wasLunging) {
                 dispatcher.lunge();
@@ -132,8 +121,7 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(runner, attackType);
 
-                // ⭐ PRONE ATTACKS - the server restricts a crawling caste to crawl AttackTypes, so reaching here
-                // with one means it IS prone. [stated] "the attacks they can do are only the crawl ones."
+                // Prone attacks: the server limits a crawling caste to crawl AttackTypes, so these mean it is prone.
                 if (attackType == Runner.CRAWL_BITE)
                     dispatcher.crawlBiteAttack();
                 else if (attackType == Runner.CRAWL_CLAW)
@@ -150,20 +138,16 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
             return;
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one, the climb owns the body track (crawl / crawl.idle, then land or
+        // crawl.rise on touchdown). Attacks and lunges above still win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(runner)) {
             return;
         }
 
-        // AIRBORNE, ahead of every gait. ⚠ NEW for this caste - its art now ships jump and land, so it behaves like
-        // the drone and warrior. Edge-detected: jump fires ONCE on the tick the floor is crossed and HOLDS, and land
-        // only plays if a jump actually played, so a one-tick stumble produces neither. Below the floor this falls
-        // THROUGH to the gait rather than returning, so a brief flicker never freezes the walk cycle.
-        // ⚠⚠ VERTICAL MOTION IS REQUIRED, NOT JUST !onGround. A mob whose ground contact FLICKERS while it walks
-        // (an uneven floor, resin ledges, a slab lip) would otherwise reach the airborne floor, dispatch the
-        // HOLD_ON_LAST_FRAME jump, and then be blocked from every gait clip below by the jumpPlayed guard - so it
-        // slides along with its pose frozen. Nothing genuinely airborne has zero vertical velocity.
+        // Airborne, ahead of every gait: jump fires once past the floor and holds, land plays only after a jump. Below
+        // the
+        // floor it falls through to the gait. Requires real vertical motion, not just !onGround, or flickering ground
+        // contact would hold the jump frame and freeze the gait.
         if (runner.onGround() || Math.abs(runner.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON) {
             if (jumpPlayed) {
                 dispatcher.land();
@@ -186,14 +170,9 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
         var isCrawling = runner.getCrawlingManager().isCrawling();
         Runnable animFunction;
 
-        // Crew gait, matching the drone's contract: a rostered digger (1) or placer (2) plays walkdig - diggers at
-        // the default 70%, placers at 50% so the two read differently side by side.
-        //
-        // While rostered this is the ONLY passive animation the runner plays, outranking swim, crawl, run and idle.
-        // The gait is a long cycle (2s at 0.7 speed = ~2.9s) and every switch to another animation restarts the
-        // track into its transition; carve work is start-stop by nature, so letting other states interleave would
-        // leave it stuck on its opening frames with the legs frozen. Real interruptions (lunge, attacks) return
-        // above this point, and the roster clears carveDigMode the moment the runner leaves the crew.
+        // Carve-crew gait, as on the drone: diggers (1) at 70%, placers (2) at 50%. While rostered this is the only
+        // passive clip, since switching restarts the long gait and start-stop carve work would freeze it. Lunges and
+        // attacks return above this; the roster clears carveDigMode when the runner leaves the crew.
         var carveDigMode = runner.carveDigMode.get();
         if (carveDigMode > 0) {
             animFunction = carveDigMode == 2 ? () -> dispatcher.walkDig(0.5F) : dispatcher::walkDig;
@@ -242,11 +221,8 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
 
         var animation = getAnimation(runner, animationName);
 
-        // ⚠⚠ A MISSING CLIP MUST NEVER NPE THE RENDER THREAD. getAnimation returns NULL for a clip the loader
-        // threw away - and GeckoLib discards an ENTIRE clip when one Molang expression fails to parse, so a
-        // single bad keyframe in the art turns this line into a client crash the moment that animation is
-        // selected. That is exactly what killed the game when a queen lost a leg: the forced crawl asked for
-        // crawl.attack.*, which had been discarded, and this dereferenced null.
+        // A missing clip must never NPE the render thread: getAnimation returns null for a clip the loader discarded
+        // (one bad Molang expression drops the whole clip).
         if (animation == null) {
             return 1.0f;
         }

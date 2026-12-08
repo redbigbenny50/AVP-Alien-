@@ -14,47 +14,24 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Times EVERY entity and block-entity tick on the server, from every mod, grouped by namespace.
- * <p>
- * [stated] "i have all the avp modules installed. so i want to know what else could be causing the issue ... i want to
- * see what else might be interacting with our mods and causing any slowdown".
- * </p>
- * <p>
- * !!! WHY THIS EXISTS SEPARATELY FROM DiagProfiler. That one times avp_alien's OWN sections, so every report it
- * produces ends the same way: "avp_alien accounted for 1.73% - the cause is outside avp_alien". True, and useless,
- * because it cannot say what the other 98% was. This measures the two paths that every ticking thing in the game passes
- * through, so the answer comes back as a league table of MODS.
- * </p>
- * <p>
- * ⚠⚠ THIS IS A HOT PATH AND THE COST IS REAL. Two nanoTime calls per entity per tick while a capture is running.
- * {@link #isCapturing()} is a single volatile read and returns false the rest of the time, so an idle server pays
- * essentially nothing - but a RUNNING capture measurably costs TPS itself. The numbers are for finding a 40% offender,
- * not for fine tuning; that is still spark's job.
- * </p>
- * <p>
- * ⚠ Timings are per TICK CALL, not wall-clock ownership. A mod whose work happens on a scheduled task, a network
- * handler or a chunk-load callback will under-report here. Absence of evidence is not evidence of innocence.
- * </p>
+ * Times every entity and block-entity tick on the server, from every mod, grouped by namespace - unlike DiagProfiler,
+ * which only times avp_alien's own sections. Costs two nanoTime calls per tick while capturing ({@link #isCapturing()}
+ * is a single volatile read otherwise), so it finds big offenders, not fine detail. Work done outside tick calls
+ * (scheduled tasks, network handlers, chunk loads) is under-reported.
  */
 public final class WideDiagProfiler {
 
-    /** ⚠ Volatile: read from the server thread on every tick, written by a command. */
+    /** Volatile: read from the server thread every tick, written by a command. */
     private static volatile boolean capturing;
 
     private static volatile long startedAtNanos;
 
-    /** ⚠ Concurrent - entity work can be driven off-thread under C2ME and friends. */
+    /** Concurrent - entity work can run off-thread under C2ME and similar mods. */
     private static final Map<String, Bucket> ENTITIES = new ConcurrentHashMap<>();
 
     private static final Map<String, Bucket> BLOCK_ENTITIES = new ConcurrentHashMap<>();
 
-    /**
-     * One measured group - a namespace, or a single type within one.
-     * <p>
-     * Atomics rather than a synchronized block: contention here would be self-defeating on the very path being
-     * measured.
-     * </p>
-     */
+    /** One measured group - a namespace, or a single type within one. Atomics, to avoid contention on the hot path. */
     private static final class Bucket {
 
         private final AtomicLong totalNanos = new AtomicLong();
@@ -73,13 +50,8 @@ public final class WideDiagProfiler {
     private WideDiagProfiler() {}
 
     /**
-     * Where a tick's start time is parked between the HEAD and TAIL handlers.
-     * <p>
-     * ⚠ THREAD-LOCAL, NOT A FIELD ON THE MIXIN. Entity ticking can be driven off the main thread by chunk-system mods
-     * such as C2ME, and a shared field would then have two threads writing one slot and both reporting nonsense. It
-     * also makes nesting harmless: an inner tick overwrites the slot, so the outer one records a short reading rather
-     * than a corrupt one.
-     * </p>
+     * Where a tick's start time is parked between the HEAD and TAIL handlers. Thread-local, since chunk-system mods
+     * like C2ME can tick entities off the main thread; nesting just gives the outer tick a short reading.
      */
     private static final ThreadLocal<long[]> TICK_START = ThreadLocal.withInitial(() -> new long[1]);
 
@@ -132,8 +104,7 @@ public final class WideDiagProfiler {
             return;
         }
 
-        // Two keys per sample: the namespace (the headline) and the full id (the detail under it). Cheap, and it
-        // means the report can answer both "which MOD" and "which THING" without a second capture.
+        // Two keys per sample: the namespace (the headline) and the full id (the detail), so one capture answers both.
         into.computeIfAbsent(id.getNamespace(), key -> new Bucket()).record(nanos);
         into.computeIfAbsent(id.getNamespace() + ":" + id.getPath(), key -> new Bucket()).record(nanos);
     }
@@ -226,11 +197,8 @@ public final class WideDiagProfiler {
     }
 
     /**
-     * Raw counts, because sheer quantity is as common a cause as expensive logic.
-     * <p>
-     * A thousand dropped items ticking cheaply outweighs a handful of expensive mobs, and the timing tables alone make
-     * that look like "minecraft is slow" rather than "something is spilling items".
-     * </p>
+     * Raw counts, because sheer quantity is as common a cause as expensive logic (a thousand dropped items can outweigh
+     * a handful of expensive mobs).
      */
     private static void appendCounts(StringBuilder out, MinecraftServer server) {
         var counts = new java.util.HashMap<String, Integer>();

@@ -9,54 +9,23 @@ import net.minecraft.server.level.ServerLevel;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Elects which of a lineage's hives becomes the empress SEAT, deterministically and <b>without loading anything</b>.
+ * Elects which of a lineage's hives becomes the empress seat, deterministically and without loading anything.
  * <p>
- * This used to rank live {@link Queen} entities drawn from {@code loadedMembersByType}, which quietly made the player's
- * standing position decide the succession: hives sit hundreds of blocks apart, so typically zero or one candidate was
- * ever loaded at once. With one loaded there was no contest to hold, and with none loaded no empress could
- * <em>ever</em> emerge no matter how large the empire grew. Queens are also deliberately never virtualized into
- * reserves (see {@code HiveIdentityReserveUnloadHandler} - a founder queen carries the lineage and rides an ovipositor
- * that would be orphaned), so an unloaded queen is unreachable NBT rather than an object we could rank.
- * <p>
- * So the election ranks LOCATIONS on persisted state, and the body is reconciled later - the same
- * decide-abstractly-then-catch-up contract {@link com.alien.common.gameplay.hive.growth.CatchUpEngine} already uses for
- * biomass and claims. A location is a candidate when it is alive, has a seated queen ({@code founderId != null} - the
- * same "not queenless" test the growth and economy tasks already trust for unloaded hives), and clears
- * {@code config.empressCandidateMinMembers()}.
- * <p>
- * Comparators, in the design's stated priority (claims, then members, then age):
- * <ol>
- * <li>Most claimed chunks wins.</li>
- * <li>If tied, the larger hive wins ({@link CastePopulation#totalTrackedPopulation}, which counts loaded members
- * <em>plus</em> reserves - and since fungible members virtualize into reserves on unload, it reads about the same
- * whether the hive is loaded or not, which is what makes comparing across load states fair at all).</li>
- * <li>If tied, the older hive wins. This replaces the old "older queen wins" step, which needed her {@code tickCount}
- * and so needed her loaded; seat age was already the next tiebreak and is the honest proxy.</li>
- * <li>Then the lineage founder's own seat wins, then location-id lex - a last-resort total order so the result is
- * stable across restarts and identical on every server that evaluates it.</li>
- * </ol>
+ * Ranks locations on persisted state (unloaded queens are never virtualized, so they can't be ranked) and reconciles
+ * the body later, like {@link com.alien.common.gameplay.hive.growth.CatchUpEngine}. Candidates are alive, have a seated
+ * queen ({@code founderId != null}) and meet {@code config.empressCandidateMinMembers()}. Ranked by most claims, then
+ * {@link CastePopulation#totalTrackedPopulation}, then hive age, then the lineage founder's seat, then location id.
  */
 public final class EmpressCandidatePicker {
 
     private EmpressCandidatePicker() {}
 
     /**
-     * The best seat for an empress, or {@code null} if this lineage has no hive with a seated queen. Reads only
-     * persisted location state - safe to call when nothing in the lineage is loaded.
-     */
-    /**
      * Seats that were crowned and then surrendered the crown on load, mapped to the tick they may be tried again.
      * <p>
-     * WHY THIS EXISTS. Election and materialization did not agree on what "eligible" means. {@link #pickSeat} runs on
-     * PERSISTED data and can only see {@code founderId != null}; {@link #resolveSeatedQueen} runs on the loaded entity
-     * and additionally demands she be alive, founded (has an ovipositor), and neither contained nor inhibited. A seat
-     * failing only the second set was re-elected forever: elect, load, surrender, elect again on the very next scan -
-     * once every 5 seconds in Razorem's log, 80 times in 7 minutes, each cycle also firing "empress influence gained -
-     * expanding and resuming construction" and the matching contraction. That churn, not the logging, is the lag.
-     * <p>
-     * The gap cannot be closed at election time: whether she is inhibited or holds an ovipositor lives on the entity,
-     * and the seat hive is by design NOT loaded when the vote happens. So a failed seat is benched instead. Transient
-     * on purpose - a restart is a fine moment to reconsider.
+     * Election sees only persisted data, but {@link #resolveSeatedQueen} also needs her alive, founded and not
+     * contained or inhibited, which only the loaded entity knows. A seat failing only that would be re-elected every
+     * scan, flipping empress influence on and off. Not saved: a restart is a fine moment to reconsider.
      */
     private static final java.util.Map<com.alien.common.gameplay.hive.id.HiveLocationId, Long> SEAT_RETRY_AT =
         new java.util.HashMap<>();
@@ -74,6 +43,10 @@ public final class EmpressCandidatePicker {
         SEAT_RETRY_AT.remove(seatId);
     }
 
+    /**
+     * The best seat for an empress, or {@code null} if this lineage has no eligible hive with a seated queen. Reads
+     * only persisted location state, plus the queen herself when she happens to be loaded.
+     */
     public static @Nullable HiveLocation pickSeat(
         LineageFactionData lineage,
         net.minecraft.server.MinecraftServer server,
@@ -84,30 +57,25 @@ public final class EmpressCandidatePicker {
 
         for (var location : lineage.locationsById().values()) {
             if (!location.isAlive() || location.isExiled()) {
-                // An exiled remnant is alive but written off - it can never seat the next empress.
+                // An exiled remnant is alive but written off; it can never seat the next empress.
                 continue;
             }
             var retryAt = SEAT_RETRY_AT.get(location.id());
             if (retryAt != null) {
                 if (currentTick < retryAt) {
-                    continue; // benched after surrendering the crown - see SEAT_RETRY_AT
+                    continue; // benched after surrendering the crown; see SEAT_RETRY_AT
                 }
                 SEAT_RETRY_AT.remove(location.id());
             }
             if (location.founderId() == null) {
-                // Null founder == queenless, which is what QueenInhibitionService sets when a queen is inhibited and
-                // what the growth/economy tasks already read. A hive with no seated queen has nobody to crown.
+                // Null founder means queenless (set when a queen is inhibited or dies). No seated queen, nobody to
+                // crown.
                 continue;
             }
 
-            // ASK HER DIRECTLY WHEN SHE IS LOADED. founderId is only cleared by inhibition and by death, so a
-            // queen who is merely CONTAINED (four chains) or not yet founded keeps her founder link and sails
-            // through every persisted test - then fails resolveSeatedQueen the instant the seat materializes.
-            // That mismatch is what looped: elect, surrender, elect again on the next scan, five seconds apart,
-            // each round granting and revoking empress influence (expand, resume construction, contract).
-            //
-            // When the entity is resolvable we can run the REAL test here and simply never elect her. When she is
-            // not loaded we cannot know, and the bench above catches that case after the fact.
+            // Ask her directly when she is loaded: a contained or unfounded queen keeps her founder link and passes
+            // every persisted test, then fails resolveSeatedQueen on load. When she isn't loaded, the bench catches
+            // that case afterwards.
             var seatLevel = server.getLevel(location.dimension());
             if (
                 seatLevel != null
@@ -117,10 +85,10 @@ public final class EmpressCandidatePicker {
                 continue;
             }
 
-            // Computed once and reused: it is both the eligibility floor AND the second comparator.
+            // Computed once: it is both the eligibility floor and the second comparator.
             var members = CastePopulation.totalTrackedPopulation(location);
             if (members < config.empressCandidateMinMembers()) {
-                // Eligibility floor. Defaults to 0 (off) - the design gate is hive COUNT, not population.
+                // Eligibility floor; defaults to 0 (off).
                 continue;
             }
 
@@ -140,11 +108,9 @@ public final class EmpressCandidatePicker {
     }
 
     /**
-     * The living, eligible queen physically seated at {@code location}, or {@code null}.
-     * <p>
-     * Called when an elected seat finally loads, to find the body the election already committed to. The eligibility
-     * re-check matters: election happens abstractly and possibly a long time earlier, so she may have been captured or
-     * inhibited in the meantime. Returning null there tells the caller to release the seat and re-elect.
+     * The living, eligible queen seated at {@code location}, or {@code null}. Called when an elected seat loads; she
+     * may have been captured or inhibited since the election, and null tells the caller to release the seat and
+     * re-elect.
      */
     public static @Nullable Queen resolveSeatedQueen(ServerLevel serverLevel, HiveLocation location) {
         var founderId = location.founderId();
@@ -157,8 +123,7 @@ public final class EmpressCandidatePicker {
             return null;
         }
         if (!queen.hasOvipositor()) {
-            // Only a founded queen may be crowned - the empress pipeline assumes she already holds a hive and never
-            // founds one, so a pre-founding queen would be stranded.
+            // Only a founded queen may be crowned: the empress pipeline never founds a hive.
             return null;
         }
         if (com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.isCaptive(queen)) {
@@ -199,7 +164,7 @@ public final class EmpressCandidatePicker {
             }
         }
 
-        // 5. Location-id lex - lex-greater wins, so the order is total and stable across restarts.
+        // 5. Location-id lex: lex-greater wins, so the order is total and stable across restarts.
         return a.location().id().value().toString().compareTo(b.location().id().value().toString());
     }
 

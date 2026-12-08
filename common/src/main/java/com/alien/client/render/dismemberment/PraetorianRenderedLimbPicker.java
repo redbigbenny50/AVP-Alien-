@@ -77,9 +77,8 @@ public final class PraetorianRenderedLimbPicker implements LimbHitPredictionProv
     }
 
     /**
-     * Returns the exact cube pose captured from this client's most recent Praetorian render. This is also what F3+B
-     * must draw; using the server approximation there would make the diagnostic itself appear to lag behind a tail
-     * animation.
+     * Returns the exact cube pose captured from this client's latest Praetorian render. F3+B draws this too, so the
+     * debug view doesn't lag behind a tail animation as the server approximation would.
      */
     public static List<LimbHitboxVolume> renderedVolumes(int entityId) {
         var sample = SAMPLES.get(entityId);

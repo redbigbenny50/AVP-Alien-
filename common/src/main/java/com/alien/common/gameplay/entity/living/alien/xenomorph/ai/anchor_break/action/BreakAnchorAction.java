@@ -11,12 +11,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * A royal defender tears a capture anchor out of its hive.
- * <p>
- * The defender walks to the anchor and then works on it for a short while rather than deleting it on contact - a
- * capture setup the player invested in should take a visible moment to come apart, and the delay gives them a chance to
- * intervene. Breaking the block fires {@code AnchorBlockEntity.setRemoved}, which releases whatever it was holding, so
- * a chained queen is freed as a consequence of the demolition rather than by special-casing her here.
+ * A royal defender tears a capture anchor out of its hive. It works on the anchor for a while rather than deleting it
+ * on contact, giving the player time to intervene. Breaking the block releases whatever it held via
+ * {@code AnchorBlockEntity.setRemoved}.
  */
 public final class BreakAnchorAction {
 
@@ -25,13 +22,13 @@ public final class BreakAnchorAction {
     /** The anchor this defender committed to, so it doesn't re-pick a different one mid-approach. */
     private static final StateKey<BlockPos> KEY_TARGET_ANCHOR = StateKey.sensed("anchor_break_target");
 
-    /** Tick the defender started working on the anchor; used to time the teardown. */
+    /** Tick the defender started working on the anchor, to time the teardown. */
     private static final StateKey<Integer> KEY_WORK_START_TICK = StateKey.sensed("anchor_break_started");
 
-    /** How long a defender hammers on an anchor before it gives way. */
+    /** How long a defender hammers on an anchor before it gives way (ticks). */
     private static final int BREAK_DURATION_TICKS = 40;
 
-    /** A defender working a CHAINED anchor strikes the chain once per this many ticks. */
+    /** A defender working a chained anchor strikes the chain once per this many ticks. */
     private static final int CHAIN_STRIKE_INTERVAL_TICKS = 20;
 
     /** Close enough to be hitting it. */
@@ -50,18 +47,15 @@ public final class BreakAnchorAction {
             blackboard.set(KEY_TARGET_ANCHOR, target);
         }
 
-        // Someone else got it, or it was mined out from under us - stop and let the sensor pick a fresh one.
+        // Someone else got it, or it was mined out: stop and let the sensor pick a fresh one.
         if (!(xenomorph.level().getBlockState(target).getBlock() instanceof AnchorBlock)) {
             blackboard.set(KEY_TARGET_ANCHOR, null);
             return Action.Signal.CONTINUE;
         }
 
         if (xenomorph.blockPosition().distSqr(target) <= BREAK_RANGE_SQUARED) {
-            // \u2b50 Oct 3 - AN ANCHOR WITH A CHAIN ON IT IS A RESCUE, NOT A DEMOLITION. [stated] "the rescueers would
-            // be
-            // trying to break the chain not the anchors". The defender strikes the chain about once a second (the same
-            // roll a kin rescuer makes) and leaves the block standing. Once it is empty the ordinary teardown below
-            // applies to it like any other anchor planted in the hive's territory.
+            // An anchor with a chain on it is a rescue: the defender strikes the chain about once a second (like a kin
+            // rescuer) and leaves the block. Once empty, the normal teardown below applies.
             if (
                 xenomorph.level()
                     .getBlockEntity(target) instanceof com.alien.common.gameplay.block.entity.capture.anchor.AnchorBlockEntity anchor
@@ -87,20 +81,20 @@ public final class BreakAnchorAction {
                 xenomorph.getLookControl().setLookAt(Vec3.atCenterOf(target));
                 return Action.Signal.CONTINUE;
             }
-            // Down it comes. Dropping the item keeps the anchor recoverable rather than simply deleted.
+            // Drop the item so the anchor is recoverable.
             xenomorph.level().destroyBlock(target, true, xenomorph);
             blackboard.set(KEY_TARGET_ANCHOR, null);
             blackboard.set(KEY_WORK_START_TICK, -1);
             return Action.Signal.CONTINUE;
         }
 
-        // ⚠ target is reassigned above, so it cannot be captured by a lambda directly.
+        // target is reassigned above, so copy it for the lambda.
         var anchorTarget = target;
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/BreakAnchorAction",
             () -> NeoMoveToPosAction.perform(
                 context,
-                // Oct 2 - an anchor across the hive is reached through the ducts when that is shorter.
+                // An anchor across the hive is reached through the ducts when that is shorter.
                 com.alien.common.gameplay.hive.vent.DuctRouting.stepToward(xenomorph, Vec3.atBottomCenterOf(anchorTarget)),
                 0.5
             )
@@ -108,7 +102,7 @@ public final class BreakAnchorAction {
         return switch (result) {
             case MOVING, FINISHED -> Action.Signal.CONTINUE;
             default -> {
-                // Unreachable from here - forget it so the sensor can offer a different anchor next time.
+                // Unreachable: forget it so the sensor can offer a different anchor.
                 blackboard.set(KEY_TARGET_ANCHOR, null);
                 blackboard.set(KEY_WORK_START_TICK, -1);
                 yield Action.Signal.ABORT;

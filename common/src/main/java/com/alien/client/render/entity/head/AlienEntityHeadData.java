@@ -20,7 +20,7 @@ public class AlienEntityHeadData {
 
     public static final EntityHeadData HORSE = adjust(vec3(6, 5, 7), vec3(-3, 28, -11), vec3(0, 22, -9));
 
-    // Note: Llama pivot z is adjusted manually for better yaw alignments.
+    // Llama pivot z is adjusted by hand for better yaw alignment.
     public static final EntityHeadData LLAMA = adjust(vec3(4, 4, 9), vec3(-2, 27, -16), vec3(0, 17, -6 - 5));
 
     public static final EntityHeadData PANDA = adjust(vec3(13, 10, 9), vec3(-6.5, 7.5, -21), vec3(0, 12.5, -17));
@@ -31,10 +31,10 @@ public class AlienEntityHeadData {
 
     public static final EntityHeadData PLAYER = adjust(vec3(8, 8, 8), vec3(-4, 24, -4), vec3(0, 24, 0));
 
-    // Note: Polar Bear pivot z is adjusted manually for better yaw alignments.
+    // Polar bear pivot z is adjusted by hand for better yaw alignment.
     public static final EntityHeadData POLAR_BEAR = adjust(vec3(7, 7, 7), vec3(-3.5, 10, -19), vec3(0, 14, -16 - 3));
 
-    // Note: Ravager pivot z is adjusted manually for better yaw alignments.
+    // Ravager pivot z is adjusted by hand for better yaw alignment.
     public static final EntityHeadData RAVAGER = adjust(vec3(16, 20, 16), vec3(-8, 14, -24), vec3(0, 14, -10 - 2.5));
 
     public static final EntityHeadData SHEEP = adjust(vec3(6, 6, 8), vec3(-3, 16, -14), vec3(0, 18, -8));

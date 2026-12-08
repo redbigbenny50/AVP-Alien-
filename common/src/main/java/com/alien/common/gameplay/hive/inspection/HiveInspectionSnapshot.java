@@ -25,14 +25,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 
 /**
- * Server-side builder for the hive inspection panel's data feed. Produces a {@link CompoundTag} per kind of selected
- * faction so the wire format is one shape (a tag) regardless of whether the user clicked a location, lineage, or
- * variant row in the FactionBrowser. The {@code /hive inspect_location} command and the
- * {@code S2CHiveInspectionPayload} both pull from these builders, so anything the text command surfaces is also
- * available in the panel and the two can't drift apart.
- * <p>
- * Schema keys are declared as constants so the client-side reader can pull fields by name; nested lists (per-caste
- * counts, claimed chunks, owned locations) use {@link ListTag} of compounds, each with the same shape.
+ * Server-side builder for the hive inspection panel. Produces one {@link CompoundTag} per selected faction kind
+ * (location, lineage or variant). The {@code /hive inspect_location} command and {@code S2CHiveInspectionPayload} both
+ * use these builders, so they can't drift apart. Nested lists use {@link ListTag} of same-shaped compounds.
  */
 public final class HiveInspectionSnapshot {
 
@@ -263,7 +258,7 @@ public final class HiveInspectionSnapshot {
 
     private HiveInspectionSnapshot() {}
 
-    /** Build a snapshot for a single hive location. Mirrors what {@code /hive inspect_location} prints. */
+    /** Snapshot for one hive location; mirrors what {@code /hive inspect_location} prints. */
     public static CompoundTag buildLocation(HiveLocation location, @Nullable MinecraftServer server) {
         var tag = new CompoundTag();
         var config = HiveLocationRegistry.INSTANCE.config();
@@ -377,7 +372,7 @@ public final class HiveInspectionSnapshot {
         return tag;
     }
 
-    /** Build a snapshot for a lineage faction. Renders an aggregate over its owned locations. */
+    /** Snapshot for a lineage faction, aggregated over its owned locations. */
     public static CompoundTag buildLineage(Faction<LineageFactionData> faction, @Nullable MinecraftServer server) {
         var tag = new CompoundTag();
         var data = faction.data();
@@ -551,7 +546,7 @@ public final class HiveInspectionSnapshot {
         return Math.max(0L, cooldownTicks - location.ageInTicks());
     }
 
-    /** Build a snapshot for a variant faction. Lists owned lineages plus aggregates across them. */
+    /** Snapshot for a variant faction: its owned lineages plus aggregates across them. */
     public static CompoundTag buildVariant(Faction<VariantFactionData> faction, @Nullable MinecraftServer server) {
         var tag = new CompoundTag();
         var data = faction.data();
@@ -587,7 +582,7 @@ public final class HiveInspectionSnapshot {
         long aggLocations = 0L;
         var lineagesList = new ListTag();
 
-        // Walk every registered faction and collect lineages whose parent variant is this one.
+        // Collect lineages whose parent variant is this one.
         for (var id : Alien.MOD.factions().getAllIds()) {
             var f = Alien.MOD.factions().get(id);
             if (f == null || !(f.data() instanceof LineageFactionData lineage)) {

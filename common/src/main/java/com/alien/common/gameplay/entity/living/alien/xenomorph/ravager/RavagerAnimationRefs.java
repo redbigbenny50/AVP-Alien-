@@ -24,24 +24,21 @@ public class RavagerAnimationRefs {
 
     public static final int CRAWL_UP_TICKS = 10;
 
-    /** ⚠ MIRRORED PAIR. */
+    /** Mirrored pair. */
     public static final String CRAWL_ATTACK_LEFT_ANIMATION_NAME = "crawl.attack.left";
 
     public static final String CRAWL_ATTACK_RIGHT_ANIMATION_NAME = "crawl.attack.right";
 
     public static final String CRAWL_BITE_ANIMATION_NAME = "crawl.attack.bite";
 
-    /** ⚠ MIRRORED PAIR - the side is chosen at dispatch by MirroredAttackSide, never baked into a caller. */
+    /** Mirrored pair: the side is chosen at dispatch by MirroredAttackSide. */
     public static final String ATTACK_CLAW_LEFT_ANIMATION_NAME = "attack.claw.left";
 
     public static final String ATTACK_CLAW_RIGHT_ANIMATION_NAME = "attack.claw.right";
 
     /**
-     * ⚠⚠ THE BOTH-ARMS SWIPE. [stated] "if one arm is missing it will still play at 50% damage and wont play at all
-     * with no arms." NOT mirrored - it is one authored clip using both arms.
-     * <p>
-     * ⚠ HIS NAME FOR IT WAS `attack.claw.both`; THE EXPORT CALLS IT `attack.claw.double`. The art wins.
-     * </p>
+     * The both-arms swipe: one clip, not mirrored. With one arm missing it plays at 50% damage; with none it doesn't
+     * play.
      */
     public static final String ATTACK_CLAW_DOUBLE_ANIMATION_NAME = "attack.claw.double";
 
@@ -49,20 +46,17 @@ public class RavagerAnimationRefs {
 
     public static final String ATTACK_TAIL_ANIMATION_NAME = "attack.tail";
 
-    /** ⚠ ONE clip, not a mirrored pair - "claws" plural, both at once. */
+    /** One clip, not a mirrored pair: both claws at once. */
     public static final String SWIM_ATTACK_ANIMATION_NAME = "swim.attack.claws";
 
     public static final String JUMP_ANIMATION_NAME = "jump";
 
     public static final String LAND_ANIMATION_NAME = "land";
 
-    /**
-     * ⚠⚠ THE LOOP IS `molt.loop`, NOT `molting`. RavagerAnimator passed the LITERAL "molting" - a clip this art has
-     * never contained - so the loop half of every warrior→ravager molt was bind-posing SILENTLY.
-     */
+    /** The molt loop is {@code molt.loop}; this art has no {@code molting} clip. */
     public static final String MOLT_LOOP_ANIMATION_NAME = "molt.loop";
 
-    /** Emerge-oriented: the ravager is a molt DESTINATION only, so there is no enter clip and none is needed. */
+    /** Emerge-oriented: the ravager is only a molt destination, so there is no enter clip. */
     public static final String MOLT_EMERGE_ANIMATION_NAME = "molt.emerge";
 
     public static final String SPECIAL_ATTACK_WARMUP_ANIMATION_NAME = "special.attack.warmup";

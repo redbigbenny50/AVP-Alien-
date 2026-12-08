@@ -6,8 +6,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.UUID;
 
 /**
- * The recorded cause of a hive location's removal. Used to gate downstream effects (advancement firing, biomass
- * refunds) — see HIVE_REDESIGN_03_LOCATIONS § 10.
+ * The recorded cause of a hive location's removal, used to gate downstream effects (advancements, biomass refunds).
  */
 public sealed interface HiveLocationRemovalReason {
 

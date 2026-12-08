@@ -14,31 +14,10 @@ import net.minecraft.server.level.ServerLevel;
 import java.util.ArrayList;
 
 /**
- * Royal-replacement "firewall" fund tracker. Runs on the slow-scan cadence (5 min, same call site as
- * {@link QueenlessMaturationTask}) from {@link com.alien.common.gameplay.hive.faction.LineageInvariantTask}.
- * <p>
- * Only evaluates locations whose fund is currently spent ({@code !location.firewallFundAvailable()}) — a location that
- * has never lost a queen through {@link QueenlessMaturationTask}, or whose fund already refilled, needs no tracking.
- * For each such location, checks all four stability conditions per {@code AVP_Queen_Lifecycle_Design.md} § 6:
- * <ol>
- * <li>Has eggs — a live, loaded queen with an active ovipositor.</li>
- * <li>Jelly reserves — {@link HiveLocation#royalJelly()} at or above {@code config.firewallJellyFloor()}.</li>
- * <li>Positive biomass income rate — sampled each scan against the previous sample
- * ({@link HiveLocation#firewallBiomassSampleTick()} / {@link HiveLocation#firewallBiomassSampleValue()}), not just a
- * positive balance. A hive coasting on a fat reserve while actively being drained reads as unstable here,
- * correctly.</li>
- * <li>Room to grow — current tracked population below {@code populationPerChunk * claimedChunks().size()}.</li>
- * </ol>
- * <p>
- * When all four hold, {@link HiveLocation#firewallStableAccruedTicks()} accrues by the elapsed time since the last
- * sample. When any fail, accrual <b>pauses</b> (holds its progress, does not reset) — sustained pressure denies refill
- * without erasing prior progress the moment stability briefly returns. Reaching {@code config.firewallCooldownTicks()}
- * refills the fund and clears the sample state for the next spend cycle.
- * <p>
- * A location whose fund stays spent simply remains unable to crown a new queen (see
- * {@code QueenlessMaturationTask#advanceLocation}) — no separate "permanently dead" state is introduced here; a denied
- * location eventually dies through the existing {@link LocationDormancyTask} population/no-contact rules as its economy
- * withers on its own.
+ * Refills a location's spent royal-replacement firewall fund. Runs on the slow scan from
+ * {@link com.alien.common.gameplay.hive.faction.LineageInvariantTask}. Accrues stable time only while the hive has an
+ * active ovipositor, royal jelly at {@code firewallJellyFloor}, rising biomass and room to grow; otherwise accrual
+ * pauses without resetting. Reaching {@code firewallCooldownTicks} refills the fund.
  */
 public final class FirewallStabilityTask {
 
@@ -63,7 +42,7 @@ public final class FirewallStabilityTask {
 
             for (var location : new ArrayList<>(lineage.locationsById().values())) {
                 if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
-                    continue; // END-STYLE: no firewall economy - queen succession is the regent rule instead
+                    continue; // End-style: no firewall economy - queen succession is the regent rule instead
                 }
                 if (!location.isAlive() || location.firewallFundAvailable()) {
                     continue;
@@ -77,8 +56,7 @@ public final class FirewallStabilityTask {
         var currentTick = serverLevel.getGameTime();
 
         if (location.firewallBiomassSampleTick() == Long.MIN_VALUE) {
-            // First observation since the fund was spent (or since this location loaded) — establish the baseline
-            // only; there's no prior sample to diff against yet, so no accrual this cycle.
+            // First observation since the fund was spent (or the location loaded): set the baseline only.
             location.setFirewallBiomassSampleTick(currentTick);
             location.setFirewallBiomassSampleValue(location.biomass());
             return;
@@ -98,7 +76,7 @@ public final class FirewallStabilityTask {
             .size();
 
         if (!(hasEggs && jellyOk && biomassIncomeOk && populationRoomOk)) {
-            // Unstable — pause. Progress already accrued is preserved, we just don't add to it this cycle.
+            // Unstable: pause. Accrued progress is kept.
             return;
         }
 

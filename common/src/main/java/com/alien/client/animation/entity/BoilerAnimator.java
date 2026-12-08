@@ -22,10 +22,7 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
 
     private static final ResourceLocation ANIMATION = AlienResources.entityAnimationLocation(NAME);
 
-    /**
-     * ⭐⭐ THE JUMP DIAL. Ticks airborne before the jump clip plays - RAISE IT if boilers look like they are hopping over
-     * every stair and slab.
-     */
+    /** Ticks airborne before the jump clip plays. Raise it if boilers hop over every stair and slab. */
     private static final int AIRBORNE_TICKS_BEFORE_JUMP = 3;
 
     /** Blocks per tick of vertical motion below which the entity counts as ground-bound, not falling. */
@@ -36,10 +33,8 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
     private boolean jumpPlayed;
 
     /**
-     * ⚠⚠ EXPLICIT SELECTORS, NOT THE DEFAULT. The no-arg tracker hardcodes "molting" + "molt.enter", and the boiler art
-     * has NO "molting" clip at all - so the default was asking for a name that does not exist and the loop half of
-     * every boiler molt was already bind-posing, silently. Both halves now come from molt.enter: it plays forwards to
-     * cocoon and reversed to emerge.
+     * Explicit selectors: the default tracker asks for a {@code molting} clip the boiler art doesn't have. Both halves
+     * use {@code molt.enter}: forwards to cocoon, reversed to emerge.
      */
     private final CocoonAnimationStateTracker<Boiler> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         boiler -> BoilerAnimationRefs.MOLT_ENTER_ANIMATION_NAME,
@@ -65,13 +60,12 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** BLib pose system: spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Boiler> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.STANDARD);
-        // Nov 30 - procedural limbs, the drone's settings (walking legs only - boilers never climb); weight 0 unless
-        // /avp
-        // plantedfeet is on.
+        // Procedural limbs with the boiler profile (walking legs only, boilers never climb); weight 0 unless
+        // /avp plantedfeet is on.
         XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.BOILER);
     }
 
@@ -81,7 +75,7 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip (attacking, netted, etc.).
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
         XenomorphPlantedLimbs.update(context(), animatable, XenomorphPlantedLimbs.Profile.BOILER, posedByClip);
 
@@ -98,18 +92,14 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
         var dispatcher = boiler.getAnimationDispatcher();
         var isCrawling = boiler.getCrawlingManager().isCrawling();
 
-        // ⭐ AIRBORNE. A TIME floor, not a height one - see AIRBORNE_TICKS_BEFORE_JUMP above.
-        // ⚠⚠ VERTICAL MOTION IS REQUIRED, NOT JUST !onGround. A mob whose ground contact FLICKERS while it walks
-        // (a short caste on an uneven floor, resin ledges, a slab lip) would otherwise reach the airborne floor,
-        // dispatch the HOLD_ON_LAST_FRAME jump, and then be blocked from every gait clip below by the jumpPlayed
-        // guard - so it slides along with its pose frozen. That is precisely the "gliding, animation paused, still
-        // on all fours" the burster was doing. Nothing that is genuinely airborne has zero vertical velocity.
+        // Airborne needs real vertical motion, not just !onGround: ground contact flickers on uneven floors, and a
+        // false jump would hold its last frame and block every gait clip below, freezing the pose mid-walk.
         var verticallyAirborne = Math.abs(boiler.getDeltaMovement().y) > AIRBORNE_VERTICAL_EPSILON;
 
         if (!boiler.onGround() && verticallyAirborne && !boiler.isUnderWater() && !isCrawling) {
             airborneTicks++;
 
-            // Fire ONCE, on the tick the count EQUALS the floor - re-dispatching restarts the clip and freezes it.
+            // Fire once, on the tick the count reaches the floor; re-dispatching restarts the clip.
             if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
                 dispatcher.jump();
                 jumpPlayed = true;

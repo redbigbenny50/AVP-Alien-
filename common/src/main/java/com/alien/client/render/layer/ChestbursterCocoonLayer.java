@@ -16,20 +16,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * [stated] Oct 19 - "the layer 'chestburster_cocoon' would begin to fade in during the cocoon.grow animation". The
- * chestburster's own posed model drawn again in its strain's cocoon texture, fading from nothing to solid over
- * {@code cocoon.grow} and solid from then on ({@link ChestbursterCocoon#fade}), so by the time it pulses it is wholly
- * wrapped.
- * <p>
- * Textures: {@code chestburster_cocoon}, {@code aberrant_chestburster_cocoon}, {@code nether_chestburster_cocoon} -
- * royal and predalien chestbursters use their strain's. [stated] the aberrant and nether ones are still to come, so a
- * strain whose texture is missing uses the base one rather than drawing the missing-texture checkerboard. No irradiated
- * one: [stated] that strain has no young.
- * </p>
- * <p>
- * Drawn a hair larger than the body underneath (as the molt shell is), so it always wins the depth test - no z-fighting
- * with the skin it covers.
- * </p>
+ * The chestburster's posed model drawn again in its strain's cocoon texture, fading in over {@code cocoon.grow} and
+ * solid after ({@link ChestbursterCocoon#fade}). A strain without its own texture uses the base one. Drawn slightly
+ * inflated so it wins the depth test over the skin beneath.
  */
 public class ChestbursterCocoonLayer<T> implements AzRenderLayer<UUID, T> {
 

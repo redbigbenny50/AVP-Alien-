@@ -39,13 +39,8 @@ public class AlienSoundEvents {
     public static final BLibHolder<SoundEvent> ENTITY_OVOMORPH_SHEAR = create("entity.ovomorph.shear");
 
     /**
-     * The harbinger's roar. Numbered because MORE ARE COMING - [stated] the previous pass shipped none at all, and this
-     * is the first harbinger sound in the mod.
-     * <p>
-     * Registered as its OWN event rather than folded into a shared `entity.harbinger.roar` list, deliberately: a
-     * sounds.json entry with several files picks one at RANDOM, and the irradiated hive's birth raid is specified to
-     * use THIS roar. When roar1 and roar2 arrive they can either get their own events or share a random set alongside
-     * this one - but this event must keep resolving to roar3 alone.
+     * The harbinger's roar, numbered because more are planned. Its own event, not a shared random set, because the
+     * irradiated hive's birth raid must always play this one.
      */
     public static final BLibHolder<SoundEvent> ENTITY_HARBINGER_ROAR_3 = create("entity.harbinger.roar3");
 
@@ -100,8 +95,8 @@ public class AlienSoundEvents {
     public static final BLibHolder<SoundEvent> ENTITY_XENOMORPH_ESCAPE_HOST = create("entity.xenomorph.escape_host");
 
     /**
-     * A drone seizes a host. NOTE: this fires once per capture - if you hear it STUTTER, a carrier is grabbing and
-     * dropping its captive in a loop, which is a bug signature worth chasing.
+     * A drone seizes a host. Fires once per capture; a stutter means a carrier is grabbing and dropping its captive in
+     * a loop.
      */
     public static final BLibHolder<SoundEvent> ENTITY_XENOMORPH_GRAB_HOST = create("entity.xenomorph.grab_host");
 

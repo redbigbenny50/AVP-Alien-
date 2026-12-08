@@ -6,19 +6,9 @@ import com.blib.api.common.entity.v1.EntityReserves;
 import net.minecraft.world.entity.EntityType;
 
 /**
- * Per-convoy speed math. The convoy moves at the speed of its slowest unit, scaled by a per-convoy-type multiplier
- * (reinforcement 1.0×; Phase 8b adds migration 0.7× and raid 1.5×).
- * <p>
- * Per-type contributions (blocks per second), per {@code HIVE_REDESIGN_06_CONVOYS.md} § 2:
- * <ul>
- * <li>Drones / runners — fast (1.5× default)</li>
- * <li>Warriors / prowlers — medium (1.0× default)</li>
- * <li>Praetorians / crushers — slow (0.6× default)</li>
- * <li>Queens / empresses — slow (0.5× default)</li>
- * </ul>
- * <p>
- * Phase 8 uses tag-based dispatch to avoid hardcoding per-EntityType maps. Speed contributions are multipliers on top
- * of {@link HiveConfig#convoySpeedBlocksPerSecond()}; the slowest contribution wins.
+ * Convoy speed: {@link HiveConfig#convoySpeedBlocksPerSecond()} times the slowest unit's multiplier (drones/runners
+ * 1.5, warriors/prowlers 1.0, praetorians/crushers 0.6, queens/empresses 0.5) times the convoy type's (reinforcement
+ * 1.0, migration 0.7, raid 1.5). Castes are matched by tag.
  */
 public final class ConvoySpeedTable {
 
@@ -67,10 +57,10 @@ public final class ConvoySpeedTable {
             return 1.0;
         }
         if (convoy instanceof Convoy.Migration) {
-            return 0.7; // hauling everything — slower
+            return 0.7; // hauling everything, slower
         }
         if (convoy instanceof Convoy.Raid) {
-            return 1.5; // chasing — faster
+            return 1.5; // chasing, faster
         }
         return 1.0;
     }

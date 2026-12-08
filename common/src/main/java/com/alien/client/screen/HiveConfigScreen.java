@@ -16,27 +16,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * ⭐⭐⭐ A SCREEN FOR THE HIVE CONFIG, DRAWN FROM THE SCHEMA.
- * <p>
- * [stated] "is it possible for us to do option 3 for a visual way to change and update the config but have something
- * for that neoforge like that tells them what command to enter? that way they change the config the same way but no
- * mystery how to do it."
- * </p>
- * <p>
- * ⭐⭐ EDITS RUN THE COMMAND. Nothing here writes a config value directly — every change is sent as
- * {@code /avp hive config set <field> <value>}, which is the same path an admin typing in chat uses. That is the whole
- * point of building our own screen rather than mirroring into NeoForge's {@code ModConfigSpec}: ONE source of truth and
- * ONE write path, so a value can never be changed by a route that skips the clamps, the save, or the permission check.
- * A non-op simply has the command refused, and the screen does not have to know that.
- * </p>
- * <p>
- * ⚠ AND THE COMMAND IS ALWAYS ON SCREEN, under the field it belongs to — [stated] "no mystery how to do it". Anyone who
- * prefers typing, or is reading over a shoulder, or is on a server where the screen is awkward, can copy it.
- * </p>
- * <p>
- * ⚠ THE VALUES COME FROM THE SERVER. The config lives there and only there; a screen drawn from client-side state would
- * show every player the defaults on every server. See {@code S2CHiveConfigSnapshotPayload}.
- * </p>
+ * The hive config screen, built from the schema. Values come from the server (see
+ * {@code S2CHiveConfigSnapshotPayload}). Every edit is sent as {@code /avp hive config set <field> <value>}, the same
+ * path as typing it, so clamps, saving and permission checks all apply; the command is also shown under each field.
  */
 public class HiveConfigScreen extends Screen {
 
@@ -56,19 +38,9 @@ public class HiveConfigScreen extends Screen {
     ) {}
 
     /**
-     * ⭐⭐⭐ OPENS THE SCREEN. Call THIS from a common-side packet handler, never {@code new HiveConfigScreen(...)}.
-     * <p>
-     * ⚠⚠ THIS IS WHAT BROKE runDatagen FOR TWO DAYS. The handler used to do
-     * {@code Minecraft.getInstance().setScreen(new HiveConfigScreen(data))} directly. Verifying that line requires the
-     * JVM to prove HiveConfigScreen is assignable to Screen, which forces BOTH classes to load the moment
-     * AlienClientPacketListener is first touched - and datagen runs in a SERVER environment where Fabric refuses to
-     * load {@code net.minecraft.client.gui.screens.Screen} at all. Mod init died, so NO provider ever ran and nothing
-     * regenerated.
-     * </p>
-     * <p>
-     * ⭐ A static call is resolved LAZILY - only when it actually executes, which on a server is never. This is exactly
-     * the shape {@code TrackingPdaScreen.open} has always used, which is why that one never broke anything.
-     * </p>
+     * Opens the screen; call this from a common-side packet handler, never {@code new HiveConfigScreen(...)} directly.
+     * A direct constructor call makes the JVM load Screen when the listener class loads, which crashes datagen's server
+     * environment. A static call is resolved lazily, like {@code TrackingPdaScreen.open}.
      */
     public static void open(CompoundTag snapshot) {
         Minecraft.getInstance().setScreen(new HiveConfigScreen(snapshot));
@@ -98,8 +70,8 @@ public class HiveConfigScreen extends Screen {
                 box.setMaxLength(32);
                 addRenderableWidget(box);
 
-                // ⚠ APPLY PER FIELD, not one "save everything" button. A single save would resend all ~150 values as
-                // ~150 commands, and any one of them being refused would leave the player unable to tell which.
+                // Apply per field, not one save-all button: one refused command among many would be impossible to pin
+                // down.
                 addRenderableWidget(
                     Button.builder(Component.literal("Set"), b -> apply(field, box))
                         .bounds(this.width - 80, y, 40, 16)
@@ -118,11 +90,7 @@ public class HiveConfigScreen extends Screen {
         );
     }
 
-    /**
-     * ⚠ SENDS A CHAT COMMAND rather than a custom packet. The command already exists, already validates, already clamps
-     * and already saves — a bespoke packet would be a second door into the same room, and the one that skips the checks
-     * is always the one that gets used by accident.
-     */
+    /** Sends the existing chat command rather than a custom packet, so it goes through the same validation and save. */
     private void apply(HiveConfigSchema.Field field, EditBox box) {
         if (this.minecraft == null || this.minecraft.player == null) {
             return;
@@ -149,7 +117,7 @@ public class HiveConfigScreen extends Screen {
             }
             graphics.drawString(this.font, row.field().name(), 20, y + 4, 0xFFFFFF, false);
 
-            // ⭐ The command, always visible, under the field it belongs to.
+            // The command, always visible, under its field.
             graphics.drawString(
                 this.font,
                 Component.literal("/avp hive config set " + row.field().name() + " <value>")

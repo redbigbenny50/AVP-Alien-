@@ -16,22 +16,10 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * Carries hive faction membership (lineage + location tiers) across an
- * {@link com.blib.api.common.entity.v1.EntityTransitionUtil#transitionInto entity transition}, which mints a fresh UUID
- * and would otherwise silently drop the molting alien from every faction it belonged to.
- * <p>
- * Two-phase: snapshot the old entity's faction ids <em>before</em> calling {@code transitionInto}, then apply to the
- * new entity after a {@code Success} result. The snapshot is needed because {@code transitionInto} discards the old
- * entity internally before returning, which BLib treats as a member removal — so by the time the caller sees the
- * {@code Success}, the old UUID is no longer in any faction.
- *
- * <pre>{@code
- * var snapshot = FactionMembershipTransfer.snapshot(oldEntity);
- * var result = EntityTransitionUtil.transitionInto(oldEntity, newType);
- * if (result instanceof EntityTransitionResult.Success<?> success) {
- *     FactionMembershipTransfer.apply(snapshot, success.newEntity());
- * }
- * }</pre>
+ * Carries hive faction membership (lineage + location) across an
+ * {@link com.blib.api.common.entity.v1.EntityTransitionUtil#transitionInto entity transition}, which mints a new UUID.
+ * Snapshot before {@code transitionInto} (it discards the old entity, which removes it from its factions), then
+ * {@link #apply} to the new entity on {@code Success}.
  */
 public final class FactionMembershipTransfer {
 
@@ -51,31 +39,16 @@ public final class FactionMembershipTransfer {
     }
 
     /**
-     * Adds {@code newEntity} to every faction in the snapshot it isn't already a member of, skipping any whose variant
-     * doesn't match the new entity's. Variant mismatch is expected on the {@code transitionIntoVariant} path (drone →
-     * irradiated drone): the old lineage's variant no longer applies to the new entity, so its membership must be
-     * dropped on the floor.
+     * Adds {@code newEntity} to every snapshot faction it isn't already in, skipping those whose variant doesn't match
+     * (expected on the {@code transitionIntoVariant} path, e.g. drone to irradiated drone).
      */
     public static void apply(Set<ResourceLocation> snapshot, Entity newEntity) {
         var factions = Alien.MOD.factions();
         var member = FactionMember.entity(newEntity);
 
-        // ⚠⚠⚠ LINEAGE FIRST, LOCATION SECOND. THE ORDER IS THE WHOLE FIX.
-        // <p>
-        // {@code LocationFactionData.onMemberAdded} evicts on the spot anyone who is not ALREADY in the location's
-        // parent lineage faction: it computes {@code notInLineage = !lineageFaction.membership().hasMember(member)}
-        // and calls {@code removeMember} immediately. So joining the LOCATION before the LINEAGE is self-defeating -
-        // the entity is added and thrown straight back out, and the lineage join that follows arrives too late to
-        // save it.
-        // </p>
-        // <p>
-        // ⚠ AND THE SNAPSHOT IS A {@link Set}, SO THE OLD SINGLE LOOP RAN IN HASH ORDER — effectively random per
-        // UUID. That is why this was intermittent rather than total, and why evolving a whole brood at once lit it
-        // up: every molt runs this, so with enough transitions a good fraction land in the losing order and lose
-        // their hive. The log signature is a run of
-        // "Hive: evicting <uuid> ... variantMatch=true, inParentLineage=false" - variant fine, lineage missing,
-        // which is precisely a location-before-lineage add and nothing else.
-        // </p>
+        // Lineage first, location second. LocationFactionData.onMemberAdded evicts anyone not already in the parent
+        // lineage,
+        // so a location-first add is thrown straight back out. The snapshot is a Set, so order must be forced here.
         addAll(snapshot, newEntity, factions, member, true);
         addAll(snapshot, newEntity, factions, member, false);
     }

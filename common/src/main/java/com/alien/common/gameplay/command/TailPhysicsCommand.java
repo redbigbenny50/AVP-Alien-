@@ -8,9 +8,8 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 
 /**
- * [stated] Nov 1: "just make it a command so i can do it ingame". {@code /avp tailphysics on|off} switches the
- * xenomorph spring tails on or off for the player who runs it, and with them the [TAIL-DIAG] lines written to that
- * player's latest.log. Off is the normal state: every tail plays its clip exactly. Not saved - a restart is off again.
+ * {@code /avp tailphysics on|off}: switches the xenomorph spring tails, and the [TAIL-DIAG] log lines, on or off for
+ * the player who runs it. Off is the default (every tail plays its clip exactly). Not saved; a restart turns it off.
  */
 public final class TailPhysicsCommand {
 

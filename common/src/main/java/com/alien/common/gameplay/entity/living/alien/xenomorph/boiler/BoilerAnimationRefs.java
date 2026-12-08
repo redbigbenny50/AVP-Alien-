@@ -7,19 +7,14 @@ public class BoilerAnimationRefs {
 
     public static final AzTrackHandle<Alien> FULL_BODY = AzTrackHandle.declare("full_body");
 
-    /**
-     * ⭐ THE BOILER HAS NO ATTACK CLIPS AND NEEDS NONE. [stated] "the boiler as you can tell from code doesnt have any
-     * attacks it tracks a player by sound and line of sight once triggered." Its ATTACK_CLAW / ATTACK_TAIL / LUNGE
-     * constants were removed rather than renamed - nothing ever referenced them, and the art has never had a matching
-     * clip. A constant with no clip and no caller is a trap for whoever reads this next.
-     */
+    // The boiler has no attacks (it tracks players by sound and sight), so it has no attack clips.
     public static final String CRAWL_ANIMATION_NAME = "crawl";
 
     public static final String JUMP_ANIMATION_NAME = "jump";
 
     public static final String LAND_ANIMATION_NAME = "land";
 
-    /** ⚠ Enter only - the boiler has NO molt.loop and NO molt.emerge, so the tracker reverses this for the exit. */
+    /** Enter only: there is no molt.loop or molt.emerge, so the tracker reverses this clip for the exit. */
     public static final String MOLT_ENTER_ANIMATION_NAME = "molt.enter";
 
     public static final String IDLE_ANIMATION_NAME = "idle";

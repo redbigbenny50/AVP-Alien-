@@ -13,18 +13,10 @@ import net.minecraft.world.level.ChunkPos;
 import java.util.UUID;
 
 /**
- * Full {@link HiveLocation} death handling. Per {@code HIVE_REDESIGN_03_LOCATIONS.md} § 10:
- * <ul>
- * <li>Fires the {@link AlienAdvancements#KILL_A_HIVE} advancement to nearby players, but only when the death was
- * player-caused.</li>
- * <li>Releases every claimed chunk through BLib's territory manager.</li>
- * <li>Removes the location from its lineage's {@code locationsById} and from the {@link HiveLocationRegistry}.</li>
- * <li>Removes the per-location BLib faction. Members of the location-tier faction lose location membership but stay in
- * their parent lineage (no "convert to forager" eviction — loading state should not affect lineage membership).</li>
- * </ul>
- * <p>
- * Doesn't trigger lineage death directly — the per-tick {@link LineageDeathHandler#scanAndKill} picks up empty or
- * 0-location lineages on the next tick.
+ * Full {@link HiveLocation} death: fires {@link AlienAdvancements#KILL_A_HIVE} to nearby players when player-caused,
+ * releases every claimed chunk, removes the location from its lineage and the {@link HiveLocationRegistry}, and drops
+ * the per-location faction (members keep their lineage). Lineage death is left to
+ * {@link LineageDeathHandler#scanAndKill} on the next tick.
  */
 public final class LocationDeathHandler {
 
@@ -44,11 +36,8 @@ public final class LocationDeathHandler {
     }
 
     /**
-     * Natural decay (dormancy/0-chunk shrink). Does NOT fire the advancement.
-     * <p>
-     * If this was a living empress's seat she is EXILED rather than removed with it - she failed to hold the hive, so
-     * the lineage writes her off and leaves her the ruin. Nukes are deliberately not routed here: they kill every
-     * spawned hive member, and she dies with them.
+     * Natural decay (dormancy or zero chunks). No advancement. A living empress's seat exiles her instead of removing
+     * her with it; nukes don't come through here.
      */
     public static void killNaturalDecay(ServerLevel level, HiveLocation location, LineageFactionData lineage) {
         if (com.alien.common.gameplay.hive.empress.EmpressExileService.exile(level, location, lineage, false)) {
@@ -74,17 +63,16 @@ public final class LocationDeathHandler {
         HiveLocationRemovalReason reason,
         boolean fireAdvancement
     ) {
-        // 1. Fire advancement BEFORE we release chunks so the territory check still works.
+        // 1. Fire the advancement before releasing chunks, so the territory check still works.
         if (fireAdvancement) {
             fireKillAHiveAdvancement(level, location);
         }
 
-        // 2. Release every claimed chunk via BLib + reset local indexes (LocationRemovalHelper handles BLib release).
+        // 2. Release every claimed chunk and reset local indexes (LocationRemovalHelper handles the BLib release).
         LocationRemovalHelper.remove(level, location, lineage, reason);
         com.alien.common.gameplay.hive.lifecycle.LocationDormancyTask.forgetLocation(location);
 
-        // 3. Drop the per-location BLib faction. Members of this faction lose location-tier membership but stay in
-        // the parent lineage (no eviction-on-load — loading state should not affect lineage membership).
+        // 3. Drop the per-location faction; its members stay in the parent lineage.
         Alien.MOD.factions().remove(location.id().value());
 
         Alien.LOGGER.info(
@@ -105,8 +93,7 @@ public final class LocationDeathHandler {
             if (!(player instanceof ServerPlayer serverPlayer)) {
                 continue;
             }
-            // Eligible if the player is either inside the location's claimed chunks OR within the boss bar radius
-            // from center — both indicate "the player was here when it fell."
+            // Eligible if inside the location's claimed chunks or within the boss bar radius of its centre.
             var inChunk = centerChunks.contains(new ChunkPos(serverPlayer.blockPosition()));
             var inRadius = serverPlayer.blockPosition().distSqr(location.centerPos()) <= radiusSqr;
             if (inChunk || inRadius) {

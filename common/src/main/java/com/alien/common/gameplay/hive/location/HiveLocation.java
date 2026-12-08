@@ -31,27 +31,16 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * A fixed-spot hive settlement owned by exactly one lineage faction. The canonical anchor for territory, reserves,
- * leadership, and a boss bar.
- * <p>
- * Per the redesign, {@link #centerPos} is set at founding and never moves. Records of this type live nested inside
- * their owning {@link LineageFactionData}'s NBT — the lineage shard is the authoritative on-disk home. The
- * {@link HiveLocationRegistry}'s indexes are rebuilt from that NBT at server start (see
- * {@code HIVE_REDESIGN_12_PERFORMANCE.md} § 3).
- * <p>
- * Phase 3 wires three behavioral managers behind the data: {@link HiveLocationLeadership} (per-territory leader pick),
- * {@link HiveLocationBossBar} (distance-visible per-location bar), and {@link HiveLocationReserves} (cap-aware spawn
- * budget). The boss bar is constructed lazily on first {@link #tick} call because it needs the lineage's variant.
+ * A fixed-spot hive settlement owned by exactly one lineage faction: the anchor for territory, reserves, leadership and
+ * a boss bar. {@link #centerPos} is set at founding and never moves (except for inhibited locations). Saved inside the
+ * owning {@link LineageFactionData}; the {@link HiveLocationRegistry} indexes are rebuilt from it at server start.
+ * Leadership, the boss bar (created lazily on the first {@link #tick}) and reserves live in their own helpers.
  */
 public final class HiveLocation {
 
     /**
-     * Vertical extent of the hive's active "slab", measured upward from {@link #centerPos}'s Y. The hive's structures
-     * are 16 blocks tall, so the slab spans [floorY, floorY + SLAB_HEIGHT). Spawning and resin spread are confined to
-     * this band so players are not swarmed when far above or below the hive even while standing in a claimed chunk.
-     * <p>
-     * TODO(phase1-config): move these to {@code HiveConfig} once config persistence lands so they are tunable in-game.
-     * Hardcoded for now.
+     * Height of the hive's active slab, measured up from the floor: [floorY, floorY + SLAB_HEIGHT). Spawning and resin
+     * spread are confined to it, so players far above or below aren't swarmed. TODO: move to {@code HiveConfig}.
      */
     public static final int SLAB_HEIGHT = 16;
 
@@ -198,7 +187,7 @@ public final class HiveLocation {
 
     private static final String NBT_DECORATED_CHUNKS = "DecoratedChunks";
 
-    // Phase 2 structure scaffolding (additive state). Mirrors the claimed/decorated chunk serialization pattern.
+    // Structure state: per-chunk role and piece, plus frontier sockets.
     private static final String NBT_STRUCTURE_ROLES = "StructureRoles";
 
     private static final String NBT_STRUCTURE_PIECES = "StructurePieces";
@@ -241,7 +230,7 @@ public final class HiveLocation {
 
     private long ageInTicks;
 
-    /** [stated] Oct 20 - ticks left before this hive may rebuild over its burnt resin. See HiveBurnCooldown. */
+    /** Ticks left before this hive may rebuild over its burnt resin. See HiveBurnCooldown. */
     private int burnRepairCooldownTicks;
 
     private long lastGrowthTick;
@@ -259,10 +248,7 @@ public final class HiveLocation {
 
     private AbstractSpreadAttemptDebug lastAbstractSpreadAttempt;
 
-    /**
-     * Decays at 1/min during normal ticking; floored at 1 to avoid the NaN-divide bug from
-     * {@code HIVE_SYSTEM_ANALYSIS.md} § 9.1.4.
-     */
+    /** Peak population, floored at 1 so ratios never divide by zero. */
     private int peakXenomorphCount;
 
     private long peakDecayElapsedTicks;
@@ -270,25 +256,17 @@ public final class HiveLocation {
     private long evacuatingRemainingTicks;
 
     /**
-     * Accrued ticks during which this location has had no loaded location-faction member in any of its claimed chunks
-     * while at least one claimed chunk was loaded. Drives the no-contact safety-net kill in
-     * {@link com.alien.common.gameplay.hive.lifecycle.LocationDormancyTask}: when this exceeds
-     * {@code config.locationMaxNoContactTicks()} the location dies.
-     * <p>
-     * Pauses (neither advances nor resets) when no claimed chunk is loaded; resets to 0 when a member is observed
-     * inside the territory. Persisted across restarts.
+     * Ticks with a claimed chunk loaded but no loaded member in any claimed chunk. Drives the no-contact kill in
+     * {@link com.alien.common.gameplay.hive.lifecycle.LocationDormancyTask} at
+     * {@code config.locationMaxNoContactTicks()}. Pauses while no claimed chunk is loaded; resets when a member is seen
+     * inside the territory. Saved.
      */
     private long noContactTicksAccrued;
 
     /**
-     * This location is an EXILED EMPRESS REMNANT: her seat fell, the lineage evacuated everything fungible, and she was
-     * left behind with whatever praetorians, crushers and predaliens refused to leave.
-     * <p>
-     * A remnant is still a real, alive location - it has to be, or there would be nothing to fight at - but it STOPS
-     * COUNTING as one of the lineage's hives. It cannot be elected as the next empress seat, it does not count toward
-     * the emergence threshold or the spread caps, convoys will not route to or from it, and it will not re-trigger
-     * migration. It has no economy and no future: the empress here has surrendered her ovipositor and can never lay
-     * again. It exists to be killed.
+     * An exiled empress remnant: her seat fell, the lineage evacuated everything fungible, and she was left with
+     * whoever refused to leave. Still alive (there has to be something to fight) but no longer counted as one of the
+     * lineage's hives: not electable, not counted for emergence or spread caps, no convoys, no migration, no economy.
      */
     private boolean exiled;
 
@@ -298,7 +276,7 @@ public final class HiveLocation {
      */
     private int daughterHivesFounded;
 
-    /** Game time the last daughter promotion STARTED. See QueenPromotionService for the 7-MC-day gate. */
+    /** Game time the last daughter promotion started. See QueenPromotionService for the 7-day gate. */
     private long lastDaughterFoundedTick;
 
     /**
@@ -308,39 +286,25 @@ public final class HiveLocation {
     private int empressRescuesReceived;
 
     /**
-     * Whether this hive is under empress influence - a READ-HOT mirror of the router's set.
-     * <p>
-     * The authority is still {@code HiveRouter}, and {@code EmpressInfluenceSync} is the only writer. This exists
-     * because the router keeps influence in a synchronized set backed by a WeakHashMap: correct, and fine while nothing
-     * called it, but every per-caste cap check, the member cap, all four party sizes, the nuke footprint and the
-     * per-alien stat buff now ask this question - several of them inside HiveBalanceTask, which scans every location
-     * every tick with no throttling. That turned a lock acquisition into a hot path. This makes the read a field access
-     * and leaves the router's set to do what only it can: notice the TRANSITION and reset DONE/STITCHING so a finished
-     * hive resumes building.
-     * <p>
-     * Deliberately NOT persisted. It is derived from {@code lineage.empressId()}, which is, so the reconcile restores
-     * it within one sweep of a world load - the same contract the router itself documents.
+     * Whether this hive is under empress influence: a fast mirror of {@code HiveRouter}'s set, written only by
+     * {@code EmpressInfluenceSync}. Hot paths (caste caps, party sizes, HiveBalanceTask) ask this every tick, and the
+     * router's set is synchronized. Not saved: derived from {@code lineage.empressId()} and restored within one sweep.
      */
     private boolean empressInfluenced;
 
     /**
-     * Whether the royal-replacement "firewall" fund is currently available to cover a queen crowning in
-     * {@link com.alien.common.gameplay.hive.lifecycle.QueenlessMaturationTask}. Starts {@code true} (a fresh location
-     * always covers its first queen loss). Flips to {@code false} the moment a queen is successfully crowned through
-     * that pathway, and back to {@code true} once {@link #firewallStableAccruedTicks} reaches
-     * {@code config.firewallCooldownTicks()}. While {@code false}, the final molt into a queen is denied — the location
-     * stays queenless (and, if attrition continues, eventually dies via the existing
-     * {@link com.alien.common.gameplay.hive.lifecycle.LocationDormancyTask} population/no-contact rules — no separate
-     * "permanently dead" mechanic is needed).
+     * Whether the royal-replacement "firewall" fund can cover a queen crowning in
+     * {@link com.alien.common.gameplay.hive.lifecycle.QueenlessMaturationTask}. Starts true; spent when a queen is
+     * crowned that way, refilled when {@link #firewallStableAccruedTicks} reaches
+     * {@code config.firewallCooldownTicks()}. While false the final molt into a queen is denied, and the hive may
+     * eventually die through the normal dormancy rules.
      */
     private boolean firewallFundAvailable;
 
     /**
-     * Ticks accrued while this location meets all four stability conditions (has an active ovipositor, jelly reserves
-     * above {@code config.firewallJellyFloor()}, a positive biomass income rate, and population room to grow) since the
-     * fund was last spent. Reaching {@code config.firewallCooldownTicks()} refills the fund. Pauses (holds progress,
-     * does not reset) whenever any condition is unmet — sustained pressure denies refill without erasing prior progress
-     * the moment stability briefly returns.
+     * Ticks accrued while all four stability conditions hold (active ovipositor, jelly above
+     * {@code config.firewallJellyFloor()}, positive biomass income, room to grow). Reaching
+     * {@code config.firewallCooldownTicks()} refills the fund. Pauses rather than resets when a condition fails.
      */
     private long firewallStableAccruedTicks;
 
@@ -364,10 +328,9 @@ public final class HiveLocation {
     private long locationNumber;
 
     /**
-     * Tick at which {@link com.alien.common.gameplay.hive.lifecycle.QueenlessMaturationTask} last advanced this
-     * location's leader through a growth stage. {@link Long#MIN_VALUE} means "no advance yet." Combined with
-     * {@link #queenlessLeaderSnapshot}, lets the maturation task detect leader changes (i.e., when an alien finishes
-     * cocooning into its next form, the new entity has a fresh UUID — we reset the timer).
+     * Tick at which {@link com.alien.common.gameplay.hive.lifecycle.QueenlessMaturationTask} last advanced the leader a
+     * growth stage, or {@link Long#MIN_VALUE}. With {@link #queenlessLeaderSnapshot} it detects leader changes (a molt
+     * gives a new UUID) and resets the timer.
      */
     private long queenlessMaturationLastAdvanceTick;
 
@@ -379,9 +342,8 @@ public final class HiveLocation {
     private boolean reproductiveEstablished;
 
     /**
-     * Wild → inhibited flag (Part 2). When true the location is a severed, contained breeder: all hive autonomy (claim
-     * expansion, biomass economy, caste spawning, contests) is suppressed by the growth tasks. Her combat and
-     * egg-laying are unaffected (those live off the entity / ovipositor path). Persisted.
+     * Inhibited: a severed, contained breeder. The growth tasks suppress all hive autonomy (claims, economy, spawning,
+     * contests); her combat and egg-laying are unaffected. Saved.
      */
     private boolean inhibited;
 
@@ -392,27 +354,19 @@ public final class HiveLocation {
     private boolean queenEvolving;
 
     /**
-     * ⭐⭐⭐ WHICH EMPRESS SITS ON THIS HIVE'S EGGSACK, ACTING AS ITS QUEEN. Null when an ordinary queen holds it.
-     * <p>
-     * ⚠⚠ THE MOD HAS NEVER NEEDED THIS BEFORE AND NOW DOES. {@code lineage.empressId()} says the LINEAGE has an
-     * empress; nothing anywhere recorded WHICH HIVE she occupies. Those two facts used to coincide, because a natural
-     * empress is always a queen who founded her own hive and then emerged on it — so her seat was simply the hive she
-     * founded. They stop coinciding the moment an empress can take over a hive she did not found, which is exactly what
-     * the succession and schism paths do.
-     * </p>
-     * <p>
-     * ⚠⚠ AND {@code founderId} CANNOT ANSWER IT: it is a bare UUID with no entity type beside it, so telling an empress
-     * from a queen means loading her. An occupancy test that needs the chunk loaded reports "no empress" for every
-     * unloaded hive in the lineage — which would send a displaced empress to a throne that is already taken. Persisted
-     * here, the answer is correct whether anything is loaded or not.
-     * </p>
+     * Which empress sits on this hive's eggsack as its queen; null when an ordinary queen holds it. Needed because an
+     * empress can take a hive she did not found (succession, schism), and {@code founderId} can't tell an empress from
+     * a queen without loading her. Saved, so it is correct with nothing loaded.
      */
     private @Nullable UUID sittingEmpressId;
 
-    /** Refined resource produced by queens (1/min). Used by hive unit purchases to upgrade castes. */
+    /** Refined resource produced by queens (1 per game minute each). Used by hive unit purchases to upgrade castes. */
     private int royalJelly;
 
-    /** Rare resource produced by queens (1/100min) and harbingers (1/min). Powers high-tier caste purchases. */
+    /**
+     * Rare resource produced by queens (1 per 100 game minutes) and harbingers (1 per minute). Powers high-tier
+     * purchases.
+     */
     private int scourgeJelly;
 
     /**
@@ -444,9 +398,9 @@ public final class HiveLocation {
     private long lastCombatDamageTick;
 
     /**
-     * END-STYLE CULL CLOCK (wall-clock millis; 0 = not running). Set when an end-style hive is reduced to PURE BANK -
-     * zero vents, zero living surface members - and cleared the moment either comes back. After seven real days
-     * latched, EndHiveTickTask culls the hive and the territory drops. See EndStyleHiveRules.CULL_GRACE_MILLIS.
+     * End-style cull clock (wall-clock millis; 0 = not running). Set when an end-style hive is reduced to pure bank (no
+     * vents, no living surface members) and cleared when either returns. After seven real days EndHiveTickTask culls
+     * it. See EndStyleHiveRules.CULL_GRACE_MILLIS.
      */
     private long endPureBankSinceMillis;
 
@@ -459,9 +413,8 @@ public final class HiveLocation {
     }
 
     /**
-     * END-STYLE: chunks where a WORKER has ever placed a vent, keyed by ChunkPos.toLong(). Once ever, per chunk:
-     * [stated] "only the workers can place a vent in a chunk and if its broken thats it" - the workers never replace a
-     * broken vent, only the player can (a player-placed vent of the strain binds itself normally).
+     * End-style: chunks (ChunkPos.toLong) where a worker has ever placed a vent. Once per chunk: workers never replace
+     * a broken vent; only a player can.
      */
     private final java.util.Set<Long> endWorkerVentedChunks = new java.util.HashSet<>();
 
@@ -494,11 +447,8 @@ public final class HiveLocation {
     }
 
     /**
-     * Nov 8 - founded exactly where the queen stood, on purpose: the poison jelly block's forced settlement waives the
-     * surface rule ([stated] "using this block on a new queen forces her to make a hive where standing"). Without this,
-     * DaughterHiveSiting read the surface centre as a broken founding site and re-sited the hive - teleporting her 187
-     * blocks down into a new chamber, which the tester saw as the queen vanishing. Persisted: the queen's own siting
-     * flag is transient, so after a relog the hive itself must say it stays put.
+     * Founded exactly where the queen stood, on purpose (the poison jelly block's forced settlement waives the surface
+     * rule). Saved so DaughterHiveSiting doesn't re-site the hive and teleport her away after a relog.
      */
     private boolean foundInPlace;
 
@@ -514,41 +464,36 @@ public final class HiveLocation {
     private long siegeCombatTicks;
 
     /**
-     * The hive locations this one is AT WAR with, by faction id. [stated] "the contested chunks would become warzones
-     * between the two and the hives would be locked into combat. they would attack until one side has no more members."
-     * Persisted, because a war outlives a restart; symmetric, because both sides record each other.
+     * Hive locations this one is at war with, by faction id. Contested chunks become warzones until one side has no
+     * members left. Saved and symmetric.
      */
     private final LinkedHashSet<ResourceLocation> warEnemies = new LinkedHashSet<>();
 
-    /** Game time the CURRENT war opened (its first enemy). Zero when at peace. */
+    /** Game time the current war opened (its first enemy). Zero when at peace. */
     private long warStartedTick;
 
     /**
-     * Rivals this hive is HEADED for war with but not yet fighting, and the terms of the wait. [stated] slabs that
-     * intersect get three Minecraft days of grace; territory that overlaps at different levels waits until both sides
-     * can field fifty. Persisted - the clock and the truce both have to survive a restart.
+     * Rivals this hive is headed for war with but not yet fighting, and the terms of the wait: intersecting slabs get
+     * three Minecraft days of grace; overlapping territory at different levels waits until both sides can field fifty.
+     * Saved.
      */
     private final LinkedHashMap<ResourceLocation, PendingWar> pendingWars = new LinkedHashMap<>();
 
     /**
-     * [stated] "building stops for the hive with the lowest population and they will focus on increasing population to
-     * make the war more fair." Set on the weaker side of a slab-intersection grace period; cleared when the grace ends
-     * or the pairing dissolves.
+     * Building stops on the weaker side of a slab-intersection grace period so it can grow its population first.
+     * Cleared when the grace ends or the pairing dissolves.
      */
     private boolean buildFrozenForWarPrep;
 
     /**
-     * This hive was the side that ran out of members. [stated] "if a hive loses a war then it would exclude it as well
-     * otherwise the new smaller hive would die and waste a slot" - a beaten hive is not crowned and is not rescued,
-     * because a successor seated in the wreckage burns a lineage slot and an empress charge on something that dies
-     * anyway. Permanent: dormancy finishes what the war started.
+     * This hive lost a war (ran out of members). It is not crowned or rescued, since a successor would waste a lineage
+     * slot and an empress charge on a hive that dies anyway. Permanent.
      */
     private boolean lostAWar;
 
     /**
-     * [stated] "When the queen dies the hive gets a boost 'last stand' this increases their stats by 25% its the hives
-     * last push." Set when a hive at war is found queenless; it also unlocks the queen's own reserve floor once there
-     * is nobody else left to send.
+     * Last stand: set when a hive at war loses its queen. Members get +25% stats, and the queen's own reserve floor is
+     * unlocked once nobody else is left to send.
      */
     private boolean lastStand;
 
@@ -556,17 +501,15 @@ public final class HiveLocation {
 
     private final Set<ChunkPos> decoratedChunks;
 
-    // Phase 2 structure scaffolding (additive state). Per-chunk structure role + which template piece occupies it, plus
-    // the set of open frontier doorways where the hive can expand. Populated by the founding hook (2.3) and the
-    // planner/placer (Phase 3); empty for hives founded before this state existed (graceful default).
+    // Structure state: per-chunk role and template piece, plus open frontier doorways. Empty for hives founded before
+    // this existed.
     private final Map<ChunkPos, HiveStructureRole> structureRoleByChunk;
 
     private final Map<ChunkPos, String> structurePieceByChunk;
 
     /**
-     * A finished piece, keyed by its ORIGIN chunk. {@code structurePieceByChunk} records the piece id on every chunk a
-     * piece covers, which is enough to ask "what is here" but NOT enough to rebuild it: re-stamping a template needs
-     * the origin and the rotation as well. The upkeep pass reconstructs a {@code PieceMatch} from this.
+     * A finished piece, keyed by its origin chunk. {@code structurePieceByChunk} only says what is where; re-stamping a
+     * template also needs the origin and rotation. The upkeep pass rebuilds a {@code PieceMatch} from this.
      */
     public record BuiltPlacement(
         String pieceId,
@@ -576,13 +519,9 @@ public final class HiveLocation {
     private final Map<ChunkPos, BuiltPlacement> builtPlacements;
 
     /**
-     * Pieces reported damaged by an actual block break, waiting to be scanned ahead of the cursor.
-     * <p>
-     * TRANSIENT and BOUNDED. The cursor sweep visits one piece per {@code UPKEEP_INTERVAL_TICKS}, so on a finished hive
-     * a given piece is only revisited every few MINUTES - which is why a hole could sit open while a tester watched it.
-     * This is the fast lane: a break tells us exactly which chunk to look at, so detection stops scaling with hive
-     * size. The cursor stays as the safety net for damage nothing reported (fluids, decay, worldgen edits).
-     * </p>
+     * Pieces reported damaged by a block break, scanned ahead of the cursor. Transient and bounded. The cursor visits
+     * one piece per {@code UPKEEP_INTERVAL_TICKS}, so this fast lane stops detection scaling with hive size; the cursor
+     * remains the safety net for unreported damage (fluids, decay, worldgen edits).
      */
     private final java.util.Set<ChunkPos> flaggedBreachChunks = new java.util.LinkedHashSet<>();
 
@@ -595,9 +534,8 @@ public final class HiveLocation {
     private final HiveLocationReserves localReserves;
 
     /**
-     * In-flight hive parties (recovery, revenge, surface spawn, etc.). Persisted via
-     * {@link com.alien.common.gameplay.hive.party.HivePartyCodec}. Hive-level — unlike {@code Convoy}, not
-     * empress-gated.
+     * In-flight hive parties (recovery, revenge, surface spawn, etc.), saved via
+     * {@link com.alien.common.gameplay.hive.party.HivePartyCodec}. Hive-level, not empress-gated.
      */
     private final java.util.List<com.alien.common.gameplay.hive.party.HiveParty> parties;
 
@@ -608,12 +546,9 @@ public final class HiveLocation {
     private final java.util.Map<UUID, com.alien.common.gameplay.hive.party.AttackCampaign> attackCampaigns;
 
     /**
-     * Everyone who has set foot in this territory, and when they first did.
-     * <p>
-     * Deliberately separate from {@link #attackCampaigns}, which only ever gets an entry when a player DAMAGES a member
-     * - that map answers "who has been fighting us", which is a different and equally useful question. This one answers
-     * "who has been here at all", and it is the only record that catches someone who walked in quietly, did something
-     * drastic, and walked out without throwing a punch.
+     * Everyone who has set foot in this territory, and when they first did. Separate from {@link #attackCampaigns},
+     * which only records players who damaged a member; this one catches someone who walked in, did damage to the hive,
+     * and left.
      */
     private final java.util.Map<UUID, Long> territoryVisits;
 
@@ -642,15 +577,15 @@ public final class HiveLocation {
     private @Nullable HiveLocationRemovalReason removalReason;
 
     /**
-     * The hive's one in-progress build (construction economy step 3, design §8.3: one at a time). Null when nothing is
-     * mid-carve. Set by {@code HiveRouter.commission}, advanced and cleared by {@code CarveSiteWork}.
+     * The hive's one in-progress build; null when nothing is mid-carve. Set by {@code HiveRouter.commission}, advanced
+     * and cleared by {@code CarveSiteWork}.
      */
     private com.alien.common.gameplay.hive.structure.carve.@Nullable CarveSite activeCarveSite;
 
     /**
-     * A carve site loaded from NBT but not yet rebuilt into an object - rebuilding needs the piece registry, which
-     * needs the server, so the raw tag waits here until the first loaded tick hydrates it ({@code CarveSiteWork}).
-     * Re-saved verbatim if the hive saves again before that happens, so an unvisited hive never loses its site.
+     * A carve site loaded from NBT but not yet rebuilt (that needs the piece registry, so the server). Hydrated on the
+     * first loaded tick by {@code CarveSiteWork}, and re-saved as-is until then so an unvisited hive never loses its
+     * site.
      */
     private @Nullable CompoundTag pendingCarveSiteTag;
 
@@ -753,28 +688,21 @@ public final class HiveLocation {
     }
 
     /**
-     * Relocates this location's anchor. <b>Founded hives never call this</b> — their center is fixed at founding
-     * because their structures and slab band are anchored to it (see the class doc). It exists solely for an inhibited,
-     * single-chunk location whose claim follows its queen as she roams: she has no structures or slab to invalidate, so
-     * the anchor can chase her current chunk. The inhibitor follow-chunk migrator is the only caller.
+     * Relocates this location's anchor. Founded hives never call this: their structures and slab are anchored to the
+     * centre. Only the inhibitor follow-chunk migrator uses it, for a single-chunk inhibited location whose claim
+     * follows its roaming queen.
      */
     public void setCenterPos(BlockPos centerPos) {
         this.centerPos = centerPos;
     }
 
-    /**
-     * Y of the hive's floor — the elevation the hive was founded at. The slab band is measured from here.
-     */
+    /** Y of the hive's floor, which the slab band is measured from. */
     public int hiveFloorY() {
-        // END-STYLE: the slab extends HIGHER AND LOWER from the queen ([stated]) - islands scatter vertically, so
-        // the band is centered on her rather than sitting on top of her founding Y.
+        // End-style: the slab is centred on the queen, since islands scatter vertically.
         if (endStyleHive) {
             return centerPos.getY() - com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.VERTICAL_SLAB_HALF_HEIGHT;
         }
-        // \u2b50\u2b50 BUILD-FREE: the slab is CENTRED on the queen, not stacked above her. A mapmaker puts her where
-        // the fiction wants her - the reactor room, a mid-level corridor - and the hive has to extend DOWN as well as
-        // up or every floor beneath her is outside the hive entirely: no resin, no spawning, no vents. Same shape the
-        // End branch above uses, borrowed deliberately; nothing else End-related comes with it.
+        // Build-free: also centred on the queen, so a queen placed mid-structure still covers the floors below her.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
             return centerPos.getY() - com.alien.common.gameplay.hive.config.BuildFreeMode.slabHalfHeight();
         }
@@ -800,25 +728,12 @@ public final class HiveLocation {
     public static final int NO_GROUND = Integer.MIN_VALUE;
 
     /**
-     * The Y of the FLOOR BLOCK a mob or egg would stand on in this column - the "hive floor" for anything that has to
-     * be placed, spawned, teleported or scanned on the ground. Standing height is this plus one.
+     * The Y of the floor block a mob or egg would stand on in this column; standing height is this plus one.
      * <p>
-     * 🚨🚨 WHY THIS EXISTS (Oct 1 build-free audit). In a normal hive {@link #hiveFloorY()} IS the ground: the hive is
-     * carved flat at its floor. In build-free mode it is only the BOTTOM OF THE BAND - the queen's Y minus
-     * {@code buildFreeSlabHalfHeight} (24 by default) - and nothing is carved, so nothing stands there. About fifteen
-     * callers used it as the ground anyway: the founding resin patch was stamped 24 blocks under the queen and she was
-     * teleported into the rock to stand on it; egg and jelly clusters wrote tendrils into solid stone at that depth;
-     * restocked eggs, successor queens and throne guards spawned inside rock.
-     * </p>
-     * <p>
-     * ⭐ NORMAL AND END HIVES ARE UNCHANGED: this returns {@code hiveFloorY()} exactly. Only build-free looks at the
-     * terrain - it searches the column outward from the queen's founding height, alternating down then up, for the
-     * nearest cell with a solid top below and two passable, dry blocks for feet and head.
-     * </p>
-     * <p>
-     * ⚠ Never loads a chunk: an unloaded column returns {@link #NO_GROUND}, as does a column with no standable cell in
-     * the band. Callers must handle it.
-     * </p>
+     * Normal and End hives return {@code hiveFloorY()}. In build-free mode that is only the bottom of the band, with
+     * nothing carved there, so this searches the column outward from the queen's founding height (down, then up) for a
+     * solid top with two dry passable blocks above. Never loads a chunk: unloaded or no standable cell returns
+     * {@link #NO_GROUND}.
      */
     public int standingFloorY(net.minecraft.world.level.Level level, int x, int z) {
         if (!com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() || endStyleHive) {
@@ -922,11 +837,8 @@ public final class HiveLocation {
     }
 
     /**
-     * How long a hive must WAIT before sending another party of the same kind: three Minecraft days.
-     * <p>
-     * Parties were going out back-to-back, which drained the reserves as fast as the hive could breed them - the
-     * population never had a chance to settle, let alone be promoted into warriors and prowlers. A raid should be an
-     * event, not a conveyor belt.
+     * How long a hive waits before sending another party of the same kind: three Minecraft days, so parties don't drain
+     * reserves faster than the hive can breed. A raid should be an event, not a conveyor belt.
      */
     public static final long PARTY_COOLDOWN_TICKS = 3L * 24000L;
 
@@ -1107,9 +1019,8 @@ public final class HiveLocation {
     }
 
     /**
-     * Whether this location's founding queen has become reproductive (created her ovipositor / begun laying). Until
-     * this is true, the hive should not spend biomass on expansion (chunk claims) so it can accumulate the ovipositor
-     * cost instead of bankrupting itself growing. Set once, persists. See the founding-priority design.
+     * Whether the founding queen has become reproductive (made her ovipositor). Until then the hive saves biomass for
+     * the ovipositor instead of spending it on claims. Set once, saved.
      */
     public boolean reproductiveEstablished() {
         return reproductiveEstablished;
@@ -1125,18 +1036,8 @@ public final class HiveLocation {
     }
 
     /**
-     * ⭐⭐ FOUNDED BY A FORCED EMPRESS — a player fed a royal jelly block to an empress rather than waiting for one to
-     * emerge naturally.
-     * <p>
-     * [stated] the whole point is impatience: "these idiots dont have paitence for it", so the mode is deliberately
-     * FASTER rather than merely allowed — the founding core digs at double speed and its royal chamber costs no carving
-     * biomass.
-     * </p>
-     * <p>
-     * ⚠ PERSISTED, because both concessions apply for the life of the founding dig, which easily spans a session. A
-     * flag that reset on reload would silently drop her back to natural pace halfway through and look like the feature
-     * had stopped working.
-     * </p>
+     * Founded by a forced empress (a player fed her a royal jelly block). Deliberately faster: the founding core digs
+     * at double speed and its royal chamber costs no carving biomass. Saved, since the founding dig spans sessions.
      */
     public boolean isForcedEmpressFounding() {
         return forcedEmpressFounding;
@@ -1147,27 +1048,9 @@ public final class HiveLocation {
     }
 
     /**
-     * ⭐⭐⭐ HER QUEEN IS BECOMING AN EMPRESS. NOT CAPTURED, NOT KILLED — CHANGING.
-     * <p>
-     * [stated] "this would probably be a new marker instead of captured or killed as evolving so the hive knows shes
-     * changing and not try to replace her."
-     * </p>
-     * <p>
-     * \u26a0 WHAT IT ACTUALLY GUARDS, HONESTLY. {@code QueenSuccessionTask} counts LOADED queens
-     * ({@code countCaste(location, QUEENS) > 0}) and the molting queen is still a live QUEENS-tagged entity right up to
-     * {@code queen.discard()} at completion \u2014 at which point the empress replaces her, and empresses are nested
-     * inside the QUEENS tag too. So succession does NOT currently misfire, and this flag is not load-bearing for it.
-     * </p>
-     * <p>
-     * \u2b50 IT IS AN EXPLICIT SIGNAL, WHICH IS WHY IT IS WORTH HAVING ANYWAY. [stated] "so the hive knows shes
-     * changing and not try to replace her." Today the hive is protected by an ACCIDENT of entity lifetime \u2014 that
-     * she happens to stay loaded and happens to be replaced in the same tick. Any future change to when the old entity
-     * is discarded would open exactly the window he is worried about, silently, and only for players who evolve a
-     * queen. A named flag is what lets that be checked rather than rediscovered.
-     * </p>
-     * <p>
-     * \u26a0 PERSISTED, because the molt easily spans a save.
-     * </p>
+     * Her queen is molting into an empress: not captured, not killed, so the hive must not replace her. Succession
+     * doesn't currently misfire without it (the molting queen stays loaded until the empress replaces her in the same
+     * tick), but this makes the state explicit. Saved, since the molt can span a save.
      */
     public boolean isQueenEvolving() {
         return queenEvolving;
@@ -1249,21 +1132,18 @@ public final class HiveLocation {
     }
 
     /**
-     * SIEGE CLOCK. [stated] territory attrition happens "during combat or post combat ... it needs to be prolonged
-     * combat for a long duration over 15 minutes or so of active combat/aggro with a player or enemy faction" - not as
-     * a background tax, and not from brief surface skirmishes. Members record qualifying hits here (see the hurt hook
-     * in the Alien entity base); PopulationPressureDecayTask turns recent hits into accumulated siege time and only
-     * shaves territory while the accumulated clock is past the threshold.
+     * Siege clock: territory attrition needs prolonged combat (about 15 minutes of active aggro), not brief skirmishes.
+     * Members record qualifying hits here (the Alien hurt hook); PopulationPressureDecayTask turns them into siege
+     * time.
      */
     public long lastCombatDamageTick() {
         return lastCombatDamageTick;
     }
 
     /**
-     * A war that has been decided on but has not started. {@code slabsMeet} picks which rule governs the wait: the
-     * three-day grace when the two hives build into the same band, or the fifty-member threshold when they merely share
-     * ground at different levels. {@code extensions} counts the three-day reprieves a levelled pact has already been
-     * granted while waiting for both sides to reach fifty - [stated] after two, the war starts regardless.
+     * A war decided on but not started. {@code slabsMeet} picks the wait rule: three days of grace for hives in the
+     * same band, or the fifty-member threshold for shared ground at different levels. {@code extensions} counts
+     * three-day reprieves already granted; after two the war starts regardless.
      */
     public record PendingWar(
         long sinceTick,
@@ -1324,7 +1204,7 @@ public final class HiveLocation {
         return warStartedTick;
     }
 
-    /** Records a new enemy. Returns true only the FIRST time this enemy is added, so callers announce once. */
+    /** Records a new enemy. Returns true only the first time this enemy is added, so callers announce once. */
     public boolean addWarEnemy(ResourceLocation enemyLocationId, long gameTime) {
         if (!warEnemies.add(enemyLocationId)) {
             return false;
@@ -1366,7 +1246,7 @@ public final class HiveLocation {
         return decoratedChunks;
     }
 
-    // --- Phase 2 structure scaffolding accessors (additive; no behavior yet) ---
+    // Structure state accessors.
 
     public Map<ChunkPos, HiveStructureRole> structureRoleByChunk() {
         return structureRoleByChunk;
@@ -1391,9 +1271,8 @@ public final class HiveLocation {
     }
 
     /**
-     * Whether a build is mid-carve - true from commission until {@code finalizePlacement} runs at completion, and ALSO
-     * while a loaded-but-unhydrated site tag is pending. {@code HiveRouter.route} gates on this: a mid-carve piece
-     * exposes no doorways, so there is nothing new to route (design §8.3/§8.4).
+     * Whether a build is mid-carve: from commission until {@code finalizePlacement}, and while a loaded site tag awaits
+     * hydration. {@code HiveRouter.route} gates on this, since a mid-carve piece exposes no doorways.
      */
     public boolean hasActiveCarveSite() {
         return activeCarveSite != null || pendingCarveSiteTag != null;
@@ -1415,10 +1294,8 @@ public final class HiveLocation {
     }
 
     /**
-     * FACTUAL construction starvation (design §6, step 4): true only while the active build's last resin payment
-     * actually bounced. Discretionary spends (expansion claims, caste purchases) check this and stand aside so incoming
-     * biomass finishes the frozen build first. False when nothing is building, while a build is merely in progress and
-     * paying fine, and for the few seconds after a reload before the site re-attempts its first fill.
+     * Whether the active build's last resin payment bounced. Discretionary spends (claims, caste purchases) stand aside
+     * while true so biomass finishes the build first. False when nothing is building or payments are going through.
      */
     public boolean isConstructionStarved() {
         return activeCarveSite != null && activeCarveSite.isStarved();
@@ -1447,10 +1324,7 @@ public final class HiveLocation {
         return localReserves;
     }
 
-    /**
-     * Live mutable list of in-flight parties. Callers should treat this as append/remove-and-save, same as
-     * {@code Convoy#convoys}.
-     */
+    /** Live mutable list of in-flight parties; append/remove and save. */
     public java.util.List<com.alien.common.gameplay.hive.party.HiveParty> parties() {
         return parties;
     }
@@ -1474,18 +1348,14 @@ public final class HiveLocation {
     private long lastVisitPruneTick = Long.MIN_VALUE;
 
     /**
-     * Records a first visit, and forgets the ones old enough not to matter.
-     * <p>
-     * Later visits deliberately do NOT overwrite the first - the hive remembers when you first turned up, which is what
-     * makes this an order of arrival. But without the age-out it was an unbounded ledger: every player who ever stepped
-     * inside, kept forever and written to the region file on every save. On a long-running server that grows without
-     * limit for no benefit, since nothing consults a visit from months ago.
+     * Records a first visit and forgets ones too old to matter. Later visits don't overwrite the first, so this is an
+     * order of arrival; old entries age out so the ledger doesn't grow forever in the save.
      */
     public void recordTerritoryVisit(UUID playerId, long tick) {
         territoryVisits.putIfAbsent(playerId, tick);
 
-        // The sweep is O(entries) and this is called for EVERY player standing in territory on every aggro pass, so
-        // running it each time was quietly quadratic on a busy hive. Once a minute is ample for a thirty-day memory.
+        // The sweep is O(entries) and this runs for every player in territory on every aggro pass, so prune once a
+        // minute.
         if (tick - lastVisitPruneTick < TERRITORY_VISIT_PRUNE_INTERVAL_TICKS) {
             return;
         }
@@ -1573,13 +1443,9 @@ public final class HiveLocation {
     }
 
     /**
-     * Game time the last daughter promotion started, or 0 if this hive has never raised one.
-     * <p>
-     * [stated] "7 day cool down between daughter queen partys". Kept SEPARATE from the shared spread clock
-     * ({@link #lastAbstractSpreadTick()}): that one exists so the abstract and visible halves of spreading cannot both
-     * count the same daughter, and it is measured in real minutes. This one is the DESIGN pacing between a hive's two
-     * lifetime daughters, and it is measured in Minecraft days.
-     * </p>
+     * Game time the last daughter promotion started, or 0. Separate from the shared spread clock
+     * ({@link #lastAbstractSpreadTick()}), which only stops double-counting and is measured in minutes; this is the
+     * seven-day pacing between daughters.
      */
     public long lastDaughterFoundedTick() {
         return lastDaughterFoundedTick;
@@ -1602,12 +1468,7 @@ public final class HiveLocation {
         return removalReason == null;
     }
 
-    /**
-     * Per-server-tick driver. Looks up the owning lineage, lazy-inits the boss bar on first call, then drives leader
-     * pick → boss bar update → reserve top-up. Phase 3 stops here; later phases append biomass income, claim attempts,
-     * convoy interactions, etc.
-     */
-    /** [stated] Oct 20 - ticks left on the hive-wide burnt-resin repair cooldown (0 = none). */
+    /** Ticks left on the hive-wide burnt-resin repair cooldown (0 = none). */
     public int burnRepairCooldownTicks() {
         return burnRepairCooldownTicks;
     }
@@ -1616,6 +1477,10 @@ public final class HiveLocation {
         burnRepairCooldownTicks = Math.max(0, ticks);
     }
 
+    /**
+     * Per-server-tick driver: decays combat respite, picks the leader, lazily creates and updates the boss bar, then
+     * runs structure upkeep.
+     */
     public void tick(MinecraftServer server, LineageFactionData lineage) {
         decayCombatRespite();
         leadership.pickBestLeader(loadedMembersByType);
@@ -1628,51 +1493,21 @@ public final class HiveLocation {
 
         tickStructureUpkeep(server);
 
-        // Phase 3 leaves reserve top-up empty here. Phase 4 will hook the
-        // periodic outer-edge top-up from HIVE_REDESIGN_05_RESERVES.md § 3 row 3.
+        // TODO: periodic outer-edge reserve top-up is not hooked in yet.
     }
 
     /**
-     * Hive upkeep: keeps finished pieces matching the shape they were built as - walls repaired, air cells clear of
-     * intruding blocks, interiors dry. Everything a piece is stamped with is only correct at the instant of the stamp;
-     * afterwards liquids seep in, terrain falls, and players can wall off a corridor the routing layer still believes
-     * is open - which is how good nursery beds end up reading as unreachable.
-     * <p>
-     * One built piece per beat, round-robin, loaded chunks only, so the cost never lands on a single tick. It repeats
-     * indefinitely: if a lava source is still feeding a room the next cycle simply clears it again, which is the
-     * intended "keep draining until it is sealed" behaviour.
-     * <p>
-     * See {@code HiveStructureUpkeep} for what is preserved rather than cleared (jelly vats, resin).
-     */
-    /**
-     * Reports a block break inside this hive so the damaged piece is scanned within a second or so.
-     * <p>
-     * Bounded at {@link #MAX_FLAGGED_BREACH_CHUNKS}: one nuke can break a million blocks, and an unbounded set would
-     * turn a crater into a memory leak. Overflow simply falls back to the cursor sweep, which is what used to handle
-     * everything anyway.
-     * </p>
+     * Reports a block break inside this hive so the damaged piece is scanned within a second or so. Bounded at
+     * {@code MAX_FLAGGED_BREACH_CHUNKS} (a nuke breaks a lot of blocks); overflow falls back to the cursor sweep.
      */
     public void flagBreachAt(BlockPos pos) {
         flagBreachAt(pos, null);
     }
 
     /**
-     * Records a broken hive block, remembering WHAT was there so it can simply be put back.
-     * <p>
-     * 🚨🚨 CORRIDOR RESIN COULD NOT BE REPAIRED AT ALL. Only the chunk was recorded, and upkeep repairs by re-stamping
-     * a STRUCTURE PIECE - so a chunk that resolved to no placement was flagged and then silently dropped. Rooms healed;
-     * the tunnels between them never did, and a hole punched into a corridor stayed open forever.
-     * </p>
-     * <p>
-     * ⭐ REMEMBERING THE BLOCK IS WHAT MAKES THIS CHEAP. There is no scan, no template diff and no volume search: the
-     * break already tells us the exact position and the exact state, so the repair is a map lookup and one setBlock.
-     * Cost is proportional to blocks actually broken, not to hive size - which is the opposite of how the old placement
-     * scan behaved.
-     * </p>
-     * <p>
-     * ⚠ BOUNDED at {@link #MAX_FLAGGED_BREACH_CELLS}, and oldest-first: one nuke can break a million blocks, and an
-     * unbounded map would be a memory leak with a detonator attached.
-     * </p>
+     * Records a broken hive block and what was there, so it can simply be put back. This is what lets corridors (which
+     * have no structure piece to re-stamp) heal, and the repair is a map lookup and one setBlock. Bounded at
+     * {@code MAX_FLAGGED_BREACH_CELLS}, oldest first.
      */
     public void flagBreachAt(BlockPos pos, @Nullable net.minecraft.world.level.block.state.BlockState brokenState) {
         if (!builtPlacements.isEmpty() && flaggedBreachChunks.size() < MAX_FLAGGED_BREACH_CHUNKS) {
@@ -1700,17 +1535,22 @@ public final class HiveLocation {
         return flaggedBreachCells;
     }
 
+    /**
+     * Hive upkeep: keeps finished pieces as built - walls repaired, air cells cleared, interiors dry - since liquids,
+     * falling terrain and players change them afterwards. One piece per beat, round-robin, loaded chunks only,
+     * repeating forever. See {@code HiveStructureUpkeep} for what is preserved (jelly vats, resin).
+     */
     private void tickStructureUpkeep(MinecraftServer server) {
         // Repair crews beat faster than the detector: steering, gait and progress need a 1-second cadence even
-        // though new damage is only LOOKED for every UPKEEP_INTERVAL_TICKS.
+        // though new damage is only looked for every UPKEEP_INTERVAL_TICKS.
         if (ageInTicks % com.alien.common.gameplay.hive.structure.HiveBreachRepair.TICK_INTERVAL == 0 && !builtPlacements.isEmpty()) {
             var repairLevel = server.getLevel(dimension);
             if (repairLevel != null) {
                 com.alien.common.gameplay.hive.structure.HiveBreachRepair.tick(repairLevel, this);
             }
         }
-        // FAST LANE: a reported break is scanned on the repair beat, not the slow cursor beat, so a hole is noticed in
-        // about a second regardless of how many pieces the hive has.
+        // Fast lane: a reported break is scanned on the repair beat, so a hole is noticed in about a second at any hive
+        // size.
         if (
             ageInTicks % com.alien.common.gameplay.hive.structure.HiveBreachRepair.TICK_INTERVAL == 0
                 && !flaggedBreachChunks.isEmpty()
@@ -1758,11 +1598,8 @@ public final class HiveLocation {
     }
 
     /**
-     * Drops every player from this location's boss bar, without tearing the bar down.
-     * <p>
-     * ⚠ For a location that has DIED but not yet been unregistered: its age stops advancing, so the bar's own
-     * visibility re-evaluation never runs again and the viewers would otherwise be stuck watching a dead hive.
-     * </p>
+     * Drops every player from this location's boss bar without tearing it down. For a dead but not yet unregistered
+     * location, whose bar would otherwise never re-evaluate visibility.
      */
     public void dropBossBarViewers() {
         if (bossBar != null) {
@@ -1830,8 +1667,7 @@ public final class HiveLocation {
         if (empressRescuesReceived > 0) {
             tag.putInt(NBT_EMPRESS_RESCUES_RECEIVED, empressRescuesReceived);
         }
-        // Only persist when it deviates from the fresh-location default (available, nothing accrued, no sample yet) —
-        // keeps untouched locations' NBT unchanged, matching the sibling fields' save-if-nonzero convention.
+        // Only saved when it differs from the fresh-location default, so untouched locations' NBT is unchanged.
         if (!firewallFundAvailable) {
             tag.putBoolean(NBT_FIREWALL_FUND_AVAILABLE, false);
         }
@@ -1897,8 +1733,7 @@ public final class HiveLocation {
             tag.putLong(NBT_END_PURE_BANK_SINCE_MILLIS, endPureBankSinceMillis);
             tag.putLongArray(NBT_END_WORKER_VENTED_CHUNKS, endWorkerVentedChunks.stream().mapToLong(Long::longValue).toArray());
         }
-        // Nov 8 - saved unconditionally: inside the combat block above, an End-style hive that had never fought lost
-        // this flag on every save.
+        // Saved unconditionally; inside the combat block above, a never-fought End-style hive lost it on every save.
         tag.putBoolean(NBT_END_STYLE_HIVE, endStyleHive);
         tag.putBoolean(NBT_FOUND_IN_PLACE, foundInPlace);
         if (!supportPillarChunks.isEmpty()) {
@@ -1966,7 +1801,7 @@ public final class HiveLocation {
         }
         tag.put(NBT_DECORATED_CHUNKS, decoratedTag);
 
-        // Phase 2 structure scaffolding: per-chunk role + piece, and frontier sockets.
+        // Structure state: per-chunk role + piece, and frontier sockets.
         var rolesTag = new ListTag();
         for (var entry : structureRoleByChunk.entrySet()) {
             var entryTag = new CompoundTag();
@@ -2073,9 +1908,8 @@ public final class HiveLocation {
             tag.putInt(NBT_BURN_COOLDOWN, burnRepairCooldownTicks);
         }
 
-        // Construction economy step 3, persistence option (a): the in-progress build saves on its owning location.
-        // A loaded-but-never-hydrated tag is re-saved verbatim so a hive that saves again without ever ticking loaded
-        // (e.g. far from players the whole session) still keeps its site instead of wedging its consumed socket.
+        // The in-progress build saves on its location. A never-hydrated tag is re-saved as-is, so a hive that never
+        // ticks loaded this session still keeps its site.
         if (activeCarveSite != null) {
             tag.put(NBT_ACTIVE_CARVE_SITE, activeCarveSite.save());
         } else if (pendingCarveSiteTag != null) {
@@ -2125,8 +1959,7 @@ public final class HiveLocation {
         location.daughterHivesFounded = Math.max(0, tag.getInt(NBT_DAUGHTER_HIVES_FOUNDED));
         location.lastDaughterFoundedTick = Math.max(0L, tag.getLong(NBT_LAST_DAUGHTER_FOUNDED_TICK));
         location.empressRescuesReceived = Math.max(0, tag.getInt(NBT_EMPRESS_RESCUES_RECEIVED));
-        // Hives saved before this state existed load gracefully as a fresh location: fund available, nothing
-        // accrued, no sample taken yet — exactly the private-constructor defaults, so no migration is needed.
+        // Older saves load with the constructor defaults (fund available, nothing accrued), so no migration is needed.
         location.firewallFundAvailable = !tag.contains(NBT_FIREWALL_FUND_AVAILABLE) || tag.getBoolean(NBT_FIREWALL_FUND_AVAILABLE);
         location.firewallStableAccruedTicks = tag.contains(NBT_FIREWALL_STABLE_ACCRUED_TICKS)
             ? Math.max(0L, tag.getLong(NBT_FIREWALL_STABLE_ACCRUED_TICKS))
@@ -2235,8 +2068,7 @@ public final class HiveLocation {
             }
         }
 
-        // Phase 2 structure scaffolding: per-chunk role + piece, and frontier sockets. Absent on pre-existing saves
-        // (graceful empty default - the maps/sets were initialized in the constructor).
+        // Structure state: per-chunk role + piece, and frontier sockets. Absent on older saves (empty defaults).
         if (tag.contains(NBT_STRUCTURE_ROLES)) {
             var rolesTag = tag.getList(NBT_STRUCTURE_ROLES, Tag.TAG_COMPOUND);
             for (var i = 0; i < rolesTag.size(); i++) {

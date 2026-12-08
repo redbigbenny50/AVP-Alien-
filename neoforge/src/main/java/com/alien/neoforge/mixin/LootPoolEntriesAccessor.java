@@ -9,9 +9,8 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 import java.util.List;
 
 /**
- * Lets avp_alien add entries to an existing loot pool on NeoForge, the way Fabric's {@code modifyPools} does - see
- * NeoForgeArchaeologyLoot. The pool reads {@code entries} fresh on every roll, so swapping in a longer list is all it
- * takes; nothing is cached from it.
+ * Lets avp_alien add entries to an existing loot pool on NeoForge, like Fabric's {@code modifyPools} (see
+ * NeoForgeArchaeologyLoot). The pool reads {@code entries} fresh on every roll, so swapping in a longer list is enough.
  */
 @Mixin(LootPool.class)
 public interface LootPoolEntriesAccessor {

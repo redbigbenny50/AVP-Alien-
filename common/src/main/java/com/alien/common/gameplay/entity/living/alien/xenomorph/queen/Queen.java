@@ -59,23 +59,13 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         return enteringCrawl ? QueenAnimationRefs.CRAWL_DROP_TICKS : QueenAnimationRefs.CRAWL_RISE_TICKS;
     }
 
-    /**
-     * ⭐⭐ THE BITE. [stated] "a standard bite it can be mixed in with regular attacks if the target is infront of her.
-     * same for the crawl bite and also incase she loses both arms this would become the default attack."
-     * <p>
-     * ⚠⚠ THE "DEFAULT WHEN ARMLESS" HALF NEEDED NO CODE - and that is worth knowing rather than adding a second
-     * mechanism for it. Every other attack she has requires an arm ({@code SWIPE_DOWN}, {@code BACKHAND},
-     * {@code CRAWL_ATTACK}) or a tail ({@code TAIL_STRIKE}), so a queen who loses both arms is left with the bite and
-     * the head ram as the only things the limb gate still admits. It becomes her default by elimination.
-     * </p>
-     * <p>
-     * ⚠ THE FACING CONE IS RELAXED WHEN SHE IS ARMLESS. Otherwise the one attack she has left could be refused because
-     * a target slipped behind her, and she would stand there doing nothing at all - the failure mode the "default
-     * attack" clause exists to prevent.
-     * </p>
-     */
+    /** Facing cone for the bite (~120 degrees); relaxed when she has no arms, since the bite is all she has left. */
     private static final double BITE_FACING_DOT = 0.5; // ~120 degree cone in front
 
+    /**
+     * Her bite, mixed in when the target is in front of her. Every other attack needs an arm or the tail, so a queen
+     * with no arms is left with the bite (and the head ram) by elimination.
+     */
     public static final AttackType BITE = AttackType.builder("queen_bite")
         .requiresHead()
         .activationCondition(Queen::canBite)
@@ -93,11 +83,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         .build();
 
     /**
-     * Is her target in front of her - or is the bite all she has left?
-     * <p>
-     * ⚠ NO TARGET MEANS YES. The router may score an attack before a target is resolved, and refusing on a null target
-     * would make the bite unpickable rather than merely unlucky.
-     * </p>
+     * Whether her target is in front of her, or the bite is all she has left. No target counts as yes, since the router
+     * may score attacks before a target is resolved.
      */
     private static boolean canBite(Xenomorph xenomorph) {
         if (hasNoArms(xenomorph)) {
@@ -114,7 +101,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         var flat = new Vec3(toTarget.x, 0.0, toTarget.z);
 
         if (flat.lengthSqr() < 1.0E-4) {
-            return true; // stood on top of her - there is no "behind" to speak of
+            return true; // standing on top of her: there is no "behind"
         }
 
         var look = xenomorph.getLookAngle();
@@ -141,9 +128,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         .build();
 
     /**
-     * Her ground game: [stated] a crawling xenomorph fights with crawl attacks, and she has the clip
-     * ({@code crawl_attack}, 0.5s). Marked {@code crawlAttack()} so the posture gate confines it to the ground and the
-     * config's crawl preference makes it her ONLY pick while crawling - a legless queen is still a queen.
+     * Her ground attack ({@code crawl_attack}, 0.5 s). Marked {@code crawlAttack()} so the posture gate keeps it to the
+     * ground and the crawl preference makes it her only pick while crawling.
      */
     public static final AttackType CRAWL_ATTACK = AttackType.builder("queen_crawl_attack")
         .crawlAttack()
@@ -153,13 +139,9 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         .build();
 
     /**
-     * ⭐⭐ THE HEAD RAM. [stated] "its a knock back if it hits mobs or a player an aoe knockback to anything 5x5x3
-     * infront of her so up to 3 blocks out. also if she rams a wall she breaks blocks in that pattern if its in the
-     * xeno break list. it does medium damage if hit has a cool down of 120s."
-     * <p>
-     * The 120s cooldown is enforced by the existing {@code AttackCooldownTracker} through
-     * {@code AttackType.cooldownInTicks} - no new timer, GOAP action or sensor.
-     * </p>
+     * Head ram cooldown: 120 s, enforced by {@code AttackCooldownTracker} via {@code AttackType.cooldownInTicks}. The
+     * ram is an AOE knockback 5x5x3 in front of her (up to 3 blocks out) that also breaks xeno-breakable blocks it
+     * hits.
      */
     private static final int HEAD_RAM_COOLDOWN_TICKS = 120 * 20;
 
@@ -189,17 +171,14 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         )
         .parallelDigCount(4)
         .pushedByFluid(false)
-        // A queen ducks too. She is 3.8 x 5.0 and needs a FIVE-block opening standing, which no ordinary corridor
-        // gives her - crawling scales her to 2.0 and drops that to two. Her crawl set was fully animated all along
-        // (crawl, crawl.idle, crawl.rise, crawl.drop, crawl_attack) and wired in QueenAnimationDispatcher; only
-        // this flag kept any of it from ever playing.
+        // A queen ducks too: standing she needs a five-block opening, crawling drops that to two. Her crawl clips are
+        // wired
+        // in QueenAnimationDispatcher.
         .canCrawl(true)
         .canCrawlAfterLegLoss(true)
         .build();
 
-    /**
-     * Must match {@code QueenLifecyclePhaseManager}'s phase tag — its absence in a save marks a pre-lifecycle queen.
-     */
+    /** Must match {@code QueenLifecyclePhaseManager}'s phase tag; its absence in a save marks a pre-lifecycle queen. */
     private static final String LIFECYCLE_PHASE_TAG = "lifecyclePhase";
 
     private static final String LEGACY_DORMANT_TAG = "legacyDormant";
@@ -228,8 +207,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     private final QueenLifecyclePhaseManager lifecyclePhaseManager;
 
     /**
-     * Synced chain count for the client (shackle reveal + chain render). The bind manager keeps it in lockstep with the
-     * anchor list each server tick.
+     * Synced chain count for the client (shackle reveal, chain render); the bind manager keeps it in step each tick.
      */
     public final DataAccessor<Integer> bindChainCount;
 
@@ -237,16 +215,12 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
 
     private final QueenRescueManager rescueManager;
 
-    /**
-     * Synced + persisted: whether the inhibitor device is attached. Drives the {@code gInhibitor} bone reveal and (in
-     * later slices) the contained-breeder behaviour — hive autonomy off, claim capped at one chunk.
-     */
+    /** Synced and persisted: whether the inhibitor device is attached. Drives the {@code gInhibitor} bone reveal. */
     public final DataAccessor<Boolean> hasInhibitor;
 
     public final DataAccessor<Boolean> tracked;
 
-    /** Synced + persisted: the involuntary, defeat-induced downed state. Drives the incapacitated animations. */
-    /** ⭐ The defensive scream: its cooldown, and one latch per health threshold. See QueenScreamDefense. */
+    /** The defensive scream: its cooldown, and one latch per health threshold. See QueenScreamDefense. */
     public final DataAccessor<Integer> screamCooldownTicks;
 
     public final DataAccessor<Boolean> screamedAtFirstThreshold;
@@ -256,22 +230,19 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     /** Bumped on every scream; the animator edge-detects it so the clip plays exactly once. */
     public final DataAccessor<Integer> screamId;
 
+    /** Synced and persisted: the involuntary, defeat-induced downed state. Drives the incapacitated animations. */
     public final DataAccessor<Boolean> incapacitated;
 
     /**
-     * Synced, transient: true while she is carving her founding chamber (construction economy step 6). Set by the carve
-     * tick server-side; the client QueenAnimator drives the stand-dig animation triptych off its edges.
+     * Synced, transient: true while she is carving her founding chamber. Set server-side by the carve tick; the client
+     * QueenAnimator drives the stand-dig animations off its edges.
      */
     public final DataAccessor<Boolean> standDiggingSynced;
 
-    /**
-     * Transient: true while clip-digging to her location anchor (Stage 2b). Not saved — a reload never stays noclip.
-     */
+    /** Transient: true while clip-digging to her location anchor. Not saved, so a reload never stays noclip. */
     private boolean digging;
 
-    /**
-     * Facing captured the moment she becomes a pacified captive breeder; held so she doesn't turn under the eggsack.
-     */
+    /** Facing captured when she settles on her sack; held so she doesn't turn under the eggsack. */
     private Float containedYRotLock = null;
 
     /**
@@ -321,27 +292,21 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         return ovipositorManager != null && ovipositorManager.hasOvipositor();
     }
 
-    /** How far from her throne she tolerates being before drifting back. Generous - this is duty, not a tether. */
+    /** How far from her throne she tolerates being before drifting back. Generous: duty, not a tether. */
     private static final double LEASH_RADIUS_BLOCKS = 24.0;
 
     private static final double LEASH_RADIUS_SQUARED = LEASH_RADIUS_BLOCKS * LEASH_RADIUS_BLOCKS;
 
-    /** Unhurried. She is going home, not responding to anything. */
+    /** Unhurried: she is going home, not responding to anything. */
     private static final double LEASH_RETURN_SPEED = 0.8;
 
     /** Checked rarely; a boss ambling home does not need per-tick pathing. */
     private static final int LEASH_CHECK_INTERVAL_TICKS = 40;
 
     /**
-     * An irradiated queen keeps to her broken throne, but is not chained to it.
-     * <p>
-     * [stated] "she will try to stay in her chamber out of duty and a boss like fight, but shes NOT LOCKED TO THE
-     * CENTRE trying to make an eggsack." Her chamber is the hive's CORE CHUNKS - [stated] "thats her broken throne".
-     * <p>
-     * Deliberately a PULL and not a pin. She only drifts home when she has nothing to fight, so a player cannot park
-     * outside her chamber and plink at her while a leash drags her back out of reach - if she has a target she goes and
-     * gets it, wherever it stands. And it only applies while she HAS a hive: off her slab she is [stated] "just a
-     * roaming weapon of radioactive teeth and claws" with nowhere to be.
+     * An irradiated queen keeps to her chamber (the hive's core chunks) but isn't pinned there. She only drifts home
+     * when she has nothing to fight, so a player can't plink at her while a leash drags her away; off her slab she has
+     * no hive and roams.
      */
     private void tickIrradiatedChamberLeash() {
         if (level().isClientSide || tickCount % LEASH_CHECK_INTERVAL_TICKS != 0) {
@@ -380,7 +345,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         return screamedAtSecondThreshold;
     }
 
-    /** [stated] "3 praetoraians are summoned to her defense". The empress calls five. */
+    /** Three praetorians come to her defense; the empress calls five. */
     @Override
     public int praetoriansSummoned() {
         return 3;
@@ -390,10 +355,9 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     public void tick() {
         super.tick();
 
-        // Oct 10 - the same self-heal for a queen: the empress ritual is the only thing that makes a queen
-        // invulnerable,
-        // and only while she is in its cocoon. A queen that is no longer molting but still carries the flag (her cocoon
-        // was captured, cancelled or lost across a reload without the ritual seeing it) gets it cleared.
+        // Same self-heal as the empress: only the empress ritual's cocoon makes a queen invulnerable, so a queen no
+        // longer
+        // molting but still flagged (cocoon captured, cancelled or lost across a reload) gets it cleared.
         if (
             !level().isClientSide
                 && tickCount % 20 == 0
@@ -403,27 +367,15 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             setInvulnerable(false);
         }
 
-        // Oct 5 - profiler v3 laps; free while no session runs.
+        // Profiler laps; free while no session runs.
         var perfLap = com.blib.api.common.perf.v1.BLibPerf.start();
         tickSuspension();
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "queen.suspension", perfLap);
 
-        // ⭐⭐ SHE CANNOT BE DISMEMBERED WHILE SEATED ON THE EGGSACK. [stated] "make it a rule the queen cant lose
-        // any limbs while riding the eggsack."
-        //
-        // ⚠ IT CLEARS ACCUMULATED LIMB DAMAGE; IT DOES NOT BLOCK DAMAGE. She still takes health damage normally
-        // and can still be killed on the sack - what she cannot do is have a limb reach its detach threshold. A
-        // shooter is not made to waste ammunition, they are made to drive her off the sack first.
-        //
-        // ⚠ WHY CLEARING RATHER THAN GATING THE DETACH: the threshold accrual lives inside BLib's limb system,
-        // which avp_alien cannot intercept. Zeroing the pool each tick is the one lever on this side, and it has
-        // the right shape anyway - punishment landed while she is seated simply does not persist toward a limb.
-        //
-        // ⚠ IT ALSO REMOVES THE SITUATION I FLAGGED AS MY LEADING SUSPECT FOR THE QUEEN-LEG CRASH: a limb coming
-        // off while she is a VEHICLE CARRYING A PASSENGER is the one interaction no other caste can produce. This
-        // is not a fix for that crash - if the cause lies elsewhere it will still happen off the sack - but it
-        // takes the riskiest version of it off the table.
-        // ⚠ Dismemberable is an interface Alien implements conditionally - go through it rather than assuming.
+        // She can't be dismembered while seated on her eggsack: accumulated limb damage is cleared every tick (the
+        // threshold lives inside BLib's limb system, so this is the only lever). She still takes health damage
+        // normally.
+        // Dismemberable is implemented conditionally, so go through the interface.
         if (
             !level().isClientSide
                 && isRidingOvipositor()
@@ -432,14 +384,9 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             dismemberable.getDismembermentManager().healLimbDamage(Float.MAX_VALUE);
         }
 
-        // !!! NOTHING GROWS INSIDE THE COCOON. The ovipositor manager runs off the ENTITY tick, not off the GOAP
-        // graph, so the exclusive cocoon graph never gated it - a royal mid-molt kept growing an eggsack, which
-        // pushed her out of her own cage before EMERGING. That aborted the handover chain, and since RoyalCocoon has
-        // no tick of its own the abandoned cage then stood there permanently.
-        //
-        // ⚠ Reported as "she left the cocoon and then placed another sack ... it counts her done and she makes a sack
-        // even though shes still molting". One missing check, three visible symptoms.
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "queen.seatedLimbHeal", perfLap);
+        // Nothing grows inside the cocoon: the ovipositor manager runs off the entity tick, not the GOAP graph, so a
+        // mid-molt royal would grow a sack that pushes her out of her own cage.
         if (!getCocoonManager().shouldRunCocoonAction()) {
             ovipositorManager.tick();
         }
@@ -455,16 +402,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         incapacitationManager.tick();
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "queen.incapacitation", perfLap);
 
-        // 🚨🚨 THE QUEEN NEVER SCREAMED. QueenScreamDefense is written for both royals through ScreamingRoyal, and the
-        // queen implements it, has her own QUEEN_SCREAM_ID sync key, her own screamAttack() dispatcher entry and a
-        // special.attack.scream clip in her animation file - but NOTHING EVER CALLED QueenScreamDefense.tick FOR HER.
-        // Only Empress did. So her sound, her stun, her praetorian summon and her animation were all unreachable.
-        //
-        // ⚠ Reported as "the few times ive seen it activate i dont hear the scream ... i see the guards appear
-        // though" - those were EMPRESS screams; the queen's had never fired at all.
-        //
-        // ⭐ Bumping screamId is what the animator watches, exactly as the empress does. [stated] the queen calls
-        // three praetorians, the empress five - that difference is already in praetoriansSummoned().
+        // Run the defensive scream (QueenScreamDefense, shared with the empress). Bumping screamId is what the animator
+        // watches; she calls three praetorians, the empress five (praetoriansSummoned()).
         if (!level().isClientSide && QueenScreamDefense.tick(this)) {
             screamId.set(screamId.get() + 1);
         }
@@ -473,16 +412,12 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         tickIrradiatedChamberLeash();
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "queen.irradiatedLeash", perfLap);
 
-        // A pacified captive breeder holds still AND holds her FACING: idle look control would keep turning her body
-        // in place, twisting her against the eggsack that is anchored to her rotation. Capture her facing once when
-        // she enters the state and pin body + head to it every tick; release it when she is no longer contained.
-        // [stated] Oct 5: "she shouldnt move at all while on the sack turning or otherwise" - captive OR founding. Her
-        // clutch zone is laid out from her facing, so every idle turn swung it round and eggs rooted before the turn
-        // ended up under her. The lock now holds for any queen riding her sack, not only a captive one.
+        // On her sack she holds still and holds her facing, captive or founding: idle look control would twist her
+        // against
+        // the eggsack, and her clutch zone is laid out from her facing. Captured once, pinned every tick.
         if (isRidingOvipositor()) {
             if (containedYRotLock == null) {
-                // Capture the settled facing (yBodyRot is what the eggsack copied at creation) so body and
-                // eggsack hold the exact same angle.
+                // Capture the settled facing (yBodyRot, which the eggsack copied at creation) so body and sack match.
                 containedYRotLock = yBodyRot;
             }
             setYRot(containedYRotLock);
@@ -492,21 +427,20 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             containedYRotLock = null;
         }
 
-        // ⭐ Oct 3 - CAPTIVITY BOOKKEEPING. Starts her release grace the tick she goes from captive to free, and clears
-        // the old one-chunk inhibitor claim out of worlds saved before captives stopped holding claims. The
-        // follow-chunk
-        // claim that used to tick here is gone: a captive holds no claim at all now. See QueenCaptivity.
+        // Captivity bookkeeping: starts her release grace the tick she goes from captive to free, and clears old
+        // one-chunk
+        // inhibitor claims from older saves. See QueenCaptivity.
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "queen.rotationLock", perfLap);
         com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.tick(this);
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "queen.captivity", perfLap);
-        // \u2b50 Oct 3 - a convoy-delivered daughter is sited and given her queen chamber like any queen on foot.
+        // A convoy-delivered daughter is sited and given her queen chamber like any queen on foot.
         com.alien.common.gameplay.hive.lifecycle.DaughterHiveSiting.tick(this);
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "queen.daughterSiting", perfLap);
 
         if (isTracked() && level() instanceof ServerLevel trackedLevel) {
             TrackedQueenRegistry.getOrCreate(trackedLevel).ifSome(registry -> {
                 if (registry.consumePendingDestroy(getUUID())) {
-                    // "Destroy tracker" was requested while she was unloaded; clear the tag now instead of re-adding.
+                    // "Destroy tracker" was requested while she was unloaded; clear the tag now.
                     setTracked(false);
                 } else if (tickCount % 40 == 0) {
                     registry.updatePosition(
@@ -526,7 +460,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     public void startAttack(AttackType attack, @Nullable LivingEntity target) {
         int attackIdBefore = attackId.get();
         super.startAttack(attack, target);
-        // A real attack just began (attackId advanced) — give her capture chains a chance to snap (1-3 chains only).
+        // A real attack just began (attackId advanced): give her chains a chance to snap (1-3 chains only).
         if (attackId.get() != attackIdBefore) {
             bindManager.onQueenAttack();
         }
@@ -559,12 +493,9 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             applyNaturalSpawnEffects();
         }
 
-        // PLAYER-PLACED marker for the hibernation rule. finalizeSpawn's auto-join makes any queen spawned inside
-        // a claimed chunk a hive-location member instantly, which made a spawn-egged queen indistinguishable from
-        // a dispatched daughter - and she skipped her sleep ([stated] tester report: "wild queen hibernation is
-        // still ending in 1 second"; the log showed "sleeping 0 ticks"). Spawn TYPE is the true discriminator:
-        // transitions never call finalizeSpawn, so a promoted daughter can never carry this flag, while an egg,
-        // command, or dispenser queen always does. The lifecycle manager reads it alongside the membership test.
+        // Player-placed marker for the hibernation rule: finalizeSpawn's auto-join makes a spawn-egged queen look like
+        // a
+        // dispatched daughter, but transitions never call finalizeSpawn, so spawn type tells them apart.
         if (
             spawnType == MobSpawnType.SPAWN_EGG
                 || spawnType == MobSpawnType.COMMAND
@@ -572,35 +503,31 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
                 || spawnType == MobSpawnType.DISPENSER
         ) {
             this.playerPlaced = true;
-            // ⭐ Oct 3 - THE ARRIVAL GRACE. [stated] a queen who "freshly appear[s] in overlapping hive territory" gets
-            // 5 minutes before she may be adopted, found or dig - but ONLY outside a hive's slab ("any new queens born
-            // or summoned in a hive slab follow the same rules currently"). Set BEFORE super, because super is where
-            // the spawn auto-join runs, and that join asks the grace. Inside a slab the grace does not bite and she
-            // joins exactly as before.
+            // Arrival grace: a queen appearing in overlapping hive territory waits 5 minutes before being adopted,
+            // founding or
+            // digging, but only outside a hive's slab. Set before super, where the spawn auto-join asks for it.
             com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.startArrivalGrace(this);
         }
 
         return super.finalizeSpawn(serverLevelAccessor, difficulty, spawnType, spawnGroupData);
     }
 
-    /** See finalizeSpawn - persisted so a relog cannot turn a placed queen into a "dispatched daughter". */
+    /** See finalizeSpawn; persisted so a relog can't turn a placed queen into a "dispatched daughter". */
     private boolean playerPlaced;
 
-    // ---- Oct 3: fishing-rod pull on a chained-sack captive (see MixinFishingHook_NoRoyalPull) ----
+    // ---- Fishing-rod pull on a chained-sack captive (see MixinFishingHook_NoRoyalPull) ----
 
     /** Ticks the seated-captive travel freeze stands aside for a rod's pull. Transient. */
     private int externalPullTicks;
 
-    /**
-     * How long one reel-in is allowed to carry her before the freeze resumes - long enough for friction to spend it.
-     */
+    /** How long one reel-in may carry her before the freeze resumes; long enough for friction to spend it. */
     private static final int EXTERNAL_PULL_WINDOW_TICKS = 10;
 
     public void allowExternalPull() {
         this.externalPullTicks = EXTERNAL_PULL_WINDOW_TICKS;
     }
 
-    // ---- Oct 3: daughter hive siting (see DaughterHiveSiting) ----
+    // ---- Daughter hive siting (see DaughterHiveSiting) ----
 
     /** The daughter location a founder convoy delivered her to, until it is sited. Persisted. */
     private @Nullable String pendingDaughterLocationId;
@@ -645,23 +572,23 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         this.daughterSitingDone = value;
     }
 
-    // ---- Oct 3: captivity grace (see QueenCaptivity) ----
+    // ---- Captivity grace (see QueenCaptivity) ----
 
-    /** Game tick her release/arrival grace ends. 0 = none. Persisted so a relog can neither skip nor restart it. */
+    /** Game tick her release/arrival grace ends, 0 for none. Persisted so a relog can't skip or restart it. */
     private long captiveGraceUntil;
 
-    /** True for the 30s kin-rescue grace, which bites inside a slab too; false for the 5-minute grace. Persisted. */
+    /** True for the 30 s kin-rescue grace, which applies inside a slab too; false for the 5-minute grace. Persisted. */
     private boolean captiveGraceIgnoresSlab;
 
     /**
-     * Whether she was captive last tick - the edge that starts the grace. Persisted so a release while unloaded counts.
+     * Whether she was captive last tick: the edge that starts the grace. Persisted so a release while unloaded counts.
      */
     private boolean wasCaptive;
 
-    /** Her kin broke a chain since she was last chained. Transient: a reload simply gives her the longer grace. */
+    /** Her kin broke a chain since she was last chained. Transient: a reload gives her the longer grace. */
     private boolean freedByKin;
 
-    /** Old-save cleanup already ran this session. Transient on purpose - it is cheap and idempotent. */
+    /** Old-save cleanup already ran this session. Transient: it is cheap and idempotent. */
     private boolean legacyCaptivityChecked;
 
     public long getCaptiveGraceUntil() {
@@ -715,7 +642,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
 
     @Override
     public boolean removeWhenFarAway(double distanceToClosestPlayer) {
-        // Queens are persistent by nature -- they anchor a hive and may be tracked, so they must never despawn.
+        // Queens anchor a hive and may be tracked, so they never despawn.
         return false;
     }
 
@@ -726,11 +653,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             return;
         }
 
-        // NO SPAWN ANNOUNCEMENT HERE. The world-genesis line is broadcast by
-        // QueenLifecyclePhaseManager.beginWildImmediateFounding, which already plays ENTITY_QUEEN_SCREAM
-        // itself (broadcastToNearbyPlayers withQueenScream = true). This call duplicated both the scream and
-        // the message for the first wild queen, and announced every LATER wild queen too - which contradicts
-        // the design note on beginWildImmediateFounding: later wild queens are DISCOVERED, not announced.
+        // No spawn announcement here: QueenLifecyclePhaseManager.beginWildImmediateFounding broadcasts the first wild
+        // queen (with the scream), and later wild queens are discovered, not announced.
         spawnGuards();
         resetQueenSpawnCooldown();
 
@@ -738,7 +662,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             .ifSome(strainLeakData -> strainLeakData.add(getVariant(), -1));
     }
 
-    /** Escort for a freshly spawned wild queen - she has a long walk ahead and nothing else to defend her. */
+    /** Escort for a freshly spawned wild queen; she has a long walk ahead and nothing else to defend her. */
     private static final int SPAWN_ESCORT_SIZE = 4;
 
     /** Workforce handed to a queen the moment she wakes to found. See {@link #spawnFoundingCrew()}. */
@@ -749,17 +673,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     /**
-     * Give a waking queen a founding crew.
-     * <p>
-     * [stated] "this queen when i woke her from hibernation she didnt spawn with any helper drones." She would not
-     * have: the only drone spawn was {@link #spawnGuards()}, fired from finalizeSpawn and ONLY for
-     * {@code MobSpawnType.NATURAL}. Those four appear at spawn time, and she then spends five minutes developing, walks
-     * to her anchor and sleeps three Minecraft days - so they have long scattered by the time she founds. A spawn-egged
-     * or summoned queen never had any at all.
-     * <p>
-     * This matters beyond flavour: the founding core is queen-dug, but every piece AFTER it needs drone diggers, and a
-     * hive with none logs "carve site is unstaffed - no free drones, nothing in reserve. Build paused." indefinitely. A
-     * queen who wakes alone cannot dig her way out of that.
+     * Gives a waking queen a founding crew. The natural-spawn guards have long scattered by the time she founds, and
+     * spawn-egged or summoned queens never had any, but every piece after the founding core needs drone diggers.
      */
     public void spawnFoundingCrew() {
         spawnDrones(FOUNDING_CREW_SIZE);
@@ -838,21 +753,17 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     /**
-     * True if this queen was loaded from a save that predates the lifecycle system (no lifecycle-phase tag was
-     * present). Used by {@code LegacyHiveRecovery} to identify queens that need migrating into the current lifecycle.
-     */
-    /**
-     * Called by {@link QueenLifecyclePhaseManager#load} when the save carried no lifecycle-phase tag - i.e. a queen
-     * from the original AVP mod or avp_alien 0.1.4 and earlier.
-     * <p>
-     * ⚠ Transient by design: it describes how this queen ARRIVED, not what she is, and it is cleared by
-     * {@link #wakeFromLegacyDormantRecovery()} once recovery hands her back to the normal lifecycle.
-     * </p>
+     * Called by {@link QueenLifecyclePhaseManager#load} when the save had no lifecycle-phase tag (a queen from the
+     * original AVP mod or avp_alien 0.1.4 and earlier). Transient; cleared by {@link #wakeFromLegacyDormantRecovery()}.
      */
     public void markLoadedWithoutLifecycleState() {
         this.loadedWithoutLifecycleState = true;
     }
 
+    /**
+     * True if this queen was loaded from a save that predates the lifecycle system (no lifecycle-phase tag). Used by
+     * {@code LegacyHiveRecovery} to find queens to migrate.
+     */
     public boolean wasLoadedWithoutLifecycleState() {
         return loadedWithoutLifecycleState;
     }
@@ -862,17 +773,14 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         return legacyDormant;
     }
 
-    /**
-     * Marks (or clears) this queen's legacy-dormant state. Persisted so she stays parked across reloads until woken.
-     */
+    /** Marks (or clears) this queen's legacy-dormant state. Persisted so she stays parked until woken. */
     public void setLegacyDormant(boolean dormant) {
         this.legacyDormant = dormant;
     }
 
     /**
-     * Wakes a legacy-dormant queen and hands her back to the normal lifecycle: clears the dormant flag and the
-     * loaded-without-state marker, then restarts her LOCATION phase so she resumes founding/holding a hive under the
-     * current system. Safe to call on an already-awake queen (the flags simply clear and the phase restarts).
+     * Wakes a legacy-dormant queen: clears the dormant flag and the loaded-without-state marker, then restarts her
+     * LOCATION phase. Safe on an already-awake queen.
      */
     public void wakeFromLegacyDormantRecovery() {
         this.legacyDormant = false;
@@ -885,8 +793,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     /**
-     * Whether she is riding her ovipositor (the chained eggsack). Safe to call on the CLIENT: the ovipositor is a
-     * passenger of the queen, and passengers are vanilla-synced - unlike the server-only OvipositorManager.
+     * Whether she is riding her ovipositor. Safe on the client: the ovipositor is her passenger, and passengers are
+     * synced (unlike the server-only OvipositorManager).
      */
     public boolean isRidingOvipositor() {
         return getPassengers()
@@ -895,37 +803,30 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     /**
-     * A CAPTIVE breeder is pacified and stays put: an inhibited queen riding her chained eggsack must not shuffle
-     * around under idle AI, or her body drifts and rotates against the static eggsack that is anchored to her, leaving
-     * her off-centre and contorted. Freeze her movement in that state only. A FOUNDING/reproductive queen (rides an
-     * eggsack but is NOT inhibited) is untouched and can still shuffle to lay.
+     * Freezes horizontal movement while she rides her eggsack (captive or founding), so she doesn't drift or turn
+     * against the sack anchored to her. A fishing rod may still drag a captive for a moment.
      */
     @Override
     public void travel(@NotNull Vec3 vec3) {
-        // [stated] Oct 5: no movement at all on the sack - captive OR founding (it used to freeze only a captive).
+        // No movement at all on the sack, captive or founding.
         if (isRidingOvipositor()) {
-            // \u2b50 Oct 3 - A FISHING ROD MAY MOVE HER ([stated] the rod restriction "is lifted for the chained sack
-            // queen
-            // only"). The rod hands her velocity; for a few ticks it is left alone instead of being zeroed below.
-            // No movement INPUT is ever given - she still does not walk, she is only dragged. CAPTIVE ONLY, as ruled.
+            // A fishing rod may move a captive on her chained sack: for a few ticks the rod's velocity is left alone
+            // instead of
+            // being zeroed. She is only dragged, never given movement input.
             if (isInhibited() && externalPullTicks > 0) {
                 externalPullTicks--;
                 super.travel(Vec3.ZERO);
                 return;
             }
-            // Freeze horizontal drift only - keep vertical velocity so gravity still settles her onto the ground
-            // if she was caught mid-air or on uneven terrain (a hard Vec3.ZERO would leave her hanging).
+            // Freeze horizontal drift only; keep vertical velocity so gravity still settles her.
             var v = getDeltaMovement();
             setDeltaMovement(0.0, v.y, 0.0);
 
-            // ⭐ Oct 5 perf - SETTLED ON THE SACK, SHE SKIPS THE MOVE. She cannot walk or turn here, yet every tick
-            // vanilla still applied gravity and swept her 2.6 x 5.5 box against the blocks under her just to land her
-            // where she already was - ~33 us per tick by /blib perf. Once she is on the ground and only gravity is
-            // acting, the step is skipped. Support is re-checked every tick (one block read) because onGround is only
-            // refreshed by move() - the same lesson as the floating-egg bug - so mining the floor out from under her
-            // still drops her.
-            // Not in water or lava (their physics must keep running) and nothing but air at her feet, so a fire or
-            // other "inside" block placed under her still reaches her through the normal step.
+            // Settled on the sack, skip the move step: she can't walk or turn, and vanilla's gravity sweep just lands
+            // her where
+            // she is (measurable cost per tick). Support is re-checked every tick, since onGround only refreshes in
+            // move(), so
+            // mining the floor still drops her. Not in fluids, and only with air at her feet.
             if (
                 onGround()
                     && v.y <= 0.0
@@ -952,15 +853,9 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     /**
-     * ⭐ Oct 23 - a legacy queen who is gone for good releases her sleeping hive.
-     * <p>
-     * [stated] "when existing hives die, the bar remains on the screen at 0/0." A recovered legacy hive is kept alive
-     * while its founder sleeps (LocationDormancyTask rule 0), and that exemption only ever ended when she was WOKEN.
-     * Kill her - by hand, or with kill_nearest_legacy_queen, which discards her - and her hive stayed exempt from decay
-     * forever: no queen, no members, a boss bar reading zero that never went away. Her hive now decays like any other
-     * the moment she is killed or discarded. Unloading (a chunk, a dimension change) is not removal and changes
+     * A legacy queen who is killed or discarded releases her sleeping hive, which otherwise stays exempt from decay
+     * forever (LocationDormancyTask rule 0) with a boss bar stuck at zero. Unloading is not removal and changes
      * nothing.
-     * </p>
      */
     @Override
     public void remove(@NotNull net.minecraft.world.entity.Entity.RemovalReason removalReason) {
@@ -970,7 +865,6 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         super.remove(removalReason);
     }
 
-    /** Whether the inhibitor device is attached (synced + persisted). */
     @Override
     public void die(@NotNull DamageSource damageSource) {
         // She is leaving the world - never leave her incapacitation bar stuck on a player's screen.
@@ -986,54 +880,34 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     public @NotNull InteractionResult mobInteract(@NotNull Player player, @NotNull InteractionHand hand) {
         var stack = player.getItemInHand(hand);
 
-        // ⭐⭐⭐ FEED HER A BLOCK OF ROYAL JELLY: she founds an empress hive on the spot.
-        //
-        // [stated] "players keep making empress and trying to get her to found a hiuve and get an eggsack ... these
-        // idiots dont have paitence for it." SITUATIONS 1 AND 2 ONLY - she must be in the open, outside any live
-        // claim and clear of every hive's spread zone. A queen standing INSIDE a hive is situations 3/4/5
-        // (succession and rival empresses), staged separately and deliberately doing nothing here yet.
-        //
-        // ⚠ THE ITEM IS ONLY CONSUMED IF SHE ACTUALLY FOUNDS. A refused attempt must not eat a block of royal
-        // jelly - it is expensive, and silently swallowing it is exactly what gets reported as "the feature is
-        // broken" when the real answer is "you were standing in a claim".
+        // Feeding her a royal jelly block: in her own hive she evolves in place, in the open she founds an empress hive
+        // first. The item is only consumed if she actually accepts it.
         if (
             !isInhibited()
                 && !isIncapacitated()
                 && stack.is(com.alien.common.registry.init.item.block.AlienBlockItems.ROYAL_JELLY_BLOCK.get())
         ) {
-            // !!! THE ARM STILL DID NOT SWING, AND THIS IS WHY. The sidedSuccess(isClientSide()) at the bottom of
-            // this branch is correct - but it was UNREACHABLE ON THE CLIENT, because the branch itself used to
-            // require 'level() instanceof ServerLevel'. On the client level() is a ClientLevel, so the whole block
-            // was skipped and the client fell through to the generic result, never returning SUCCESS. Fixing the
-            // return value could never have worked while the guard above it excluded the client.
-            //
-            // * The client answers SUCCESS immediately and PREDICTS the swing. It cannot know whether she will
-            // accept - that decision needs the server's hive state - so on a refusal the arm swings and the red
-            // 'She will not take it' message arrives a tick later. Vanilla behaves the same way; a predicted swing
-            // followed by a stated reason reads far better than the dead click this replaces.
+            // The client answers SUCCESS immediately and predicts the swing (the guard must not require a ServerLevel,
+            // or the
+            // client never swings). Acceptance needs the server, so a refusal message follows a tick later, as in
+            // vanilla.
             if (level().isClientSide()) {
                 return InteractionResult.SUCCESS;
             }
             if (!(level() instanceof ServerLevel jellyLevel)) {
                 return InteractionResult.PASS;
             }
-            // \u2b50\u2b50 IN HER OWN HIVE she evolves in place (situations 3 and 6); OUT IN THE OPEN she founds first
-            // and then emerges (situations 1 and 2). Whether she ends up sovereign is decided by the lineage, not
-            // here - addPretender crowns her if the throne is empty and files her behind the oldest if it is not.
+            // In her own hive she evolves in place; in the open she founds first and then emerges. The lineage decides
+            // whether
+            // she ends up sovereign (addPretender).
             var evolved = com.alien.common.gameplay.hive.empress.ForcedEmpressFounding
                 .evolveInPlace(jellyLevel, this);
 
             if (!evolved) {
-                // ⚠ She is SENT, not founded. The emergence starts when she reaches her anchor and founds - see
-                // ForcedEmpressFounding.onFounded. Starting it here would have crowned an empress standing on the
-                // surface next to a hive she had not dug yet.
+                // She is sent, not founded: the emergence starts when she reaches her anchor
+                // (ForcedEmpressFounding.onFounded).
                 if (!com.alien.common.gameplay.hive.empress.ForcedEmpressFounding.forceFounding(jellyLevel, this)) {
-                    // ⭐⭐⭐ SAY WHY. THIS IS THE FIX FOR "I CANT FEED HER THE JELLY BLOCK".
-                    //
-                    // ⚠⚠ A BARE InteractionResult.FAIL IS INDISTINGUISHABLE FROM A DEAD CLICK. Both paths can
-                    // refuse for six different reasons and the player was shown NONE of them, so a working
-                    // feature and a broken one looked identical. That is why this has been reported for days
-                    // and guessed at four times without anyone being able to narrow it.
+                    // Say why it was refused; a bare FAIL looks like a dead click.
                     var why = com.alien.common.gameplay.hive.empress.ForcedEmpressFounding.lastRefusal();
                     player.displayClientMessage(
                         net.minecraft.network.chat.Component
@@ -1048,34 +922,24 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             if (!player.getAbilities().instabuild) {
                 stack.shrink(1);
             }
-            // 🚨🚨🚨 sidedSuccess(false) RETURNS *CONSUME*, AND CONSUME DOES NOT SWING THE ARM.
-            //
-            // ⚠⚠ REPORTED AS "i right click nothing happens no notice no arm movement" - WHILE THE FEATURE WAS
-            // WORKING. Verified in the 1.21.1 bytecode: sidedSuccess returns SUCCESS when passed true and CONSUME
-            // when passed false, and InteractionResult.shouldSwing() is true ONLY for SUCCESS and
-            // SUCCESS_NO_ITEM_USED. The literal false meant the client never got SUCCESS, so the arm never moved -
-            // on a success there is also no refusal message, so a working interaction and a dead click looked
-            // EXACTLY the same. That is what sent me chasing hitboxes, eggsacks and item registration for days.
-            //
-            // ⭐ level().isClientSide() is the standard idiom: SUCCESS on the client so it swings and predicts, CONSUME
-            // on the server so the action is not run twice.
-            //
-            // ⭐ AND SAY SO OUT LOUD. She takes several seconds to change; without a word the player assumes nothing
-            // happened and clicks again - which is precisely how one queen collected 37 attempts.
+            // sidedSuccess(false) returns CONSUME, which doesn't swing the arm; level().isClientSide() gives SUCCESS on
+            // the client
+            // (swing and predict) and CONSUME on the server. Also tell the player, since she takes several seconds to
+            // change.
             player.displayClientMessage(
                 net.minecraft.network.chat.Component
                     .literal("She swallows the jelly and begins to change...")
                     .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE),
                 true
             );
-            // Server side only from here - the client returned SUCCESS above. CONSUME stops the server running the
-            // interaction a second time.
+            // Server side only from here (the client returned SUCCESS above); CONSUME stops the server running it
+            // twice.
             return InteractionResult.CONSUME;
         }
 
-        // Pry the inhibitor off: sneak + right-click an inhibited queen with a sword or axe. Re-enables her autonomy
-        // (her release grace starts once nothing else holds her) and drops the inhibitor so it's recoverable. Costs the
-        // tool some durability.
+        // Pry the inhibitor off: sneak + right-click an inhibited queen with a sword or axe. Restores her autonomy (her
+        // release
+        // grace starts once nothing else holds her), drops the inhibitor and costs the tool some durability.
         if (
             isInhibited()
                 && player.isShiftKeyDown()
@@ -1097,11 +961,12 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         return super.mobInteract(player, hand);
     }
 
+    /** Whether the inhibitor device is attached (synced and persisted). */
     public boolean isInhibited() {
         return hasInhibitor.get();
     }
 
-    /** Attach or remove the inhibitor device. Server-authoritative; syncs and persists automatically. */
+    /** Attaches or removes the inhibitor device. Server-authoritative; syncs and persists automatically. */
     public void setInhibited(boolean inhibited) {
         hasInhibitor.set(inhibited);
     }
@@ -1110,17 +975,12 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         return tracked.get();
     }
 
-    /** Attach or remove the tracker tag. Server-authoritative; syncs and persists automatically. */
+    /** Attaches or removes the tracker tag. Server-authoritative; syncs and persists automatically. */
     public void setTracked(boolean value) {
         tracked.set(value);
     }
 
-    /**
-     * Whether she is in the involuntary, defeat-induced incapacitated state (Part 2). Not yet implemented — the
-     * incapacitation state machine (incap HP bar, kill/heal/self-recovery/capture exits) is a deferred feature, so this
-     * hook returns {@code false} for now. When that state lands it should read its flag here, and the inhibitor gate
-     * below picks it up automatically.
-     */
+    /** Whether she is in the involuntary, defeat-induced incapacitated state (synced). */
     public boolean isIncapacitated() {
         return incapacitated.get();
     }
@@ -1135,40 +995,29 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     /**
-     * Whether the inhibitor may be applied to her right now. Per design she must be helpless in one of three ways:
-     * incapacitated, in the {@link QueenLifecyclePhase#HIBERNATION} phase, or already secured with all four chains.
-     */
-    /**
-     * PLAYER-PLACED QUEENS ARE EXEMPT ([stated]): "people are clearly trying to fast track and we dont want her digging
-     * or building a hive if they want her captured." A queen from a spawn egg, command, bucket or dispenser can be
-     * clamped in ANY state - the whole point of spawning one is to keep her, and forcing a fight first just means she
-     * founds a hive in the meantime. {@link #isPlayerPlaced()} already exists for the hibernation rule and is exactly
-     * the right discriminator: it is persisted, and transitions never call finalizeSpawn, so a hive-promoted daughter
-     * can never carry it.
-     * <p>
-     * Everyone else has to be unable to resist: beaten down, asleep, or fully chained.
+     * Whether the inhibitor may be applied now. Player-placed queens ({@link #isPlayerPlaced()}) can be clamped in any
+     * state; everyone else must be helpless: incapacitated, in {@link QueenLifecyclePhase#HIBERNATION}, fully chained,
+     * or still growing after her molt.
      */
     public boolean canBeInhibited() {
         return isPlayerPlaced()
             || isIncapacitated()
             || lifecyclePhaseManager.getPhase() == QueenLifecyclePhase.HIBERNATION
             || bindManager.isFullyBound()
-            // STILL GROWING COUNTS AS HELPLESS ([stated]): "if you burst a praetorian then make her molt into a
-            // queen you should be able to inhibit her as its a vulnerable phase like the chained and
-            // incapacitated/hibernating are." A queen who came up the burst line is never isPlayerPlaced -
-            // transitions do not call finalizeSpawn - so without this the ONLY window on her was the hibernation
-            // she may skip entirely as a dispatched daughter. hasReachedTargetScale() is false from the molt
-            // until her profile tops out at endScale, which is exactly that vulnerable stretch.
+            // Still growing counts as helpless: a queen from the burst line is never player-placed and may skip
+            // hibernation, so
+            // the stretch until her scale tops out is her vulnerable window.
             || !getMoltingManager().hasReachedTargetScale();
     }
 
     /**
-     * Whether she is contained — subdued enough to be a captive breeder that grows a chained eggsack. For now this is
-     * the four-chain full bind; a human titanium enclosure becomes a second containment source later.
+     * Whether she is contained enough to be a captive breeder with a chained eggsack: currently the four-chain full
+     * bind.
      */
     public boolean isContained() {
-        // Synced chain count (mirrors the bind anchors), so this is correct on both server and client
-        // — the chained-eggsack renderer reads it off the vehicle queen.
+        // The synced chain count mirrors the bind anchors, so this is correct on both sides (the chained-eggsack
+        // renderer
+        // reads it).
         return bindChainCount.get() >= QueenBindManager.FULLY_BOUND_CHAINS;
     }
 
@@ -1177,38 +1026,9 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     /**
-     * Toggles the location-phase spectator dig. While digging she clips through blocks (noPhysics) and ignores gravity
-     * so she can travel straight to her committed anchor; noPhysics also suppresses suffocation, and
-     * {@link #isInvulnerableTo} adds fire/lava immunity. She stays an ordinary, attackable entity in every other
-     * respect. Owned by {@code QueenLifecyclePhaseManager}, which reconciles it every tick.
-     */
-    /**
-     * ⭐⭐⭐ A CHAINED QUEEN HANGS FROM HER ANCHORS INSTEAD OF STANDING ON A FLOOR.
-     * <p>
-     * [stated] "we want to let it to allow her to hang without a floor ... allow her to float 4 blocks under the
-     * anchors y level ... and only if theres 4 anchors above her."
-     * </p>
-     * <p>
-     * ⚠⚠ THE 4-BLOCK GAP IS TO THE TOP OF HER HITBOX, NOT HER FEET - he corrected me on exactly this. She is 5.5 blocks
-     * tall, so anchors at Y 40 put her head at 36 and her feet at 30.5, with four empty blocks of chain showing above
-     * her. Measuring from her feet would have tucked her head up between the anchors instead.
-     * </p>
-     * <p>
-     * ⚠ THE EGGSACK COMES WITH HER FOR FREE, and that is worth knowing rather than rediscovering: the ovipositor RIDES
-     * HER (she is the vehicle, it is the passenger), so a suspended queen carries her sack up with her. If the
-     * relationship were the other way round this would need the sack lifted separately or it would sit on the floor
-     * dragging her pose down with it.
-     * </p>
-     * <p>
-     * ⚠ RECONCILED EVERY TICK RATHER THAN SET ONCE. Anchors are blocks: a player can break one at any moment, and a
-     * one-shot flag would leave her floating over a rig that no longer exists. Recomputing is cheap - it is a walk of
-     * at most eight positions - and it means she falls the instant the fourth chain of a row goes.
-     * </p>
-     * <p>
-     * ⚠ DIGGING WINS. {@code setDigging} owns no-gravity for its own reasons and reconciles on transition, so this
-     * never touches gravity while she is digging - a suspended queen who somehow began a dig would otherwise have two
-     * systems fighting over the same flag.
-     * </p>
+     * A chained queen hangs from her anchors: with four anchors sharing a Y above her, she floats with the top of her
+     * hitbox {@link #SUSPENSION_GAP} blocks below them. The eggsack rides her, so it comes along. Reconciled every
+     * tick, so breaking an anchor drops her; digging owns gravity and wins.
      */
     private void tickSuspension() {
         if (level().isClientSide || digging) {
@@ -1228,8 +1048,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         var targetFeetY = anchorY.getAsInt() - SUSPENSION_GAP - getBbHeight();
 
         if (!suspended) {
-            // Nov 9 - let go of any wall first: letting go puts back the gravity she had before she grabbed it, which
-            // would undo the hang if it happened after.
+            // Let go of any wall first: letting go restores her pre-grab gravity, which would undo the hang if done
+            // after.
             com.blib.api.common.pathfinding.v1.movement.SurfaceClimbController.detach(this);
             suspended = true;
             setNoGravity(true);
@@ -1239,23 +1059,21 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         setPos(getX(), targetFeetY, getZ());
     }
 
-    /** [stated] "a gap of 4 full blocks" between the anchor row and the top of her hitbox. */
+    /** Gap in blocks between the anchor row and the top of her hitbox. */
     private static final int SUSPENSION_GAP = 4;
 
     /** Whether she is currently hanging. Derived state - see {@link #tickSuspension()} - so it is not persisted. */
     private boolean suspended;
 
+    /**
+     * Toggles the location-phase dig. While digging she clips through blocks (noPhysics) and ignores gravity on the way
+     * to her anchor; noPhysics also stops suffocation and {@link #isInvulnerableTo} adds fire and lava immunity. Owned
+     * by {@code QueenLifecyclePhaseManager}, which reconciles it every tick.
+     */
     public void setDigging(boolean digging) {
-        // 🚨 THE EARLY-OUT COULD LEAVE THE SYNCED FLAG STUCK ON. `digging` is a TRANSIENT field - its own comment says
-        // "not saved - a reload never stays noclip" - but isDiggingSynced is a DataAccessor and DOES persist. After a
-        // reload the field reads false while the synced flag is still true, so every later setDigging(false) returned
-        // here without ever clearing the flag, and the client kept playing the dig animation forever.
-        //
-        // ⚠⚠ REPORTED as a queen playing her dig animation while CHAINED AND HANGING FROM ANCHORS. The chain guard in
-        // QueenLifecyclePhaseManager.tick was calling setDigging(false) every tick exactly as intended - and it was
-        // being thrown away right here.
-        //
-        // ⭐ Reconcile the synced flag before the early-out, so a desync heals on the first call either way.
+        // Reconcile the synced flag before the early-out: `digging` is transient but isDiggingSynced persists, so after
+        // a
+        // reload setDigging(false) would return here and leave her animating a dig forever.
         if (isDiggingSynced.get() != digging) {
             isDiggingSynced.set(digging);
         }
@@ -1263,8 +1081,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         if (this.digging == digging) {
             return;
         }
-        // Nov 9 - off any wall BEFORE the dig takes the gravity flag: letting go restores the flag she had before she
-        // grabbed, and doing that after the dig set it would drop a digging queen through the ground she is in.
+        // Off any wall before the dig takes the gravity flag: letting go restores the pre-grab flag, which would drop a
+        // digging queen through the ground.
         com.blib.api.common.pathfinding.v1.movement.SurfaceClimbController.detach(this);
         this.digging = digging;
         this.noPhysics = digging;
@@ -1272,7 +1090,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         isDiggingSynced.set(digging);
     }
 
-    /** Nov 9 - a hanging or captive queen never climbs. */
+    /** A hanging or captive queen never climbs. */
     @Override
     protected boolean isSurfaceClimbBlocked() {
         return suspended
@@ -1290,14 +1108,12 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
 
     @Override
     public boolean hurt(DamageSource damageSource, float amount) {
-        // Oct 17: a host that attacks a queen loses the hive's mercy. First, before anything can absorb the blow.
+        // A host that attacks a queen loses the hive's mercy. First, before anything can absorb the blow.
         com.alien.common.gameplay.entity.living.alien.HostMercy.onRoyalStruck(this, damageSource);
 
-        // ⭐ Oct 23 - [stated] old queens "stay asleep unless woken with the command or directly hit." A hit from a
-        // player - by hand, arrow or bullet, since getEntity() is the shooter - wakes a legacy-dormant queen through
-        // the same path as the wake command, so her hive claims its ground and her old members rejoin. Creative
-        // players count: hitting her is how an admin wakes one deliberately. Mobs do not - a sleeping old hive must not
-        // be woken by a zombie wandering through it. Spectators cannot hit anything.
+        // A player hit (including projectiles and creative players, not mobs) wakes a legacy-dormant queen the same way
+        // the
+        // wake command does.
         if (
             !level().isClientSide
                 && isLegacyDormant()
@@ -1306,15 +1122,10 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             com.alien.common.gameplay.hive.migration.LegacyHiveRecovery.awakenLegacyQueen(this);
         }
 
-        // ⭐⭐ REMEMBER WHETHER A PLAYER IS DOING THIS. Read when her disturbance threshold is crossed: an ambient mob
-        // that wears her down gets a fight and she resettles, a PLAYER who does ends the hibernation for good.
-        //
-        // ⚠ RECORDED HERE RATHER THAN INFERRED LATER, because the disturbance bar is fed by HEALTH SAMPLING - it
-        // watches her bar fall and has no idea what took it off. By the time the threshold is crossed the damage
-        // source is long gone, so the only place that knows is the moment of the hit.
-        //
-        // ⚠ Creative and spectator players do not count, exactly as they do not for aggro or claiming - an admin
-        // inspecting a sleeping queen must not evict her.
+        // Remember whether a player did this. The disturbance bar samples health and can't tell who caused it, so
+        // record it
+        // at the hit: a mob wearing her down gets a fight, a player ends her hibernation. Creative and spectator don't
+        // count.
         if (
             !level().isClientSide
                 && damageSource.getEntity() instanceof net.minecraft.world.entity.player.Player attacker
@@ -1323,44 +1134,16 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             disturbedByPlayer = true;
         }
 
-        // While DOWN, damage eats the incapacitation bar instead of her health - that bar IS the finisher. She
-        // only truly dies when it is drained to zero.
+        // While down, damage drains the incapacitation bar instead of her health; she only dies when it's empty.
         if (!level().isClientSide && isIncapacitated()) {
-            // ONLY players and rival xenomorphs can work the finisher bar. The bar opens at 1, and in the nether a
-            // downed queen is instantly mobbed by piglins - ambient mobs drained it the same tick she fell, so the
-            // downed state was over before anyone saw it ([stated] "nether queens dont get incapacitated" - they
-            // did, for a frame). Kin mercy already shields her from her own strain; vanilla wildlife chewing on a
-            // downed queen wounds her pride, not the bar. Execution stays with players and rival strains.
-            // \u2b50\u2b50\u2b50 SOURCELESS DAMAGE ALWAYS FINISHES HER. /kill, /damage, the void and anything a plugin
-            // deals carry NO attacker entity, and the old test read that as "not allowed to work the bar" - so a
-            // downed queen shrugged off /kill itself. An admin with a stuck queen had no way to remove her at all.
-            //
-            // \u26a0 THIS CANNOT WEAKEN THE GUARD IT SITS IN. That guard exists to stop AMBIENT MOBS draining the bar
-            // (nether piglins mobbed a downed queen and ended the state before anyone saw it), and an ambient mob
-            // always HAS an entity. "No entity at all" is never a piglin; it is an operator or the world itself.
-            //
-            // \u26a0 getDirectEntity() is checked too, so a projectile counts as its shooter. avp_human's hitscan
-            // already attributes bullets to the shooter via getEntity(), but an arrow, a thrown item or any future
-            // projectile weapon would otherwise present the PROJECTILE as the attacker and be shrugged off.
+            // getDirectEntity() is checked too, so a projectile counts as its shooter.
             var downedAttacker = damageSource.getEntity();
             var downedDirect = damageSource.getDirectEntity();
-            // ⭐⭐⭐ EVERY BLOW LANDS NOW. THE FILTER IS GONE, ON PURPOSE.
-            //
-            // [stated] "revoke the block that stops mobs from killing the incapacitated queen i dont care anymore if
-            // piglins cant kill her or better yet big brain moment make is so while shes down they just dont attack
-            // her. have them consider her already dead."
-            //
-            // ⚠⚠ THE FILTER WAS THE WRONG SHAPE AND IT MADE HER INVINCIBLE. Deciding WHO may hurt her meant every
-            // source we failed to anticipate was silently absorbed - and combined with her healing back up from 1 HP
-            // (fixed separately in Alien.canHeal), the result was a royal nothing could finish. Refusing damage is a
-            // guess about intent; refusing to TARGET her is a statement of it, and that now lives in
-            // MixinMob_IgnoreDownedRoyal where ambient mobs simply do not see her.
-            //
-            // ⭐ So the bar is now purely the player's finisher: anything that reaches her works it, and nothing
-            // reaches her by accident because nothing hostile is aiming at her in the first place.
+            // Every blow works the bar; ambient mobs simply don't target a downed royal (MixinMob_IgnoreDownedRoyal),
+            // so no damage
+            // filter is needed here.
 
-            // \u2b50 An operator kill does not grind the bar down, it ENDS her. Working the finisher is something a
-            // fight earns; a command should not have to be run five times.
+            // An operator kill (no attacker entity: /kill, /damage, the void) ends her instead of grinding the bar.
             if (downedAttacker == null && downedDirect == null) {
                 setIncapacitated(false);
                 setNoAi(false);
@@ -1369,13 +1152,10 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             if (incapacitationManager.onDamageWhileDown(amount)) {
                 setIncapacitated(false);
                 setNoAi(false);
-                // Nov 2 - the finisher must END her. If anything still left her standing (a reduced bullet, bullet
-                // armour,
-                // another mod's damage hook) she takes the /kill damage: it ignores armour and Resistance, and at this
-                // amount
-                // it gets past the brief immunity the blow just gave her. That blow made the player her last attacker,
-                // so
-                // player-kill loot still counts.
+                // The finisher must end her even if something reduced the blow (bullet armour, another mod's hook): use
+                // the /kill
+                // damage, which ignores armour and Resistance. The blow made the player her last attacker, so
+                // player-kill loot counts.
                 var finished = super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
                 if (isAlive() && !isDeadOrDying()) {
                     finished |= super.hurt(damageSources().genericKill(), com.alien.common.util.LethalDamage.AMOUNT);
@@ -1385,27 +1165,22 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             return true; // absorbed by the bar
         }
 
-        // A blow that WOULD kill her puts her down instead - unless her strain cannot be incapacitated, or she
-        // has been worn down too many times inside the window, in which case it is a real death.
+        // A blow that would kill her puts her down instead, unless her strain can't be incapacitated or she has been
+        // downed
+        // too often within the window.
         if (!level().isClientSide && amount >= getHealth() && incapacitationManager.onLethalDamage()) {
             return true;
         }
 
         var wasHurt = super.hurt(damageSource, amount);
         if (wasHurt && !level().isClientSide) {
-            // A hit only pulls her off her duty once she is enough HEALTH down - and her regeneration repays that
-            // debt, so it has to come off faster than she heals. See QueenLifecyclePhaseManager.registerDisturbance.
-            // Called AFTER super.hurt so her health already reflects this blow.
-            //
-            // SHE STILL TOOK THE DAMAGE. This is about her ATTENTION, not her health: vanilla's hurt marks the
-            // attacker as her last-hurt-by, and her sensors turn that into a target, and a queen with a target stops
-            // tending her eggsack. So when the disturbance does not clear the bar, the retaliation is cleared with it
-            // - otherwise a syringe (0.01 health) or a stray splash ends her egg-laying as surely as an axe.
+            // A hit only pulls her off duty once she is enough health down (see
+            // QueenLifecyclePhaseManager.registerDisturbance).
+            // Below that she still takes the damage, but the retaliation is cleared so a syringe doesn't end her
+            // egg-laying.
             if (getLifecyclePhaseManager().registerDisturbance()) {
-                // Roused for real: she leaves the eggsack the same way the empress does - DESTRUCTIVELY. The
-                // ovipositor cannot exist off a royal (it self-discards the next tick without a living vehicle), so
-                // there is no dismounting it and no sitting back down. She grows a fresh one later through the normal
-                // creation path once she is calm and the cooldown allows, which is the real cost of getting her up.
+                // Roused for real: she abandons the eggsack (it can't exist off a royal) and grows a fresh one later
+                // once calm.
                 ovipositorManager.abandonOvipositor();
             } else if (isOnDuty()) {
                 setLastHurtByMob(null);
@@ -1416,10 +1191,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     /**
-     * Whether she is doing something a light knock should not interrupt: riding her eggsack, or asleep.
-     * <p>
-     * A queen who is already up and walking about retaliates normally - the whole point is protecting the states where
-     * standing up COSTS her something.
+     * Whether she is doing something a light knock shouldn't interrupt: riding her eggsack, or asleep. Once up and
+     * walking she retaliates normally.
      */
     private boolean isOnDuty() {
         return isRidingOvipositor() || Boolean.TRUE.equals(isHibernating.get());
@@ -1453,9 +1226,9 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     @Override
     public void readAdditionalSaveData(@NotNull CompoundTag compoundTag) {
         super.readAdditionalSaveData(compoundTag);
-        // A pre-lifecycle-system save carries neither the lifecycle-phase tag nor the legacy-dormant marker. Detect
-        // that
-        // BEFORE loading the managers so LegacyHiveRecovery can migrate her.
+        // A pre-lifecycle save has neither the lifecycle-phase tag nor the legacy-dormant marker; detect that before
+        // loading
+        // the managers so LegacyHiveRecovery can migrate her.
         this.loadedWithoutLifecycleState =
             !compoundTag.contains(LIFECYCLE_PHASE_TAG)
                 && !compoundTag.contains(LEGACY_DORMANT_TAG)
@@ -1474,7 +1247,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         lifecyclePhaseManager.load(compoundTag);
         bindManager.load(compoundTag);
         rescueManager.load(compoundTag);
-        bindManager.onLoaded(); // drop any chain whose anchor was broken while she was unloaded (phantom bind)
+        bindManager.onLoaded(); // marks anchors for checking once their chunks load (see QueenBindManager.onLoaded)
         incapacitationManager.load(compoundTag);
         incapacitationManager.onLoaded(); // a downed queen must not come back with her AI switched on
     }
@@ -1508,11 +1281,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     /**
-     * Whether a PLAYER has hurt her since she last settled. See the note in {@link #hurt}.
-     * <p>
-     * ⚠ Not persisted: it only matters between a hit and the threshold being crossed, which is seconds. Surviving a
-     * reload would mean a queen attacked days ago being evicted by a skeleton finishing the job.
-     * </p>
+     * Whether a player has hurt her since she last settled (see {@link #hurt}). Not persisted: it only matters for the
+     * seconds between a hit and the threshold being crossed.
      */
     private boolean disturbedByPlayer;
 
@@ -1524,10 +1294,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         disturbedByPlayer = false;
     }
 
-    /**
-     * ⚠ Bridges the shared incapacitation manager to HER ovipositor manager. The two royals hold different manager
-     * types, which is the only reason this indirection exists.
-     */
+    /** Bridges the shared incapacitation manager to her ovipositor manager, a different type from the empress's. */
     @Override
     public void abandonOvipositorForIncapacitation() {
         getOvipositorManager().abandonOvipositor();
@@ -1544,9 +1311,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     /**
-     * \u26a0 A restrained queen does not carve. Oct 3: ANY chain stops her, not just the full four - [stated] a captive
-     * "cant start a hive, create territory, try to carve anything" - and so does her release grace while she is outside
-     * every hive's slab.
+     * A restrained queen doesn't carve: any chain stops her, and so does her release grace outside every hive's slab.
      */
     @Override
     public boolean canCarve() {

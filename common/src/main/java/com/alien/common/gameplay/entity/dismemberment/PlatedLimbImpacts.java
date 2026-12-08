@@ -12,23 +12,12 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
 
 /**
- * [stated] Oct 31: "Shields cover melee and arrow too" - the plated heads (crusher, chrysalis, queen, empress,
- * harbinger) and the chrysalis's plated arms turn aside blades and projectiles as well as bullets.
+ * Plated heads (crusher, chrysalis, queen, empress, harbinger) and the chrysalis's plated arms turn aside melee and
+ * projectiles as well as bullets, using the same caliber table as guns ({@link BulletResistance}).
  * <p>
- * Uses the same caliber table as guns ({@link BulletResistance}), so all plating rules stay in one place. Melee and
- * projectiles are given a caliber by how heavy they are, from two lists anyone can add to:
- * </p>
- * <ul>
- * <li>Projectiles: {@code small} (arrows, darts, shurikens) unless listed in
- * {@code data/avp_alien/tags/entity_type/heavy_projectiles.json}, which count as {@code caseless}.</li>
- * <li>Melee: {@code medium} (swords, axes, knives) unless listed in {@code data/avp_alien/tags/item/heavy_melee.json},
- * which count as {@code caseless}.</li>
- * </ul>
- * <p>
- * So on a crusher's or chrysalis's plates an arrow bounces off, a sword does three quarters, a plasma sword the lot; on
- * a royal head arrows and swords bounce off and only heavy weapons get through, at three quarters. Unplated limbs - and
- * every other caste - are untouched.
- * </p>
+ * Projectiles count as {@code small} and melee as {@code medium}, or {@code caseless} when listed in the
+ * {@code heavy_projectiles} entity tag or the {@code heavy_melee} item tag. Unplated limbs and other castes are
+ * untouched.
  */
 public final class PlatedLimbImpacts {
 

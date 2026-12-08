@@ -20,23 +20,11 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Objects;
 
 /**
- * What a pool of alien blood does to whatever stands in it.
- * <ul>
- * <li>ACID (normal, aberrant, nether): every 10 ticks, acid damage. Boots soak it and wear (acid-immune boots stop it
- * whole); acid-immune mobs - every alien - are never touched. Nether blood also sets them alight.</li>
- * <li>IRRADIATED blood is not an acid: it never burns and never eats boots - it FREEZES, as powder snow does.</li>
- * </ul>
- * <h2>⚠⚠ Oct 19 - irradiated blood froze nothing</h2> [stated] "Acid immune should not protect from irradiated blood".
- * Two faults, both fixed:
- * <ol>
- * <li>It ran behind the acid immunities, so acid-immune boots (chitin, the predator suit) and every alien - all are in
- * {@code acid_immune} - walked through it untouched. The freeze now ignores acid immunity entirely. Only the irradiated
- * strain itself shrugs it off ([stated] irradiated xenos are immune to cold), and creative players.</li>
- * <li>It set "in powder snow" only once every 10 ticks. Vanilla clears that flag every tick, adds one tick of frost
- * while it is set and melts two while it is not - so one tick on, nine off, the frost never built at all, on ANYONE.
- * The freeze now runs every tick a mob stands in it, exactly as powder snow does. The acid damage keeps its 10-tick
- * beat.</li>
- * </ol>
+ * What a pool of alien blood does to whatever stands in it. Acid blood (normal, aberrant, nether) deals acid damage
+ * every 10 ticks; boots soak and wear, acid-immune boots and mobs are untouched, and nether blood also sets them
+ * alight. Irradiated blood is not acid: it freezes like powder snow, every tick (vanilla clears the flag each tick, so
+ * a 10-tick beat never builds frost), ignoring acid immunity. Only irradiated aliens and invulnerable players are
+ * spared.
  */
 public class AcidEntityDamageUtil {
 

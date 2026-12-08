@@ -8,30 +8,11 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Nov 9 - THE CEILING AMBUSH. [stated] "if theres multiple xenos attacking in a tight space like hive corridors some
- * will choose to climb onto ceiling to attack also", with the rulings: a mix - strike down from the ceiling, and drop
- * onto the prey when it is directly underneath; one in three of the crowded attackers, at most two per target;
- * walls-only castes stay on the ground.
- * <p>
- * <b>When.</b> A ceiling-climbing caste attacking a target that at least two other xenomorphs are already attacking
- * within {@value #CROWD_RADIUS} blocks, in a tight space - a ceiling {@value #MIN_CEILING_HEIGHT} to
- * {@value #MAX_CEILING_HEIGHT} blocks over the prey's feet and walls close on both sides along one axis (a corridor or
- * tunnel). In the open nobody does it.
- * </p>
- * <p>
- * <b>Once per fight.</b> Each xenomorph rolls once per target, the first time the corridor is crowded and there is a
- * free slot - not every tick - so nothing flickers up and down. A failed roll stays failed for that target.
- * </p>
- * <p>
- * <b>What it does.</b> It takes a hold on the ceiling about a block and a half from the prey, on its own side, and
- * strikes down with its crawl attacks from there ({@link Xenomorph#canMeleeReach}). The moment the prey is directly
- * underneath, it lets go and drops on it, and fights on from the ground. It gives up the climb after
- * {@value #CLIMB_GIVE_UP_TICKS} ticks if it never got up.
- * </p>
- * <p>
- * <b>Cost.</b> One check a second, staggered, and only for a xenomorph already fighting with no decision made for this
- * target: a few block reads for the corridor test and one entity query for the crowd.
- * </p>
+ * Ceiling ambush in crowded corridors. A ceiling-climbing caste whose target already has at least two other xenos on it
+ * (within 4 blocks), under a 3-5 block ceiling with walls close on both sides, rolls once per target with a 1 in 3
+ * chance (at most two ambushers per target). An ambusher holds the ceiling beside the prey, strikes down with crawl
+ * attacks ({@link Xenomorph#canMeleeReach}) and drops onto the prey once it is directly below. It gives up if it can't
+ * get up within 200 ticks. Checked once a second, staggered.
  */
 public final class CeilingAmbush {
 
@@ -82,8 +63,8 @@ public final class CeilingAmbush {
     }
 
     /**
-     * {@return the point to move to instead of the prey while the ambush is on, or null} The ceiling hold; the
-     * navigator is told to aim at the hold itself, not the floor under it.
+     * {@return the point to move to instead of the prey while the ambush is on, or null} The navigator aims at the hold
+     * itself, not the floor under it.
      */
     public @Nullable Vec3 aimPoint() {
         return hold == null ? null : Vec3.atBottomCenterOf(hold);
@@ -108,8 +89,8 @@ public final class CeilingAmbush {
             tryDecide(target);
         }
 
-        // Aim at the hold itself for the whole ambush - on the ceiling too: with this off, a re-plan toward the hold
-        // would aim at the floor under it and bring the xeno straight back down. A no-op unless it changes.
+        // Aim at the hold itself for the whole ambush; otherwise a re-plan aims at the floor under it and brings the
+        // xeno back down. No-op unless it changes.
         xenomorph.getPathNavigator().setSurfaceGoalPreferred(isActive());
     }
 
@@ -182,7 +163,7 @@ public final class CeilingAmbush {
             return; // not crowded yet, or the slots are taken: ask again
         }
 
-        // The roll, once per target.
+        // Roll once per target.
         decidedTargetId = target.getId();
 
         if (xenomorph.getRandom().nextFloat() >= AMBUSH_CHANCE) {
@@ -220,11 +201,8 @@ public final class CeilingAmbush {
     }
 
     /**
-     * {@return the hold: under the ceiling, on the ambusher's side of the prey}
-     * <p>
-     * Nov 13 - as far under the ceiling as this caste is thick lying flat: one block for a body two blocks tall, two
-     * for the predalien (four tall, two flat). One block under was no hold at all for it.
-     * </p>
+     * {@return the hold: under the ceiling, on the ambusher's side of the prey} As far below the ceiling as the caste
+     * is tall when lying flat (at least one block), so big castes like the predalien still fit.
      */
     private BlockPos holdFor(LivingEntity target, int ceilingY) {
         var away = new Vec3(xenomorph.getX() - target.getX(), 0.0, xenomorph.getZ() - target.getZ());
@@ -240,10 +218,7 @@ public final class CeilingAmbush {
         );
     }
 
-    /**
-     * {@return the Y of the ceiling block {@value #MIN_CEILING_HEIGHT}-{@value #MAX_CEILING_HEIGHT} over the prey, or
-     * null}
-     */
+    /** {@return the Y of a ceiling 3-5 blocks over the prey's feet, or null} */
     private @Nullable Integer ceilingAbove(LivingEntity target) {
         var level = xenomorph.level();
         var feet = target.blockPosition();

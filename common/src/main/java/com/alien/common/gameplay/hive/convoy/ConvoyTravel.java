@@ -5,12 +5,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Per-tick straight-line travel. Moves the convoy's {@code currentPos} toward its destination by
- * {@link ConvoySpeedTable#blocksPerTick} blocks each call. Travel happens whether or not the chunks between source and
- * target are loaded — convoys clip abstractly through the world.
- * <p>
- * Phase 8 only handles fixed-position destinations (reinforcement → destination location's center). Phase 8b will add
- * raid behavior where the destination tracks the target player every tick.
+ * Per-tick straight-line travel: moves the convoy's {@code currentPos} toward its target by
+ * {@link ConvoySpeedTable#blocksPerTick} blocks each call, loaded chunks or not. Reinforcements head for the
+ * destination's centre; raids track the target player's last known position, then return home.
  */
 public final class ConvoyTravel {
 
@@ -33,7 +30,7 @@ public final class ConvoyTravel {
         var step = ConvoySpeedTable.blocksPerTick(convoy, config);
 
         if (step >= distance) {
-            // Snap to target — arrival check fires this tick.
+            // Snap to target - arrival check fires this tick.
             convoy.setCurrentPos(target);
             return;
         }

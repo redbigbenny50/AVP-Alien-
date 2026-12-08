@@ -200,7 +200,7 @@ final class XenomorphHeadCreativeModeTabEntries {
 
         var item = itemSelector.apply(entry);
 
-        // Nov 4 - trophy-only castes (burster, boiler) have no shield to list.
+        // Trophy-only castes (burster, boiler) have no shield to list.
         if (item != null) {
             CreativeModeTabUtil.accept(output, item);
         }

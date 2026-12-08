@@ -15,26 +15,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Draws the capture chain for a held mob. The capture chain no longer uses vanilla leashing, so there is no vanilla
- * rope to suppress — this is a pure, additive draw: at the head of {@code EntityRenderer#render} (the same axis-aligned
- * entity-local frame vanilla uses for the leash) we check the client hold map and, if this entity is held, draw the
- * chain ribbon from the holder to it. Because the queen's BLib renderer calls {@code super.render()}, this single
- * inject covers her and every vanilla-rendered mob alike.
+ * Draws the capture chain from holder to held mob at the head of {@code EntityRenderer#render} (the same entity-local
+ * frame vanilla uses for leashes). Purely additive; the queen's BLib renderer calls {@code super.render()}, so this one
+ * inject covers her and every vanilla-rendered mob.
  */
 @Mixin(EntityRenderer.class)
 public abstract class MixinEntityRenderer_CaptureChainLeash {
 
     /**
-     * Keep a chained mob renderable while the chain to its holder is on screen.
-     * <p>
-     * The chain is drawn from the HELD entity's renderer, so when that entity is frustum-culled the chain goes with it
-     * - which is why turning away made a chain vanish even with most of its length still in view, and why the chain you
-     * are carrying disappeared depending which way you faced. [stated] "depending how im facing the chain im holding
-     * vanishes".
-     * <p>
-     * Vanilla has the same problem with leads and solves it the same way: widen the visibility test to the box that
-     * spans both ends. Returning true only when that combined box is visible keeps the saving for everything that is
-     * genuinely off screen.
+     * Keeps a chained mob renderable while the chain to its holder is on screen. The chain is drawn from the held mob's
+     * renderer, so culling the mob would hide the chain; like vanilla leads, the visibility test is widened to the box
+     * spanning both ends.
      */
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
     private void avp_alien$keepChainedMobRenderable(

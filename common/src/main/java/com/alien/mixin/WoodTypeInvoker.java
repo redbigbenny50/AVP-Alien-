@@ -5,12 +5,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * Opens {@code WoodType.register}, which is private in 1.21.1.
- * <p>
- * [stated] Oct 23 - resin and chitin signs. A sign's look (its texture, its model layer, its hanging-sign edit screen)
- * is keyed by its WoodType, and the sign renderers build their models from {@code WoodType.values()} - so a WoodType
- * that is not registered there has no model at all and the renderer fails on it.
- * </p>
+ * Opens {@code WoodType.register}, which is private in 1.21.1. Needed for resin and chitin signs: sign renderers build
+ * models from {@code WoodType.values()}, so an unregistered WoodType has no model.
  */
 @Mixin(WoodType.class)
 public interface WoodTypeInvoker {

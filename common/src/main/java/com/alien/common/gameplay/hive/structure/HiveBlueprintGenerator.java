@@ -8,10 +8,9 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Generates a {@link HiveBlueprint}: the spaced room goals and per-side exits for a hive, chosen deterministically from
- * a per-location seed. This is the "decide the layout first" step of the goal-based planner - the router that carves
- * corridors out to these goals comes later. Because it is seeded from the founding chunk, every hive gets a distinct
- * layout while the same spot always regenerates the same one.
+ * Generates a {@link HiveBlueprint}: spaced room goals and per-side exits for a hive, chosen from a per-location seed,
+ * so every hive gets a distinct layout but the same spot always regenerates the same one. The router carves corridors
+ * to these goals.
  */
 public final class HiveBlueprintGenerator {
 
@@ -38,13 +37,12 @@ public final class HiveBlueprintGenerator {
         var random = RandomSource.create(seed);
         var goals = new ArrayList<HiveBlueprint.Goal>();
 
-        // Eggs go FIRST with extra spacing: they are the most numerous room, and spreading them across the whole
-        // footprint pulls corridors toward well-distributed targets (placed last they got squeezed into pockets and
-        // sometimes didn't all fit). The rest fill between them at normal spacing, largest first.
+        // Eggs go first with extra spacing: they are the most numerous room, and spreading them pulls corridors toward
+        // well-distributed targets.
         addGoals(goals, "chamber_egg", 5, center, MIN_GOAL_DIST, maxExtent, EGG_SPACING, random);
         addGoals(goals, "chamber_host", 2, center, maxExtent, random);
-        // The raid keeps off the outer rings: it is 2x2 AND must fit its mandatory scourge chamber beside it - on the
-        // rim the scourge door can face outside the footprint and the companion room becomes unplaceable.
+        // The raid keeps off the outer rings: it is 2x2 and needs its scourge chamber beside it, which on the rim could
+        // face outside the footprint.
         addGoals(goals, "chamber_raid", 1, center, MIN_GOAL_DIST, maxExtent - RAID_RIM_MARGIN, GOAL_SPACING, random);
         addGoals(goals, "hub_2x2_4way", 2, center, maxExtent, random);
         addGoals(goals, "hub_2x2_3way", 2, center, maxExtent, random);
@@ -54,10 +52,9 @@ public final class HiveBlueprintGenerator {
     }
 
     /**
-     * Empress-tier expansion: appends extra room goals and new outer-rim exits to a hive's base blueprint WITHOUT
-     * disturbing it - the base is regenerated identically (same seed/extent), and the additions roll from a salted
-     * seed, placed in the new outer band (oldExtent..newExtent-1), spaced against everything already planned. Add
-     * further empress-only rooms to the list below as they're designed.
+     * Empress-tier expansion: appends extra room goals and new outer-rim exits without disturbing the base blueprint
+     * (it is regenerated identically). Additions use a salted seed and go in the new outer band
+     * (oldExtent..newExtent-1).
      */
     public static HiveBlueprint expand(HiveBlueprint base, ChunkPos center, int oldExtent, int newExtent, long seed) {
         var random = RandomSource.create(seed ^ 0x454D50524553L); // "EMPRES" salt - independent of the base roll

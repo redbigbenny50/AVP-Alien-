@@ -11,17 +11,9 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Oct 9 - WHERE PLAYERS HAVE PLACED HIVE RESIN, so the hive never "repairs" it.
- * <p>
- * [stated] "someone is reporting when they place resin blocks in a hive then try removing it they replace it. it should
- * not do that for player placed blocks of any type even resin." Any resin removed inside a hive's land is recorded as a
- * wound (MixinBlockBehaviour_HiveBreachFlag) and the loose-cell repair puts the same block back - it had no way to tell
- * the hive's own walls from a block a player had just put down. Player placements are now remembered here, per
- * dimension, and a remembered position is never flagged: breaking it just removes it, as with any block.
- * <p>
- * Only resin is recorded (no other block is ever restored), and a position is forgotten the moment its block is
- * removed, so the set holds only resin that players have placed and that still stands. Saved with the level, so it
- * survives restarts. Resin placed before this existed is not known and is still treated as hive wall once.
+ * Where players have placed hive resin, so the hive never "repairs" it: removed resin in a hive's land is otherwise
+ * flagged as a wound and restored. Per dimension and saved with the level; a position is forgotten as soon as its block
+ * is removed. Resin placed before this existed is unknown and treated as hive wall.
  */
 public class PlayerPlacedResinData extends SavedData {
 

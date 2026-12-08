@@ -6,19 +6,9 @@ import com.alien.common.registry.init.item.AlienItems;
 import net.minecraft.world.item.Item;
 
 /**
- * Which jelly a strain bleeds.
- * <p>
- * ONE RULE: an irradiated hive has no royal jelly and no scourge jelly, only the merged pool, so ANYTHING that would
- * have dropped either drops irradiated jelly instead. Normal, nether and aberrant all still drop what they always did,
- * because their hives still spend both.
- * <p>
- * That is why the harbinger goes through here too. It is a scourge caste, not royalty - but in an irradiated hive the
- * distinction has nothing left to mean, so it is royal in name only.
- * <p>
- * A helper rather than another field on {@link AlienVariantType}: the strain-specific ITEMS on that record (chitin,
- * plated chitin, resin ball) each have four genuinely different values, whereas this is one exception against three
- * identical cases, and it would have meant threading a new argument through four variant constructors to say "the same
- * as the others" three times.
+ * Which jelly a strain bleeds. An irradiated hive has no royal or scourge jelly, only the merged pool, so anything that
+ * would drop either drops irradiated jelly instead (the harbinger included). Other strains drop what they always did. A
+ * helper rather than an {@link AlienVariantType} field because it is one exception against three identical cases.
  */
 public final class JellyLoot {
 

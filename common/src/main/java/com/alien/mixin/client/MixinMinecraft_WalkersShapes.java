@@ -8,9 +8,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Hands our entity types to Walkers on the first client tick that can see them. On NeoForge client setup runs before
- * any entity type is registered, so the hook cannot be finished there (see WalkersShapeAnimations.register). After that
- * one tick this is a single boolean check.
+ * Hands our entity types to Walkers on the first client tick that can see them; on NeoForge, client setup runs before
+ * entity types are registered (see WalkersShapeAnimations.register). Afterwards this is one boolean check.
  */
 @Mixin(Minecraft.class)
 public abstract class MixinMinecraft_WalkersShapes {

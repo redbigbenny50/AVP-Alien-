@@ -19,23 +19,16 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 
 /**
- * One-time migration of legacy {@code avp_alien:hive/<uuid>} factions into the new variant + lineage + location
- * structure. Runs once at server start, before {@link HiveLocationRegistry#rebuildFromFactions()}.
- * <p>
- * Per {@code HIVE_REDESIGN_11_IMPLEMENTATION.md} § 6: each legacy hive becomes a fresh single-location lineage. The old
- * hive's {@code centerPos} becomes the location's center; chunks within {@link #LEGACY_HIVE_RADIUS_CHUNKS} are claimed;
- * the legacy reserves and members transfer 1:1.
- * <p>
- * Idempotent — a server with no legacy factions is a no-op. After migration, the old factions are removed via BLib so
- * the next start has nothing to migrate. The mapping (old id → new lineage + location) is written to
- * {@link MigrationLog}.
+ * One-time migration of legacy {@code avp_alien:hive/<uuid>} factions into the variant + lineage + location structure,
+ * run at server start before {@link HiveLocationRegistry#rebuildFromFactions()}. Each legacy hive becomes a
+ * single-location lineage centred on the old centre, claiming chunks within {@link #LEGACY_HIVE_RADIUS_CHUNKS};
+ * reserves and members transfer 1:1. The old factions are removed, and the mapping goes to {@link MigrationLog}.
  */
 public final class OldHiveMigrator {
 
     /**
-     * Default of legacy {@code AlienProperties.Hive.RADIUS_IN_BLOCKS} from {@code AlienPropertySchema}. Hardcoded here
-     * so the property can be deleted in this same cutover. A custom server-side override of the radius is lost —
-     * best-effort migration; the data is still preserved as a single-chunk-radius location after the conversion.
+     * The old default hive radius (from the removed {@code AlienProperties.Hive.RADIUS_IN_BLOCKS}); a custom override
+     * of it is not migrated.
      */
     private static final int LEGACY_HIVE_RADIUS_BLOCKS = 64;
 
@@ -44,8 +37,8 @@ public final class OldHiveMigrator {
     private OldHiveMigrator() {}
 
     /**
-     * Walk every faction; for each {@code avp_alien:hive/*} create a new lineage + first location and remove the legacy
-     * faction. Returns the number of hives migrated.
+     * Walks every faction, turning each {@code avp_alien:hive/*} into a new lineage + first location and removing the
+     * legacy faction. Returns the number migrated.
      */
     public static int run(MinecraftServer server) {
         var legacyHiveIds = new ArrayList<ResourceLocation>();
@@ -156,7 +149,7 @@ public final class OldHiveMigrator {
         var currentTick = server.overworld().getGameTime();
         claimChunksWithinRadius(serverLevel, location, centerPos, currentTick);
 
-        // 3. Copy reserves verbatim — the legacy reserve manager wrapped an EntityReserves; copy each type's count.
+        // 3. Copy reserves: the legacy reserve manager wrapped an EntityReserves, so copy each type's count.
         var legacyReserves = legacyData.getReserves();
         for (var type : legacyReserves.getAvailableEntityTypes()) {
             var count = legacyReserves.getCount(type);
@@ -172,12 +165,12 @@ public final class OldHiveMigrator {
         var memberSnapshot = new ArrayList<>(legacyFaction.membership().getMembers());
         var membersTransferred = 0;
         for (var member : memberSnapshot) {
-            // Add to lineage membership directly via the FactionMember (not addEntity — entity may be unloaded).
+            // Add via the FactionMember, not addEntity: the entity may be unloaded.
             lineageFaction.membership().addMember(member);
             membersTransferred++;
-            // The variant faction join happens automatically next time the entity loads (Alien.onEntityLoad).
+            // The variant faction join happens next time the entity loads.
         }
-        // Don't bother removing from the legacy membership — we delete the faction below in run().
+        // No need to remove from the legacy membership: run() deletes the faction.
 
         Alien.LOGGER.info(
             "Hive migrator: migrated legacy hive {} → lineage {} + location {} ({} chunks claimed, {} members)",
@@ -208,8 +201,7 @@ public final class OldHiveMigrator {
                 }
                 var chunk = new ChunkPos(centerChunkX + dx, centerChunkZ + dz);
 
-                // Skip if some other location already owns this chunk (shouldn't happen on a fresh hive system,
-                // but defensive).
+                // Skip chunks another location already owns (defensive).
                 if (HiveLocationRegistry.INSTANCE.getByChunk(level.dimension(), chunk) != null) {
                     continue;
                 }

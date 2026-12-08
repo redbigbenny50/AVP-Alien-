@@ -31,26 +31,18 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 /**
- * The hive's vent-defense response: when intruders (the same hated/high-threat set the territory aggro task targets)
- * are inside the territory and too few defenders are near them, the hive pulls working-reserve adults up through the
- * vent network - defenders emerge at the nearest vents around the intruder and the aggro task sets them on the target
- * within a second. Surface intrusions get a LIGHTER response (2/3 strength) unless the intruder has escalated into an
- * active retribution campaign; interior intrusions always get full strength (defenders boil out of chamber vents).
- * Guardrails: a per-hive wave cooldown, and a per-intruder emergence cap so one raider can't bleed the reserves dry.
+ * The hive's vent-defense response: when intruders are in the territory and too few defenders are fighting them, the
+ * hive pulls reserve adults up through the nearest vents and points them at the intruder. Surface intruders get 2/3
+ * strength unless they're in an active retribution campaign. Guarded by a per-hive wave cooldown, a per-intruder
+ * emergence budget and a hive-wide field cap; defenders are banked again when they can't reach or the fight ends.
  */
 public final class VentDefenseTask {
 
     private static final long INTERVAL_TICKS = 100L; // check cadence while the hive ticks
 
     /**
-     * How many defenders the hive wants ACTUALLY FIGHTING an interior intruder.
-     * <p>
-     * ⚠⚠ THIS USED TO BE 4 AND IT WAS MEASURED AGAINST THE WRONG THING - see {@link #countDefendersEngaged}. Four
-     * bodies standing anywhere within 32 blocks is the NORMAL STATE of a hive corridor, so the wanted-minus-present sum
-     * was almost always zero or negative and the vents never opened at all. Now that the count only admits xenomorphs
-     * that have actually taken the intruder as a target, the number can be a real garrison size instead of an
-     * ambient-population threshold.
-     * </p>
+     * How many defenders the hive wants actually fighting an interior intruder. Counts only xenomorphs that have taken
+     * the intruder as a target ({@link #countDefendersEngaged}), not bodies standing nearby.
      */
     private static final int DEFENDER_TARGET = 8;
 
@@ -59,36 +51,22 @@ public final class VentDefenseTask {
     private static final long WAVE_COOLDOWN_TICKS = 120L; // min ticks between emergence waves per hive
 
     /**
-     * Defenders any ONE intruder may pull out of the vents per {@link #INCIDENT_WINDOW_TICKS}.
-     * <p>
-     * ⚠ THE WINDOW IS THE POINT. This cap used to run for the whole incident and only reset when the intruder left the
-     * claim or died, so a raider who parked inside a hive got eight defenders EVER and the hive then stood there and
-     * watched. A refreshing budget keeps the anti-drain guarantee (a fixed worst-case spawn rate) without ever letting
-     * the hive go quiet while someone is still standing in it.
-     * </p>
+     * Defenders any one intruder may pull out of the vents per {@link #INCIDENT_WINDOW_TICKS}. A refreshing budget caps
+     * the spawn rate without letting the hive go quiet while someone is still standing in it.
      */
     private static final int INCIDENT_EMERGE_CAP = 8;
 
-    /** The budget above refreshes this often. Thirty seconds - a siege pays a steady toll, not a one-off. */
+    /** The budget above refreshes this often (30 s), so a siege pays a steady toll. */
     private static final long INCIDENT_WINDOW_TICKS = 600L;
 
     /**
-     * Who answers an intrusion, in order.
-     * <p>
-     * The ELITES come out first. Praetorians and crushers are the queen's guard and the hive's defenders - they take no
-     * part in raids, so defending the hive is their entire purpose, and they were absent from this list entirely. They
-     * are also rare (20 each, and each one costs a warrior or prowler), so ELITE_DEFENDER_CAP keeps an incident from
-     * emptying the guard: a couple come out, and the rank and file do the rest.
-     * <p>
-     * Spitters give the defence something the attacker has to close the distance against.
-     * <p>
-     * Workers are last, and only because a hive that has run out of soldiers still bites.
+     * Who answers an intrusion, in order: the elites (praetorians and crushers, rationed by
+     * {@link #ELITE_DEFENDER_CAP}), then spitters and the line, and workers last.
      */
     private static final List<net.minecraft.tags.TagKey<EntityType<?>>> DRAW_ORDER = List.of(
         AlienEntityTypeTags.PRAETORIANS,
         AlienEntityTypeTags.CRUSHERS,
-        // Predaliens draw ahead of the line troops but are deliberately NOT in ELITE_CASTES: their own purchase cap
-        // of 20 already limits them, and the elite cap of 2 exists to ration the queen's guard specifically.
+        // Predaliens draw ahead of the line but aren't in ELITE_CASTES: their own purchase cap already limits them.
         AlienEntityTypeTags.PREDALIENS,
         AlienEntityTypeTags.WARRIORS,
         AlienEntityTypeTags.PROWLERS,
@@ -106,18 +84,10 @@ public final class VentDefenseTask {
     );
 
     /**
-     * ⭐⭐ WHEN THIS HIVE FIRST FAILED TO FIELD ANYTHING, or absent while it can still deploy.
-     * <p>
-     * ⚠⚠ THE DEADLOCK THIS EXISTS FOR: the boss bar counts loaded members PLUS the bank, decay needs that total to
-     * reach zero, and a bank cannot empty when every vent is blocked. A player hunting the last "1/280" member could
-     * never find it because it was never in the world. Something has to notice that the hive has no way out.
-     * </p>
-     * <p>
-     * ⚠ CLEARED THE MOMENT A DEFENDER SPAWNS, so a hive whose mouth is briefly buried loses nothing.
-     * </p>
+     * When this hive first failed to field anything, or absent while it can still deploy. A bank that can't get out
+     * would otherwise keep the hive alive forever. Cleared as soon as a defender spawns. Weakly keyed so a dead hive is
+     * freed.
      */
-    // Nov 26 - weak like every other per-hive map in this class. This one alone was a ConcurrentHashMap, so a hive that
-    // died while its entry was set stayed in memory - with all its claims and structure - for the life of the server.
     private static final Map<HiveLocation, Long> FAILED_TO_FIELD_SINCE =
         java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
@@ -140,27 +110,14 @@ public final class VentDefenseTask {
         long windowStartTick
     ) {}
 
-    /**
-     * Defenders this hive called up out of its bank, per location.
-     * <p>
-     * ⚠ ONLY THESE ARE RECALLED. A hive's ordinary members are living where they live; a vent defender is a body the
-     * hive SPENT from its reserve for one incident, and leaving it standing out there is what made the reserve drain
-     * away permanently.
-     * </p>
-     */
+    /** Defenders this hive called up out of its bank, per location. Only these are tracked for recall. */
     private static final Map<HiveLocation, Set<UUID>> RECALLABLE =
         Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
-     * Which intruder each fielded defender was called up for (defender id to intruder id), per location.
-     * <p>
-     * Nov 13 - [tester log latest-54] "8 defender(s) emerged" / "banked 8 vent defender(s) that could not reach the
-     * intruders" / "8 defender(s) emerged", four waves in twenty-five seconds. A defender banked for getting nowhere
-     * writes its quarry off so no more are sent at it - but a defender that never HAD a quarry (it came out of the vent
-     * with no line of sight, and nothing it was allowed to target turned up) wrote nothing off, and the next wave went
-     * out for the same intruder. This remembers who each one was sent for, so that case is written off too. Pruned to
-     * the live fielded set every wave ({@link #fieldedAlive}).
-     * </p>
+     * Which intruder each fielded defender was called up for (defender id to intruder id), per location, so a defender
+     * that never found a quarry still writes its intruder off. Pruned to the live fielded set every wave
+     * ({@link #fieldedAlive}).
      */
     private static final Map<HiveLocation, Map<UUID, UUID>> CALLED_FOR =
         Collections.synchronizedMap(new WeakHashMap<>());
@@ -169,41 +126,17 @@ public final class VentDefenseTask {
     private static final Map<HiveLocation, Long> QUIET_SINCE =
         Collections.synchronizedMap(new WeakHashMap<>());
 
-    /**
-     * How long the territory must be clear before defenders stand down.
-     * <p>
-     * The same minute the harbinger uses, and for the same reason: long enough that stepping out to heal or reload does
-     * not hand the hive its garrison back, short enough that the crowd clears while you are still nearby.
-     * </p>
-     */
+    /** How long the territory must be clear before defenders stand down: a minute, the same as the harbinger. */
     private static final long RECALL_QUIET_TICKS = 20L * 60L;
 
-    /**
-     * Sends surviving vent defenders back into the bank once the incident is over.
-     * <p>
-     * !!! NOTHING EVER RECALLED THEM. VentDefenseTask had no stand-down of any kind - defenders came out and stayed
-     * out, so every wave added bodies and none went back. A live log caught 54 emergences in three and a half minutes,
-     * repeatedly eight at a time from one hive, against an intruder that never left; reported as warriors, praetorians
-     * and crushers crowding the throne room and getting in each other's way.
-     * </p>
-     * <p>
-     * ⚠ SAME GUARDS AS THE HARBINGER STAND-DOWN. Banking stores a TYPE and a COUNT and discards the body, so a named,
-     * leashed or ridden defender is left alone - it would be destroyed, not stored. One mid-fight is left alone too: a
-     * defender still holding a target has not finished.
-     * </p>
-     */
-    /**
-     * Castes the hive fields as defenders - the ones a vent response draws from.
-     * <p>
-     * ⚠ WORKERS ARE NOT ON THIS LIST. Drones and runners crew carve sites and haul eggs; banking them would stall
-     * construction, which is the opposite of the problem being fixed here.
-     * </p>
-     */
     /** Public alias so combat targeting uses the SAME caste list - two copies would drift. */
     public static boolean isDefenderCasteType(net.minecraft.world.entity.EntityType<?> type) {
         return isDefenderCaste(type);
     }
 
+    /**
+     * Castes the hive fields as defenders. Workers aren't on the list: banking them would stall construction.
+     */
     private static boolean isDefenderCaste(net.minecraft.world.entity.EntityType<?> type) {
         return type.is(AlienEntityTypeTags.XENOMORPHS)
             && !type.is(AlienEntityTypeTags.DRONES)
@@ -213,9 +146,13 @@ public final class VentDefenseTask {
             && !type.is(AlienEntityTypeTags.HARBINGERS);
     }
 
+    /**
+     * Banks idle defenders once the incident is over. Sweeps the location's loaded defender castes inside the hive, not
+     * only the tracked ones. Skips named, leashed or riding defenders (banking would destroy them), party members,
+     * those already returning, captives, and any still chasing something reachable.
+     */
     private static void recallDefenders(ServerLevel level, HiveLocation location) {
-        // ⚠⚠ NO EARLY-OUT ON AN EMPTY TRACKED SET. That guard would defeat the whole sweep: a hive crowded by waves
-        // from before this code existed has an EMPTY RECALLABLE, which is precisely the case that needs clearing.
+        // No early-out on an empty tracked set: untracked defenders (e.g. from before a restart) still need clearing.
         var recallable = RECALLABLE.get(location);
 
         var since = QUIET_SINCE.putIfAbsent(location, level.getGameTime());
@@ -225,16 +162,8 @@ public final class VentDefenseTask {
 
         QUIET_SINCE.remove(location);
 
-        // 🚨 SWEEP THE WHOLE GARRISON, NOT JUST THE ONES THIS SESSION SPAWNED.
-        //
-        // ⚠⚠ TRACKED-ONLY WAS USELESS ON AN ALREADY-CROWDED HIVE. RECALLABLE is populated when a defender EMERGES, so
-        // every soldier summoned before this code existed - or before the last restart, since the set is in memory -
-        // was invisible to the recall and would have stood in the throne room forever. A live report had warriors,
-        // praetorians and crushers packed into a chamber getting in each other's way, and NONE of them were tracked.
-        //
-        // ⭐ So the tracked set is treated as a HINT, not the roster: it is drained first, then the location's own
-        // loaded members are swept for defender castes idling inside the hive. The guards below are what keep this
-        // from banking things it should not - it is deliberately narrow rather than deliberately small.
+        // The tracked set is only a hint: it is drained first, then the location's loaded members are swept for
+        // defender castes idling inside the hive.
         var candidates = new HashSet<UUID>();
         if (recallable != null) {
             candidates.addAll(recallable);
@@ -256,8 +185,7 @@ public final class VentDefenseTask {
                 continue;
             }
 
-            // ⚠ INSIDE THE HIVE ONLY. A defender out on a party, a convoy or a hunt is doing its job somewhere else
-            // and is not this task's to bank.
+            // Inside the hive only; a defender out on a party, convoy or hunt is not this task's to bank.
             if (
                 !location.withinSlab(defender.blockPosition().getY())
                     || !location.claimedChunks().contains(new net.minecraft.world.level.ChunkPos(defender.blockPosition()))
@@ -269,29 +197,20 @@ public final class VentDefenseTask {
                 continue;
             }
 
-            // !!! A PARTY MEMBER IS ON A JOB, EVEN STANDING STILL INSIDE THE HIVE. Every other system that removes or
-            // re-tasks a member checks this - CarveWorkers, HiveBreachRepair, StrandedMemberRecovery, BroodBankTask,
-            // the aggro sweep - and the recall did not. An attack party mustering in its own throne room has no
-            // target yet, so without this it would have been banked out from under the raid that was about to leave.
-            //
-            // ⚠ Same for a worker heading out to fold itself into the bank: it is already leaving, and banking it
-            // here would double-count it.
+            // A party member is on a job even standing still (a raid mustering in the throne room). A worker already
+            // heading into the bank would be double-counted.
             if (defender.partyMembership() != null || defender.isMarkedForReserveReturn()) {
                 continue;
             }
 
-            // 🚨 A TARGET IT CANNOT REACH IS NOT A FIGHT. This used to keep any defender with a target forever, so one
-            // zombie behind a wall - or a player who walked off through solid rock - pinned defenders permanently and
-            // the pool only ever grew. A live hive stood down ONCE across thirty-seven emergence waves.
-            //
-            // ⭐ [stated] "also do the unreachable thing". A defender that has made no progress toward its target for
-            // UNREACHABLE_TARGET_TICKS gives up and banks itself, exactly as if the intruder had gone.
+            // A defender that has made no progress toward its target for UNREACHABLE_TARGET_TICKS gives up and is
+            // banked.
             if (isChasingSomethingReachable(defender, now)) {
                 continue; // still fighting something it can actually get to
             }
 
             if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(defender)) {
-                continue; // Nov 8 - frozen, netted or captured: stays where it is
+                continue; // frozen, netted or captured: stays where it is
             }
             bank(location, defender);
             recalled++;
@@ -315,28 +234,10 @@ public final class VentDefenseTask {
     }
 
     /**
-     * 🚨🚨 Oct 2 - THE RESERVE DRAIN. [stated] "defenders would keep spawning after an enemy they couldnt find or reach
-     * and it just emptied the entire reserves for a hive causing critical entity lag. which is what the reserves were
-     * specifically designed to stop."
-     * <p>
-     * HOW IT HAPPENED. A wave was sized by {@code target - engaged}, and "engaged" counted only defenders currently
-     * TARGETING the intruder. A defender that could not reach it gave up its target after 30 seconds of no progress -
-     * and from then on it no longer counted, so the next wave replaced it. The per-intruder cap (8) also reset every
-     * 30-second window. Against an intruder nobody could reach (on a pillar, across water, behind bedrock) that was
-     * eight more live defenders every half-minute, none of them ever banked back, because the stand-down only ran once
-     * the territory had been quiet for a minute - which it never was. The whole reserve walked out into the world.
-     * </p>
-     * <p>
-     * THREE FIXES, ALL HERE:
-     * </p>
-     * <ul>
-     * <li><b>Hive-wide field cap.</b> At most {@link #FIELD_CAP} vent defenders alive at once, however many intruders
-     * there are. Defenders that die free their slot, so a real fight still gets replacements.</li>
-     * <li><b>Stand-down DURING an incident.</b> A fielded defender older than {@link #STAND_DOWN_AGE_TICKS} that is not
-     * chasing anything it can reach is banked straight away, not after the incident.</li>
-     * <li><b>Written-off intruders.</b> When defenders are stood down for failing to reach an intruder, the hive stops
-     * sending more at it until it moves {@link #WRITE_OFF_RESET_BLOCKS} blocks from where they gave up.</li>
-     * </ul>
+     * Hive-wide cap on live vent defenders, so an unreachable intruder can't drain the whole reserve into the world.
+     * With it: fielded defenders older than {@link #STAND_DOWN_AGE_TICKS} chasing nothing reachable are banked
+     * mid-incident, and an intruder they gave up on is written off until it moves {@link #WRITE_OFF_RESET_BLOCKS}
+     * blocks.
      */
     private static final int FIELD_CAP = DEFENDER_TARGET * 2;
 
@@ -384,8 +285,7 @@ public final class VentDefenseTask {
             if (quarry != null) {
                 writtenOff.put(quarry.getUUID(), quarry.blockPosition());
             } else {
-                // Nov 13 - it never took a quarry at all. Write off the intruder it was called up FOR, or the next
-                // wave goes out for that same intruder and comes back the same way (see CALLED_FOR).
+                // It never took a quarry: write off the intruder it was called up for, or the next wave repeats this.
                 var calledFor = CALLED_FOR.get(location);
                 var intruderId = calledFor != null ? calledFor.get(id) : null;
                 if (intruderId != null && level.getEntity(intruderId) instanceof LivingEntity intruder) {
@@ -423,23 +323,9 @@ public final class VentDefenseTask {
     }
 
     /**
-     * ⭐⭐ Oct 2 - A HIVE THAT CANNOT GET ITS BANK OUT IS RESCUED, NEVER KILLED.
-     * <p>
-     * [stated] "Option c or if its part of a empress network have the member join the lowest populations hive reserves
-     * as adopted bonus." When the hive has wanted defenders and fielded none for {@link #RESCUE_AFTER_TICKS}:
-     * </p>
-     * <ol>
-     * <li><b>Empress network, nothing of its own loaded:</b> the whole bank is adopted into the network hive with the
-     * smallest population (same strain only). The members carry on serving the empress; the emptied hive then decays
-     * through the ordinary zero-population rule, with nobody lost.</li>
-     * <li><b>Otherwise:</b> a fresh STRUCTURE vent is stamped inside the claim beside the first intruder, so the next
-     * wave has a mouth to come out of - the cause the dormancy comment described ("no reachable vent, or every mouth
-     * blocked").</li>
-     * </ol>
-     * <p>
-     * ⚠ One attempt per hive per {@link #RESCUE_AFTER_TICKS}. If the bank holds nothing that can fight, a new vent will
-     * not help - the hive simply waits, which is harmless; it is no longer counted as dead for it.
-     * </p>
+     * A hive that hasn't fielded anyone for {@link #RESCUE_AFTER_TICKS}: if it is in an empress network and has nothing
+     * loaded, its whole bank is adopted by the smallest same-strain network hive. Otherwise nothing is done (no new
+     * vents); the stuck flag stays set for the dormancy task. One attempt per hive per {@link #RESCUE_AFTER_TICKS}.
      */
     private static void rescueStrandedBank(ServerLevel level, HiveLocation location, List<LivingEntity> intruders, long now) {
         var last = LAST_RESCUE.get(location);
@@ -453,10 +339,8 @@ public final class VentDefenseTask {
             return;
         }
 
-        // Oct 6 - NO NEW VENTS. This used to stamp a fresh vent beside the intruder; [stated] "why are xenomorphs
-        // making vents in the hive? they should not be" / "each room has about 2-4 vents there should be no need for
-        // one to suddenly appear". The bank keeps trying the hive's own vents every wave; the stuck flag above stays
-        // set, so the dormancy task can still settle a hive whose bank truly cannot get out.
+        // No new vents: the bank keeps trying the hive's own vents every wave, and the stuck flag stays set so the
+        // dormancy task can settle a hive whose bank truly can't get out.
     }
 
     private static int loadedXenomorphs(HiveLocation location) {
@@ -534,7 +418,7 @@ public final class VentDefenseTask {
             : null;
     }
 
-    /** These mutations run off the defence task, so the lineages must be marked or BLib will not save them. */
+    /** These mutations run off the defence task, so the lineages must be marked dirty or BLib won't save them. */
     private static void markLineageDirty(HiveLocation location) {
         var faction = Alien.MOD.factions().get(location.lineageFactionId());
         if (faction != null && faction.data() instanceof com.alien.common.gameplay.hive.faction.LineageFactionData lineage) {
@@ -596,8 +480,8 @@ public final class VentDefenseTask {
             }
             wantedThisWave += need;
 
-            // STRUCTURE or SURFACE only. A defender emerging from a FRONTIER vent pops out in a cave, far from the
-            // intruder it was summoned for, and strands itself out there.
+            // Structure or surface vents only: a defender out of a frontier vent pops out in a cave far from the
+            // intruder.
             var vents = HiveVents.ventsNear(
                 location.ventManager(),
                 intruder.blockPosition(),
@@ -608,11 +492,8 @@ public final class VentDefenseTask {
                 continue; // no duct mouth near this intruder - the loaded defenders will have to walk
             }
 
-            // Nov 26 - only the nearest vents, and only those at the intruder's depth when there are any. The list is
-            // sorted nearest first, but defenders were then dealt round-robin across EVERY vent within three chunks -
-            // so with a player deep in the hive, most of a wave came out of surface vents 90 blocks overhead, could not
-            // get down, were banked 30 seconds later and the next wave repeated it (live log: 43 waves, 23 bankings in
-            // one fight).
+            // Only the nearest vents, preferring those at the intruder's depth; otherwise a wave deep in the hive came
+            // out of surface vents it couldn't get down from.
             vents = nearestUsableVents(vents, intruder.blockPosition());
 
             int ventIndex = 0;
@@ -633,8 +514,7 @@ public final class VentDefenseTask {
                 if (defender == null) {
                     continue;
                 }
-                // Point it at what it was called up for. Without this it emerges and looks around: the aggro sweep
-                // runs on its own 20-tick cadence and only reaches members the location already has on its roster.
+                // Point it at its intruder; the aggro sweep only reaches members already on the location's roster.
                 if (
                     defender instanceof Xenomorph freshDefender
                         && AlienPredicates.canAcquireTarget(freshDefender, intruder)
@@ -642,12 +522,11 @@ public final class VentDefenseTask {
                     freshDefender.setHiveIntruderTarget(intruder);
                 }
 
-                // ⭐ REMEMBER WHO WE CALLED UP, so they can be sent back when the incident ends. Only these are ever
-                // recalled - a defender is a body the hive SPENT from its bank, and it must go back in it.
+                // Remember who was called up so they can be banked again when the incident ends.
                 RECALLABLE
                     .computeIfAbsent(location, $ -> Collections.synchronizedSet(new HashSet<>()))
                     .add(defender.getUUID());
-                // Nov 13 - and who it was called up for, so a defender that never finds a quarry still writes one off.
+                // And who it was called up for, so a defender that never finds a quarry still writes one off.
                 CALLED_FOR
                     .computeIfAbsent(location, $ -> new java.util.concurrent.ConcurrentHashMap<>())
                     .put(defender.getUUID(), intruder.getUUID());
@@ -657,41 +536,26 @@ public final class VentDefenseTask {
                 level.playSound(null, emergence, AlienSoundEvents.BLOCK_RESIN_SPREAD.get(), SoundSource.HOSTILE, 1.0F, 0.8F);
                 recordEmergence(emerged, intruder.getUUID(), now);
                 spawnedThisWave++;
-                // ⭐ It can still deploy, so it is not stranded. Cleared on the FIRST success rather than at
-                // the end of the wave, so even one defender getting out resets it.
+                // It can still deploy; cleared on the first success so even one defender getting out resets it.
                 FAILED_TO_FIELD_SINCE.remove(location);
             }
         }
 
-        // ⚠ THE SILENT FAILURE THAT HID THIS BUG FOR SO LONG: the old loop only ever logged on SUCCESS, so a hive
-        // that wanted defenders and produced none said nothing at all in the log. Throttled to the wave cooldown by
-        // the guard above, so it cannot become spam.
-        // ⭐ Oct 6 - AN EMPTY BANK IS NOT A FAILURE TO FIELD. Both of his logs show it: "wanted 48 defender(s) ... could
-        // field NONE (bank 0 ...)" every 10 seconds for minutes, after which the rescue opened a NEW VENT in the middle
-        // of the hive - for a bank with nobody in it. [stated] "each room has about 2-4 vents there should be no need
-        // for one to suddenly appear." With no combat-capable adult banked there is nothing to get out, so nothing is
-        // flagged, nothing is rescued and nothing is logged; the wave cooldown is still stamped so this branch is not
-        // re-entered every tick.
+        // An empty bank isn't a failure to field: nothing is flagged, rescued or logged, but the cooldown is still
+        // stamped.
         if (spawnedThisWave == 0 && wantedThisWave > 0 && pickReserveType(location, 0) == null) {
             FAILED_TO_FIELD_SINCE.remove(location);
             LAST_WAVE.put(location, now);
         } else if (spawnedThisWave == 0 && wantedThisWave > 0) {
-            // Oct 2 - the flag was declared, read by the dormancy task and cleared here, but NEVER SET. It is now.
+            // Start the failure clock.
             FAILED_TO_FIELD_SINCE.putIfAbsent(location, now);
             if (hasFailedToFieldSince(location, now, RESCUE_AFTER_TICKS)) {
                 rescueStrandedBank(level, location, intruders, now);
             }
-            // \u26a0\u26a0 STAMP THE COOLDOWN ON FAILURE TOO. My own comment above claimed this was "throttled to the
-            // wave cooldown by the guard above" - it was not. LAST_WAVE was only written when defenders actually
-            // spawned, so on the failing path the cooldown never started and this logged EVERY TICK: a live log had
-            // it firing three times a second for half a minute straight. The throttle only works if the failing path
-            // records that it ran.
+            // Stamp the cooldown on failure too, or this logs every tick.
             LAST_WAVE.put(location, now);
             Alien.LOGGER.info(
-                // ⚠⚠ THIS MESSAGE NAMED THREE CAUSES AND HID A FOURTH. A hive reported "bank 1, no reachable vent,
-                // or every mouth blocked" while nothing was blocked and every vent was fine - the real cause was
-                // canSpawn disagreeing with pickReserveType about whether the identity bank counts. Guessing at
-                // causes in a log line is worse than reporting the count and letting the reader look.
+                // Report the bank count rather than guessing at causes.
                 "Hive at {}: wanted {} defender(s) against intruders and could field NONE"
                     + " (bank {} - check reserve contents, vent kinds, and mouth clearance).",
                 location.centerPos(),
@@ -702,8 +566,7 @@ public final class VentDefenseTask {
 
         if (spawnedThisWave > 0) {
             LAST_WAVE.put(location, now);
-            // Nov 13 - and WHO. [tester log latest-54] four waves went out and came back and the log could not say
-            // what for; the line now names the intruders (the first few), so the next log answers that by itself.
+            // Name the intruders (the first few), so the log says what each wave was for.
             Alien.LOGGER.info(
                 "Hive at {}: {} defender(s) emerged from the vents against intruders ({}).",
                 location.centerPos(),
@@ -713,7 +576,6 @@ public final class VentDefenseTask {
         }
     }
 
-    /** How many intruders the emergence line names before it says "and N more". */
     /** Vents within this many blocks of the intruder's height count as being at its depth. */
     private static final int VENT_SAME_DEPTH_BLOCKS = 16;
 
@@ -741,6 +603,7 @@ public final class VentDefenseTask {
         return vents.subList(0, Math.min(VENTS_PER_WAVE, vents.size()));
     }
 
+    /** How many intruders the emergence line names before it says "and N more". */
     private static final int INTRUDERS_NAMED_IN_LOG = 3;
 
     /** {@return the intruders as "type at x, y, z", the first few} For the log only. */
@@ -769,8 +632,7 @@ public final class VentDefenseTask {
     }
 
     /**
-     * Full strength for interior intruders; 2/3 strength for surface intruders UNLESS they've escalated into an active
-     * retribution campaign - an escalated enemy gets the full response wherever they stand.
+     * Full strength for interior intruders; 2/3 for surface intruders unless they're in an active retribution campaign.
      */
     private static int defenderTarget(ServerLevel level, HiveLocation location, LivingEntity intruder) {
         int band = HiveLocationRegistry.INSTANCE.config().surfacePartySurfaceBandBlocks();
@@ -789,31 +651,8 @@ public final class VentDefenseTask {
     }
 
     /**
-     * ⭐⭐ DEFENDERS ACTUALLY FIGHTING THIS INTRUDER - not bodies standing near it.
-     * <p>
-     * ⚠⚠ THIS IS THE OTHER HALF OF WHY THE HIVE LOOKED DEAD. The old test counted every loaded xenomorph member within
-     * 32 blocks, which inside a hive is every drone hauling an egg, every builder trailing resin and every idler in the
-     * corridor. Four of those is the resting state of an occupied hive, so {@code target - nearby} came out at zero or
-     * below and no wave was ever considered - regardless of what the bank held, and regardless of whether a single one
-     * of them had so much as looked at the intruder.
-     * </p>
-     * <p>
-     * BOTH TARGET FIELDS ARE READ. {@code getTarget} is ordinary combat; {@code getHiveIntruderTargetOrNull} is the
-     * territory-aggro assignment, which drives its own navigator and is what a member sent by
-     * {@link HiveTerritoryAggroTask} is carrying. A defender counts if either one names this intruder.
-     * </p>
-     * <p>
-     * No distance term on purpose: a defender that has committed to the intruder is committed wherever it currently is,
-     * and one still running down a corridor should not be replaced by a fresh spawn.
-     * </p>
-     */
-    /**
-     * Whether this defender is in a fight it can actually finish.
-     * <p>
-     * ⚠ "Reachable" is measured as PROGRESS, not line of sight: a defender that has been unable to close the distance
-     * for UNREACHABLE_TARGET_TICKS is treated as having no target, however visible that target is. Distance alone would
-     * strand anything chasing across a room; line of sight alone would strand anything behind glass.
-     * </p>
+     * Whether this defender is in a fight it can finish. Measured as progress: a defender that hasn't closed the
+     * distance for UNREACHABLE_TARGET_TICKS (and isn't engaged) has its target cleared.
      */
     private static boolean isChasingSomethingReachable(Xenomorph defender, long now) {
         var target = defender.getTarget();
@@ -829,11 +668,8 @@ public final class VentDefenseTask {
         var distanceSqr = defender.distanceToSqr(target);
         var progress = CHASE_PROGRESS.get(defender.getUUID());
 
-        // Oct 10 - IN THE FIGHT IS REACHABLE. This measured "reachable" as "getting closer": a defender already in
-        // melee
-        // with the intruder (or packed in behind the ones that are) cannot get any closer, so after 30 s of fighting it
-        // read as unreachable - its target was cleared and it was banked mid-fight. A defender that is engaged
-        // (ChaseGiveUp#isEngaged: hitting, being hit, in reach, or its pack landing blows) restarts the clock instead.
+        // Already in the fight counts as reachable: a defender in melee (ChaseGiveUp#isEngaged) can't get closer, so it
+        // restarts the clock instead.
         if (
             defender instanceof com.alien.common.gameplay.entity.living.alien.Alien alien
                 && com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.isEngaged(alien, target)
@@ -874,21 +710,8 @@ public final class VentDefenseTask {
     private static final double CHASE_PROGRESS_EPSILON = 1.0D;
 
     /**
-     * Workers near an intruder down tools and go into the vents; workers elsewhere carry on.
-     * <p>
-     * ⭐⭐ [stated] "workers should retreat into the vents and be banked. only if the defenders get low do the workers
-     * join the fight. This way workers not near the player keep working and workers near the player get out of the way
-     * and stop working. So it still feels like a defensive hive."
-     * </p>
-     * <p>
-     * ⚠ PROXIMITY IS THE WHOLE POINT. A drone carving a hallway on the far side of the hive is in no danger and keeps
-     * carving - the hive does not down tools everywhere because one zombie wandered in. Only the ones actually in
-     * harm's way clear the floor, which is what leaves the fighting castes room to work.
-     * </p>
-     * <p>
-     * ⚠ NOT WHEN THE HIVE IS DESPERATE. Below MIN_DEFENDERS_BEFORE_CONSCRIPTION fighting members, nobody retreats - the
-     * workers are the defence at that point, and pulling them out would leave the hive empty.
-     * </p>
+     * Workers near an intruder stop working and go into the vents; workers elsewhere carry on. Not when the hive is
+     * down to fewer than MIN_DEFENDERS_BEFORE_CONSCRIPTION fighters: then the workers are the defence.
      */
     private static void withdrawWorkersNearIntruders(
         ServerLevel level,
@@ -967,6 +790,10 @@ public final class VentDefenseTask {
     /** Below this many live fighting castes, workers stay out and fight instead of withdrawing. */
     public static final int MIN_DEFENDERS_BEFORE_CONSCRIPTION = 3;
 
+    /**
+     * Defenders actually fighting this intruder: members whose {@code getTarget} or {@code getHiveIntruderTargetOrNull}
+     * names it. No distance term: a committed defender still running down a corridor shouldn't be replaced.
+     */
     private static int countDefendersEngaged(ServerLevel level, HiveLocation location, LivingEntity intruder) {
         int count = 0;
         for (var entry : location.loadedMembersByType().entrySet()) {
@@ -1022,13 +849,12 @@ public final class VentDefenseTask {
             return null;
         }
         for (var caste : DRAW_ORDER) {
-            // Praetorians and crushers are rare and expensive - a couple answer the alarm, not the whole guard.
+            // Praetorians and crushers are rare: a couple answer the alarm, not the whole guard.
             if (ELITE_CASTES.contains(caste) && elitesAlreadySent >= ELITE_DEFENDER_CAP) {
                 continue;
             }
             var type = CasteResolver.entityTypeForCaste(variant, caste);
-            // getReliableCount, NOT getCount: getCount is the ABSTRACT bank only, so a hive whose whole population
-            // had unloaded into the IDENTITY list read as empty and picked nothing.
+            // getReliableCount, not getCount: getCount is the abstract bank only and misses the identity list.
             if (type != null && location.localReserves().getReliableCount(type) > 0) {
                 return type;
             }

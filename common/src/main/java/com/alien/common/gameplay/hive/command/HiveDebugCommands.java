@@ -49,10 +49,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Debug-only commands for inspecting and seeding the new hive system. Live at {@code /avp_alien debug hive ...}. The
- * mutator subcommands ({@code
- * mint_lineage_at_player}, {@code mint_location_in_lineage}) bypass the empress + spread-zone gates that
- * production-path founding will enforce once Phase 5 lands.
+ * Op-only debug commands for inspecting and seeding hives, under {@code /avp hive ...}. The {@code create} mutators
+ * bypass the empress and spread-zone gates that normal founding enforces.
  */
 public final class HiveDebugCommands {
 
@@ -71,22 +69,9 @@ public final class HiveDebugCommands {
     private HiveDebugCommands() {}
 
     /**
-     * ⭐⭐⭐ THE GROUPED COMMAND TREE. Was 52 FLAT subcommands under {@code /avp_alien debug hive <name>}.
-     * <p>
-     * [stated] "i think theres too many i think we can condense ... we need to have them seperated properly as location
-     * supply remove trigger and any other categories" and [stated] "can we further reduce it to just /avp hive".
-     * </p>
-     * <p>
-     * NOTHING WAS DELETED — every handler below is still reachable. The savings are structural:
-     * <ul>
-     * <li>SEVEN position-based inspects folded into {@code here}, which is also the answer to "an easier way to get the
-     * location id and lineage id" — it resolves both from under your feet and prints them click-copyable.</li>
-     * <li>SEVEN legacy-queen commands folded into {@code legacy &lt;list|wake|kill&gt; [all|area|nearest]}. They were
-     * the same two verbs crossed with the same three scopes, written out longhand.</li>
-     * <li>{@code dump_indexes} + {@code rebuild_indexes} → {@code maintenance indexes &lt;dump|rebuild&gt;};
-     * {@code validate} + {@code force_invariant_check} → {@code maintenance check &lt;registry|invariants&gt;}.</li>
-     * </ul>
-     * </p>
+     * The command tree, grouped by purpose (here, inspect, list, trigger, supply, remove, create, legacy, maintenance,
+     * config, diag, debug). Positional inspects live under {@code here}; legacy-queen commands are
+     * {@code legacy <list|wake|kill> [all|area|nearest]}.
      */
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("hive")
@@ -105,12 +90,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * ⭐⭐ EVERYTHING UNDER YOUR FEET, IN ONE COMMAND. The seven inspects that took no argument and read from the
-     * player's position were seven commands only because nobody had grouped them.
-     * <p>
-     * Bare {@code here} runs the settlement read, which is the one that names both the location and its lineage — so
-     * the ID hunt that used to be {@code list_lineages} → copy → {@code inspect_lineage} → copy is now one command.
-     * </p>
+     * Everything about where you stand. Bare {@code here} runs the full report (including the location and lineage ids,
+     * click-copyable); each section can also be run on its own.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> here() {
         return Commands.literal("here")
@@ -181,7 +162,7 @@ public final class HiveDebugCommands {
             );
     }
 
-    /** Anything that makes the hive DO something now, rather than reading or granting. */
+    /** Commands that make the hive do something now. */
     private static LiteralArgumentBuilder<CommandSourceStack> trigger() {
         return Commands.literal("trigger")
             .then(Commands.literal("emergence_scan").executes(HiveDebugCommands::forceEmergenceScan))
@@ -250,11 +231,7 @@ public final class HiveDebugCommands {
             );
     }
 
-    /**
-     * Grants INTO a hive. [stated] "add a command for jelly to supply" — and BOTH jelly pools are here, because royal
-     * and scourge are separate economies with separate caps and topping up the wrong one looks like the command
-     * silently failing.
-     */
+    /** Grants into a hive. Royal and scourge jelly are separate pools with separate caps. */
     private static LiteralArgumentBuilder<CommandSourceStack> supply() {
         return Commands.literal("supply")
             .then(
@@ -329,9 +306,7 @@ public final class HiveDebugCommands {
                     .executes(HiveDebugCommands::clearParties)
             )
             .then(
-                // ⚠⚠ NO "all" LITERAL ON ITS OWN. The word after `remove` decides whether one hive dies or every
-                // hive in the world does, and `location` vs `all` is a single keystroke apart in a command the
-                // player is already typing under pressure. The confirm token below is what actually protects this.
+                // "all" needs the random confirm token below, since it is one word away from removing one location.
                 Commands.literal("all")
                     .executes(HiveDebugCommands::wipeAllPrompt)
                     .then(
@@ -343,19 +318,12 @@ public final class HiveDebugCommands {
 
     private static final String WIPE_CONFIRM_ARG = "confirm";
 
-    /** One-shot tokens, per player. ⚠ Cleared on use, so a re-run of the same chat click cannot fire twice. */
+    /** One-shot confirm tokens per player, cleared on use so a repeated chat click can't fire twice. */
     private static final Map<UUID, String> PENDING_WIPE = new HashMap<>();
 
     /**
-     * ⭐⭐⭐ THE WARNING, WITH A CLICKABLE CONFIRM. Step one of two - this NEVER destroys anything.
-     * <p>
-     * [stated] "write in a proper kill command with a warning asking to confirm with a button menu popup."
-     * </p>
-     * <p>
-     * ⚠⚠ A TYPED CONFIRM WOULD NOT BE ENOUGH. The whole point is that the player reads what they are about to lose
-     * FIRST - so the prompt counts the hives, lineages and members by name before offering the button, and the token is
-     * random so nobody can learn the confirm string and skip the count.
-     * </p>
+     * Step one of the wipe: never destroys anything. Shows counts of hives, lineages and members, then a clickable
+     * confirm with a random token, so the player sees what they will lose first.
      */
     private static int wipeAllPrompt(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
@@ -365,9 +333,7 @@ public final class HiveDebugCommands {
             lineages.add(location.lineageFactionId());
         }
 
-        // ⚠⚠ COUNT THE SAME WAY THE WIPE DESTROYS - by SWEEPING, not by summing hive membership. The first version
-        // counted totalReliableXenomorphPopulation per location and so promised a number that excluded every alien
-        // belonging to no hive, which is precisely the set that kept surviving the wipe.
+        // Count the way the wipe destroys: every alien in the world, not just hive members.
         var members = 0;
         for (var level : source.getServer().getAllLevels()) {
             for (var entity : level.getAllEntities()) {
@@ -381,15 +347,8 @@ public final class HiveDebugCommands {
             }
         }
 
-        // ⚠ Counted for the prompt as well as destroyed, because they are the reason a "clean" world still refuses
-        // to let a queen found - a player who is not told about them cannot understand the result.
-        // 🚨🚨 THE LEGACY DATA IS A REASON TO RUN EVEN WITH NOTHING ELSE LEFT.
-        //
-        // ⚠⚠ MY EARLY-OUT MADE THE WIPE A NO-OP ON AN ALREADY-EMPTY WORLD, AND THAT IS EXACTLY WHEN IT WAS NEEDED.
-        // A player who had already wiped ran it again to clear the legacy data, got "There are no hives to remove",
-        // and the command returned BEFORE setting the purge flag - so recovery re-minted the sleepers on the next
-        // load and the "old echoes" refusal came straight back. The one case the guard rejected was the one case
-        // that still had work to do.
+        // Unpurged legacy data is a reason to run even on an otherwise empty world: it is what blocks new queens
+        // from founding ("old echoes").
         var legacyPending = com.alien.common.gameplay.hive.migration.LegacyHiveRecoveryData
             .getOrCreate(source.getServer())
             .isSomeAnd(data -> !data.legacyPurged());
@@ -463,13 +422,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Step two. Removes every location, its lineage, and every member those hives own.
-     * <p>
-     * ⚠⚠ MEMBERS ARE DISCARDED TOO, AND THAT IS THE POINT. {@code killAdmin} removes the LOCATION and deliberately
-     * leaves members in the parent lineage - correct for one hive dying, useless for a reset, because it leaves a world
-     * full of homeless xenomorphs that get adopted or found again. A player asking for a clean slate means a clean
-     * slate.
-     * </p>
+     * Step two: removes every location, its lineage, every alien in the world and the legacy data. Unlike
+     * {@code killAdmin} (one hive dying), members are discarded too, since a reset must leave no homeless xenos.
      */
     private static int wipeAllConfirmed(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
@@ -486,50 +440,31 @@ public final class HiveDebugCommands {
 
         var expected = playerId == null ? null : PENDING_WIPE.remove(playerId);
         if (expected == null || !expected.equals(given)) {
-            // ⚠ Covers a stale chat click from an earlier prompt as well as a guessed token - either way the count
-            // they were shown is no longer the world they would be destroying.
+            // A stale click from an earlier prompt or a guessed token: the count they saw no longer applies.
             source.sendFailure(
                 Component.literal("That confirmation has expired. Run /avp hive remove all again to see the count.")
             );
             return 0;
         }
 
-        // 🚨🚨 THE LEGACY DATA MUST GO TOO, OR THE SLATE IS NOT CLEAN.
-        //
-        // ⚠⚠ MY FIRST VERSION LEFT IT AND MY OWN "old echoes" RULE THEN BLOCKED THE FRESH START. A player wiped his
-        // world, placed a new queen, and she was refused founding by a SLEEPING LEGACY QUEEN reserving ground that
-        // he had just told the game to clear - "Legacy hive recovery: detected old hive data and repaired 18/18 hive
-        // snapshot(s)" in his log, after remove all reported success. The two features were correct on their own and
-        // wrong together.
-        //
-        // ⭐ Clearing legacyDetected is the switch isAwaitingLegacyWake reads FIRST, so it retires every dormant
-        // queen at once - they stop reserving ground, stop being exempt from dormancy, and behave as ordinary
-        // xenomorphs from here.
+        // Clear the legacy data too, or sleeping legacy queens keep reserving ground and block new founding.
+        // Clearing legacyDetected retires every dormant queen at once (isAwaitingLegacyWake checks it first).
         com.alien.common.gameplay.hive.migration.LegacyHiveRecoveryData.getOrCreate(source.getServer())
             .ifSome(data -> {
                 data.setLegacyDetected(false);
                 data.setRecoveryApplied(true);
-                // ⭐ The one-way flag that makes the wipe survive a restart - see LegacyHiveRecoveryData#legacyPurged.
+                // One-way flag so the wipe survives a restart; see LegacyHiveRecoveryData#legacyPurged.
                 data.setLegacyPurged(true);
             });
 
-        // 🚨🚨 AND THE SLEEPING QUEENS THEMSELVES, WHICH THE LOOP BELOW WILL NEVER REACH.
-        //
-        // ⚠⚠ CLEARING THE RECOVERY DATA IS NOT ENOUGH AND MY FIRST FIX FOR THIS WAS WRONG. `legacyDormant` is a
-        // field ON THE QUEEN ENTITY, and the founding rule filters on `queen.isLegacyDormant()` directly - so a
-        // queen already standing in the world keeps reserving her ground no matter what the save data says.
-        //
-        // ⚠⚠ AND SHE IS IN NO LOCATION'S MEMBER LIST. An unrecovered legacy queen belongs to no hive at all, so the
-        // per-location sweep below cannot see her: every claim really was dead and she was still there. That is
-        // exactly the report - "still getting the old echoes message" on a world with nothing left to own it.
-        // ⚠ The queens themselves are handled by the world sweep below - she is an Alien like any other. What is
-        // cleared HERE is the save data, so recovery cannot mint a fresh set of them on the next load.
+        // Legacy queens already in the world belong to no hive; the world sweep below removes them. This clears the
+        // save data so recovery can't mint new ones on the next load.
 
         var removedLocations = 0;
         for (var location : new ArrayList<>(HiveLocationRegistry.INSTANCE.all())) {
             var serverLevel = source.getServer().getLevel(location.dimension());
             if (serverLevel == null) {
-                continue; // an unloaded dimension's hives are untouched; say so in the summary rather than pretend
+                continue; // an unloaded dimension's hives are untouched; the summary says so
             }
             var faction = Alien.MOD.factions().get(location.lineageFactionId());
             if (faction != null && faction.data() instanceof LineageFactionData lineage) {
@@ -538,24 +473,12 @@ public final class HiveDebugCommands {
             }
         }
 
-        // ⭐⭐⭐ THEN SWEEP THE WHOLE WORLD. EVERY ALIEN, WHATEVER IT BELONGS TO.
-        //
-        // [stated] "it shouldnt matter if shes in a hive or running to the store to buy smokes all xenos killed
-        // means all xenos killed ... its meant to wipe a world as if it never had aliens to begin with the only
-        // thing left behind is the blocks."
-        //
-        // ⚠⚠ I BUILT THIS THREE TIMES AS "ENUMERATE HIVES AND THEIR MEMBERS" AND PATCHED A CATEGORY EACH TIME - the
-        // loaded list, then the bank, then sleeping legacy queens - and every pass missed whatever belonged to no
-        // hive. A stray adopted by nobody, a hauler mid-journey, a facehugger on a host, a queen walking to found:
-        // none of them are in a member list. ENUMERATING CATEGORIES IS THE WRONG SHAPE. The instruction is every
-        // alien, so the code is every alien.
-        //
-        // ⚠ Alien is the root of everything living the mod spawns - Xenomorph, Parasite and Ovomorph all extend it.
-        // Ovipositor and RoyalCocoon do not (they are plain Mobs), so they are named explicitly rather than assumed.
+        // Then sweep the whole world: every alien, whatever it belongs to, since strays, haulers and parasites on hosts
+        // aren't in any member list. Alien covers Xenomorph, Parasite and Ovomorph; Ovipositor and RoyalCocoon are
+        // plain Mobs, so they are named explicitly.
         var removedMembers = 0;
         for (var level : source.getServer().getAllLevels()) {
-            // ⚠ getAllEntities returns an ITERABLE, not a Collection, so it cannot be handed to ArrayList directly -
-            // and it must be copied before discarding, because discarding mutates the very list being walked.
+            // Copy first: getAllEntities is an Iterable, and discarding mutates it.
             var present = new ArrayList<net.minecraft.world.entity.Entity>();
             level.getAllEntities().forEach(present::add);
             for (var entity : present) {
@@ -584,7 +507,7 @@ public final class HiveDebugCommands {
         return 1;
     }
 
-    /** ⚠ Named {@code create_} because {@link #create()} is the tree root — the command word is still "create". */
+    /** Named {@code create_} because {@link #create()} is the tree root; the command word is still "create". */
     private static LiteralArgumentBuilder<CommandSourceStack> create_() {
         return Commands.literal("create")
             .then(
@@ -637,11 +560,7 @@ public final class HiveDebugCommands {
             );
     }
 
-    /**
-     * ⭐⭐ SEVEN COMMANDS BECOME TWO VERBS CROSSED WITH THREE SCOPES, which is what they always were.
-     * {@code wake_nearest_legacy_queen} / {@code wake_legacy_queens_in_area} / {@code wake_all_legacy_queens} and the
-     * three {@code kill_} twins were the same grid written out longhand.
-     */
+    /** Legacy queens: list, wake or kill, each over all, area or nearest. */
     private static LiteralArgumentBuilder<CommandSourceStack> legacy() {
         return Commands.literal("legacy")
             .then(Commands.literal("list").executes(HiveDebugCommands::listLegacyQueens))
@@ -672,34 +591,22 @@ public final class HiveDebugCommands {
             );
     }
 
-    /**
-     * \u2b50\u2b50 THE CONFIG, IN GAME. [stated] set applies LIVE; anything needing a reload says so.
-     * <p>
-     * {@code set} writes the file immediately, so a value tuned in-game survives the restart \u2014 which is the whole
-     * point, since until now the in-game inspector was the ONLY way to change a value and every change was lost.
-     * </p>
-     */
-    /**
-     * \u26a0\u26a0 A TOP-LEVEL GROUP, NOT A CHILD OF config(). I first nested this inside the config group by mistake,
-     * which made the real command "/avp hive config diag start" while every instruction said "/avp hive diag start" -
-     * and the only feedback was Brigadier's "Incorrect argument for command". A diagnostic nobody can invoke is worse
-     * than no diagnostic.
-     */
+    /** A top-level group, so the command is {@code /avp hive diag ...}, not under {@code config}. */
     private static LiteralArgumentBuilder<CommandSourceStack> diag() {
         return Commands.literal("diag")
             .then(Commands.literal("start").executes(HiveDebugCommands::diagStart))
             .then(Commands.literal("stop").executes(HiveDebugCommands::diagStop))
-            // ⭐ "all" measures the WHOLE SERVER, not just this mod. The hive diagnostic can only ever say "avp_alien
-            // was 1.7% - look elsewhere"; this says WHERE.
+            // "all" measures the whole server, not just this mod, to show where lag comes from.
             .then(
                 Commands.literal("all")
                     .then(Commands.literal("start").executes(HiveDebugCommands::wideDiagStart))
                     .then(Commands.literal("stop").executes(HiveDebugCommands::wideDiagStop))
             )
-            // ⭐ Watches the nearest xenomorph and logs which animation branch it takes, every tick.
+            // Logs the nearest xenomorph's animation branch every tick.
             .then(Commands.literal("anim").executes(HiveDebugCommands::animDiag));
     }
 
+    /** The hive config in game. {@code set} applies live and saves to the file; fields that need a reload say so. */
     private static LiteralArgumentBuilder<CommandSourceStack> config() {
         return Commands.literal("config")
             .then(
@@ -794,8 +701,7 @@ public final class HiveDebugCommands {
                 false
             );
 
-        // \u2b50 The plain-language explanation, right under the value. Same text the companion reference file
-        // carries, so an admin reading it in chat and a pack author reading it on disk get the identical wording.
+        // The plain-language description, the same text as the reference file on disk.
         var description = com.alien.common.gameplay.hive.config.HiveConfigDescriptions.of(name);
         if (description != null) {
             ctx.getSource()
@@ -808,10 +714,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * \u26a0 APPLIES LIVE AND SAVES. Most fields are read every time they are used, so the change bites immediately.
-     * The exceptions are values captured ONCE when something was created \u2014 a hive's slab band, a convoy's speed,
-     * an existing location's claim radius \u2014 which keep the value they were built with. The reply says so rather
-     * than pretending every field is instant.
+     * Applies live and saves. Most fields are read on use; values captured once at creation (a hive's slab band, a
+     * convoy's speed, an existing location's claim radius) keep their old value, and the reply says so.
      */
     private static int setConfig(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var name = StringArgumentType.getString(ctx, "field");
@@ -850,35 +754,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * \u2b50\u2b50 Sends the live config to the player, whose client opens the screen on it.
-     * <p>
-     * \u26a0 THE COMMAND CANNOT OPEN THE SCREEN ITSELF - it runs on the SERVER and screens are client-side. Sending the
-     * values and letting the client open on arrival also means the screen never exists for a moment showing defaults it
-     * is about to overwrite.
-     * </p>
-     */
-    /**
-     * ⭐⭐ Starts the diagnostic. Deliberately trivial to explain: start, play, stop, send the file.
-     * <p>
-     * ⚠ The reply names the file explicitly, because the whole point is that the reporter should not have to know where
-     * anything lives or how to read a profiler.
-     * </p>
-     */
-    /**
-     * Starts the server-wide capture.
-     * <p>
-     * ⚠ THE WARNING IN THE MESSAGE IS NOT BOILERPLATE. A running capture times every entity and block entity on the
-     * server, which costs TPS in itself - so a long capture distorts the very thing being measured. Thirty seconds to a
-     * minute of the laggy behaviour is plenty.
-     * </p>
-     */
-    /**
-     * Watches the nearest xenomorph for 10 seconds and logs its animation decision every tick.
-     * <p>
-     * ⚠ Stand next to the mob that is misbehaving and run it, then let it do the thing - idle, walk, go stiff. The log
-     * shows whether the branch is wrong, flip-flopping, or correct-but-not-playing, which look identical on screen and
-     * have completely different causes.
-     * </p>
+     * Watches the nearest xenomorph for 10 seconds and logs its animation decision every tick, to tell a wrong or
+     * flip-flopping branch from a correct one that isn't playing.
      */
     private static int animDiag(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var subject = nearestXenomorph(ctx);
@@ -906,6 +783,7 @@ public final class HiveDebugCommands {
         return 1;
     }
 
+    /** Starts the server-wide capture. It costs TPS itself, so the reply says to keep it to 30-60 seconds. */
     private static int wideDiagStart(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         com.alien.common.gameplay.hive.diag.WideDiagProfiler.start();
         ctx.getSource()
@@ -927,8 +805,7 @@ public final class HiveDebugCommands {
             return 0;
         }
 
-        // ⚠ THE LOG IS THE REAL OUTPUT. Chat truncates and scrolls; the report is wide and meant to be read or pasted
-        // from latest.log, which is also what gets sent when someone reports lag.
+        // The log is the real output: chat truncates, and latest.log is what gets sent with lag reports.
         for (var line : report.split("\n")) {
             Alien.LOGGER.info("[widediag] {}", line);
         }
@@ -941,6 +818,7 @@ public final class HiveDebugCommands {
         return 1;
     }
 
+    /** Starts the hive diagnostic: start, play until it lags, stop, send the report. */
     private static int diagStart(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         com.alien.common.gameplay.hive.diag.DiagProfiler.start(ctx.getSource().getServer());
         ctx.getSource()
@@ -954,12 +832,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * ⭐⭐ Stops the diagnostic and offers BOTH routes: a file, and a click-to-copy.
-     * <p>
-     * ⚠ THE CLIPBOARD IS THE ROUTE MOST REPORTERS WILL USE. Plenty of people have no idea where their game directory
-     * is, and "send me the file at config/avp_alien-diag-....txt" ends the conversation. One click and a paste into
-     * Discord does not.
-     * </p>
+     * Stops the diagnostic and offers both a file and a click-to-copy, since many reporters can't find their game
+     * directory.
      */
     private static int diagStop(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var report = com.alien.common.gameplay.hive.diag.DiagProfiler.stop(ctx.getSource().getServer());
@@ -971,8 +845,7 @@ public final class HiveDebugCommands {
             return 0;
         }
 
-        // ⚠ A chat packet is size-limited, and a long report would silently fail to send rather than truncate
-        // visibly. Trimming the CLIPBOARD copy keeps the click working; the file on disk always holds everything.
+        // Chat packets are size-limited and a long one fails silently, so trim the clipboard copy; the file has it all.
         var clipboard = report.text().length() > CLIPBOARD_LIMIT
             ? report.text().substring(0, CLIPBOARD_LIMIT)
                 + "\n\n[trimmed - the full report is in the file named above]"
@@ -1012,6 +885,7 @@ public final class HiveDebugCommands {
     /** Chat packets are size-limited; the file always has the untrimmed report. */
     private static final int CLIPBOARD_LIMIT = 30000;
 
+    /** Sends the live config to the player; the client opens the screen when it arrives (screens are client-side). */
     private static int openConfigGui(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var player = ctx.getSource().getPlayer();
         if (player == null) {
@@ -1076,11 +950,8 @@ public final class HiveDebugCommands {
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // [stated] Oct 3: hive commands accept SHORT NAMES. The full ids (lineage/20b149dc-...) are too long to type, so a
-    // hive location also answers to its name - no_1_2 for "Hive NO_1_2" (variant code, lineage number, location
-    // number) - and a lineage to no_1, or to the name of any of its hives. Full ids still work exactly as before.
-    // ⚠ Lowercase: these arguments are Minecraft resource ids, which accept no capitals; matching ignores case.
-    // ⚠ A lineage with no living hive has no hive name left to match - it still needs its full id.
+    // Short names: a hive location also answers to its name (no_1_2 for "Hive NO_1_2"), and a lineage to no_1 or any
+    // of its hives' names. Lowercase (resource ids allow no capitals). A lineage with no living hive needs its full id.
     // ------------------------------------------------------------------------------------------------------------
 
     /** A hive location's short name, lowercase ("no_1_2"), or null if it has none yet. */
@@ -1115,9 +986,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * The lineage argument as a lineage id: a real lineage id is used as given; otherwise a lineage short name (no_1)
-     * or a hive name (no_1_2) is turned into that lineage's id. Anything unrecognised is passed through unchanged, so
-     * the command reports it exactly as it always did.
+     * The lineage argument as a lineage id: a real id as given, or a lineage short name (no_1) or hive name (no_1_2)
+     * resolved to its lineage. Anything unrecognised passes through unchanged.
      */
     private static net.minecraft.resources.ResourceLocation resolveLineageArg(
         com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx
@@ -1170,21 +1040,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * ⭐⭐ THE LOCATION ID IS OPTIONAL EVERYWHERE, AND WHEN GIVEN IT IS ALWAYS THE LAST ARGUMENT.
-     * <p>
-     * [stated] "for things like reserve the location id is really long and you cant actually see what you are typing in
-     * so maybe make the location the last input value you enter."
-     * </p>
-     * <p>
-     * A hive location id is a UUID-length string, so on a multi-argument command it pushed everything after it off the
-     * visible width of the chat box and you were typing the amount blind. Moving it last means the short, meaningful
-     * arguments are always readable, and the long one is the thing you paste and hit enter on.
-     * </p>
-     * <p>
-     * ⭐ AND USUALLY YOU DO NOT NEED IT AT ALL. Every one of these commands is something you run while standing in the
-     * hive you are talking about, so an omitted id resolves to the location under your feet. Typing the id is now the
-     * exception - for a hive you are not standing in - rather than the rule.
-     * </p>
+     * The optional location argument (always last, since ids are long), or the location under the player's feet when it
+     * is omitted. Short hive names work too.
      */
     private static @org.jetbrains.annotations.Nullable HiveLocation resolveLocationArgOrHere(
         com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx
@@ -1193,13 +1050,13 @@ public final class HiveDebugCommands {
         try {
             locationId = ResourceLocationArgument.getId(ctx, LOCATION_ID_ARG);
         } catch (IllegalArgumentException ignored) {
-            // The argument node was not matched - Brigadier's own signal for "this optional was omitted".
+            // Not matched: Brigadier's signal that the optional argument was omitted.
         }
 
         if (locationId != null) {
             var byId = HiveLocationRegistry.INSTANCE.get(HiveLocationId.of(locationId));
 
-            // [stated] Oct 3: a short hive name works too - no_1_2 for "Hive NO_1_2".
+            // A short hive name works too (no_1_2).
             if (byId == null) {
                 byId = locationByShortName(locationId);
             }
@@ -1226,22 +1083,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * ⭐⭐⭐ ONE COMMAND, EVERYTHING ABOUT WHERE YOU ARE STANDING.
-     * <p>
-     * [stated] "if we can condense them into one command with multiple questions answered thats fine. especially the
-     * inspect here because that should give you all the info you would want about that exact area."
-     * </p>
-     * <p>
-     * ⚠ THIS IS THE ONE PLACE THE OVERHAUL ACTUALLY REDUCES THE COMMAND COUNT rather than re-homing it. Grouping
-     * fifty-two flat names under ten parents made them findable, but every leaf still had to be invoked separately -
-     * eight reads meant eight commands. This runs all eight, in the order you would want them: WHERE you are, then WHO
-     * is here, then WHAT they are doing.
-     * </p>
-     * <p>
-     * Each section stays individually addressable ({@code here queen}, {@code here slab}...) for when you want one
-     * answer without the wall of text. A section that finds nothing SAYS so - "no ovipositor" is information about the
-     * area too.
-     * </p>
+     * Runs every {@code here} section in order: where you are, who is here, what they are doing. A section that finds
+     * nothing says so.
      */
     private static int inspectHere(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
@@ -1271,13 +1114,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Runs one section of the report under its own heading.
-     * <p>
-     * ⚠ THE CATCH IS DELIBERATE. These handlers were written as standalone commands and several assume a subject exists
-     * - {@code Objects.requireNonNull(getPlayer())}, a queen within range, a slab underfoot. Standalone that is fine,
-     * because you only ran the one you meant; in a combined report ONE missing subject would abort the other seven. A
-     * section that blows up reports itself and the report carries on.
-     * </p>
+     * Runs one report section under its own heading. Exceptions are caught because the handlers were written as
+     * standalone commands that assume a subject exists; one missing subject must not abort the rest.
      */
     private static void section(
         com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx,
@@ -1297,10 +1135,7 @@ public final class HiveDebugCommands {
         }
     }
 
-    /**
-     * [stated] "add a command for jelly to supply". Mirrors {@link #addBiomass} exactly, including clamping at zero so
-     * a negative amount drains rather than underflows.
-     */
+    /** Mirrors {@link #addBiomass}, including clamping at zero so a negative amount drains rather than underflows. */
     private static int addJelly(
         com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx,
         boolean royal
@@ -1328,24 +1163,6 @@ public final class HiveDebugCommands {
         return now;
     }
 
-    /**
-     * Debug toggle (Slice B1 test harness): flips the {@code inhibited} flag on the hive location claiming the player's
-     * current chunk. An inhibited location runs no autonomy (claims/biomass/spawning/contests) — used to verify the
-     * gate before the real queen-driven claim lifecycle (Slice B2) wires it.
-     */
-    /**
-     * Force-dispatch a party from the hive whose claim the player is standing in, reporting exactly which gate blocked
-     * it when nothing spawns (the dispatchers are otherwise silent about refusals).
-     */
-    /**
-     * Drop every active party for the hive you are standing in, so a new one can be dispatched immediately. Parties
-     * hold a slot for their whole duration (5 min), which makes iterating on party behaviour painful: force_party just
-     * answers "there is already one".
-     */
-    /**
-     * Dump what every nearby xenomorph thinks it is doing about host hunting: is it a party member, does the party
-     * still exist, does it see a quarry, and is an attack target blocking the capture goal.
-     */
     /** Where this worker has been sent to collect an egg, or none. */
     private static String haulTargetOf(com.alien.common.gameplay.entity.living.alien.Alien alien) {
         if (!(alien instanceof com.alien.common.gameplay.entity.living.alien.EggCarrier carrier)) {
@@ -1355,6 +1172,10 @@ public final class HiveDebugCommands {
         return egg == null ? "none" : egg.blockPosition().toShortString();
     }
 
+    /**
+     * Dumps what each nearby xenomorph is doing about host hunting: party membership, whether the party exists, whether
+     * it sees a quarry, and whether an attack target is blocking the capture goal.
+     */
     private static int inspectHunters(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
         var player = source.getPlayer();
@@ -1387,16 +1208,14 @@ public final class HiveDebugCommands {
                 + " quarry=" + (quarry == null ? "none" : quarry.getType().getDescription().getString())
                 + " attackTarget=" + (target == null ? "none" : target.getType().getDescription().getString())
                 + " carrying=" + carrying
-                // ⭐⭐ THE ERRAND, NOT JUST THE FIGHT. Every field on this line was about combat, so a worker sent to
-                // fetch an egg forty blocks away printed identically to one standing idle - which is exactly how a
-                // report of runners "attacking nothing" went unanswered until it was guessed at. The POSITION is the
-                // point: it says at once whether the thing it is charging at is simply off-screen.
+                // The errand too, so a worker sent to fetch a distant egg doesn't look idle.
                 + " haulingEggAt=" + haulTargetOf(alien);
             source.sendSuccess(() -> Component.literal(line), false);
         }
         return 1;
     }
 
+    /** Drops every active party for the hive you stand in, so a new one can be dispatched straight away. */
     private static int clearParties(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
         var player = source.getPlayer();
@@ -1443,6 +1262,10 @@ public final class HiveDebugCommands {
         return 1;
     }
 
+    /**
+     * Force-dispatches a party from the hive you stand in, reporting which gate blocked it when nothing spawns (the
+     * dispatchers are otherwise silent about refusals).
+     */
     private static int forceParty(
         com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx,
         String partyType
@@ -1478,8 +1301,7 @@ public final class HiveDebugCommands {
         var config = HiveLocationRegistry.INSTANCE.config();
         var server = source.getServer();
 
-        // Report the common gates up-front - a silent no-op is the usual confusion when testing parties.
-        // Host hunts need a SURFACE vent; biomass and attack will also take a FRONTIER one.
+        // Report the common gates first. Host hunts need a surface vent; biomass and attack also take a frontier one.
         var vents = "host_hunt".equals(partyType)
             ? com.alien.common.gameplay.hive.party.PartyVentUtil.findSurfaceVents(level, target)
             : com.alien.common.gameplay.hive.party.PartyVentUtil.findPartyVents(level, target);
@@ -1504,7 +1326,7 @@ public final class HiveDebugCommands {
             return 0;
         }
 
-        // Name the EXACT gate - "already active or reserves empty" was useless when testing.
+        // Name the exact gate that blocked it.
         for (var party : target.parties()) {
             boolean sameType = switch (partyType) {
                 case "host_hunt" -> party instanceof com.alien.common.gameplay.hive.party.HiveParty.HostHunt;
@@ -1525,7 +1347,7 @@ public final class HiveDebugCommands {
             }
         }
 
-        // Host hunts are DRONES only - no drones in the reserve pool means nothing to send.
+        // Host hunts are drones only: no drones in reserve means nothing to send.
         if ("host_hunt".equals(partyType)) {
             var hasDrones = false;
             for (var type : target.localReserves().getAvailableEntityTypes()) {
@@ -1547,8 +1369,7 @@ public final class HiveDebugCommands {
 
         var before = target.parties().size();
         switch (partyType) {
-            // An arrow case takes ONE statement - each of these needs a block, since a forced dispatch must first
-            // clear the 3-day cooldown or it is silently eaten by the timer and looks like a bug.
+            // Each forced dispatch clears its party's 3-day cooldown first, or the timer silently eats it.
             case "host_hunt" -> {
                 target.setLastHostHuntPartyTick(0L);
                 com.alien.common.gameplay.hive.party.HostHuntPartyDispatch.tryRun(server, target, config);
@@ -1629,22 +1450,12 @@ public final class HiveDebugCommands {
         return 1;
     }
 
-    /**
-     * Wake the single nearest hibernating legacy queen.
-     * <p>
-     * [stated] "these old queens hibernate until awoken directly by the player or turned back on with the commands
-     * there should be one for nearest legacy queen the other is awakening all legacy queens." This is the first of the
-     * two. Only LOADED queens can be found - a sleeper in an unloaded chunk is invisible to any entity query - so this
-     * searches the player's own level and reports honestly when it finds nobody.
-     */
-    /** Upper bound on the area commands. Big enough to cover a legacy hive cluster, small enough not to be a sweep. */
+    /** Upper bound on the area commands' radius. */
     private static final int MAX_LEGACY_AREA_RADIUS = 512;
 
     /**
-     * The nearest LOADED legacy queen to the player, or null.
-     * <p>
-     * {@code dormantOnly} separates the two uses: waking cares only about sleepers, but killing should also reach a
-     * legacy queen who has already been woken - she is still legacy, and still cullable.
+     * The nearest loaded legacy queen to the player, or null. {@code dormantOnly} is for waking; killing also reaches a
+     * legacy queen who is already awake.
      */
     private static com.alien.common.gameplay.entity.living.alien.xenomorph.queen.@org.jetbrains.annotations.Nullable Queen nearestLegacyQueen(
         net.minecraft.server.level.ServerLevel level,
@@ -1679,13 +1490,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Wake the single nearest hibernating legacy queen.
-     * <p>
-     * [stated] "there should be one for nearest legecy queen the other is awakening all legecy queens", later extended
-     * with [stated] "i think an area command to wake up queens would be good... nearest, in an area, and then all
-     * server wide." Only LOADED queens can be found - a sleeper in an unloaded chunk is invisible to any entity query -
-     * so nearest and area both report honestly when they find nobody, and only the server-wide pair arm the persisted
-     * flag that catches unloaded sleepers as they load.
+     * Wakes the nearest hibernating legacy queen. Only loaded queens can be found, so nearest and area report when they
+     * find nobody; only the server-wide commands set the persisted flag that catches sleepers as they load.
      */
     private static int wakeNearestLegacyQueen(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
@@ -1794,10 +1600,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Wake every legacy queen, and ARM the persisted flag so sleepers in unloaded chunks wake as they load.
-     * <p>
-     * That persisted arming is why this is not just a loop: most of an old world's queens are not loaded when the
-     * command runs, and {@code wakeAllLegacyQueens} in the recovery data catches each one at load time instead.
+     * Wakes every legacy queen and sets the persisted flag so sleepers in unloaded chunks wake as they load
+     * ({@code wakeAllLegacyQueens} in the recovery data).
      */
     private static int wakeAllLegacyQueens(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
@@ -1814,8 +1618,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Cull every legacy queen, and ARM the persisted kill flag so sleepers in unloaded chunks are discarded as they
-     * load. Irreversible - the server-wide flags persist in NBT.
+     * Culls every legacy queen and sets the persisted kill flag so sleepers in unloaded chunks are discarded as they
+     * load. Irreversible.
      */
     private static int killAllLegacyQueens(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
@@ -1831,19 +1635,10 @@ public final class HiveDebugCommands {
         return 1;
     }
 
-    /** Who is still asleep and where - so the nearest-queen command can be aimed instead of guessed at. */
     /**
-     * ⭐⭐ RETIRES THIS WORLD'S LEGACY DATA WITHOUT DESTROYING ANYTHING ELSE.
-     * <p>
-     * ⚠⚠ {@code remove all} ALSO SETS THE PURGE FLAG, BUT IT IS THE WRONG TOOL ONCE A PLAYER HAS STARTED REBUILDING. He
-     * wiped his world, then began placing the queens he actually wants - and re-running the wipe to clear the legacy
-     * data would kill those queens too. This does the legacy half on its own: the sleepers go, the flag is set, and
-     * every hive he has since founded is untouched.
-     * </p>
-     * <p>
-     * ⚠ Recovery re-detects on EVERY load while {@code hive_data.dat} sits on disk, so clearing the sleepers without
-     * setting the flag would last exactly until the next restart. Both halves or neither.
-     * </p>
+     * Retires this world's legacy data without touching anything else: removes the sleepers and sets the purge flag,
+     * leaving hives founded since. Both halves are needed, since recovery re-detects on every load while
+     * {@code hive_data.dat} exists.
      */
     private static int purgeLegacy(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
@@ -1871,6 +1666,7 @@ public final class HiveDebugCommands {
         return 1;
     }
 
+    /** Who is still asleep and where, so the nearest-queen command can be aimed. */
     private static int listLegacyQueens(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
         var dormant = com.alien.common.gameplay.hive.migration.LegacyHiveRecovery
@@ -1896,6 +1692,10 @@ public final class HiveDebugCommands {
         return dormant.size();
     }
 
+    /**
+     * Toggles the {@code inhibited} flag on the hive location claiming the player's chunk. An inhibited location runs
+     * no autonomy (claims, biomass, spawning, contests).
+     */
     private static int inhibitHere(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
         var player = source.getPlayer();
@@ -1975,7 +1775,7 @@ public final class HiveDebugCommands {
                     false
                 );
 
-            // List each location ID (clickable to copy) so players can feed it into inspect_location / kill_location.
+            // List each location id (click to copy) for use with the inspect and remove commands.
             for (var locId : lineage.locationsById().keySet()) {
                 ctx.getSource()
                     .sendSuccess(
@@ -2198,11 +1998,8 @@ public final class HiveDebugCommands {
 
         var castePop = com.alien.common.gameplay.hive.economy.CastePopulation.popByCaste(location);
 
-        // ⭐⭐ THE SECOND CAP, and the one that usually explains "why has my hive stopped growing". population=X/Y
-        // above is populationPerChunk x claimedChunks; THIS is HiveBalanceTask.MEMBER_CAP (250, 400 under an
-        // empress), and it is measured against WORKING ADULTS ONLY - queens, every military caste, the founding
-        // retinue and the carve crew are all subtracted first. Either ceiling can halt production and they are not
-        // interchangeable, so both are printed. Read straight off HiveBalanceTask so the two cannot drift.
+        // The second cap, often why a hive stops growing: HiveBalanceTask's member cap counts working adults only
+        // (queens, military, founding retinue and carve crew excluded). Either cap can halt production, so print both.
         var workers = com.alien.common.gameplay.hive.economy.HiveBalanceTask.workingAdults(location, castePop);
         var workerCap = com.alien.common.gameplay.hive.economy.HiveBalanceTask.memberCapFor(location);
         ctx.getSource()
@@ -2225,9 +2022,8 @@ public final class HiveDebugCommands {
             }
         }
 
-        // Also list the lineage's BLib membership so you can compare with what's actually routed
-        // into the location. A UUID in lineage membership but not in loadedHere means the entity
-        // isn't loaded right now, or its chunk isn't owned by this location.
+        // The lineage's BLib membership, to compare with what's routed here. A UUID in the lineage but not loaded here
+        // means it isn't loaded, or its chunk isn't owned by this location.
         var lineageFaction = Alien.MOD.factions().get(location.lineageFactionId());
         if (lineageFaction != null) {
             var lineageMembers = lineageFaction.membership().getMembers();
@@ -2311,10 +2107,8 @@ public final class HiveDebugCommands {
         var player = Objects.requireNonNull(ctx.getSource().getPlayer());
         var level = ctx.getSource().getLevel();
 
-        // Ensure variant faction exists.
         var variantFaction = VariantFactionRegistry.getOrCreate(variant);
 
-        // Mint lineage faction.
         var lineageId = LineageIds.create();
         var lineageFaction = Alien.MOD.factions().getOrCreate(lineageId, AlienFactionDataTypes.LINEAGE);
         var lineageData = lineageFaction.data();
@@ -2337,10 +2131,10 @@ public final class HiveDebugCommands {
         lineageData.setDimension(level.dimension());
         lineageData.setFounderId(player.getUUID());
 
-        // Mint location at player's chunk center.
+        // Mint the location at the player's chunk centre.
         var locationId = HiveLocationIds.create();
         var centerChunk = new ChunkPos(player.blockPosition());
-        // Oct 24 - never above the ground, even from a flying player: see HiveGroundRule.
+        // Never above the ground, even from a flying player; see HiveGroundRule.
         var centerPos = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.neverAboveGround(
             level,
             centerChunk.getMiddleBlockPosition(player.blockPosition().getY()),
@@ -2394,7 +2188,7 @@ public final class HiveDebugCommands {
 
         var locationId = HiveLocationIds.create();
         var centerChunk = new ChunkPos(player.blockPosition());
-        // Oct 24 - never above the ground, even from a flying player: see HiveGroundRule.
+        // Never above the ground, even from a flying player; see HiveGroundRule.
         var centerPos = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.neverAboveGround(
             level,
             centerChunk.getMiddleBlockPosition(player.blockPosition().getY()),
@@ -2610,11 +2404,7 @@ public final class HiveDebugCommands {
         return shed;
     }
 
-    /**
-     * Wraps an ID (or any string) in a chat component that copies the raw text to the clipboard when clicked, with a
-     * hover tooltip. Mirrors how vanilla {@code /locate} makes its results clickable. Use this anywhere a lineage or
-     * location ID is printed so players can grab the long numeric IDs without retyping them.
-     */
+    /** Wraps an id in a chat component that copies it to the clipboard when clicked, like vanilla {@code /locate}. */
     private static Component copyableId(String id) {
         return Component.literal(id)
             .withStyle(
@@ -2632,8 +2422,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Lists all known vent positions in a location's territory (and the total count). Vents are held in memory and
-     * re-register on chunk load, so unloaded territory may under-report until visited.
+     * Lists the known vents in a location's territory. Vents are held in memory and re-register on chunk load, so
+     * unloaded territory may under-report.
      */
     private static int listVents(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var location = resolveLocationArgOrHere(ctx);
@@ -2659,10 +2449,7 @@ public final class HiveDebugCommands {
         return vents.size();
     }
 
-    /**
-     * Debug: grants biomass to a location so ovipositor/claim/economy behaviour can be tested without waiting for
-     * passive income.
-     */
+    /** Grants biomass to a location, for testing without waiting for passive income. */
     private static int addBiomass(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var location = resolveLocationArgOrHere(ctx);
         if (location == null) {
@@ -2679,9 +2466,7 @@ public final class HiveDebugCommands {
         return location.biomass();
     }
 
-    /**
-     * Finds the nearest queen to the player and prints which ovipositor-creation gate(s) are blocking egg-laying.
-     */
+    /** Prints which ovipositor-creation gates are blocking the nearest queen from laying. */
     private static int inspectOvipositor(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var player = Objects.requireNonNull(ctx.getSource().getPlayer());
         var level = ctx.getSource().getLevel();
@@ -2701,7 +2486,7 @@ public final class HiveDebugCommands {
         return 1;
     }
 
-    /** The nearest xenomorph of ANY caste within 32 blocks, for the animation watch. */
+    /** The nearest xenomorph of any caste within 32 blocks, for the animation watch. */
     private static com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph nearestXenomorph(
         com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx
     ) {
@@ -2726,12 +2511,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * TARGETING DIAG. Walks the real predicate chain for the nearest xenomorph against everything around it and reports
-     * which gate refuses, in BOTH directions. Written for the empress/marine mutual-ignore, which survived every static
-     * check - tags, attackable/isAlliedTo overrides, GOAP packages, attack config, follow range - so the missing
-     * information was runtime state. Its standingInLocation line is what finally named the cause.
-     * <p>
-     * Goes to chat AND to the log, so a report can be pasted from latest.log rather than retyped from screenshots.
+     * Walks the real targeting predicate chain for the nearest xenomorph against everything around it and reports which
+     * gate refuses, in both directions. Output goes to chat and the log.
      */
     private static int inspectTargeting(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var player = Objects.requireNonNull(ctx.getSource().getPlayer());
@@ -2768,8 +2549,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Status for the nearest empress (within 64 blocks): identity, eggsack state, and — per lineage she leads — the
-     * number of hive locations and the number of queens she controls. The lineage-wide counterpart to inspect_queen.
+     * Status for the nearest empress (within 64 blocks): identity, eggsack, and per lineage she leads the number of
+     * locations and queens. The lineage-wide counterpart to {@code here queen}.
      */
     private static int inspectEmpress(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var empress = nearestEmpress(ctx);
@@ -2794,7 +2575,7 @@ public final class HiveDebugCommands {
                 ),
             false
         );
-        // Nov 22 - the same states line the queen report has (see inspectQueen).
+        // The same states line as the queen report (see inspectQueen).
         src.sendSuccess(
             () -> Component.literal(
                 "  state: incapacitated=" + empress.isIncapacitated()
@@ -2854,9 +2635,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * One-stop status for the nearest queen (within 64 blocks): identity, front-end lifecycle phase + timers, the
-     * founding gate + settlement countdown, eggsack, and — once she is bound — her lineage and founded location(s) with
-     * biomass. Lineage and location ids render as click-to-copy.
+     * Status for the nearest queen (within 64 blocks): identity, lifecycle phase and timers, founding gate and
+     * settlement countdown, eggsack, and once bound her lineage and locations with biomass (ids click-to-copy).
      */
     private static int inspectQueen(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var queen = nearestQueen(ctx);
@@ -2922,9 +2702,8 @@ public final class HiveDebugCommands {
         }
         src.sendSuccess(() -> Component.literal(founding.toString()), false);
 
-        // Nov 22 - HER SPECIAL STATES, ALL ON ONE LINE. Every one of these was added after this command was written
-        // and none was ever shown here, so a queen who did nothing because she was captive, asleep, an arena mob or
-        // mid-molt looked exactly like a healthy one. Any "true" below changes what the rest of this report means.
+        // Her special states on one line (captive, asleep, arena mob, molting...): any "true" changes what the rest of
+        // the report means.
         src.sendSuccess(
             () -> Component.literal(
                 "  state: inhibitor=" + queen.isInhibited()
@@ -2994,20 +2773,9 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Adults of this location that are LOADED RIGHT NOW - the ones you could walk up to and count.
-     * <p>
-     * ⚠⚠ THE OLD {@code members=} READ {@code knownMembersByType} AND WAS WRONG IN BOTH DIRECTIONS AT ONCE. That map is
-     * a persisted roster of member UUIDs: it holds NO reserves at all, and it keeps the UUIDs of members that unloaded
-     * without being banked (queens, convoy members, name-tagged specimens) forever. A live log had it print
-     * {@code members=1} for a hive that four minutes later evacuated FIFTY-TWO members - they were all in the bank,
-     * which that map never sees. {@code CastePopulation}'s own header says known members are deliberately excluded from
-     * the real counts "because unloaded UUIDs can become stale", and this was the last readout still trusting them.
-     * </p>
-     * <p>
-     * The commands now print the reliable total (loaded + all three reserve banks - the SAME figure as the boss bar)
-     * and break the two apart, because "how many are standing here" and "how many does this hive own" are both
-     * questions worth answering and conflating them is what made the number look broken.
-     * </p>
+     * Adults of this location loaded right now. {@code knownMembersByType} is not used: it holds no reserves and keeps
+     * stale UUIDs. The commands print the reliable total (loaded plus all three reserve banks, as the boss bar) and
+     * this loaded count separately.
      */
     private static int loadedAdultCount(HiveLocation location) {
         var count = 0;
@@ -3020,9 +2788,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Lists every hive location under a lineage with per-location biomass + members and lineage-wide totals. With no
-     * argument it uses the nearest queen's lineage; pass a lineage id (copy it from {@code inspect_queen}) to inspect
-     * any lineage. This is the lineage-wide counterpart to {@code inspect_queen}, which only shows a queen's own hive.
+     * Lists every location in a lineage with per-location biomass and members, plus totals. Uses the nearest queen's
+     * lineage, or the given lineage id.
      */
     private static int inspectLineageNearest(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var queen = nearestQueen(ctx);
@@ -3124,25 +2891,9 @@ public final class HiveDebugCommands {
         return fLoaded;
     }
 
-    /** Zeroes the nearest hibernating queen's sleep timer so she wakes and founds on the next tick. */
     /**
-     * Debug (Slice B test harness): force the nearest ready-to-found queen to settle and found immediately at her
-     * current chunk, bypassing the out-of-combat settlement timer that combat keeps resetting. Mirrors the production
-     * commit path ({@code SpreadZoneCheck} -> {@code HiveLocationFoundingService}); if the spread-zone check blocks her
-     * (e.g. too close to another claim) it reports that reason instead of founding.
-     */
-    /**
-     * Founds the nearest queen where she stands, from ANY phase.
-     * <p>
-     * ⭐⭐ ONE CODE PATH WITH THE POISON JELLY BLOCK, ON PURPOSE. This used to carry its own copy of the logic and had
-     * drifted: it required isReadyToFound(), so it only worked on a queen ALREADY in FOUNDING_HANDOFF - useless on a
-     * new queen, which is the only kind anyone wants to place. The block handles any phase, and a command that does
-     * less than the survival item is a command nobody can be told to use.
-     * </p>
-     * <p>
-     * ⚠ THE TERRITORY GUARD COMES WITH IT. ForcedQueenSettlement waives only the surface rule; another hive's ground
-     * still refuses, so this cannot be used to overlap hives either.
-     * </p>
+     * Founds the nearest queen where she stands, from any phase, through the same path as the poison jelly block. Only
+     * the surface rule is waived ({@code ForcedQueenSettlement}); another hive's ground still refuses.
      */
     private static int skipSettlement(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var queen = nearestQueen(ctx);
@@ -3172,6 +2923,7 @@ public final class HiveDebugCommands {
         return 1;
     }
 
+    /** Zeroes the nearest hibernating queen's sleep timer so she wakes and founds on the next tick. */
     private static int hibernationSkip(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var queen = nearestQueen(ctx);
         if (queen == null) {
@@ -3196,9 +2948,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Reports the slab band of the hive location whose claimed chunk the player is standing in (or the nearest loaded
-     * location if the player is not inside one), and whether the player's current Y is inside that band. Phase 1 debug
-     * aid for verifying the spawn/resin Y-clamp.
+     * Reports the slab band of the hive location the player stands in (or the nearest loaded one) and whether the
+     * player's Y is inside it.
      */
     private static int inspectSlab(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var player = Objects.requireNonNull(ctx.getSource().getPlayer());
@@ -3235,10 +2986,7 @@ public final class HiveDebugCommands {
         return inside ? 1 : 0;
     }
 
-    /**
-     * Toggles {@link com.alien.common.gameplay.hive.spawning.HiveLoadedSpawner#DEBUG_SPAWN_REJECTS}. While on, every
-     * spawn attempt rejected for being outside a hive's slab is logged to the server console. Phase 1 debug aid.
-     */
+    /** Toggles the goal-based blueprint router ({@code HiveRouter.ENABLED}) against the greedy planner. */
     private static int toggleRouter(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         com.alien.common.gameplay.hive.structure.HiveRouter.ENABLED =
             !com.alien.common.gameplay.hive.structure.HiveRouter.ENABLED;
@@ -3265,6 +3013,10 @@ public final class HiveDebugCommands {
         return now ? 1 : 0;
     }
 
+    /**
+     * Toggles {@link com.alien.common.gameplay.hive.spawning.HiveLoadedSpawner#DEBUG_SPAWN_REJECTS}: logs every spawn
+     * rejected for being outside a hive's slab.
+     */
     private static int toggleDebugSpawns(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var now = !com.alien.common.gameplay.hive.spawning.HiveLoadedSpawner.DEBUG_SPAWN_REJECTS;
         com.alien.common.gameplay.hive.spawning.HiveLoadedSpawner.DEBUG_SPAWN_REJECTS = now;

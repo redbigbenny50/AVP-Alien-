@@ -6,30 +6,20 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * The crusher's HEADBUTT - medium damage and a throw.
- * <p>
- * [stated] "the headbutt attack is meant to be a high knockback attack. it does medium damage and it throws the player
- * back and up."
- * </p>
- * <p>
- * Kept separate from {@link BackhandAttack} rather than folded into it because the two want opposite things. A backhand
- * SHOVES: mostly horizontal, with just enough lift to stop ground friction eating the impulse. A headbutt THROWS: the
- * vertical component is the whole character of the move, and the caller sets it explicitly.
- * </p>
- * <p>
- * ⚠ THE LIFT IS NOT A TUNING DETAIL, IT IS THE ATTACK. Horizontal knockback dies in about a block once a target is
- * walking on the ground; almost all of the distance in a headbutt comes from the airtime the lift buys.
- * </p>
+ * The crusher's headbutt: medium damage and a throw back and up. Separate from {@link BackhandAttack}, which shoves
+ * mostly horizontally; here the vertical lift is the attack, since ground friction eats horizontal knockback fast.
  */
 public final class HeadbuttAttack {
 
     private HeadbuttAttack() {}
 
     /**
+     * Creates the headbutt attack type.
+     *
      * @param id                attack id, e.g. {@code crusher_headbutt}
-     * @param damageFraction    multiplier on the caste's OWN {@code ATTACK_DAMAGE}
+     * @param damageFraction    multiplier on the caste's own {@code ATTACK_DAMAGE}
      * @param knockbackStrength horizontal impulse in blocks/tick
-     * @param verticalBoost     upward impulse - the throw
+     * @param verticalBoost     upward impulse (the throw)
      * @param durationInTicks   swing length, matched to the authored clip
      */
     public static AttackType create(
@@ -78,12 +68,10 @@ public final class HeadbuttAttack {
             length = 1.0;
         }
 
-        // ⚠ NEGATED DELIBERATELY: LivingEntity.knockback SUBTRACTS the direction it is given, so the away-vector has
-        // to be negated to throw the target away rather than drag it in. Same convention as RazorClawSweepAttack.
+        // Negated: LivingEntity.knockback subtracts the direction it is given. Same as RazorClawSweepAttack.
         target.knockback(knockback, -(dx / length), -(dz / length));
 
-        // ⚠ SET, not add, on the Y axis. A target already falling would otherwise have its downward momentum merely
-        // reduced and barely leave the ground - the throw has to overwrite what it was doing.
+        // Replace Y rather than add to it (dropping any downward motion), or a falling target barely leaves the ground.
         var motion = target.getDeltaMovement();
         target.setDeltaMovement(motion.x, Math.max(motion.y, 0.0) + verticalBoost, motion.z);
         target.hurtMarked = true; // server-side shove; without this the client never sees the player move

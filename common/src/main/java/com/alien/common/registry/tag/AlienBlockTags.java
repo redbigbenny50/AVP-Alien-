@@ -15,18 +15,9 @@ public class AlienBlockTags {
     public static final TagKey<Block> ABERRANT_RESIN_REPLACEABLE = create("aberrant_resin_replaceable");
 
     /**
-     * ⭐⭐ WHAT THE HIVE SALVAGES INTO ITS RESIN CONTAINERS when a carve or a stamp would otherwise delete it.
-     * <p>
-     * ⚠ IT IS A BLOCK TAG, NOT AN ITEM TAG, because the salvage happens at the moment a BLOCK is cleared - [stated]
-     * "its storing the ore blocks themselves not the raw items so it would store say iron ore not raw iron". Reading
-     * the block and taking {@code asItem()} sidesteps loot tables, fortune and silk touch entirely.
-     * </p>
-     * <p>
-     * ⚠ ALMOST EVERYTHING HE ASKED FOR IS ALREADY INSIDE {@code c:ores}: ancient debris is
-     * {@code c:ores/netherite_scrap}, nether quartz is {@code c:ores/quartz}, and nether gold is inside
-     * {@code c:ores/gold}. avp_human populates {@code c:ores} too, so its ores come along for free. Only gilded
-     * blackstone is in no ore tag anywhere and has to be named.
-     * </p>
+     * Blocks the hive salvages instead of deleting when a carve or stamp clears them. A block tag, because the block
+     * itself is stored (iron ore, not raw iron) via {@code asItem()}, bypassing loot tables. Most entries come from
+     * {@code c:ores}; gilded blackstone is in no ore tag and is named directly.
      */
     public static final TagKey<Block> HIVE_SALVAGE = create("hive_salvage");
 
@@ -35,11 +26,9 @@ public class AlienBlockTags {
     public static final TagKey<Block> CHITIN = create("chitin");
 
     /**
-     * Blocks the HARBINGER's front kick refuses to break. Her kick goes through material ordinary xenomorph digging
-     * cannot, so it needs its own - much shorter - blacklist rather than {@link #XENOMORPH_IMMUNE}. Negative-hardness
-     * blocks (bedrock, barrier, end portal frame, command blocks) are already unbreakable and need no entry; this tag
-     * is for blocks that ARE breakable in principle but should never fall to a mob, such as reinforced deepslate. Add
-     * to it by datapack - no code change needed.
+     * Blocks the harbinger's front kick refuses to break. Her kick breaks more than normal xeno digging, so it gets its
+     * own short blacklist instead of {@link #XENOMORPH_IMMUNE}. Unbreakable blocks need no entry; this is for breakable
+     * ones that should never fall to a mob, such as reinforced deepslate. Extend by datapack.
      */
     public static final TagKey<Block> HARBINGER_UNBREAKABLE = create("harbinger_unbreakable");
 

@@ -1,16 +1,9 @@
 package com.alien.common.gameplay.entity.living.alien.xenomorph.predalien;
 
 /**
- * Predalien clip names, converted to the dotted {@code <context>.<action>[.<side>]} convention (20 clips).
- * <p>
- * THREE MIRRORED PAIRS - claw, BACKHAND and crawl attack. ⚠ Unlike the praetorian it has NO {@code crawl.attack.bite}:
- * crawling, it only swipes. And unlike the praetorian its swim attack IS named the ordinary way round.
- * </p>
- * <p>
- * ⭐⭐ ALL THREE MOLT CLIPS, and the predalien is **NOT** terminal: [stated] "the predalien has a enter and loop because
- * it will eventually become a predqueen". So it is a molt SOURCE as well as a destination, and it takes the same
- * three-selector tracker as the praetorian - enter forwards to cocoon, emerge forwards to come out, no reversal.
- * </p>
+ * Predalien clip names in the dotted {@code <context>.<action>[.<side>]} convention (24 clips). Three mirrored pairs:
+ * claw, backhand and crawl attack, plus a crawl bite. All three molt clips: it molts into a predqueen as well as out of
+ * a cocoon, so it uses the three-selector tracker (enter and emerge both play forwards).
  */
 public class PredalienAnimationRefs {
 
@@ -28,7 +21,7 @@ public class PredalienAnimationRefs {
 
     public static final String CRAWL_ANIMATION_NAME = "crawl";
 
-    /** ⚠ THE POUNCE STATE's clip, driven by {@code isLunging} - never borrow it for an airborne pose. */
+    /** The pounce clip, driven by {@code isLunging}; never borrow it for an airborne pose. */
     public static final String LUNGE_ANIMATION_NAME = "lunge";
 
     public static final String JUMP_ANIMATION_NAME = "jump";
@@ -72,9 +65,7 @@ public class PredalienAnimationRefs {
     // #####################
     // ## MOLT ##
     // #####################
-    //
-    // Enter AND emerge are both authored, so BOTH play forwards - see PraetorianAnimationRefs for why the tracker
-    // needed a third selector to stop one of them being replaced by a reversal of the other.
+    // Enter and emerge are both authored, so both play forwards (see PraetorianAnimationRefs).
 
     public static final String MOLT_ENTER_ANIMATION_NAME = "molt.enter";
 

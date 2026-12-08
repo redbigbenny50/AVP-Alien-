@@ -29,14 +29,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A floor-placed jelly vat that visibly fills with royal or scourge jelly. One block, one model; the
- * {@link #JELLY_TYPE} state fixes which jelly it holds (royal vs scourge — also how the structure parser tells them
- * apart in a piece's palette), while the fill level (0..9) lives in {@link JellyVatBlockEntity} and drives the
- * fill-stage bone shown by the block-entity renderer.
- * <p>
- * No facing: the vat is rotationally symmetric on the floor (the model's baked 45° gives the diagonal look regardless
- * of placement). Rendered via a block-entity renderer, so the blockstate JSON points at {@code builtin/entity} and this
- * block defines no cube model of its own.
+ * A floor jelly vat that fills with royal or scourge jelly. {@link #JELLY_TYPE} fixes which jelly it holds; the fill
+ * level (0..9) lives in {@link JellyVatBlockEntity} and picks the fill bone the block-entity renderer shows. No facing:
+ * the model is symmetric. The blockstate points at {@code builtin/entity}.
  */
 public class JellyVatBlock extends BaseEntityBlock {
 
@@ -93,9 +88,8 @@ public class JellyVatBlock extends BaseEntityBlock {
     }
 
     /**
-     * Right-click with an item: - raw jelly -> add one level (commits the type on the first fill; rejected if it
-     * mismatches a committed type) - a jelly block -> fill to full (same type rules) Empty hand is handled by
-     * {@link #useWithoutItem} (withdraw everything).
+     * Right-click with raw jelly adds one level (the first fill commits the type); a jelly block fills an empty vat to
+     * full. Empty hand is {@link #useWithoutItem} (withdraw everything).
      */
     @Override
     protected @NotNull ItemInteractionResult useItemOn(
@@ -129,9 +123,7 @@ public class JellyVatBlock extends BaseEntityBlock {
         if (vat.isFull()) {
             return ItemInteractionResult.FAIL;
         }
-        // A jelly block does a clean empty->full fill, so it's only accepted when the vat is empty. If any layers are
-        // already present, reject it - otherwise the block would overwrite (and destroy) those layers, returning only
-        // one block for what was several levels of jelly. Raw jelly still tops up one level at a time.
+        // A jelly block only fills an empty vat; on top of existing layers it would destroy them.
         if (blockType != null && vat.getFillLevel() > 0) {
             return ItemInteractionResult.FAIL;
         }
@@ -174,9 +166,8 @@ public class JellyVatBlock extends BaseEntityBlock {
     }
 
     /**
-     * Custom drops. Silk touch -> the vat block AND its contents (you keep the whole filled vat). Normal break -> only
-     * the jelly contents by level (one raw jelly per level; a full vat, level 9, drops one jelly block instead of nine
-     * loose items), and the vat block itself is destroyed (not returned).
+     * Silk touch drops the vat and its contents. A normal break drops only the contents (one raw jelly per level, or
+     * one jelly block when full) and destroys the vat.
      */
     @Override
     public void playerDestroy(

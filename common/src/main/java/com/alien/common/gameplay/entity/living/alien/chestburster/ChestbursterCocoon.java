@@ -14,24 +14,11 @@ import net.minecraft.world.entity.EntityType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * [stated] Oct 19 - THE CHESTBURSTER COCOON. "when it normally would change into an adolescent it would change instead
- * into this ... this cocoon process replaces the adolescent for the chestburster lifecycle." Every chestburster -
- * normal, royal and predalien, in every strain that has young - cocoons where it stands instead of becoming an
- * adolescent, and the ADULT comes out of it.
- * <ol>
- * <li>{@code cocoon.start} ({@value #START_TICKS} ticks)</li>
- * <li>{@code cocoon.grow}, [stated] "slowed to 10%" - its 3-second clip played at a tenth speed, {@value #GROW_TICKS}
- * ticks - while the cocoon texture fades in over the whole body</li>
- * <li>{@code cocoon.pulse.loop} for the rest of the time</li>
- * <li>it opens: the adult takes its place and plays its own emerge, through the ordinary molt pipeline</li>
- * </ol>
- * <p>
- * WHAT COMES OUT, AND WHEN, IS READ FROM THE ADOLESCENT'S OWN GROWTH STAGE - the one the skipped adolescent would have
- * used, chosen by the same host rules: a chestburster's adolescent becomes a drone in 3000 ticks, a royal's a
- * praetorian in 6000, a predalien's a predalien in 6000. So the cocoon lasts the forming time plus that, and any later
- * change to those stages carries over. [stated] Runner and spitter hosts are untouched: they burst adolescents directly
- * ("the adolescent is its burster"), and those grow up exactly as before.
- * </p>
+ * The chestburster cocoon, which replaces the adolescent stage: every chestburster (normal, royal, predalien) cocoons
+ * where it stands and the adult comes out. It plays {@code cocoon.start}, then {@code cocoon.grow} at a tenth speed
+ * while the cocoon texture fades in, then {@code cocoon.pulse.loop}; the adult then emerges through the normal molt.
+ * Duration and adult come from the skipped adolescent's own growth stage. Runner and spitter hosts burst adolescents
+ * directly and are unaffected.
  */
 public final class ChestbursterCocoon {
 
@@ -41,7 +28,7 @@ public final class ChestbursterCocoon {
     /** {@code cocoon.grow} plays at this speed. */
     public static final double GROW_SPEED = 0.1;
 
-    /** {@code cocoon.grow}: a 3-second clip at a tenth speed - and the cocoon texture's fade-in. */
+    /** {@code cocoon.grow}: a 3-second clip at a tenth speed, and the cocoon texture's fade-in. */
     public static final int GROW_TICKS = 600;
 
     /** From the first tick of the cocoon until it is fully formed and starts to pulse. */
@@ -57,9 +44,9 @@ public final class ChestbursterCocoon {
     }
 
     /**
-     * The stage the skipped adolescent would have grown by, when {@code entity} is a chestburster about to become
-     * {@code nextFormType} (an adolescent). Null otherwise, or if that adolescent has no plain timed stage - the caller
-     * then grows into the adolescent as before, so nothing is ever stranded.
+     * The growth stage the skipped adolescent would have used, when {@code entity} is a chestburster about to become an
+     * adolescent. Null otherwise, or if that adolescent has no plain timed stage; the caller then grows into the
+     * adolescent as normal.
      */
     public static @Nullable GrowthStage adultStage(Alien entity, EntityType<?> nextFormType) {
         if (!isChestburster(entity) || !nextFormType.is(AlienEntityTypeTags.ADOLESCENTS)) {
@@ -89,9 +76,8 @@ public final class ChestbursterCocoon {
     }
 
     /**
-     * How far into its cocoon a chestburster is, on both sides. The server's count is the cocoon manager's own (saved,
-     * so it survives a reload); it is sent once a second and the client counts the ticks in between, so the fade is
-     * smooth without a packet every tick.
+     * How far into its cocoon a chestburster is. The server's count is the cocoon manager's (saved); it is synced once
+     * a second and the client counts the ticks in between.
      */
     public static final class Clock {
 

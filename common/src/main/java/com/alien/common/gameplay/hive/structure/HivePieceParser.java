@@ -11,20 +11,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Parses a raw structure NBT ({@link CompoundTag}, as produced by the vanilla structure block / saved to .nbt) into a
- * {@link HivePiece}: footprint, typed doorway sockets, and functional positions (egg beds, jelly vats, vents).
- * <p>
- * Works directly on the NBT rather than a {@code StructureTemplate} so it is pure and testable (NBT in, HivePiece out)
- * and independent of version-specific template internals. The NBT layout used:
- * <ul>
- * <li>{@code size}: list of 3 ints [x,y,z] in blocks.</li>
- * <li>{@code palette}: list of block states, each {@code {Name: "...", Properties: {...}}}.</li>
- * <li>{@code blocks}: list of {@code {pos: [x,y,z], state: <palette index>, nbt?: {...}}}. Jigsaw blocks carry a block
- * entity nbt with {@code name}, {@code target}, {@code final_state}, {@code joint}.</li>
- * </ul>
- * Door types recognized as sockets are any jigsaw whose {@code name} starts with {@code avp_alien:hive}. Adjacent
- * jigsaws of the same type on the same edge are collapsed into one {@link DoorwaySocket} (the even-width paired-jigsaw
- * doorway).
+ * Parses a raw structure NBT ({@link CompoundTag}, from a vanilla structure block) into a {@link HivePiece}: footprint,
+ * typed doorway sockets and functional positions (egg beds, jelly vats, vents). Reads the NBT's {@code size},
+ * {@code palette} and {@code blocks} lists directly, so it is pure and testable. Any jigsaw whose {@code name} starts
+ * with {@code avp_alien:hive} is a door; adjacent same-type jigsaws on one edge collapse into one
+ * {@link DoorwaySocket}.
  */
 public final class HivePieceParser {
 

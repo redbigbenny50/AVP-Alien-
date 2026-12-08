@@ -49,7 +49,7 @@ public class EnUsItemProvider {
         addItem(builder, AlienArmorItems.PLATED_NETHER_CHITIN_HELMET, "Plated Nether Chitin Helmet");
         addItem(builder, AlienArmorItems.PLATED_NETHER_CHITIN_LEGGINGS, "Plated Nether Chitin Leggings");
 
-        // UNSORTED
+        // Unsorted
         addItem(builder, AlienItems.ALIEN_MUSIC_DISC_1, "Music Disc");
         addItem(builder, AlienItems.CAPTURE_CHAIN, "Capture Chain");
         addItem(builder, AlienItems.FIELD_MANUAL, "Xenobiological Survey Vol. 1");
@@ -80,7 +80,7 @@ public class EnUsItemProvider {
         addItem(builder, AlienItems.PLATED_IRRADIATED_CHITIN, "Plated Irradiated Chitin");
         AlienXenomorphHeadItems.ALL.forEach(entry -> {
             addItem(builder, entry.head(), entry.displayName() + " Head");
-            // Nov 4 - trophy-only castes (burster, boiler) have no shield to name.
+            // Trophy-only castes (burster, boiler) have no shield to name.
             if (entry.hasShield()) {
                 addItem(builder, entry.headShield(), entry.displayName() + " Head Shield");
             }

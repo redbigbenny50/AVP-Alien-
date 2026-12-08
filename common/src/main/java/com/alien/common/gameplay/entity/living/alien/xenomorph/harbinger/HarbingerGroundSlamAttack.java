@@ -19,24 +19,16 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * The harbinger's two-armed ground slam - a triggered crowd-breaker, not part of the regular swing rotation.
- * <p>
- * Timings are read off {@code attack.groundslam} rather than guessed. The 2.0s clip coils from 0 to 0.84s, raises the
- * arms to full extension by ~1.05s, drives them down, and lands at <b>1.4035s</b> - the frame where the lower body
- * snaps from -12.5 to +67.2 degrees and drops 4 units while the arms bottom out. That is tick 28 of 40. The clip then
- * holds the settle until 1.68s, which is the window the dust ring expands through.
- * <p>
- * She commits: the whole 40 ticks play out whether or not anyone is still standing in the ring afterwards.
+ * The harbinger's two-armed ground slam, a triggered crowd-breaker outside the regular swing rotation. Timings come
+ * from the 2.0s {@code attack.groundslam} clip: impact at 1.4035s (tick 28 of 40), then a settle until 1.68s that the
+ * dust ring expands through. She always plays all 40 ticks.
  */
 public final class HarbingerGroundSlamAttack {
 
     /** Radius of the shockwave. Everything hostile inside it is hit, regardless of which way she is facing. */
     public static final double SLAM_RADIUS_IN_BLOCKS = 6.0;
 
-    /**
-     * A shockwave is wasted on one enemy - she has a claw for that. Below this count the attack simply reports itself
-     * unusable and the planner never picks it.
-     */
+    /** A shockwave is wasted on one enemy; below this count the attack reports itself unusable. */
     private static final int MINIMUM_ENEMIES_TO_SLAM = 2;
 
     /** Vertical reach. This is a ground shockwave, so something on a roof two blocks up is untouched. */
@@ -72,9 +64,8 @@ public final class HarbingerGroundSlamAttack {
     }
 
     /**
-     * The trigger condition: two or more things she would actually fight, standing inside the ring. Evaluated only
-     * after the triggered-attack sensor has already cleared the cooldown and line-of-sight checks, so the entity query
-     * does not run on a harbinger that could not slam anyway.
+     * Trigger condition: at least two things she would fight inside the ring. Only evaluated after the triggered-attack
+     * sensor has cleared cooldown and line of sight, so the entity query doesn't run needlessly.
      */
     private static boolean hasCrowdWorthSlamming(Xenomorph xenomorph) {
         return enemiesInRange(xenomorph).size() >= MINIMUM_ENEMIES_TO_SLAM;
@@ -95,10 +86,7 @@ public final class HarbingerGroundSlamAttack {
             );
     }
 
-    /**
-     * A flat disc rather than a sphere - the force travels along the ground, so reach is measured horizontally and
-     * height is only a cutoff.
-     */
+    /** A flat disc, not a sphere: reach is horizontal and height is only a cutoff. */
     private static boolean isWithinShockwave(Xenomorph xenomorph, LivingEntity candidate) {
         var deltaX = candidate.getX() - xenomorph.getX();
         var deltaZ = candidate.getZ() - xenomorph.getZ();
@@ -122,7 +110,7 @@ public final class HarbingerGroundSlamAttack {
 
             victim.hurt(damageSource, damage);
 
-            // Radially outward - a shockwave scatters the ring, it does not punch everyone the same way she faces.
+            // Radially outward: a shockwave scatters the ring rather than pushing everyone the way she faces.
             HarbingerKnockbackUtil.throwOutward(
                 xenomorph,
                 victim,
@@ -140,7 +128,7 @@ public final class HarbingerGroundSlamAttack {
         level.playSound(null, x, y, z, SoundEvents.WARDEN_ATTACK_IMPACT, SoundSource.HOSTILE, 2.5F, 0.5F);
         level.playSound(null, x, y, z, SoundEvents.RAVAGER_STEP, SoundSource.HOSTILE, 2.0F, 0.6F);
 
-        // Debris torn out of whatever she actually slammed - stone, sand, resin - so the burst matches the floor.
+        // Debris from whatever she slammed (stone, sand, resin) so the burst matches the floor.
         var groundState = level.getBlockState(xenomorph.blockPosition().below());
 
         if (!groundState.isAir()) {
@@ -161,9 +149,8 @@ public final class HarbingerGroundSlamAttack {
     }
 
     /**
-     * Expanding dust ring. Drawn once per tick across the settle window so the wave visibly travels outward to the edge
-     * of the damage radius instead of appearing all at once - it doubles as an honest tell of how far the shockwave
-     * actually reached.
+     * Expanding dust ring, drawn once per tick across the settle window so the wave visibly travels out to the edge of
+     * the damage radius.
      */
     private static void drawExpandingRing(ServerLevel level, Xenomorph xenomorph, int ticksSinceImpact) {
         var progress = (ticksSinceImpact + 1) / (double) RING_DURATION_IN_TICKS;
@@ -188,9 +175,8 @@ public final class HarbingerGroundSlamAttack {
     }
 
     /**
-     * Single-stage executor. The clip carries its own windup, so unlike the ravager's cleave there is no separate
-     * windup {@link AttackType} to transition into - this just counts ticks, fires the shockwave on the impact frame,
-     * and trails the ring behind it.
+     * Single-stage executor: the clip carries its own windup, so this just counts ticks, fires the shockwave on the
+     * impact frame and trails the ring behind it.
      */
     public static class Executor implements AttackExecutor {
 
@@ -211,8 +197,7 @@ public final class HarbingerGroundSlamAttack {
 
         @Override
         public boolean onTick(Xenomorph entity, AttackType attack) {
-            // She plants both feet for the wind-up; letting the navigation drag her forward would slide the whole
-            // slam off the crowd it was aimed at.
+            // She plants her feet for the wind-up; navigation dragging her forward would slide the slam off the crowd.
             entity.getNavigation().stop();
 
             if (!impactDealt && elapsedTicks >= IMPACT_TICK) {

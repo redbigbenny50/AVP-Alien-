@@ -8,13 +8,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * Per-tick (piggybacking {@code HiveLocationLoadedTickTask}'s 20-tick cadence) resolution for
- * {@link HiveParty.AttackParty}. Resolves when either the fixed {@code config.attackPartyDurationTicks()} active
- * duration elapses, or the target player is confirmed dead/offline-and-removed — whichever comes first. On resolution,
- * survivors instant-teleport to the nearest hive vent (the fast-travel network) before refunding to reserves.
- * <p>
- * Mirrors {@link BiomassHuntingPartyLifecycleTask}; the only behavioral addition is the early target-death exit. The
- * per-target dispatch cooldown is NOT touched here — it was set at dispatch time and must persist past resolution.
+ * Resolves {@link HiveParty.AttackParty} on {@code HiveLocationLoadedTickTask}'s 20-tick cadence: when
+ * {@code config.attackPartyDurationTicks()} elapses or the target is dead or gone from the dimension. Survivors return
+ * through the nearest hive vent before refunding to reserves. Mirrors {@link BiomassHuntingPartyLifecycleTask}; the
+ * per-target dispatch cooldown is left alone so it outlives the party.
  */
 public final class AttackPartyLifecycleTask {
 
@@ -58,11 +55,8 @@ public final class AttackPartyLifecycleTask {
     }
 
     /**
-     * She stops hunting, and says so.
-     * <p>
-     * NOTE ON THE CHIME: vanilla raids have no victory sound - winning one only rewrites the boss bar text, and the
-     * only raid sound is the horn that announces a wave. So this borrows the challenge-complete fanfare instead, which
-     * is the triumphant sting players actually associate with having survived something.
+     * She stops hunting, and says so. Vanilla raids have no victory sound, so this borrows the challenge-complete
+     * fanfare.
      */
     private static void relent(ServerLevel level, net.minecraft.world.entity.player.Player target) {
         level.playSound(
@@ -94,23 +88,18 @@ public final class AttackPartyLifecycleTask {
         HiveParty.AttackParty party,
         HiveConfig config
     ) {
-        // Campaign clearing (territorial-intrusion model): the hive stops hunting a player when EITHER a wave kills
-        // them (targetGone via death), OR they survive the second wave's full duration. A player who dies to wave 1 is
-        // done immediately; a player who outlasts wave 2 is done. Surviving wave 1 alone does NOT clear — wave 2 still
-        // comes.
+        // Campaign clearing: the hive stops hunting a player when a wave kills them, or they survive the second wave.
+        // Surviving wave 1 alone does not clear; wave 2 still comes.
         var campaign = location.attackCampaigns().get(party.targetPlayerId());
         if (campaign != null) {
             var target = serverLevel.getPlayerByUUID(party.targetPlayerId());
-            // ⚠⚠ Oct 5 audit - LOGGING OUT WAS COUNTED AS DYING. getPlayerByUUID is null for an OFFLINE player too, and
-            // this read null as "target defeated" and cleared the whole retribution campaign - so leaving the game
-            // cancelled it. The wave still goes home (no point haunting an empty spot), but the campaign survives
-            // the logout unless this was already the final wave. Raids handle the same case with an expiry grace.
+            // Logging out is not dying: getPlayerByUUID is null for an offline player too. The wave still goes home,
+            // but the campaign survives the logout unless this was already the final wave.
             var targetDead = target != null && !target.isAlive();
             if (targetDead || campaign.wavesSent() >= 2) {
                 campaign.markCleared();
 
-                // Only a SURVIVOR gets told it is over. A player who died to the waves has been answered already, and
-                // telling a corpse the queen relents would read as taunting rather than release.
+                // Only a survivor is told it is over; telling a corpse would read as taunting.
                 if (!targetDead && target != null) {
                     relent(serverLevel, target);
                 }
@@ -124,15 +113,14 @@ public final class AttackPartyLifecycleTask {
             }
         }
 
-        // Oct 5 audit: one shared return - see PartyReturn for the three bugs the four copies carried.
+        // One shared return path; see PartyReturn.
         PartyReturn.returnHome(serverLevel, location, party, nearestVent(serverLevel, location, config));
 
         Alien.LOGGER.info("Hive: attack party resolved for location {} (target {})", location.id(), party.targetPlayerId());
     }
 
     private static BlockPos nearestVent(ServerLevel serverLevel, HiveLocation location, HiveConfig config) {
-        // Home is any door onto the world - surface or frontier. No fallback to interior ducts: survivors cannot
-        // walk home to a vent buried in the rock.
+        // Home is any door onto the world (surface or frontier); never an interior duct the survivors can't walk to.
         var surfaceVents = PartyVentUtil.findPartyVents(serverLevel, location);
         if (!surfaceVents.isEmpty()) {
             return closestTo(surfaceVents, location.centerPos());

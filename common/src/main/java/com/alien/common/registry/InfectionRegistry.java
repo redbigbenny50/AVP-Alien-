@@ -33,8 +33,8 @@ public class InfectionRegistry {
     }
 
     /**
-     * A copy of every loaded infection - read by the recipe viewers in single player, so infections added by data packs
-     * show too. ⚠ May be called from the client thread while the server reloads; the caller handles a failed copy.
+     * A copy of every loaded infection, read by the recipe viewers in single player so data-pack infections show too.
+     * May be called from the client thread while the server reloads; the caller handles a failed copy.
      */
     public static List<Infection> all() {
         return List.copyOf(INFECTIONS);
@@ -63,7 +63,7 @@ public class InfectionRegistry {
             BuiltInRegistries.ENTITY_TYPE.stream()
                 .filter(hostTypePredicate::test)
                 .forEach(entityType -> {
-                    // map the lookup key to the infection.
+                    // Map the lookup key to the infection.
                     var lookupKey = new InfectionKey(entityType, infection.parasiteType());
                     INFECTION_KEY_TO_INFECTION.put(lookupKey, infection);
                 });

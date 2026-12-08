@@ -40,7 +40,7 @@ public class PredalienChestbursterAnimator extends AzEntityAnimator<PredalienChe
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** Spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<PredalienChestburster> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.CHESTBURSTER);
@@ -50,11 +50,10 @@ public class PredalienChestbursterAnimator extends AzEntityAnimator<PredalienChe
     public void setCustomAnimations(PredalienChestburster animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
 
-        // [stated] Oct 19 - the chestburster cocoon replaces the adolescent: while cocooning it plays the cocoon
-        // clips instead of its idle / slither, and does not turn its head to look at things.
+        // While cocooning it plays the cocoon clips instead of idle / slither and does not turn its head.
         var posedByClip = com.alien.client.animation.entity.cocoon.ChestbursterCocoonAnimations.run(animatable, partialTicks);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
 
         if (posedByClip) {

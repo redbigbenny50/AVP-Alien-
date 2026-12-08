@@ -14,8 +14,8 @@ import net.minecraft.world.level.block.state.properties.WoodType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A hanging sign of ours, on a wall bracket. Vanilla's block, making OUR hanging sign block entity instead of vanilla's
- * (whose type cannot hold our blocks) and ticking it under our type.
+ * Our hanging sign on a wall bracket: vanilla's block, but making and ticking our own hanging sign block entity
+ * (vanilla's type can't hold our blocks).
  */
 public class AlienWallHangingSignBlock extends WallHangingSignBlock {
 

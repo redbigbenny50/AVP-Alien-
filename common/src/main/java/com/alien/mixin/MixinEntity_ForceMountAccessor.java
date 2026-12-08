@@ -6,15 +6,9 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * The two private vanilla steps that {@code Entity.startRiding} performs once every gate has passed - setting the
- * passenger's vehicle and registering it on the vehicle. {@code HostCaptureTask.forceMount} uses them to mount a
- * captured host on a captor when the host's OWN {@code startRiding} refuses.
- * <p>
- * Why this exists: MineColonies' {@code AbstractCivilianEntity.startRiding(entity, force)} (read from the 1.1.1396 jar)
- * returns false for any vehicle that is not a {@code SittingEntity}, a {@code MinecoloniesMinecart} or an
- * {@code ICitizenJobMount} - {@code force} is never consulted - so a citizen could never be carried, only stood over.
- * Implementing their marker interface would need MineColonies at compile time and a gated mixin; this touches vanilla
- * only and covers every other mod that overrides {@code startRiding} the same way.
+ * The two private vanilla steps {@code Entity.startRiding} performs once every gate passes (set the vehicle, register
+ * on it). {@code HostCaptureTask.forceMount} uses them when a host's own {@code startRiding} refuses, e.g. MineColonies
+ * citizens, which reject most vehicles even when forced. Touches vanilla only.
  */
 @Mixin(Entity.class)
 public interface MixinEntity_ForceMountAccessor {

@@ -43,19 +43,8 @@ public final class CrusherChargeAttack {
     private static final int MAX_GROUND_LOSS_TICKS = 12;
 
     /**
-     * How long before he may charge again, measured FROM THE START OF THE CHARGE.
-     * <p>
-     * 🚨 THIS WAS SHORTER THAN THE ATTACK ITSELF. AttackCooldownTracker.start is called when an attack BEGINS - see
-     * Xenomorph.startAttack - so a 4-second cooldown against a 5-second charge expired 20 ticks BEFORE the charge had
-     * even finished, leaving no recovery gap at all. He could begin a fresh charge the instant the previous one ended,
-     * indefinitely.
-     * </p>
-     * <p>
-     * ⚠ THE REAL ATTACK IS LONGER STILL: totalDurationInTicks is OBSCURED_TARGET_BACKUP_TICKS +
-     * WINDUP_DURATION_IN_TICKS + CHARGE_DURATION_IN_TICKS + 1, so the cooldown has to clear all three before it buys
-     * any recovery time. Derived from them rather than hardcoded, so retuning any part of the charge cannot silently
-     * reintroduce a zero gap.
-     * </p>
+     * Recovery time after the charge ends. The cooldown starts when the attack begins, so it is this plus the backup,
+     * windup and charge durations; deriving it keeps a retune from removing the recovery gap.
      */
     private static final int CHARGE_RECOVERY_TICKS = 4 * 20;
 
@@ -81,10 +70,8 @@ public final class CrusherChargeAttack {
     private static final double TERRAIN_PROBE_DISTANCE = 1.25D;
 
     /**
-     * Raised 1.05 -> 1.5 to match {@code Alien.maxUpStep()}, which is what vanilla collision resolution will actually
-     * step the Crusher over. Below that the charge treated climbable rises as walls and impacted on terrain it was
-     * about to walk up. The Chrysalis roll draws its line at the same figure (ROLL_MAX_TERRAIN_STEP_UP); the two
-     * constants stay separate so either attack can be retuned without silently moving the other.
+     * Matches {@code Alien.maxUpStep()}, what vanilla collision will step the crusher over, so climbable rises aren't
+     * treated as walls. The chrysalis roll uses the same figure (ROLL_MAX_TERRAIN_STEP_UP) but keeps its own constant.
      */
     private static final double MAX_TERRAIN_STEP_UP = 1.5D;
 
@@ -276,8 +263,8 @@ public final class CrusherChargeAttack {
                 if (groundDelta < -0.05D) {
                     verticalSpeed = Mth.clamp(groundDelta * 0.6D, -0.5D, -0.05D);
                 } else {
-                    // Alien already has a 1.5-block step height. Let vanilla collision resolution climb uphill instead
-                    // of applying upward velocity, which can suspend the Crusher above the terrain.
+                    // Let the 1.5-block step height climb uphill; upward velocity can leave the crusher hanging above
+                    // the terrain.
                     verticalSpeed = Math.min(currentMovement.y, 0.0D);
                 }
             }

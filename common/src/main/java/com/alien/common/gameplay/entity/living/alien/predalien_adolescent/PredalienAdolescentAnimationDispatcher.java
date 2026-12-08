@@ -6,15 +6,8 @@ import com.blib.api.client.animation.v1.command.AzCommand;
 import com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors;
 
 /**
- * Whole-body dispatch for the reworked predalien adolescent.
- * <p>
- * Same conversion as {@code AdolescentAnimationDispatcher}: the rework replaced 44 limb-split clips with 13 whole-body
- * ones, so every action plays a single clip on the BODY track instead of being composed across seven limb tracks.
- * <p>
- * Names are shared from {@link AdolescentAnimationRefs} on purpose - this class already borrowed them, and the reworked
- * predalien animation file was authored with a clip set identical to the base adolescent's. Its ANIMATION FILE is still
- * its own ({@code PredalienAdolescentAnimator} points at {@code predalien_adolescent}), so the poses differ; only the
- * names are shared.
+ * Whole-body dispatch for the reworked predalien adolescent: every action plays one clip on the BODY track. Clip names
+ * are shared with {@link AdolescentAnimationRefs}; the animation file is its own, so poses differ.
  */
 public class PredalienAdolescentAnimationDispatcher {
 
@@ -104,12 +97,12 @@ public class PredalienAdolescentAnimationDispatcher {
         BITE_ATTACK.dispatchForEntity(predalienAdolescent);
     }
 
-    /** Old name kept so existing callers still compile; the rework retired the per-arm claw for a whole-body swipe. */
+    /** Kept under its old name; the rework replaced the per-arm claw with a whole-body swipe. */
     public void rightClawAttack() {
         SWIPE_ATTACK.dispatchForEntity(predalienAdolescent);
     }
 
-    /** New with the rework - nothing calls this yet. */
+    /** Swim bite clip; nothing calls it yet. */
     public void swimBiteAttack() {
         SWIM_BITE_ATTACK.dispatchForEntity(predalienAdolescent);
     }

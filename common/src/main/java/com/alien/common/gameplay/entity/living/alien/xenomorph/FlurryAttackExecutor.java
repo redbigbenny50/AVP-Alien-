@@ -4,20 +4,11 @@ import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * An attack whose clip plays SEVERAL TIMES BACK TO BACK, landing a hit each time.
+ * An attack whose clip plays several times back to back, landing a hit each time.
  * <p>
- * [stated] "the animation plays 4 times is succession think of it like a flurry of blows back to back."
- * </p>
- * <p>
- * ⚠ THE DEFAULT EXECUTOR CANNOT DO THIS. {@code DefaultAttackExecutor} latches {@code damageDealt} the first time it
- * fires and never unlatches, so a longer duration would have produced one hit and three-quarters of a second of
- * nothing. This keeps a per-repeat counter instead.
- * </p>
- * <p>
- * ⚠ THE ANIMATOR RE-DISPATCHES ON EACH REPEAT, not on each tick — {@code repeatStartedThisTick} is the signal, and it
- * is true for exactly one tick per repeat. Dispatching every tick would restart the clip on its opening frames forever
- * and the flurry would look like a single frozen pose.
- * </p>
+ * {@code DefaultAttackExecutor} latches {@code damageDealt} after one hit, so this keeps a per-repeat counter instead.
+ * The animator re-dispatches on {@code repeatStartedThisTick}, true for one tick per repeat; dispatching every tick
+ * would freeze the clip on its opening frames.
  */
 public class FlurryAttackExecutor implements AttackExecutor {
 
@@ -25,7 +16,7 @@ public class FlurryAttackExecutor implements AttackExecutor {
 
     private final int ticksPerRepeat;
 
-    /** The scaled figure, resolved at onStart from the entity - see Xenomorph.attackSpeedMultiplier. */
+    /** The scaled repeat length, resolved at onStart from the entity; see Xenomorph.attackSpeedMultiplier. */
     private int activeTicksPerRepeat;
 
     private int elapsedTicks;
@@ -60,8 +51,7 @@ public class FlurryAttackExecutor implements AttackExecutor {
 
     @Override
     public void onStart(Xenomorph entity, AttackType attack, @Nullable LivingEntity target) {
-        // ⚠ SCALE THE REPEAT, NOT THE COUNT. A speed buff makes each blow faster; it must not turn four blows into
-        // ten, or the flurry's total damage would ride the buff too.
+        // Scale the repeat, not the count: a speed buff makes each blow faster but must not add blows (and damage).
         this.activeTicksPerRepeat = entity.scaleAttackDuration(ticksPerRepeat);
         this.elapsedTicks = 0;
         this.repeatsDone = 0;

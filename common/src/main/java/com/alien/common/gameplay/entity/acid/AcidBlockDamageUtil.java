@@ -12,8 +12,8 @@ import net.minecraft.world.level.block.Blocks;
 public class AcidBlockDamageUtil {
 
     /**
-     * [stated] Oct 3: blocks that stand up to acid THREE TIMES longer - avp_human's composite (steel and plastic).
-     * Named by id, not imported, so avp_alien needs nothing from avp_human: without it the tag is simply empty.
+     * Blocks that resist acid three times longer (avp_human's composite, steel and plastic). Named by id so avp_alien
+     * needs nothing from avp_human; without it the tag is just empty.
      */
     private static final net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> ACID_RESISTANT_3X =
         net.minecraft.tags.TagKey.create(
@@ -25,10 +25,9 @@ public class AcidBlockDamageUtil {
     private static final float ACID_RESISTANT_3X_FACTOR = 3.0F;
 
     /**
-     * Oct 6 - performance. Acid eats blocks every {@value} ticks on the server, with each bite {@value} times as large
-     * and aging the acid {@value} times as much, so a block melts at exactly the same speed and the acid lasts exactly
-     * as long. Each bite also sends the crack-progress update to nearby players, so this cuts that traffic by the same
-     * factor. 160 acid pools in a fight were costing 0.3 ms of every tick. The client keeps its every-tick smoke.
+     * Acid eats blocks every {@value} ticks on the server, each bite that many times larger and ageing the acid as
+     * much, so melt speed and lifetime are unchanged. Also cuts the crack-progress packets sent to nearby players by
+     * the same factor. The client keeps its every-tick smoke.
      */
     static final int SERVER_BITE_INTERVAL_TICKS = 4;
 
@@ -90,7 +89,7 @@ public class AcidBlockDamageUtil {
                         break;
                     }
 
-                    // [stated] Nov 4 - a nether resin facade keeps its shape, disguised as netherrack.
+                    // A nether resin facade keeps its shape, disguised as netherrack.
                     if (
                         blockStateBeforeDamage.getBlock() instanceof com.alien.common.gameplay.block.resin.facade.ResinFacadeBlock
                             && blockStateBeforeDamage.is(AlienBlockTags.NETHER_RESIN)
@@ -104,7 +103,7 @@ public class AcidBlockDamageUtil {
                         break;
                     }
 
-                    // [stated] Oct 20 - nether resin freezes to netherrack in its own shape (BurntResin).
+                    // Nether resin freezes to netherrack in its own shape (BurntResin).
                     var frozenState = blockStateBeforeDamage.is(AlienBlockTags.NETHER_RESIN)
                         ? com.alien.common.gameplay.block.resin.BurntResin.frozen(blockStateBeforeDamage)
                         : Blocks.BLUE_ICE.defaultBlockState();
@@ -115,8 +114,7 @@ public class AcidBlockDamageUtil {
         }
 
         if (result != BlockBreakProgressManager.Result.NOT_DAMAGED) {
-            // Was "tickCount % (10..109) == 0" checked every tick - about a 1-in-42 chance per tick. A bite now covers
-            // four ticks, so the same rate is about 1 in 10 per bite.
+            // One bite covers several ticks, so a 1-in-10 roll per bite keeps the burn sound at its usual rate.
             if (acid.getRandom().nextInt(10) == 0) {
                 level.playSound(null, acid, AlienSoundEvents.BLOCK_ACID_BURN.get(), SoundSource.NEUTRAL, 1F, 1F);
             }
@@ -155,8 +153,8 @@ public class AcidBlockDamageUtil {
         }
 
         if (acid.isIrradiated()) {
-            // Nether resin is carved out of the immunity umbrella for irradiated blood specifically: the freezing
-            // blood converts it to netherrack (see damageBlock) instead of leaving it untouched.
+            // Nether resin is excluded from the irradiated-blood immunity: the freezing blood turns it to netherrack
+            // (see damageBlock).
             return blockState.is(AlienBlockTags.NETHER_RESIN) || !blockState.is(AlienBlockTags.IRRADIATED_ACID_IMMUNE);
         }
 

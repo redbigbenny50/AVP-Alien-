@@ -55,16 +55,9 @@ public class MoltingManager implements NBTSerializable {
     }
 
     /**
-     * Jumps this alien straight to its profile's {@code endScale}, skipping the whole growth chain.
-     * <p>
-     * [stated] "lets make it so that any summoned xenomorph skips that growth phase and is full size immidiately. spawn
-     * eggs can stay the same as they are." A queen or empress otherwise spawns at 0.85 and needs 15 minutes of
-     * undisturbed ticking to reach 1.0 - fine for the world, useless when you are summoning one to test with.
-     * <p>
-     * Advancing {@code phaseIndex} past the last phase is what "matured" means to every other reader here
-     * ({@code isFullyMatured}), so this needs no new state and persists through the existing NBT. Setting the scale
-     * attribute directly would not work: {@link #applyScaleModifier} recomputes a transient modifier from the phase on
-     * every molt tick and would overwrite it.
+     * Jumps this alien straight to its profile's {@code endScale}, skipping the growth chain (used for /summon).
+     * Advancing {@code phaseIndex} past the last phase is what "matured" means here, so it persists through the
+     * existing NBT; setting the scale attribute directly would be overwritten by {@link #applyScaleModifier}.
      */
     public void matureImmediately() {
         var data = getData();
@@ -86,8 +79,7 @@ public class MoltingManager implements NBTSerializable {
             return;
         }
 
-        // Nov 8 - an arena mob never molts or evolves: gated here, above the 30-second valve that molts a blocked
-        // phase anyway, so nothing below can start one (see ArenaMobs).
+        // An arena mob never molts or evolves. Gated above the 30-second valve so nothing below can start one.
         if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(entity)) {
             return;
         }
@@ -110,25 +102,9 @@ public class MoltingManager implements NBTSerializable {
         var currentPhase = data.phases().get(phaseIndex);
 
         if (!isMolting(currentPhase) && shouldStartMoltImmediately()) {
-            // ⚠⚠ THIS BRANCH HAD NO VALVE, AND THAT IS THE BUG. [stated] "they used a potion on her then immidietly
-            // chained her ... shes also smaller than normal".
-            // <p>
-            // The metamorphosis potion sets a growth REQUIREMENT, so shouldStartMoltImmediately() goes true and the
-            // molt tries to begin at once. But canStartMolting() refuses while the hive is tracking players, while
-            // anything is aggroed, or while an attack target is in sight - and a player standing right there chaining
-            // her satisfies all three. The old code then `return`ed with NO counter, EVERY TICK, FOREVER. She sat at
-            // whatever scale the phase had reached, which is exactly the "smaller than normal" queen frozen mid-molt.
-            // </p>
-            // <p>
-            // ⚠ The valve below already existed for the OTHER entry point (`willStartMolting`) - it was added when
-            // every adolescent in the tester's world froze for the same reason. This branch was simply never given
-            // one. Same constant, same counter, same semantics: wait for calm, but never wait forever.
-            // </p>
-            // <p>
-            // ⚠ CHAINS AND INHIBITION ARE NOT THE GATE and never were - nothing in canStartMolting() reads either,
-            // and QueenBindManager only zeroes horizontal movement. A chained, inhibited queen still develops. It was
-            // the PLAYER'S PRESENCE that blocked her, which is why chaining her looked like the cause.
-            // </p>
+            // A due molt waits for calm (canStartMolting), but never forever: a player standing next to a potioned
+            // queen would otherwise hold her mid-molt at a smaller scale. Same valve as the willStartMolting path
+            // below.
             if (!canStartMolting()) {
                 if (moltBlockedTicks < MOLT_FORCE_TICKS) {
                     moltBlockedTicks++;
@@ -141,8 +117,7 @@ public class MoltingManager implements NBTSerializable {
         }
 
         if (willStartMolting(currentPhase) && !canStartMolting()) {
-            // ⚠⚠ THE VALVE. Waiting for calm is right, waiting FOREVER is the bug that froze every adolescent in the
-            // tester's world - see moltBlockedTicks.
+            // The valve: wait for calm, but not forever (see MOLT_FORCE_TICKS).
             if (moltBlockedTicks < MOLT_FORCE_TICKS) {
                 moltBlockedTicks++;
                 return;
@@ -272,21 +247,9 @@ public class MoltingManager implements NBTSerializable {
     }
 
     /**
-     * ⭐ THE VALVE, [stated] "ok on b and c". How long a phase may sit blocked before it molts anyway: 30 seconds.
-     * <p>
-     * {@link #canStartMolting()} asks for calm - not aggroed, not moving, no path, hive not tracking players. For an
-     * ADULT that is nearly always true within seconds. For a JUVENILE it was very nearly never true: the Aug 11 work
-     * gave adolescents their own hunting and wandering AI, and reparenting them onto Xenomorph switched on the
-     * {@code hasActiveBLibPath()} clause that had returned false for them unconditionally beforehand. Between the two
-     * they never stood still, never advanced a phase, never fully matured - and {@code GrowthManager} refuses to grow
-     * anything that has not fully matured. Hence "a bunch of adols running around that seem to just not grow at all".
-     * </p>
-     * <p>
-     * ⚠ THE SETTLE GOAL IS THE FIX; THIS IS THE GUARANTEE. A juvenile now parks itself when a phase comes due, so in
-     * practice this counter rarely runs out. It exists for the cases the goal cannot reach - a hive bossbar left angry
-     * by a player farming it, a juvenile permanently cornered and re-aggroing, or any clause someone adds to
-     * {@code canStartMolting} later. Without it this can silently wedge again, which is exactly how we got here.
-     * </p>
+     * How long a due phase may wait for calm before it molts anyway: 600 ticks (30 seconds). Juveniles rarely stand
+     * still long enough on their own; {@code SettleToMoltGoal} parks them, and this guarantees progress in cases the
+     * goal can't reach (an angry hive bar, a cornered juvenile).
      */
     private static final int MOLT_FORCE_TICKS = 600;
 
@@ -294,8 +257,7 @@ public class MoltingManager implements NBTSerializable {
     private int moltBlockedTicks;
 
     /**
-     * True while a phase is due but calm has not arrived - i.e. the alien is standing at the molt boundary. The
-     * settle-and-molt goal watches this to decide when to stop the juvenile and let it change.
+     * True while a phase is due but calm hasn't arrived. The settle-and-molt goal watches this to stop the juvenile.
      */
     public boolean isWaitingToMolt() {
         var data = getData();

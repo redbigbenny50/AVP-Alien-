@@ -9,18 +9,11 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Renders a jelly vat. The whole model is drawn on the base vat texture ({@code jelly_vat.png}) so the walls/veins are
- * correct; the fill-stage bones are re-textured to the royal or scourge jelly fill via per-bone overrides.
+ * Renders a jelly vat. The whole model uses the strain's shell texture, since the wall UVs only exist there; the
+ * {@code gStageN} bones are re-textured to the vat's royal, scourge or irradiated fill via per-bone overrides.
  * <p>
- * Why this split: the walls' UVs only exist on {@code jelly_vat.png} - if the model were drawn on the fill texture, the
- * wall UVs would land on empty space and the walls would be invisible. So the base texture is always {@code jelly_vat},
- * and only the {@code gStageN} bones are overridden to the fill texture.
- * <p>
- * Royal vs scourge: the per-bone overrides can't see the vat, so we capture the current vat's fill texture in a field
- * at the start of each render (via {@link #renderType}, which BLib calls per-vat before processing bones). Block-entity
- * rendering is sequential on the render thread, so a single shared field is safe here. The stage bones then read that
- * captured texture. Fill level: the {@code gStage1}..{@code gStage9} bones are independent siblings, each the full
- * jelly column at its level; exactly the one matching the current level is shown, the rest hidden (level 0 shows none).
+ * The bone overrides can't see the vat, so {@link #renderType} stores its fill in a static field first. Safe because
+ * block entities render one at a time on the render thread. Only the stage bone matching the fill level is shown.
  */
 public class JellyVatBlockEntityRenderer extends AzBlockEntityRenderer<JellyVatBlockEntity> {
 
@@ -28,10 +21,7 @@ public class JellyVatBlockEntityRenderer extends AzBlockEntityRenderer<JellyVatB
 
     private static final ResourceLocation MODEL = AlienResources.blockGeoModelLocation("jelly_vat");
 
-    /**
-     * The vat's shell, one per strain - every strain grows its own. Names confirmed against the Blockbench project: the
-     * strain sits in the MIDDLE, unlike the fills, which put their qualifier after the base.
-     */
+    /** The vat's shell, one per strain. The strain sits in the middle of the name, unlike the fills. */
     private static final ResourceLocation NORMAL_SHELL = AlienResources.blockTextureLocation("jelly_vat");
 
     private static final ResourceLocation NETHER_SHELL = AlienResources.blockTextureLocation("jelly_nether_vat");
@@ -77,13 +67,9 @@ public class JellyVatBlockEntityRenderer extends AzBlockEntityRenderer<JellyVatB
     }
 
     /**
-     * SHELL by strain, FILL by jelly type - two independent axes, so an irradiated hive's converted vat gets the
-     * irradiated shell AND the irradiated fill, while a nether hive's scourge vat gets the nether shell with the
-     * scourge fill.
-     * <p>
-     * Read straight off the vat rather than through a static, so it cannot depend on whether BLib calls this before or
-     * after {@link #renderType}. All four shells share the model's UV layout, so this only swaps which sheet is
-     * sampled.
+     * Shell by strain, fill by jelly type: two independent axes, so e.g. a nether hive's scourge vat gets the nether
+     * shell with the scourge fill. Read straight off the vat so it doesn't depend on when BLib calls
+     * {@link #renderType}.
      */
     private static ResourceLocation shellFor(JellyVatBlockEntity vat) {
         return switch (vat.getStrain()) {

@@ -23,8 +23,8 @@ public class PredalienChestbursterRenderer extends AzEntityRenderer<PredalienChe
                 .setRenderType(PredalienChestbursterRenderer::renderType)
                 .setAnimatorProvider(PredalienChestbursterAnimator::new)
                 .addRenderLayer(new MoltLayer<>())
-                // [stated] Oct 21 - born covered in yautja blood (glowing green), fading over two minutes. Same texture
-                // as the chestburster's; the predalien-only spots were added to it.
+                // Born covered in glowing green yautja blood, fading over two minutes. Same texture as the
+                // chestburster's.
                 .addRenderLayer(new com.alien.client.render.layer.ChestbursterBloodLayer<>())
                 .addRenderLayer(new com.alien.client.render.layer.ChestbursterCocoonLayer<>())
                 .build(),

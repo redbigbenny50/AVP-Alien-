@@ -21,28 +21,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Nov 9 - aliens do not exist in a peaceful world. [stated] "i would rather all the xenos queen included be stored as
- * data not persist in the world and then when the difficulty updates they would reappear where they were. it doesnt
- * make sense to have them existing in a peaceful world."
- * <p>
- * While the world is on peaceful, every alien in a loaded chunk - queens, empresses, members, wild ones, captives and
- * eggs alike - is written to this level's saved data, whole (health, genes, growth, hive membership, UUID, exact
- * position, and any alien riding it) and removed. When the difficulty goes back up, each one is put back exactly where
- * it was, with the same UUID, as soon as its chunk's entities are loaded.
- * <p>
- * <b>⚠ WHY UNLOADED_TO_CHUNK.</b> To the hive, stasis is "away", not dead: the removal must not run death or loss
- * handling. Alien.remove only treats KILLED as a death, and the hive's unload mixin only fires during a real chunk
- * unload for aliens still present - so neither touches a stasis removal. Vanilla frees the UUID on every removal reason
- * (PersistentEntitySectionManager.Callback.onRemove), so the alien can return with the same id.
- * <p>
- * <b>⚠ ONE BATCH, AFTER THE LEVEL TICK.</b> A queen and her egg sack, or an empress and hers, check on each other every
- * tick. Storing them one by one during their own ticks would let the second see its partner gone and react before it is
- * stored. Here everything goes in one pass with nothing ticking in between.
- * <p>
- * <b>⚠ SAVED LIKE A WORLD SAVE.</b> Each root alien is saved with saveAsPassenger, which carries its alien passengers
- * (an empress's egg sack). Removing the empress then discards the in-world egg sack (Empress.remove, as on any unload),
- * which the stored copy has already captured - so nothing is duplicated, and restoring is the ordinary load path.
- * Anything that is not an alien riding one (a carried host, a player) is set down and stays in the world.
+ * On peaceful, aliens don't exist in the world: every alien in a loaded chunk is saved whole (with any alien riders) to
+ * this level's data and removed, then restored with the same UUID once difficulty rises and its chunk loads. Removal
+ * uses UNLOADED_TO_CHUNK so the hive treats it as "away", not dead. Everything is stored in one batch after the level
+ * tick, so a queen and her egg sack can't see each other vanish mid-tick. Non-alien riders are set down and stay.
  */
 public final class PeacefulStasis extends SavedData {
 

@@ -11,15 +11,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
- * Where the loaded capture anchors are.
- * <p>
- * Nothing tracked anchor positions before this, so the only way to find one was to scan the world - and a 32 block
- * radius is a quarter of a million block reads, far too expensive for a GOAP sensor that runs constantly. Anchors
- * instead announce themselves here as their block entities load and drop out as they unload or break, so "is there an
- * anchor near me" becomes a walk over a handful of positions.
- * <p>
- * The index is deliberately TRANSIENT - it is rebuilt from chunk loading and never saved. An anchor in an unloaded
- * chunk is not actionable by AI anyway, so the live set is exactly the useful set.
+ * Where the loaded capture anchors are, so AI sensors can find one without scanning the world. Anchors add themselves
+ * as their block entities load and drop out as they unload or break. Transient: rebuilt from chunk loading, never
+ * saved, since an anchor in an unloaded chunk is not actionable anyway.
  */
 public final class AnchorIndex {
 
@@ -54,8 +48,8 @@ public final class AnchorIndex {
     }
 
     /**
-     * Nearest loaded anchor to {@code from} within {@code radius}, or null. The filter is where callers apply their own
-     * rules - hive claim membership, for instance.
+     * Nearest loaded anchor to {@code from} within {@code radius}, or null. Callers apply their own rules (such as hive
+     * claim membership) through {@code filter}.
      */
     @Nullable
     public static BlockPos nearest(Level level, BlockPos from, double radius, Predicate<BlockPos> filter) {

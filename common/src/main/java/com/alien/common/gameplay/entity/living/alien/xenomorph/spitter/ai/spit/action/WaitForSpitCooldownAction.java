@@ -27,7 +27,7 @@ public class WaitForSpitCooldownAction {
 
         var target = attackTargetOption.unwrap();
 
-        // Nov 13 - as in SpitAtTargetAction: on a wall or ceiling the body is left alone and the head keeps its aim.
+        // As in SpitAtTargetAction: on a wall or ceiling the body is left alone and the head keeps its aim.
         if (spitter.isClimbingSurface()) {
             spitter.aimFromSurface(target);
         } else {

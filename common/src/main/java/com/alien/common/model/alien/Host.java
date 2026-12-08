@@ -36,7 +36,7 @@ public interface Host {
         setEmbryoWithered(false);
         setEmbryoIrradiated(false);
 
-        // Oct 17: a host that attacked a royal is spared again once the embryo is gone (HostMercy).
+        // A host that attacked a royal is spared again once the embryo is gone (HostMercy).
         if (this instanceof net.minecraft.world.entity.Entity entity) {
             com.alien.common.gameplay.entity.living.alien.HostMercy.clear(entity);
         }
@@ -57,17 +57,15 @@ public interface Host {
 
     void setSuppressionSpent(boolean spent);
 
-    /** True once the death sentence marked this embryo: whenever and however it emerges, it emerges withered. */
     /**
-     * Set once the host takes AVPHuman radiation while carrying this embryo, and never unset until the embryo leaves
-     * the body - a dose is a dose, curing the host afterwards does not un-mutate what is already growing. Two
-     * consequences: the burster emerges DESTINED FOR BOILER (see {@code Alien.isBoilerDestined}), and the embryo
-     * survives the host's death - a host that dies early to the rads still gives birth.
+     * Set once the host takes avp_human radiation while carrying this embryo, until the embryo leaves. The burster is
+     * then boiler-destined (see {@code Alien.isBoilerDestined}), and the embryo survives the host's death.
      */
     boolean isEmbryoIrradiated();
 
     void setEmbryoIrradiated(boolean irradiated);
 
+    /** True once the death sentence marked this embryo: whenever and however it emerges, it emerges withered. */
     boolean isEmbryoWithered();
 
     void setEmbryoWithered(boolean withered);

@@ -15,32 +15,17 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Retints any NORMAL-strain resin inside a non-normal hive to that hive's own strain.
- * <p>
- * [stated] "standing over section at 39 57 200 and its a regular resin corner piece the rest of the hive is nether and
- * there are no regular strains here how could that happen?"
- * </p>
- * <h2>⚠⚠ THIS IS A SAFETY NET FOR A WHOLE CLASS OF BUG, NOT ONE BUG</h2> At least three separate routes put normal
- * resin into a strain hive, and each was found only after a player noticed:
- * <ul>
- * <li>{@code HivePieceCatalog.strainFolderPrefix} returns {@code ""} - the NORMAL folder - when the lineage variant is
- * momentarily null, so an ENTIRE piece stamps in normal resin. That is the corner he found.</li>
- * <li>Every non-normal piece NBT carries a normal {@code avp_alien:resin_vent} - 57 files across the three strains, an
- * authoring slip when they were derived from the normal set.</li>
- * <li>Builders using the alien's own variant instead of the hive's, fixed once already via {@code getForBuild}.</li>
- * </ul>
- * Rather than chase each one, this runs after every stamp and makes the footprint consistent by construction.
- * <h2>⚠ WRONG-STRAIN RESIN IS NEVER COSMETIC</h2> It is invisible to {@code isStandingOnVariantResin} and to the
- * per-strain resin tags, so a normal block inside a nether hive is a hole in every gate that asks "am I on my own
- * resin" - not just a colour mismatch.
+ * Retints any normal-strain resin inside a non-normal hive to that hive's strain. Runs after every stamp as a safety
+ * net, since several routes have put normal resin into strain hives (a momentarily null lineage variant, normal vents
+ * in strain piece NBTs, builders using their own variant). Wrong-strain resin is not just cosmetic: it is invisible to
+ * {@code isStandingOnVariantResin} and the per-strain resin tags.
  */
 public final class HiveStrainNormalisation {
 
     /**
-     * ⚠ DERIVED FROM THE ID, NOT A HAND-WRITTEN TABLE. Every strain block is its normal counterpart with the strain
-     * inserted immediately before {@code resin}: {@code resin_slab} → {@code nether_resin_slab}, {@code ribbed_resin} →
-     * {@code ribbed_nether_resin}. Verified against the real registry before relying on it. A table of sixty entries
-     * would rot the first time a resin family was added; this picks new ones up for free.
+     * Derived from the id rather than a hand-written table: each strain block is its normal counterpart with the strain
+     * inserted before {@code resin} ({@code resin_slab} to {@code nether_resin_slab}, {@code ribbed_resin} to
+     * {@code ribbed_nether_resin}), so new resin families are picked up for free.
      */
     private static final Map<String, Block> CACHE = new HashMap<>();
 
@@ -64,15 +49,15 @@ public final class HiveStrainNormalisation {
 
                     var state = level.getBlockState(pos);
 
-                    // ⚠ THE NORMAL_RESIN TAG IS THE GATE. It contains only normal-strain resin, so a block that is in
-                    // it inside a nether hive is wrong by definition - and anything else is left alone, including the
-                    // player's own blocks and the surrounding stone.
+                    // The NORMAL_RESIN tag is the gate: only normal-strain resin is in it, so anything else (player
+                    // blocks, stone)
+                    // is left alone.
                     if (!state.is(AlienBlockTags.NORMAL_RESIN)) {
                         continue;
                     }
 
-                    // Nov 4 - a resin facade converts in its own shape, keeping its pose and disguise (a resin
-                    // disguise converts with it). A plain block swap would drop the disguise block on the floor.
+                    // A resin facade converts in its own shape, keeping its pose and disguise; a plain block swap would
+                    // drop the disguise.
                     if (state.getBlock() instanceof com.alien.common.gameplay.block.resin.facade.ResinFacadeBlock) {
                         com.alien.common.gameplay.block.resin.facade.ResinFacades.convertStrain(level, pos, state, variant);
                         converted++;
@@ -85,8 +70,8 @@ public final class HiveStrainNormalisation {
                         continue;
                     }
 
-                    // ⚠ copyPropertiesTo KEEPS THE STATE - slab halves, stair shapes, waterlogging, vent facing. A
-                    // defaultBlockState() here would silently flatten every stair in the piece.
+                    // copyProperties keeps slab halves, stair shapes, waterlogging and vent facing; defaultBlockState()
+                    // would flatten them.
                     level.setBlock(pos, copyProperties(state, replacement.defaultBlockState()), 2);
                     converted++;
                 }

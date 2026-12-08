@@ -7,19 +7,11 @@ import com.alien.common.gameplay.hive.location.HiveLocationRegistry;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * The deferred-simulation core. Catches a single {@link HiveLocation} up to {@code currentTick} by:
- * <ol>
- * <li>Adding biomass for the elapsed period using {@link BiomassIncome#unloadedPerSecond} (the "abstract" formula that
- * doesn't read entity state — see {@code HIVE_REDESIGN_09_GROWTH.md} § 5).</li>
- * <li>Looping claim attempts while the location can afford the next chunk's cost. Loaded calls use explorer-driven
- * claims; unloaded calls use a slower passive random claim mode.</li>
- * <li>Bumping {@code lastGrowthTick} to {@code currentTick}.</li>
- * </ol>
- * <p>
- * Idempotent — calling twice in the same tick is a no-op (elapsed = 0 → no income, claim loop runs but cost gates
- * everything). The {@link com.alien.common.gameplay.hive.tick.HiveLocationSlowTickTask} samples unloaded locations
- * through this path, while {@link com.alien.common.gameplay.hive.tick.HiveLocationLoadedTickTask} also calls it for
- * loaded locations on its faster cadence.
+ * Deferred simulation: catches a {@link HiveLocation} up to {@code currentTick} by adding biomass for the elapsed time
+ * ({@link BiomassIncome#unloadedPerSecond}), claiming chunks while it can afford them (explorer-driven when loaded,
+ * slower passive claims when unloaded), and setting {@code lastGrowthTick}. Calling twice in one tick does nothing.
+ * Used by {@link com.alien.common.gameplay.hive.tick.HiveLocationSlowTickTask} and
+ * {@link com.alien.common.gameplay.hive.tick.HiveLocationLoadedTickTask}.
  */
 public final class CatchUpEngine {
 
@@ -50,7 +42,7 @@ public final class CatchUpEngine {
             var income = (int) Math.round(perSec * elapsed / 20.0);
 
             if (income > 0) {
-                // Oct 8: unloaded income banks past the founding target (see BiomassIncome.unloadedBiomassCap).
+                // Unloaded income banks past the founding target (see BiomassIncome.unloadedBiomassCap).
                 var cap = passiveClaims
                     ? BiomassIncome.unloadedBiomassCap(location, config)
                     : BiomassIncome.biomassCap(location, config);
@@ -64,8 +56,7 @@ public final class CatchUpEngine {
             location.setLastPassiveClaimTick(currentTick);
         }
 
-        // Skip claim attempts on angry locations per HIVE_REDESIGN_04_BOSS_BAR § 4.
-        // (Boss bar may not exist yet on a newly-minted location — treat that as "not angry".)
+        // Angry locations don't claim. A new location may have no boss bar yet: treat that as not angry.
         var bossBar = location.bossBar();
         if (bossBar != null && bossBar.isAngry()) {
             return;
@@ -96,30 +87,20 @@ public final class CatchUpEngine {
                 && location.claimedChunks().size() < config.maxChunksPerLocation()
                 && lineageTotal < config.maxChunksPerLineage()
         ) {
-            // Founding-priority gate: a queen-founded hive does not spend biomass on expansion until its queen is
-            // reproductive (has created her ovipositor). This stops the hive bankrupting itself claiming chunks before
-            // it can pay the ovipositor cost. Queenless hives (no founder) are unaffected and claim normally.
+            // A queen-founded hive doesn't spend on expansion until its queen is reproductive, so it can pay for her
+            // ovipositor first. Queenless hives claim normally.
             if (location.founderId() != null && !location.reproductiveEstablished()) {
                 return;
             }
 
-            // Starvation priority (design §6, step 4): a frozen half-built piece is the hive's top financial
-            // priority. While the active carve site is starved, expansion claims stand aside so incoming biomass
-            // finishes the build first. Factual flag - set only when a resin payment actually bounced.
+            // While the carve site is starved (a resin payment bounced), claims stand aside so biomass finishes the
+            // build.
             if (location.isConstructionStarved()) {
                 return;
             }
 
-            // \u2b50\u2b50 BUILD-FREE: TERRITORY IS FILLED BY PRESENCE, NOT BOUGHT.
-            //
-            // [stated] "allow any xeno to claim territory with no biomass cost ... if they enter a chunk and its in
-            // that 19x19 area it counts as claimed", narrowed to [stated] "let only hive members of the territory
-            // fill the claims free".
-            //
-            // \u26a0 BOTH the population ratio AND the cost go, and they have to go together: the ratio was tuned
-            // against an economy where claiming competed with caste purchases for the same biomass. With claiming
-            // free, a ratio gate is just an arbitrary delay on a hive filling a box it will fill anyway. The
-            // configured radius is the ONLY bound - the number in the file IS the territory.
+            // Build-free: territory is filled by presence, not bought. Hive members fill claims free, with no cost and
+            // no population-ratio gate; the configured radius is the only bound.
             var buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
             var cost = buildFree ? 0 : BiomassIncome.claimCost(location, config);
 

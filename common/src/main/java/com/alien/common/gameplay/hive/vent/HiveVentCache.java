@@ -10,11 +10,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Tracks vent block positions in a section-bucketed cache so the AI can quickly query "is there a vent in this
- * section?" Lifted unchanged from the legacy {@code com.alien.common.gameplay.hive.vent} package as part of the Phase
- * 12 cutover.
- */
+/** Section-bucketed cache of vent positions, so the AI can quickly ask "is there a vent in this section?" */
 public class HiveVentCache extends Cache<BlockPos, Void> {
 
     private final Map<SectionPos, Set<BlockPos>> ventPositionsBySectionPos;

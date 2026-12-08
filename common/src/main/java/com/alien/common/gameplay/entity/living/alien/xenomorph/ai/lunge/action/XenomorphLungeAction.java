@@ -54,14 +54,13 @@ public class XenomorphLungeAction {
         var hasLunged = blackboard.getOrDefault(KEY_HAS_LUNGED, false);
 
         if (!hasLunged) {
-            // Nov 10 - a launch aimed to LAND on the target under gravity and drag (see LeapTrajectory), not a fifth of
-            // the distance per tick straight at it, which flew far past - 50 blocks up a tower at its worst.
+            // Launch aimed to land on the target under gravity and drag (see LeapTrajectory).
             var vectorDifference = com.alien.common.gameplay.entity.living.alien.xenomorph.ai.lunge.LeapTrajectory
                 .launchVelocity(xenomorph, attackTarget);
 
-            // Nov 9 - a lunge from a wall or ceiling lets go first; otherwise the climb would hold it in place.
+            // A lunge from a wall or ceiling lets go first; otherwise the climb holds it in place.
             com.blib.api.common.pathfinding.v1.movement.SurfaceClimbController.detach(xenomorph);
-            // Nov 10 - /blib debug climbing: a lunge is often what a "launch" or a body "crawling on air" really was.
+            // /blib debug climbing: log the lunge, since it often explains an unexpected launch.
             com.blib.api.common.pathfinding.v1.movement.SurfaceClimbDebug.log(
                 xenomorph,
                 "LUNGE launched (velocity " + String.format("%.2f,%.2f,%.2f", vectorDifference.x, vectorDifference.y, vectorDifference.z)

@@ -23,9 +23,8 @@ public class AcidRenderer extends EntityRenderer<Acid> {
         MultiBufferSource bufferSource,
         int packedLight
     ) {
-        // Nov 26 - advanced blood: with the server's advancedBlood rule on, the acid lies in a spreading puddle of its
-        // strain's colour (avp_alien's blood types in data/avp_alien/blib_blood). The puddle is only drawn here; the
-        // acid's own block damage and fizzing particles carry on exactly as before. Once per acid, faded when it goes.
+        // With the server's advancedBlood rule on, the acid lies in a spreading puddle of its strain's colour. Drawn
+        // only here, once per acid, and faded when it goes; block damage and particles are unchanged.
         if (com.blib.api.client.blood.v1.BLibBloodClient.isEnabled()) {
             com.blib.api.client.blood.v1.BLibBloodClient.poolUnder(entity, bloodType(entity), entity.getBbWidth() * 0.6F + 0.2F);
         }

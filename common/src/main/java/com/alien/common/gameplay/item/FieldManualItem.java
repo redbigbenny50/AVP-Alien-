@@ -10,10 +10,8 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Opens the field manual. Ported from the dropship_transport module's equivalent.
- * <p>
- * The screen is reached through {@link AlienClientHooks} rather than imported, so this class stays safe to load on a
- * dedicated server.
+ * Opens the field manual. The screen is reached through {@link AlienClientHooks} rather than imported, so this class is
+ * safe to load on a dedicated server.
  */
 public class FieldManualItem extends Item {
 

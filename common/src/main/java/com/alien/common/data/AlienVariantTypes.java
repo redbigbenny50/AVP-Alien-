@@ -161,42 +161,27 @@ public class AlienVariantTypes {
         return TYPE_BY_VARIANT.get(alienVariant);
     }
 
-    /**
-     * Usage of this function is discouraged since it can return Option#none. Consider using getFor(AlienVariant) where
-     * possible.
-     */
+    /** Discouraged: can return none. Prefer getFor(AlienVariant). */
     public static Option<AlienVariantType> getFor(Integer alienVariantId) {
         return Option.ofNullable(TYPE_BY_ID.get(alienVariantId));
     }
 
-    /**
-     * Usage of this function is discouraged since it can return Option#none. Consider using getFor(AlienVariant) where
-     * possible.
-     */
+    /** Discouraged: can return none. Prefer getFor(AlienVariant). */
     public static Option<AlienVariantType> getFor(Block block) {
         return Option.ofNullable(getForOrNull(block));
     }
 
-    /**
-     * Usage of this function is discouraged since it can return Option#none. Consider using getFor(AlienVariant) where
-     * possible.
-     */
+    /** Discouraged: can return null. Prefer getFor(AlienVariant). */
     public static @Nullable AlienVariantType getForOrNull(Block block) {
         return getForOrNull(block.defaultBlockState());
     }
 
-    /**
-     * Usage of this function is discouraged since it can return Option#none. Consider using getFor(AlienVariant) where
-     * possible.
-     */
+    /** Discouraged: can return none. Prefer getFor(AlienVariant). */
     public static Option<AlienVariantType> getFor(BlockState blockState) {
         return Option.ofNullable(getForOrNull(blockState));
     }
 
-    /**
-     * Usage of this function is discouraged since it can return null. Consider using getFor(AlienVariant) where
-     * possible.
-     */
+    /** Discouraged: can return null. Prefer getFor(AlienVariant). */
     public static @Nullable AlienVariantType getForOrNull(BlockState blockState) {
         if (blockState.is(AlienBlockTags.ABERRANT_RESIN)) {
             return ABERRANT;
@@ -216,18 +201,9 @@ public class AlienVariantTypes {
     }
 
     /**
-     * ⭐⭐ THE STRAIN A BUILDER SHOULD BUILD IN: the HIVE'S, not its own.
-     * <p>
-     * A hive's structure is the hive's, not a tally of who happened to lay each block. An off-strain member - a
-     * spawned-in normal runner, a captured drone, a survivor of a lineage that has since been nuked and converted - was
-     * stamping ITS OWN resin into someone else's hive, so an irradiated hive came out patched with black normal resin.
-     * Worse, the mismatch is not cosmetic: {@code isStandingOnVariantResin} and the resin tags are strain-specific, so
-     * the wrong block is invisible to the systems that look for the hive's own.
-     * </p>
-     * <p>
-     * ⚠ FALLS BACK TO THE BUILDER'S OWN STRAIN when it is outside any hive, or the location has no lineage. A lone
-     * alien webbing up a cave has no hive to speak for, and its own strain is the only right answer there.
-     * </p>
+     * The strain a builder should build in: the hive's, not its own, so an off-strain member doesn't patch the hive
+     * with the wrong resin (resin tags and {@code isStandingOnVariantResin} are strain-specific). Falls back to the
+     * builder's own strain outside any hive or when the location has no lineage.
      */
     public static AlienVariantType getForBuild(Alien alien, @Nullable HiveLocation location) {
         if (location != null) {
@@ -241,34 +217,22 @@ public class AlienVariantTypes {
         return getFor(alien);
     }
 
-    /**
-     * Usage of this function is discouraged since it can return Option#none. Consider using getFor(AlienVariant) where
-     * possible.
-     */
+    /** Discouraged: can return none. Prefer getFor(AlienVariant). */
     public static Option<AlienVariantType> getFor(Entity entity) {
         return Option.ofNullable(getForOrNull(entity));
     }
 
-    /**
-     * Usage of this function is discouraged since it can return Option#none. Consider using getFor(AlienVariant) where
-     * possible.
-     */
+    /** Discouraged: can return null. Prefer getFor(AlienVariant). */
     public static @Nullable AlienVariantType getForOrNull(Entity entity) {
         return getForOrNull(entity.getType());
     }
 
-    /**
-     * Usage of this function is discouraged since it can return Option#none. Consider using getFor(AlienVariant) where
-     * possible.
-     */
+    /** Discouraged: can return none. Prefer getFor(AlienVariant). */
     public static Option<AlienVariantType> getFor(EntityType<?> entityType) {
         return Option.ofNullable(getForOrNull(entityType));
     }
 
-    /**
-     * Usage of this function is discouraged since it can return Option#none. Consider using getFor(AlienVariant) where
-     * possible.
-     */
+    /** Discouraged: can return null. Prefer getFor(AlienVariant). */
     public static @Nullable AlienVariantType getForOrNull(EntityType<?> entityType) {
         if (entityType.is(AlienEntityTypeTags.ABERRANT_ALIENS)) {
             return ABERRANT;

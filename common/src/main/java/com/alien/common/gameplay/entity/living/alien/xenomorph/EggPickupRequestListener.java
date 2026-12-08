@@ -54,21 +54,16 @@ public class EggPickupRequestListener implements GameEventListener {
         var alienVariantType = AlienVariantTypes.getFor(ovomorph);
         var deferredHolder = alienVariantType.eggPickupRequestEvent();
 
-        // If the deferred holder is null...
+        // Ignore if this isn't the strain's pickup event, it's already acknowledged, the egg doesn't want pickup, or
+        // the egg is another strain's (strains never haul each other's eggs).
         if (
             deferredHolder == null
-                // OR is not the correct event type for this listener...
                 || !holder.is(deferredHolder)
-                // OR ovomorph pickup request is already acknowledged...
                 || ovomorph.pickupRequestAcknowledged
-                // OR the ovomorph doesn't want to be picked up...
                 || !ovomorph.wantsPickup
-                // OR the ovomorph belongs to a different strain than the listening xenomorph - strains are always
-                // hostile to one another and never haul each other's eggs.
                 || !(owner instanceof com.alien.common.gameplay.entity.living.alien.Alien alienOwner)
                 || !java.util.Objects.equals(alienOwner.getVariant(), ovomorph.getVariant())
         ) {
-            // Then don't acknowledge the event, it either can't be or already has been acknowledged.
             return false;
         }
 

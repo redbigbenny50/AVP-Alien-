@@ -9,8 +9,8 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Server -> client: the network ids of a dying hive's last members to outline for this player ([stated] Oct 29: at 10
- * or fewer, highlighted for "everyone in the territory"). Comma-separated; empty clears the outline.
+ * Server to client: network ids of a dying hive's last members (10 or fewer) to outline for everyone in the territory.
+ * Comma-separated; empty clears the outline.
  */
 public record S2CLastMembersPayload(String ids) implements CustomPacketPayload {
 

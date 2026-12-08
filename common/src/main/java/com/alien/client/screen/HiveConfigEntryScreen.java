@@ -9,22 +9,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * ⭐⭐ WHAT THE MOD-LIST "CONFIG" BUTTON OPENS.
- * <p>
- * [stated] "have something for that neoforge like that tells them what command to enter? that way they change the
- * config the same way but no mystery how to do it."
- * </p>
- * <p>
- * ⚠⚠ IT CANNOT SHOW VALUES DIRECTLY, AND THAT IS NOT A LIMITATION WORTH HIDING. The hive config lives on the SERVER.
- * Opened from the main menu there is no server to ask, and opened in a world the values have to be fetched. So this
- * screen does the one honest thing: if you are in a world it asks for the config and hands you the real editor; if you
- * are not, it tells you the command instead of showing you defaults that are not what any server is running.
- * </p>
- * <p>
- * ⚠ Mirroring our fields into NeoForge's {@code ModConfigSpec} would have let the button show values - and would have
- * created a SECOND source of truth for ~150 settings whose failure mode is the mirror and the JSON disagreeing. That is
- * a worse problem than a button that redirects you.
- * </p>
+ * What the mod list's "Config" button opens. The hive config lives on the server, so this screen cannot show values: in
+ * a world it runs the config command and opens the real editor; from the main menu it shows the command to use.
+ * Mirroring the settings into NeoForge's {@code ModConfigSpec} would create a second source of truth, so it does not.
  */
 public class HiveConfigEntryScreen extends Screen {
 
@@ -39,8 +26,7 @@ public class HiveConfigEntryScreen extends Screen {
 
     @Override
     protected void init() {
-        // ⭐ IN A WORLD: skip this screen entirely. Asking the player to type a command they did not need to type
-        // would be the mystery he asked us to remove, not the fix for it.
+        // In a world: skip this screen and open the editor straight away.
         if (this.minecraft != null && this.minecraft.player != null) {
             this.minecraft.player.connection.sendCommand(COMMAND.substring(1));
             return;

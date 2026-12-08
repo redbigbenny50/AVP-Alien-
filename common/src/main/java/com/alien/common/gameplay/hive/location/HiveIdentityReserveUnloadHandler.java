@@ -14,29 +14,14 @@ public final class HiveIdentityReserveUnloadHandler {
     private HiveIdentityReserveUnloadHandler() {}
 
     public static boolean returnUnloaded(com.alien.common.gameplay.entity.living.alien.Alien alien) {
-        // \u2b50\u2b50\u2b50 A QUEEN WALKING TO FOUND HANDS OVER TO THE ABSTRACT SPREAD SYSTEM WHEN NOBODY IS WATCHING.
-        //
-        // [stated] "most players will spawn her wait for like 5 mins then leave", and [stated] "it should spread even
-        // when those chunks cant load its the whole point of that system. growth and movement without player
-        // oversight needed."
-        //
-        // \u26a0\u26a0 SHE WAS A GAP IN THAT SYSTEM. The queen exclusion below is right for a SEATED queen - she
-        // carries
-        // the lineage and rides an ovipositor that would be orphaned - but a queen in the LOCATION phase is neither
-        // seated nor carrying anything: she is walking to ground she has not dug yet. Serializing her froze her in a
-        // field the moment the player left, and AbstractSpreadAttempt never knew she existed, so nothing progressed.
-        //
-        // \u26a0 Handing her to her mother hive's spread attempt is the honest equivalent - the hive founds
-        // abstractly, and the player returns to a new hive, which is what they would have got by standing there.
+        // A queen still walking to found (LOCATION phase) is handed to her mother hive's abstract spread attempt when
+        // she unloads, so the hive still gets founded while no player is around.
         if (tryHandOffTravellingQueen(alien)) {
             return true;
         }
 
-        // Queens and empresses (the QUEENS tag) are unique identity entities, not fungible reserve members: a founder
-        // queen carries the hive's lineage, sits on a riding ovipositor (a non-Alien Mob that would be orphaned if she
-        // were discarded), and must survive chunk unload/reload as a real entity. Virtualizing her into the reserve
-        // pool here discards her before serialization, so she vanishes on relog and the orphaned location then decays.
-        // Never virtualize them — let them serialize normally.
+        // Never virtualize queens and empresses: a founder carries the lineage and may ride an ovipositor that would be
+        // orphaned, so she must survive unload as a real entity.
         if (
             !alien.getType().is(AlienEntityTypeTags.XENOMORPHS)
                 || alien.getType().is(AlienEntityTypeTags.QUEENS)
@@ -47,10 +32,7 @@ public final class HiveIdentityReserveUnloadHandler {
             return false;
         }
 
-        // \u2b50\u2b50 LAST GATE BEFORE WE TAKE IT: is this somebody's caged specimen?
-        //
-        // \u26a0 Placed here, after every cheap check has already passed, because it is the most expensive test in
-        // the chain - a chunk-store lookup per surrounding chunk - and the rarest to matter.
+        // Last gate, since it is the most expensive (a chunk-store lookup per surrounding chunk): a caged specimen?
         if (
             alien.level() instanceof net.minecraft.server.level.ServerLevel containmentLevel
                 && com.alien.common.gameplay.hive.containment.ContainmentDetector.isContained(containmentLevel, alien)
@@ -64,25 +46,16 @@ public final class HiveIdentityReserveUnloadHandler {
             return false;
         }
 
-        // 🚨🚨 A HOST-BORN XENOMORPH CARRIES GENES NOTHING ELSE CAN REPRODUCE, so it must bank as an IDENTITY entry.
-        //
-        // ⚠⚠ [stated] "Hosted xenos that get banked have the queens genes from the egg and the hosts genes added to
-        // them. So they would keep a unique gene set." An abstract entry is a TYPE AND A COUNT - there is nowhere for
-        // genes to live - so banking one as fungible stock silently destroyed that set, and it can never be recovered
-        // because the host is long gone.
-        //
-        // ⭐ EVERYTHING ELSE STAYS FUNGIBLE ON PURPOSE. A reserve-created xenomorph takes the seated royal's genes when
-        // it materialises, exactly as an egg does, so it has nothing unique to lose and does not deserve the storage
-        // cost of a full NBT entry. isHostBorn survives molts - see BroodBankTask - so a host-born praetorian promoted
-        // later still counts.
+        // Host-born xenos (and persistent ones) carry unique genes, so they bank as identity entries; an abstract entry
+        // is only a type and a count. Reserve-made xenos take the royal's genes on spawning, so they stay fungible.
+        // isHostBorn survives molts (see BroodBankTask).
         var carriesUniqueGenes = alien.isPersistenceRequired() || alien.isHostBorn();
 
         var returned = carriesUniqueGenes
             ? returnLocation.localReserves().addReturningIdentityMember(alien)
             : returnLocation.localReserves().addReturningMember(alien.getType(), 1);
-        // A MARKED returner (the crawl-retreat rule, or a disbanded carve worker) refused by a full reserve joins
-        // the brood bank instead - [stated] "if the reserves are full it will join the host born bank as a bonus."
-        // The brood bank is uncapped, so a retreating cripple that made it out is never turned away at the door.
+        // A marked returner (crawl retreat, disbanded carve worker) refused by a full reserve joins the uncapped brood
+        // bank instead.
         if (!returned && alien.isMarkedForReserveReturn()) {
             returned = returnLocation.localReserves().addBrood(alien.getType(), 1);
         }
@@ -90,43 +63,22 @@ public final class HiveIdentityReserveUnloadHandler {
             return false;
         }
 
-        // \u2b50\u2b50\u2b50 MARK THE OWNING LINEAGE DIRTY. THIS IS THE LINE WHOSE ABSENCE DESTROYED WORKERS.
-        //
-        // \u26a0\u26a0 BLib ONLY WRITES FACTION DATA THAT IS MARKED DIRTY (BLibFactionManager.save: "if
-        // (internalData.isDirty()) shardManager.markDirty(factionId)"), and a hive location - reserves included -
-        // lives inside LineageFactionData. HiveLocationLoadedTickTask marks the lineage dirty once per LOADED tick
-        // and its comment explains why per-mutation marking was abandoned... but that safety net only runs while the
-        // location is TICKING. This path runs at CHUNK UNLOAD, after ticking has stopped.
-        //
-        // So the sequence was: bank the worker into the in-memory reserves, DISCARD THE ENTITY (see the mixin - it
-        // discards only when we return true), and then BLib writes nothing because the faction looks clean. Entity
-        // destroyed, deposit never persisted, "banked=0" on reload. Every worker loaded at quit time was lost, which
-        // is the reported "reloging IS killing or deleting workers" and the 9-to-1 population collapse.
-        //
-        // \u2b50 THE CONVOY SIBLING IN THE SAME MIXIN ALREADY DOES THIS - ConvoyMemberTracker.returnToReserves ends
-        // with markDirty(membership). Only the hive path was missing it. That asymmetry is what made this look like
-        // an entity bug rather than a persistence one.
+        // Mark the owning lineage dirty: BLib only saves faction data marked dirty, and this runs at chunk unload,
+        // after the location stops ticking (which normally marks it). Without this the entity is discarded but the
+        // deposit is never saved, so workers vanish on relog. ConvoyMemberTracker.returnToReserves does the same.
         markOwningLineageDirty(returnLocation);
 
         removeHiveOwnership(alien);
 
-        // ⚠⚠ Oct 5 audit - A PARTY MEMBER WAS BANKED TWICE. Party members are not convoy members, so they come through
-        // here when their chunk unloads and are banked above - but their party still listed them, and when the party
-        // resolved it found no loaded entity and banked each one AGAIN. Surface and hunting parties roam away from the
-        // player, so this fired constantly and inflated every hive's reserve. Taking it off the party's list here
-        // makes the bank above the only one.
+        // Untrack from its party, or the party banks it a second time when it resolves and finds no loaded entity.
         com.alien.common.gameplay.hive.party.PartyMemberDeath.untrack(alien);
         alien.clearPartyMembership();
         return true;
     }
 
     /**
-     * Flags the lineage that owns this location so BLib actually serializes the deposit we just made.
-     * <p>
-     * Mirrors {@code ConvoyMemberTracker.markDirty} exactly - resolve the faction, check it really is a
-     * {@code LineageFactionData}, mark it. A location always knows its lineage faction id, so no lookup can fail
-     * silently in a way that loses data without also being visibly broken elsewhere.
-     * </p>
+     * Marks the lineage that owns this location dirty so BLib saves the deposit; mirrors
+     * {@code ConvoyMemberTracker.markDirty}.
      */
     private static void markOwningLineageDirty(HiveLocation location) {
         var faction = Alien.MOD.factions().get(location.lineageFactionId());
@@ -138,22 +90,6 @@ public final class HiveIdentityReserveUnloadHandler {
         }
     }
 
-    /**
-     * Whether this xenomorph belongs to a PLAYER rather than to a hive, and so must never be virtualized.
-     * <p>
-     * Folding an alien into the reserve pool discards the entity - which is correct for a fungible drone wandering
-     * home, and catastrophic for a specimen someone captured. Losing its hive is fine and happens all the time, notably
-     * when a nuke levels the location it belonged to; QUIETLY CEASING TO EXIST inside a player's lab is not.
-     * <p>
-     * A NAME TAG is the clearest statement of ownership a player can make, and vanilla already treats it as "do not
-     * despawn this". Honouring it here means a named xeno keeps existing as a real entity through chunk unloads and
-     * through the death of whatever hive it once answered to.
-     * <p>
-     * Two further tells are planned and not built: proximity to a lot of player-placed blocks, and having stayed in one
-     * small area for a long time - between them they describe the enclosures and zoos players actually make. A frozen
-     * cryotube state will eventually be the unambiguous version of the same idea. Both need state nothing currently
-     * tracks, so the name tag is the honest first pass rather than a guess dressed as a heuristic.
-     */
     /**
      * Converts an unloading, still-travelling queen into an abstract spread attempt by her mother hive.
      *
@@ -167,11 +103,9 @@ public final class HiveIdentityReserveUnloadHandler {
             queen.getLifecyclePhaseManager()
                 .getPhase() != com.alien.common.gameplay.entity.living.alien.xenomorph.queen.QueenLifecyclePhase.LOCATION
         ) {
-            return false; // seated, developing or hibernating - none of those is a journey
+            return false; // seated, developing or hibernating: not travelling
         }
-        // \u26a0 BELT AND BRACES ON THE ORPHANED-OVIPOSITOR WARNING BELOW. A LOCATION-phase queen has not been given a
-        // sack yet, so this should never fire - but discarding a queen who somehow has one would strand a non-Alien
-        // Mob riding her, and that is a bug nobody would trace back to here.
+        // A LOCATION-phase queen shouldn't have a sack yet, but never discard one that does: it would strand the sack.
         if (queen.hasOvipositor()) {
             return false;
         }
@@ -179,9 +113,7 @@ public final class HiveIdentityReserveUnloadHandler {
             return false;
         }
 
-        // ⚠ Her lineage is found the same way every other abstract path finds it - by walking her faction ids and
-        // picking the one that IS a lineage. There is no direct accessor, and inventing one here would be a second
-        // answer to a question the resolver already answers.
+        // Find her lineage by walking her faction ids, as every other abstract path does.
         com.alien.common.gameplay.hive.faction.LineageFactionData lineage = null;
         net.minecraft.resources.ResourceLocation lineageId = null;
         for (var factionId : com.alien.Alien.MOD.factions().getFactionIds(queen.getUUID())) {
@@ -202,7 +134,7 @@ public final class HiveIdentityReserveUnloadHandler {
             return false;
         }
 
-        // Her mother hive is whichever live location of the lineage is nearest - she set out from one of them.
+        // Her mother hive is the nearest live location of the lineage.
         com.alien.common.gameplay.hive.location.HiveLocation source = null;
         var bestDistance = Double.MAX_VALUE;
         for (var candidate : lineage.locationsById().values()) {
@@ -216,7 +148,7 @@ public final class HiveIdentityReserveUnloadHandler {
             }
         }
         if (source == null) {
-            return false; // no hive to spread FROM - let her serialize as before
+            return false; // no hive to spread from; let her serialize as before
         }
 
         com.alien.common.gameplay.hive.growth.AbstractSpreadAttempt.tryRun(
@@ -236,22 +168,13 @@ public final class HiveIdentityReserveUnloadHandler {
         return true;
     }
 
+    /**
+     * Whether this xeno belongs to a player rather than a hive, so it must never be virtualized (which discards the
+     * entity). A name tag or growth suppression marks it as a specimen.
+     */
     private static boolean isSomeonesSpecimen(com.alien.common.gameplay.entity.living.alien.Alien alien) {
-        // \u2b50\u2b50\u2b50 GROWTH SUPPRESSION IS A CLAIM OF OWNERSHIP, EXACTLY LIKE A NAME TAG.
-        //
-        // \u26a0\u26a0 [stated] "he made a zoo and growth supressed them. this is why i was so pushy about detecting
-        // if a xeno is in containment before pulling back to reserves." A suppressed xeno is one a PLAYER
-        // deliberately froze and put somewhere on purpose - a specimen in a containment cell, not a hive member out
-        // on business. Absorbing it deletes the entity and hands its type to a hive as a number, and the player has
-        // no way to know where their exhibit went.
-        //
-        // \u26a0 THE STRAY-ADOPTION FALLBACK MADE THIS SHARPER, AND I ADDED IT: a lineage-less xeno unloading within
-        // 256 blocks of a same-strain hive is now taken into that hive's reserves. Before, a zoo xeno with no hive
-        // simply serialized with its chunk and came back. A zoo built near a hive would have quietly drained.
-        //
-        // \u2b50 isPoisoned is the right marker because NOTHING ELSE SETS IT. It is permanent until cured with
-        // metamorphosis, it can only be applied deliberately, and every other system already reads it as "this one
-        // does not change" - GrowthManager.canNeverGrow and the isolated-royal ascension both gate on it.
+        // Growth suppression (isPoisoned) is applied only deliberately, e.g. to zoo specimens, and the stray-adoption
+        // fallback would otherwise drain a zoo built near a same-strain hive.
         return alien.hasCustomName() || alien.isPoisoned();
     }
 

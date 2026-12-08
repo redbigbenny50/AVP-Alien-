@@ -14,12 +14,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Shared server-authoritative adapter for the adult Xenomorph rig.
- * <p>
- * The authored geometry remains the source of truth. Profiles are loaded once at startup and a living entity's volumes
- * are then cached for its current server tick, so shotgun pellets and simultaneous players do not rebuild an animated
- * model repeatedly.
- * </p>
+ * Server-side limb hitboxes for the adult xenomorph rig, built from the authored geometry. Profiles load once; each
+ * entity's volumes are cached per tick so pellets and multiple players don't rebuild the animated model.
  */
 public final class StandardXenomorphLimbHitboxes {
 
@@ -28,8 +24,8 @@ public final class StandardXenomorphLimbHitboxes {
     private static final Map<Xenomorph, CachedVolumes> SERVER_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
-     * Oct 31 - the client's own cache. Entity equality is by network id, and in singleplayer a mob's client copy has
-     * the same id as the server one, so one shared map let each side read volumes the other side had worked out.
+     * Separate client cache: in singleplayer the client and server copies share a network id (and so equality), and a
+     * shared map would let each side read the other's volumes.
      */
     private static final Map<Xenomorph, CachedVolumes> CLIENT_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -59,25 +55,16 @@ public final class StandardXenomorphLimbHitboxes {
     }
 
     /**
-     * ⚠⚠ THIS IS WHERE THE SERVER DECIDES WHAT POSE THE LIMBS ARE IN, and it MUST agree with the clip the client
-     * dispatched. Every candidate list here is tried in order and the first name the model actually contains wins;
-     * {@code firstAnimation} returns {@code ""} when NOTHING matches, and an empty name silently falls back to the BIND
-     * POSE - no crash, no log, just limb hitboxes frozen in a T-pose for the whole swing.
-     * <p>
-     * ⚠ THAT IS EXACTLY WHAT HAD HAPPENED. The renaming passes moved warrior, runner, prowler and spitter onto the
-     * dotted convention ({@code attack.claw.left} and friends) but this shared adapter still only knew the run-together
-     * names, so none of the four had working attack hitboxes. The dotted names below are the fix. The legacy names are
-     * KEPT because the castes that have not been converted yet still use them.
-     * </p>
+     * Picks the clip the server poses limbs from; it must match the clip the client plays. Candidates are tried in
+     * order and the first the model has wins. If none match, {@code firstAnimation} returns {@code ""} and the limbs
+     * silently stay in the bind pose. Dotted names are the converted castes; legacy names are for unconverted ones.
      */
     private static AnimationTime animationFor(Xenomorph xenomorph, AnimatedGeoHitboxProfile profile, double partialTick) {
         var quad = isQuadPosture(xenomorph);
 
         if (!xenomorph.attackType.get().isNone()) {
             var attackName = xenomorph.attackType.get().id();
-            // Nov 13 - an attack the caste's ANIMATOR draws with a crawl clip when prone (razor claw, chrysalis,
-            // crusher, ravager: Xenomorph.isAttackDrawnProne) is replayed here with that same crawl clip. It was
-            // replayed standing - the limb volumes swung an upright claw or tail while the body on screen lay prone.
+            // Attacks the animator draws with a crawl clip when prone (Xenomorph.isAttackDrawnProne) replay that clip.
             var drawnProne = xenomorph.isProne()
                 && !attackName.contains("crawl")
                 && !attackName.contains("spit")
@@ -95,15 +82,11 @@ public final class StandardXenomorphLimbHitboxes {
                         "tailattackquad.tail"
                     )
                     : attackName.contains("crawl")
-                        // ⚠ BEFORE the bite and claw branches: a crawl bite id contains "bite" and a crawl claw id
-                        // contains "claw", so either would be swallowed by those branches and replay the STANDING clip
-                        // while the body is on the ground.
+                        // Before bite/claw: crawl bite/claw ids contain "bite"/"claw" and would get the standing clip.
                         ? profile.firstAnimation(crawlAttackCandidates(xenomorph, attackName))
                         : attackName.contains("backhand")
-                            // ⚠ MIRRORED like the claw, so the side comes from the same seeded helper. Listed BEFORE
-                            // the
-                            // bite/claw branches because "backhand" contains none of their words and would otherwise
-                            // fall through to the claw candidates and play the wrong arm clip entirely.
+                            // Mirrored like the claw. Checked before bite/claw, else it falls through to the claw
+                            // clips.
                             ? profile.firstAnimation(backhandCandidates(xenomorph))
                             : attackName.contains("bite")
                                 ? profile.firstAnimation(
@@ -117,10 +100,7 @@ public final class StandardXenomorphLimbHitboxes {
                                     "biteattack.head"
                                 )
                                 : profile.firstAnimation(clawCandidates(xenomorph, quad));
-            // Nov 13 - a spit from a wall or ceiling has its own clip (crawl.attack.spit: the crawl body, the spit's
-            // head). Without this it fell to the last branch above and the limb volumes swung a STANDING claw while the
-            // body lay against the wall. Only when prone, and only where the model has that clip; a spit on the ground
-            // is replayed exactly as it was.
+            // A prone spit (wall or ceiling) uses crawl.attack.spit where the model has it; a ground spit is unchanged.
             if (attackName.contains("spit") && xenomorph.isProne()) {
                 var surfaceSpit = profile.firstAnimation("crawl.attack.spit");
 
@@ -136,19 +116,8 @@ public final class StandardXenomorphLimbHitboxes {
 
         var animation = xenomorph.isUnderWater()
             ? profile.firstAnimation("swim")
-            // ⭐⭐ THE CRAWL POSE MUST MATCH WHAT THE ANIMATOR IS ACTUALLY PLAYING.
-            //
-            // ⚠⚠ THIS ALWAYS PICKED THE MOVING GAIT. The animator plays `crawl` only while a crawling xenomorph
-            // is MOVING and `crawl.idle` when it is stationary - but the hitboxes replayed `crawl` either way. A
-            // motionless crawling alien therefore had its limb volumes posed from a walk cycle while the model
-            // showed the idle: the crest was plainly visible, the shot passed through empty space beside the
-            // volume, and the head-only caliber immunity never triggered. [stated] "the small bullet immunity to
-            // the crests works when its standing but when crawling it loses this", and "the crest is visible so
-            // its not being tucked inside the torso" - it was not tucked, it was in the wrong pose.
-            //
-            // ⚠ THE STANDING BRANCH BELOW ALREADY DID THIS CORRECTLY (walk vs run vs idle by movement), which is
-            // exactly why the bug only showed while crawling.
-            // Nov 9 - a climber is drawn in the crawl pose too, so its volumes follow the same clips.
+            // Prone (crawling or climbing): match the animator, crawl while moving and crawl.idle when still, or the
+            // limbs are posed from the wrong clip and head shots miss the crest.
             : xenomorph.isProne()
                 ? xenomorph.isProneMoving()
                     ? profile.firstAnimation("crawl", "crawlidle", "crawl.idle")
@@ -160,11 +129,9 @@ public final class StandardXenomorphLimbHitboxes {
     }
 
     /**
-     * ⚠ THE CLAW IS MIRRORED, so the side has to be resolved the same way the dispatcher resolved it - through
-     * {@link MirroredAttackSide}, whose alternation is seeded from the synced attack start time precisely so that it
-     * cannot flip mid-swing and land the hitboxes on the opposite arm from the one the player can see moving.
+     * Crawl attacks: the bite is unmirrored; the claw side comes from {@link MirroredAttackSide}, seeded from the
+     * synced attack start so it matches the arm the client animates.
      */
-    /** Crawl attacks: the bite is unmirrored, the claw mirrors like every other arm swing. */
     private static String[] crawlAttackCandidates(Xenomorph xenomorph, String attackName) {
         if (attackName.contains("bite")) {
             return new String[] { "crawl.attack.bite", "attack.crawlbite", "crawlbite" };
@@ -203,32 +170,15 @@ public final class StandardXenomorphLimbHitboxes {
         };
     }
 
-    /**
-     * Only the spitter has two standing postures. Everything else is permanently upright as far as this adapter is
-     * concerned, and asking for a quad clip it does not have would just fall through to the biped candidate anyway.
-     */
+    /** Only the spitter has two standing postures; other castes are always upright here. */
     private static boolean isQuadPosture(Xenomorph xenomorph) {
         return xenomorph instanceof Spitter spitter && spitter.isQuadPosture.get();
     }
 
     /**
-     * ⭐⭐ HOW HARD A CASTE'S LIMBS ARE TO SHOOT OFF, as a multiplier on the limb DAMAGE THRESHOLD - the pool a limb
-     * absorbs before it detaches.
-     * <p>
-     * [stated] "the crusher is supposed to be heavily armored so its limbs should have 4x the resistance to being shot
-     * off", then "harbinger, empress, and queen have resistance to their limbs like the crusher. queens have 4x
-     * resistance and harbinger/empress is 5x resistance."
-     * </p>
-     * <p>
-     * ⚠ THIS IS THE *THRESHOLD*, NOT THE CALIBER RULE. The two are separate on purpose and do different jobs: this
-     * decides how much punishment a limb takes before coming off, {@code BulletResistance} decides how much of a given
-     * round lands at all. A flat multiplier here cannot tell a pistol from a sniper, which is exactly why the caliber
-     * half had to live somewhere else.
-     * </p>
-     * <p>
-     * ⚠ KEYED ON THE PREFIX, so it is the ART PROFILE that is plated, not the entity class - which means every strain
-     * of a caste inherits it automatically and no registration is needed.
-     * </p>
+     * Per-caste multiplier on the limb damage threshold (how much a limb absorbs before it comes off): crusher and
+     * queen 4x, harbinger and empress 5x. Separate from the caliber rule in {@code BulletResistance}. Keyed on the
+     * model prefix, so every strain of a caste gets it.
      */
     private static float limbThresholdMultiplierFor(String prefix) {
         return switch (prefix) {
@@ -242,10 +192,7 @@ public final class StandardXenomorphLimbHitboxes {
         var roots = new HashMap<String, AnimatedGeoHitboxProfile.LimbRule>();
         var limbScale = limbThresholdMultiplierFor(prefix);
 
-        // ⚠ EVERY CASTE KEEPS THE ORDINARY 2.0 HEADSHOT MULTIPLIER, plated ones included. All the head and arm
-        // armour lives in the CALIBER rule in BulletResistance, because a flat multiplier here would tax every
-        // caliber alike - a pistol and a sniper would be reduced identically, which is not what any of these
-        // castes were specified to do.
+        // Every caste keeps the normal 2.0 headshot multiplier; plating lives in BulletResistance's caliber rule.
         roots.put("gHead", rule(prefix + "_head", 2.0F, 0.0F, 0.08D));
         if (AdultXenomorphHitboxCatalog.isHeadOnlyModel(prefix)) {
             return AnimatedGeoHitboxProfile.load(prefix, roots);
@@ -256,8 +203,7 @@ public final class StandardXenomorphLimbHitboxes {
         roots.put("gRightLeg", rule(prefix + "_right_leg", 1.0F, 30.0F * limbScale, 0.12D));
         roots.put("gTail1", rule(prefix + "_tail", 1.0F, 35.0F * limbScale, 0.18D));
 
-        // These are non-detachable extensions of the normal body hitbox. Their roots are deliberately direct-only:
-        // recursing into the head and arms would make the same authored cubes belong to both torso and limb regions.
+        // Non-detachable extensions of the body hitbox. Direct-only, so head and arm cubes aren't counted twice.
         if (prefix.equals("queen") || prefix.equals("empress") || prefix.equals("harbinger")) {
             roots.put("gUpperBody", directRule(prefix + "_torso", 1.0F, 0.08D));
         }

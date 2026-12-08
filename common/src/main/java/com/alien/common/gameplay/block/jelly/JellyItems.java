@@ -8,8 +8,8 @@ import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Maps a {@link JellyType} to its raw-jelly item and full jelly block, and back. Centralizes the item/block ↔ type
- * relationships the jelly vat uses when a player fills, empties, or breaks it, so those rules live in one place.
+ * Maps a {@link JellyType} to its raw-jelly item and full jelly block, and back, for the jelly vat's fill, empty and
+ * break rules.
  */
 public final class JellyItems {
 

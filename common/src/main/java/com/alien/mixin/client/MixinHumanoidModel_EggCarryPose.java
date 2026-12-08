@@ -10,15 +10,13 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * [stated] Oct 21 - a player carrying an egg holds it like Carry On holds a block: both arms forward and a little
- * inward, cradling it at the chest. Third person (and every other player you see); applied after the model's own pose
- * so walking, swimming and crouching keep their legs and body, only the arms change. PlayerModel copies its sleeves
- * from the arms after this runs, so the sleeves follow.
+ * A player carrying an egg cradles it at the chest with both arms forward, like Carry On holds a block. Applied after
+ * the model's own pose so legs and body still animate; PlayerModel copies the sleeves from the arms afterwards.
  */
 @Mixin(HumanoidModel.class)
 public abstract class MixinHumanoidModel_EggCarryPose<T extends LivingEntity> {
 
-    /** Arms raised forward (about 70 degrees) and turned slightly in, round the egg. */
+    /** Arms raised forward (about 70 degrees, in radians) and turned slightly in, round the egg. */
     private static final float ARMS_UP = -1.22F;
 
     private static final float ARMS_IN = 0.28F;
@@ -37,7 +35,7 @@ public abstract class MixinHumanoidModel_EggCarryPose<T extends LivingEntity> {
             return;
         }
 
-        // The arms are public fields of the model itself - no @Shadow needed.
+        // The arms are public model fields; no @Shadow needed.
         var model = (HumanoidModel<?>) (Object) this;
         var rightArm = model.rightArm;
         var leftArm = model.leftArm;

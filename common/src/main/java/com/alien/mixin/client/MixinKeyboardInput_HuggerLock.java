@@ -10,14 +10,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A host with a facehugger on its face cannot walk and cannot jump - it can only fight.
- * <p>
- * The server side of that lock is a slowness effect at an absurd amplifier (see {@code ParasiteAttachmentManager}), but
- * slowness does not stop a jump: the player would hop in place while mashing SPACE, which is both silly and confusing.
- * Consuming the keybind click does not help either - {@code KeyboardInput#tick} reads {@code keyJump.isDown()}, not
- * {@code consumeClick()}. So the movement input itself is zeroed here, right after vanilla has filled it in.
- * <p>
- * Look is deliberately left alone: you can still turn your head while a hugger smothers you.
+ * A host with a facehugger on its face cannot walk or jump, only fight and look around. The server applies a huge
+ * slowness (see {@code ParasiteAttachmentManager}), but slowness doesn't stop jumping, and {@code KeyboardInput#tick}
+ * reads {@code keyJump.isDown()} rather than consuming clicks. So the movement input itself is zeroed here, right after
+ * vanilla fills it in.
  */
 @Mixin(KeyboardInput.class)
 public abstract class MixinKeyboardInput_HuggerLock {

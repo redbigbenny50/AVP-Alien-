@@ -13,20 +13,11 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * [stated] Oct 20 - the burnt-resin repair cooldown, to give a player who burns or freezes a hive a chance to clean up
- * and weaken it before it heals:
- * <ul>
- * <li>Whenever resin inside a hive's claim converts (burns to basalt, freezes to netherrack - any shape, any source),
- * that hive's ONE hive-wide timer is set to two Minecraft days. More burning resets it to the full two days again.</li>
- * <li>While it runs, nothing of the hive's may put resin back over a spot that still holds a burnt piece
- * ({@link BurntResin#BURNT_RESIN}): repair, upkeep, room stamps, carving, node spread - all of it. A spot that is no
- * longer a burnt piece (a player broke it, it became air or anything else) is the hive's to rebuild at once.</li>
- * <li>It counts down only while the hive is at peace: it is PAUSED while any of its xenos inside the claim has a live
- * target that is also inside the claim. Xenos fighting outside the claim do not pause it.</li>
- * </ul>
- * One integer per hive, saved with it; checked once a second. The hold is enforced in one place - every resin placement
- * over a burnt piece goes through {@code Level.setBlock} (MixinLevel_BurntResinHold) - so no rebuild path can slip past
- * it.
+ * Burnt-resin repair cooldown: gives a player who burns or freezes a hive time to clean up before it heals. Whenever
+ * resin in a claim converts, that hive's single timer is set to two MC days (reset on every new burn). While it runs,
+ * nothing of the hive's may put resin back over a burnt piece ({@link BurntResin#BURNT_RESIN}); spots no longer burnt
+ * can be rebuilt at once. It pauses while any of its xenos in the claim targets something also in the claim. Enforced
+ * in one place, {@code Level.setBlock} (MixinLevel_BurntResinHold), so no rebuild path slips past.
  */
 public final class HiveBurnCooldown {
 
@@ -52,8 +43,8 @@ public final class HiveBurnCooldown {
     }
 
     /**
-     * Whether placing {@code next} over {@code current} at this spot is a hive rebuilding over its burnt resin while
-     * its cooldown runs - which must not happen. Only RESIN going onto a BURNT piece is ever held.
+     * Whether placing {@code next} over {@code current} here is the hive rebuilding over burnt resin during its
+     * cooldown. Only resin going onto a burnt piece is held.
      */
     public static boolean holds(Level level, BlockPos pos, BlockState current, BlockState next) {
         if (!next.is(AlienBlockTags.RESIN) || !current.is(BurntResin.BURNT_RESIN)) {

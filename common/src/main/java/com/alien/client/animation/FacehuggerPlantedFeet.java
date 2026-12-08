@@ -6,18 +6,12 @@ import com.blib.api.client.animation.v1.pose.AzPoseModifierRegistry;
 import com.blib.api.client.animation.v1.pose.locomotion.AzPlantedFeet;
 
 /**
- * Nov 10 - the facehugger test of BLib's planted feet ({@link AzPlantedFeet}). [stated] "lets do a test with the face
- * hugger first before the other xenos." Off by default, like the spring tails: {@code /avp plantedfeet on|off} switches
- * it for the player who runs it, so the same scene can be watched both ways. Not saved.
+ * The facehugger's planted feet ({@link AzPlantedFeet}). Off by default; {@code /avp plantedfeet on|off} switches it
+ * for the player who runs it and is not saved.
  * <p>
- * <b>The legs.</b> Eight, three bones each (hip, middle, foot), named alike on both models. The foot is the tip of the
- * claw on the {@code ...Bottom} bone, about four pixels out along it. Two alternating sets of four, as a spider walks:
- * left front, right middle-1, left middle-2, right back; and the mirror of that.
- * </p>
- * <p>
- * <b>When.</b> Walking or holding a wall or ceiling. The clip's legs come back - faded over a few ticks - for the leap,
- * the hug, the sack and death, in the air, in water and while riding.
- * </p>
+ * Eight legs of three bones each, the foot being the claw tip about four pixels along the {@code ...Bottom} bone,
+ * stepping in two alternating sets of four as a spider walks. Used while walking or clinging to a wall or ceiling; the
+ * clip's legs fade back in for the leap, hug, sack, death, air, water and riding.
  */
 public final class FacehuggerPlantedFeet {
 

@@ -8,13 +8,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * Per-tick (piggybacking {@code HiveLocationLoadedTickTask}'s 20-tick cadence) resolution for
- * {@link HiveParty.BiomassHunting} parties. No day/night cycle like {@link SurfacePartyLifecycleTask} — this party runs
- * for a fixed {@code config.biomassHuntingPartyDurationTicks()} active duration (tracked from
- * {@link HiveParty#dispatchedTick()}), then resolves: surviving members are instantly teleported to the nearest known
- * hive vent (the "vents act as fast travel points back to hive" design point) before refunding to reserves and being
- * discarded. Party-specific targeting eligibility (the biomass-hunting THREAT_2 bypass in
- * {@code AlienPredicates#isActiveBiomassHuntingPartyMember}) is cleared alongside membership.
+ * Resolves {@link HiveParty.BiomassHunting} parties on {@code HiveLocationLoadedTickTask}'s 20-tick cadence. After a
+ * fixed {@code config.biomassHuntingPartyDurationTicks()} from {@link HiveParty#dispatchedTick()}, survivors are
+ * teleported to the nearest party vent, refunded to reserves and discarded, and their party targeting eligibility
+ * ({@code AlienPredicates#isActiveBiomassHuntingPartyMember}) is cleared.
  */
 public final class BiomassHuntingPartyLifecycleTask {
 
@@ -54,17 +51,15 @@ public final class BiomassHuntingPartyLifecycleTask {
         HiveParty.BiomassHunting party,
         HiveConfig config
     ) {
-        // Oct 5 audit: one shared return - see PartyReturn for the three bugs the four copies carried.
+        // One shared return path; see PartyReturn.
         PartyReturn.returnHome(serverLevel, location, party, nearestVent(serverLevel, location, config));
 
         Alien.LOGGER.info("Hive: biomass hunting party resolved (duration elapsed) for location {}", location.id());
     }
 
     private static BlockPos nearestVent(ServerLevel serverLevel, HiveLocation location, HiveConfig config) {
-        // Prefer a near-surface vent (matches the design's "vents" as the fast-travel network); fall back to any
-        // known vent if the hive somehow has none near the surface anymore.
-        // Home is any door onto the world - surface or frontier. No fallback to interior ducts: survivors cannot
-        // walk home to a vent buried in the rock.
+        // Home is any door onto the world (surface or frontier vent). No fallback to interior ducts: survivors can't
+        // walk home to a vent buried in rock.
         var surfaceVents = PartyVentUtil.findPartyVents(serverLevel, location);
         if (!surfaceVents.isEmpty()) {
             return closestTo(surfaceVents, location.centerPos());

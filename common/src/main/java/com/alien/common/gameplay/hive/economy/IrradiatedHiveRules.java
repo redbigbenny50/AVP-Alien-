@@ -5,19 +5,14 @@ import com.alien.common.model.alien.variant.AlienVariant;
 import com.alien.common.registry.tag.AlienEntityTypeTags;
 
 /**
- * The one place that answers "is this hive irradiated, and what does that forbid".
- * <h2>Why a single predicate</h2> Job 2 is mostly a list of subsystems the conversion SWITCHES OFF - production, the
- * vat sync, the egg pipeline, the base tier, expansion. Scattering {@code variant == IRRADIATED} checks through all of
- * them would mean many places to be wrong and many to remember. Everything consults this instead.
- * <h2>The economy in one paragraph</h2> A converted hive is a white dwarf. Its jelly is whatever the two old pools
- * merged into and it will NEVER be topped up; its biomass still comes in from kills. It cannot make anyone new - the
- * four entry castes all come from chestbursters and this strain has none, not even simulated - so every purchase is a
- * PROMOTION of somebody who already exists, at a flat 1 biomass + 1 jelly. Headcount is fixed at conversion and only
- * ever falls.
+ * The one place that answers "is this hive irradiated, and what does that forbid", so the subsystems a conversion
+ * switches off don't each check the variant. A converted hive's jelly is never topped up; biomass still comes from
+ * kills. It cannot make new members (its entry castes need chestbursters), so every purchase is a promotion at a flat
+ * cost and headcount only falls.
  */
 public final class IrradiatedHiveRules {
 
-    /** [stated] "to evolve members in the reserves the cost is 1 biomass + 1 jelly." Flat, regardless of caste. */
+    /** Promoting a reserve member costs 1 biomass + 1 jelly, whatever the caste. */
     public static final int PROMOTION_BIOMASS_COST = 1;
 
     public static final int PROMOTION_JELLY_COST = 1;
@@ -39,13 +34,8 @@ public final class IrradiatedHiveRules {
     }
 
     /**
-     * How many harbingers a hive may hold: ONE PER RAID CHAMBER.
-     * <p>
-     * [stated] "the harbinger should still be tied to how many raid chambers the hive has, so that would only be 1 or
-     * 2." A base hive has one raid chamber; an empress-influenced blueprint appends a second. The cap used to be a
-     * hardcoded 1, which meant the empress addition bought nothing.
-     * <p>
-     * Not irradiated-specific - this is how every hive should have worked.
+     * How many harbingers a hive may hold: one per raid chamber (a base hive has one; an empress-influenced blueprint
+     * adds a second). Applies to every hive, not just irradiated ones.
      */
     public static int harbingerCap(HiveLocation location) {
         var chambers = 0;
@@ -60,14 +50,9 @@ public final class IrradiatedHiveRules {
     }
 
     /**
-     * Whether a converted hive is allowed to make this purchase at all.
-     * <p>
-     * ONLY PROMOTIONS. A purchase that consumes an OVOMORPH is a birth, and a purchase that consumes NOTHING is a birth
-     * from thin air - both are how the four entry castes (drone, runner, spitter, predalien) come into being, and all
-     * four route through a chestburster this strain does not have. What is left is exactly the set of purchases that
-     * eat an existing member and hand back a better one.
-     * <p>
-     * This is what stops a finite jelly pool being poured into an unbounded population.
+     * Whether a converted hive may make this purchase: promotions only. Purchases that consume an ovomorph or nothing
+     * are births, which this strain cannot have, and allowing them would pour a finite jelly pool into an unbounded
+     * population.
      */
     public static boolean allowsPurchase(HiveUnitPurchase purchase) {
         if (purchase.inputEntities().isEmpty()) {

@@ -187,7 +187,7 @@ public final class ConvoyMemberTracker {
     }
 
     /**
-     * How long a hunting raider may go without moving, hurting anything or being hurt before it is written off. 90s.
+     * How long a hunting raider may go without moving, hurting anything or being hurt before it is written off. 90 s.
      */
     private static final long STALLED_TICKS = 1800L;
 
@@ -196,9 +196,7 @@ public final class ConvoyMemberTracker {
 
     private static final int STALL_CHECK_INTERVAL_TICKS = 40;
 
-    /**
-     * Transient - a restart forgets the watch, so the next stall is measured from scratch rather than punished early.
-     */
+    /** Transient: a restart forgets the watch, so the next stall is measured from scratch. */
     private static final java.util.Map<java.util.UUID, StallWatch> STALL_WATCH = new java.util.HashMap<>();
 
     private record StallWatch(
@@ -210,13 +208,9 @@ public final class ConvoyMemberTracker {
     ) {}
 
     /**
-     * ⭐ THE STUCK-ATTACKER GATE (fix 2 of [[raid-stall]]). {@code ConvoyArrival.arriveRaid} will not throw the next
-     * wave until {@code materializedMembers()} is EMPTY, so one raider wedged in terrain - alive, in range, hunting
-     * nobody - paused the whole campaign until RAID_SPENT or TARGET_ABSENT eventually retired it. Mirrors
-     * {@code StrandedMemberRecovery} (same 90s, same "did anything change" test) but keyed on stalled-while-HUNTING: a
-     * raider that has neither moved, dealt damage nor taken damage for 90 seconds is banked back into the convoy
-     * composition and removed, and the next wave fires. A raider that is fighting, chasing or being shot at never
-     * qualifies, because every one of those changes a value we watch.
+     * Banks raiders stuck while hunting. {@code ConvoyArrival.arriveRaid} waits for {@code materializedMembers()} to be
+     * empty, so one wedged raider paused the whole raid. A raider that has not moved, dealt or taken damage for 90
+     * seconds is banked back into the convoy and removed, like {@code StrandedMemberRecovery}.
      *
      * @return how many raiders were banked
      */
@@ -235,7 +229,7 @@ public final class ConvoyMemberTracker {
             var id = entry.getKey();
             if (!(level.getEntity(id) instanceof net.minecraft.world.entity.LivingEntity living) || !living.isAlive()) {
                 STALL_WATCH.remove(id);
-                continue; // missing/dead members are the missing-member sweep's business, not ours
+                continue; // missing/dead members are the missing-member sweep's business
             }
 
             var watch = STALL_WATCH.get(id);
@@ -264,7 +258,7 @@ public final class ConvoyMemberTracker {
                 continue;
             }
 
-            // Nov 8 - frozen, netted or captured: released from the raid and left in the world, never banked.
+            // Frozen, netted or captured: released from the raid and left in the world, never banked.
             if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(living)) {
                 if (living instanceof com.alien.common.gameplay.entity.living.alien.Alien kept) {
                     kept.clearConvoyMembership();
@@ -313,7 +307,7 @@ public final class ConvoyMemberTracker {
             if (entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien) {
                 alien.clearConvoyMembership();
             }
-            // Nov 8 - frozen, netted or captured: released from the convoy and left in the world, never banked.
+            // Frozen, netted or captured: released from the convoy and left in the world, never banked.
             if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(entity)) {
                 convoy.untrackMaterializedMember(entry.getKey());
                 continue;
@@ -351,7 +345,7 @@ public final class ConvoyMemberTracker {
                 if (entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien) {
                     alien.clearConvoyMembership();
                 }
-                // Nov 8 - frozen, netted or captured: released from the convoy and left in the world, never banked.
+                // Frozen, netted or captured: released from the convoy and left in the world, never banked.
                 if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(entity)) {
                     convoy.untrackMaterializedMember(entry.getKey());
                     continue;

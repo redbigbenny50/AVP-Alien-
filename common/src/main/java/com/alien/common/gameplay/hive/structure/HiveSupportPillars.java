@@ -11,63 +11,30 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Fortress-style support pillars under hive pieces, in EVERY dimension.
- * <p>
- * The nether's height range makes hives BUILD IN OPEN AIR routinely - a piece stamped on a shelf edge or over the lava
- * ocean simply floats; vanilla's answer is the nether fortress's masonry piers, and this is that in the hive's material
- * ([stated] "the structures can float because of the nethers heights. i want to add pillars that are 4x4 in dimension
- * of the strains ribbed resin block similar to how nether fortresses do this").
- * <p>
- * [stated] Aug 3, EXTENDED TO THE OVERWORLD AND EVERYWHERE ELSE: "i want to add the pillars we added to hives in the
- * nether to the overworld as well some cave building also creates hanging hive pieces." An overworld hive digs
- * underground, so a piece whose footprint clips a cavern hangs over the drop exactly like a nether shelf piece. The
- * ceiled-dimension gate is gone; the SEATING RULE does the gating instead - a buried piece finds solid rock in its very
- * first layer, places nothing, and costs one 10x10 read. Only genuinely open ground grows a pier, wherever it is.
- * <p>
- * END-STYLE DIMENSIONS ARE EXEMPT ([stated] "lets exclude them from the end if possible though with building disabled
- * in the end that might not be needed"): the exemption is phrased as {@link EndStyleHiveRules#forbidsConstruction}, the
- * same switch that already forbids carving and chambers there, so it also covers any modded dimension opted into the
- * end-style tag. He is right that it should be unreachable today - nothing places a piece in the End - but a pier over
- * island void is precisely the wrong thing to grow if some future path ever does.
- * <p>
- * SPACING ([stated] "i dont want a pillar in every chunk though... i would only want one under a hallway if there are
- * no other pillars close. i dont want a 19x19 of pillars"): CHAMBER pieces keep his stated per-chunk counts - the 3x3
- * core stands on 9, a 2x2 chamber on 4, an egg or jelly room on 1 - because a room's mass genuinely needs its footprint
- * carried. HALLWAYS are the sparse case: a hallway chunk is pillared only when NO pillar already stands within
- * {@value #HALLWAY_CLEARANCE_CHUNKS} chunk of it, so a corridor run picks up a pier roughly every other chunk
- * (~32-block pitch, very fortress) and corridors hugging an already-pillared chamber add nothing for the first stretch.
- * Placed pillars are recorded on the location (persisted), so spacing survives reloads and upkeep re-stamps never
- * densify what was deliberately left open. ONLY CHUNKS THAT ACTUALLY GREW A PIER are recorded - a buried chunk that
- * needed none is left unmarked, or the registry would fill with phantom piers (nearly every overworld chunk) and the
- * hallway spacing rule would let a genuinely floating corridor borrow support from solid rock next door.
- * <p>
- * Each pillar meets the structure through a stepped ARCH capital - 10x10 against the underside, then 8x8, 6x6, 5x5 -
- * before the 4x4 shaft runs to ground, all in the strain's ribbed resin and centered in the chunk. Air, fluids and
- * replaceables fill per cell until an entire layer needed nothing - so a buried piece grows no pillar, uneven shelf
- * terrain seats each edge at its own depth, and a lava-ocean piece is propped clear to the sea floor.
+ * Fortress-style support pillars under hive pieces, in every dimension that builds (not End-style, per
+ * {@link EndStyleHiveRules#forbidsConstruction}). A pier only grows where a piece overhangs open ground; a buried piece
+ * finds rock in its first layer and places nothing. Chambers get a pier per chunk; a hallway chunk only when no pier
+ * stands within {@value #HALLWAY_CLEARANCE_CHUNKS} chunk. Chunks that actually grew a pier are recorded on the location
+ * so spacing survives reloads. Each pier is a stepped capital (10, 8, 6, 5) over a 4x4 shaft in the strain's ribbed
+ * resin.
  */
 public final class HiveSupportPillars {
 
     /**
-     * Cross-section per layer, top-down from the structure's underside ([stated] "have it be more of an arch under
-     * it... a step down fill in before it connects to the shaft... from the shaft which is 4x4 do a 5x5 layer a 6x6
-     * layer a 8x8 layer then a 10x10 layer then it connects to the bottom of the structure"): a stepped capital - 10x10
-     * against the piece, then 8x8, 6x6, 5x5 - flaring into the 4x4 shaft that runs to ground. Layers past the array use
-     * the shaft size.
+     * Cross-section per layer, top-down from the structure's underside: the stepped capital before the 4x4 shaft.
+     * Layers past the array use the shaft size.
      */
     private static final int[] LAYER_SIZES_TOP_DOWN = { 10, 8, 6, 5 };
 
-    /** Shaft cross-section below the capital, in blocks, per his spec. */
+    /** Shaft cross-section below the capital, in blocks. */
     private static final int PILLAR_SIZE = 4;
 
-    /** A hallway chunk skips its pillar when one already stands within this chebyshev chunk distance. */
+    /** A hallway chunk skips its pillar when one already stands within this Chebyshev chunk distance. */
     private static final int HALLWAY_CLEARANCE_CHUNKS = 1;
 
     /**
-     * How far a pier may descend before giving up. A pillar normally stops the moment it seats, so this only bites over
-     * a genuine void (the End's islands, a modded sky dimension) where there is no floor at all - without it, such a
-     * piece would grow a shaft all the way to the world bottom. Far deeper than any real seating distance, including a
-     * nether shelf standing over the lava sea.
+     * How far a pier may descend before giving up; only matters over a real void (End islands, sky dimensions), which
+     * would otherwise grow a shaft to the world bottom.
      */
     private static final int MAX_PILLAR_DEPTH_BLOCKS = 128;
 
@@ -76,11 +43,11 @@ public final class HiveSupportPillars {
     /** Pillars for one piece: every chunk for chambers, spaced for hallways. Any dimension that builds at all. */
     public static void build(ServerLevel level, HiveLocation location, PieceMatch match) {
         if (EndStyleHiveRules.forbidsConstruction(level)) {
-            return; // an End-style hive is a player-built fortress on an island - nothing here to prop, and no floor
+            return; // End-style hives have nothing to prop
         }
         int topY = location.hiveFloorY() - 1;
-        // ⚠ Oct 23 - the TERRAIN floor (HiveWorldHeight), not the build floor: a pier never grows down into the void a
-        // height mod opens under the bedrock. Identical without one.
+        // The terrain floor (HiveWorldHeight), not the build floor, so a pier never grows into a height mod's extra
+        // void.
         int bottomY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) + 1;
         if (topY <= bottomY) {
             return;
@@ -97,8 +64,8 @@ public final class HiveSupportPillars {
             if (block == null) {
                 block = ribbedResinFor(location);
             }
-            // Buried chunks (the overworld norm) place nothing and stay UNRECORDED - see the class doc. They cost one
-            // layer scan on any later re-stamp, and if the ground beneath them is ever mined out they pier then.
+            // Buried chunks place nothing and stay unrecorded; if the ground under them is mined out later, they pier
+            // then.
             if (buildPillar(level, chunk, topY, bottomY, block)) {
                 location.supportPillarChunks().add(chunk.toLong());
             }
@@ -120,9 +87,8 @@ public final class HiveSupportPillars {
     }
 
     /**
-     * Descends layer by layer, filling air, fluids and replaceables with ribbed resin. The first layer that needed NO
-     * fill is solid ground - the pier is seated and the descent stops. Returns true if any block was placed, i.e.
-     * whether this chunk actually grew a pier; a buried chunk returns false on its first layer.
+     * Descends layer by layer, filling air, fluids and replaceables with ribbed resin; the first layer needing no fill
+     * is solid ground and stops it. Returns true if anything was placed (the chunk grew a pier).
      */
     private static boolean buildPillar(ServerLevel level, ChunkPos chunk, int topY, int bottomY, BlockState block) {
         var pos = new BlockPos.MutableBlockPos();
@@ -131,8 +97,7 @@ public final class HiveSupportPillars {
         for (int y = topY; y >= floorY; y--) {
             int layerIndex = topY - y;
             int size = layerIndex < LAYER_SIZES_TOP_DOWN.length ? LAYER_SIZES_TOP_DOWN[layerIndex] : PILLAR_SIZE;
-            // Every layer size centers on the same chunk midpoint: start = (16 - size) / 2, so the 10x10 capital,
-            // the odd 5x5 step and the 4x4 shaft all share one axis.
+            // Every layer centres on the chunk midpoint: start = (16 - size) / 2.
             int x0 = chunk.getMinBlockX() + (16 - size) / 2;
             int z0 = chunk.getMinBlockZ() + (16 - size) / 2;
             var filled = 0;
@@ -154,7 +119,7 @@ public final class HiveSupportPillars {
         return placedAny;
     }
 
-    /** The strain's ribbed resin - the hive's answer to fortress brick. Strainless (no lineage yet) = normal. */
+    /** The strain's ribbed resin; a hive with no lineage yet uses normal. */
     private static BlockState ribbedResinFor(HiveLocation location) {
         var variant = location.lineageVariantOrNull();
         var type = AlienVariantTypes.getFor(variant == null ? AlienVariant.NORMAL : variant);

@@ -16,13 +16,11 @@ public class CarrierAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, CarrierAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
-    // ⚠⚠ BOTH OF THESE PLAYED THE **SWIM** CLIP. A crawling carrier on dry land swam on the spot, and there was no
-    // crawl clip in the art to catch it until now. Copy-paste, and invisible because swim is a plausible-looking loop.
     private static final AzCommand<Carrier> CRAWL = AzCommand.<Carrier>idempotent()
         .play(AzAlienAnimationUtil.BODY, CarrierAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
-    /** ⭐ The REAL crawl idle loop, not the gait frozen on its last frame. */
+    /** The real crawl idle loop, not the gait frozen on its last frame. */
     private static final AzCommand<Carrier> CRAWL_HOLD = AzCommand.<Carrier>idempotent()
         .play(AzAlienAnimationUtil.BODY, CarrierAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
@@ -35,7 +33,7 @@ public class CarrierAnimationDispatcher {
         )
         .build();
 
-    /** ⚠ HOLD_ON_LAST_FRAME so the body STAYS collapsed for the rest of the death window - see the Refs note. */
+    /** Holds on its last frame so the body stays collapsed for the rest of the death window. */
     private static final AzCommand<Carrier> COLLAPSE_STANDING = AzCommand.<Carrier>replay()
         .play(
             AzAlienAnimationUtil.BODY,
@@ -52,7 +50,7 @@ public class CarrierAnimationDispatcher {
         )
         .build();
 
-    /** ⚠ HOLD_ON_LAST_FRAME - the jump freezes on its final frame until the ground is regained. */
+    /** Holds on its last frame until the carrier is back on the ground. */
     private static final AzCommand<Carrier> JUMP = AzCommand.<Carrier>replay()
         .play(AzAlienAnimationUtil.BODY, CarrierAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
         .build();
@@ -108,9 +106,7 @@ public class CarrierAnimationDispatcher {
     }
 
     public void crawl(float speed) {
-        // ⚠⚠ THIS NAMED THE **SWIM** CLIP. A crawling carrier on dry land swam on the spot. The static CRAWL
-        // command above was already correct, which is exactly why it survived - the animator calls THIS overload,
-        // not that one, so fixing the constant next to it changed nothing visible.
+        // The animator calls this overload, not the static CRAWL command, so the clip name here is what plays.
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,
             CarrierAnimationRefs.CRAWL_ANIMATION_NAME,
@@ -132,7 +128,7 @@ public class CarrierAnimationDispatcher {
         SWIM.dispatchForEntity(carrier);
     }
 
-    /** ⚠ MIRRORED. The side is decided HERE, once per swing, by the shared seeded helper. */
+    /** Mirrored: the side is decided here, once per swing, by the shared seeded helper. */
     public void clawAttack() {
         clawAttack(1.0F);
     }
@@ -149,7 +145,7 @@ public class CarrierAnimationDispatcher {
             .dispatchForEntity(carrier);
     }
 
-    /** Crawling claw swing - same side rule. */
+    /** Crawling claw swing, same side rule. */
     public void crawlAttack() {
         crawlAttack(1.0F);
     }
@@ -170,7 +166,7 @@ public class CarrierAnimationDispatcher {
         CRAWL_ATTACK_BITE.dispatchForEntity(carrier);
     }
 
-    /** ⚠ MIRRORED in the water too - the carrier is not bite-only there. */
+    /** Mirrored in the water too; the carrier is not bite-only there. */
     public void swimAttack() {
         var clip = MirroredAttackSide.useLeftArm(carrier)
             ? CarrierAnimationRefs.SWIM_ATTACK_LEFT_ANIMATION_NAME
@@ -185,7 +181,7 @@ public class CarrierAnimationDispatcher {
     /**
      * The death collapse, as its facehuggers scatter.
      *
-     * @param crawling which posture it died in - decided ONCE by the caller and never re-read
+     * @param crawling which posture it died in, decided once by the caller
      */
     public void collapse(boolean crawling) {
         (crawling ? COLLAPSE_CRAWLING : COLLAPSE_STANDING).dispatchForEntity(carrier);
@@ -199,10 +195,7 @@ public class CarrierAnimationDispatcher {
         LAND.dispatchForEntity(carrier);
     }
 
-    /**
-     * Dropping INTO the crawl. BLOCKING and speed-scaled: a leg torn off plays the SAME clip FASTER, which is why the
-     * speed is a parameter rather than a second clip.
-     */
+    /** Dropping into the crawl. Blocking and speed-scaled: losing a leg plays the same clip faster. */
     public void crawlDrop(float speed) {
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,
@@ -249,8 +242,8 @@ public class CarrierAnimationDispatcher {
     }
 
     /**
-     * ⚠ MIRRORED. It throws a facehugger with an ARM, so it obeys the same limb rule as the claw - lose the left arm
-     * and it must throw right. No other caste has a sided SPECIAL attack.
+     * Mirrored: it throws a facehugger with an arm, so it follows the claw's limb rule (lose the left arm and it throws
+     * right). No other caste has a sided special attack.
      */
     public void throwAttack() {
         var clip = MirroredAttackSide.useLeftArm(carrier)

@@ -5,11 +5,9 @@ import com.just.codec.stream.StreamCodec;
 import com.mojang.serialization.Codec;
 
 /**
- * Which creature a metamorphosing xenomorph came from, recorded on the <em>destination</em> entity at transition time
- * so the client can pick a source-specific emerge animation. Currently only meaningful for the queen, who emerges from
- * either a praetorian ({@code molt.prae}) or a crusher ({@code molt.crusher}); {@link #NONE} for everything else, which
- * keeps the shared {@code molt.emerge} behaviour. Synced like {@link CocoonState} (the emerge animation is chosen
- * client-side).
+ * Which creature a metamorphosing xenomorph came from, recorded on the destination entity so the client can pick a
+ * source-specific emerge clip. Only the queen uses it ({@code molt.prae} or {@code molt.crusher}); {@link #NONE} keeps
+ * the shared {@code molt.emerge}. Synced like {@link CocoonState}.
  */
 public enum CocoonSourceForm {
 

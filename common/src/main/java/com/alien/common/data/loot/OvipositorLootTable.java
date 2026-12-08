@@ -4,14 +4,8 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 /**
- * The ovipositor drops NOTHING.
- * <p>
- * It used to hand over 2-4 raw royal jelly, which made it a renewable jelly source rather than a piece of the queen:
- * her eggsack can be cut away and she grows another, so the table paid out again every time. Jelly is meant to come off
- * royalty that had to be killed for it.
- * <p>
- * The table is still registered, empty, rather than removed - {@code getDefaultLootTable()} would otherwise point at a
- * table that does not exist. The {@code provider} parameter is kept so this matches every sibling loot table's shape.
+ * The ovipositor drops nothing: she regrows her eggsack, so a jelly drop here would be a renewable jelly source. The
+ * empty table stays registered so {@code getDefaultLootTable()} points at a real table.
  */
 public class OvipositorLootTable {
 

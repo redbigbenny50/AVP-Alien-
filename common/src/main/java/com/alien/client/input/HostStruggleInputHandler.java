@@ -6,15 +6,11 @@ import com.alien.common.network.payload.C2SHostStruggleMashPayload;
 import net.minecraft.client.Minecraft;
 
 /**
- * Client half of the struggle bar: while the player is riding a xenomorph (which, for a player, only ever happens
- * because they have been grabbed), every fresh press of SPACE or LEFT-CLICK is reported to the server as one mash.
+ * Client half of the struggle bar: while the player rides an alien (only possible when grabbed) or is being
+ * face-hugged, every fresh press of jump or attack is reported to the server as one mash.
  * <p>
- * No grab state has to be synced down - "my vehicle is an alien" IS the grab condition. Both keys are also
- * <b>consumed</b> here so vanilla does not additionally process them: a left-click would otherwise swing at the drone
- * the player is sitting on (and {@code MixinProjectileUtil_AllowHittingVehicle} explicitly allows hitting an alien
- * vehicle), which would be a free escape that skips the bar entirely.
- * <p>
- * Rate-limiting lives on the server ({@code HostStruggle.MASH_COOLDOWN_TICKS}); this handler only reports edges.
+ * Both keys are consumed here, otherwise a left-click would swing at the carrying alien (which
+ * {@code MixinProjectileUtil_AllowHittingVehicle} allows) and skip the bar. Rate-limiting lives on the server.
  */
 public final class HostStruggleInputHandler {
 

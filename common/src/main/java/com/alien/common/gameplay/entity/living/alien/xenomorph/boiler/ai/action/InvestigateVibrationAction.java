@@ -77,7 +77,7 @@ public class InvestigateVibrationAction {
             }
         }
 
-        // ⚠ vibrationPos is reassigned above, so it cannot be captured by a lambda directly.
+        // vibrationPos is reassigned above, so a lambda cannot capture it directly.
         var vibrationPosFinal = vibrationPos;
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/InvestigateVibrationAction",

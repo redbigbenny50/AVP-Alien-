@@ -12,20 +12,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 
 /**
- * How irradiated eggs and huggers die: loudly.
- * <p>
- * The irradiated strain does not breed through hosts - it has no chestburster and no adolescent - so its egg and its
- * hugger are ORDNANCE rather than a nursery. The egg detonates when something damages it; the hugger detonates on the
- * face it reaches, instead of implanting. Either way the answer is the same blast, so it lives in one place.
- * <p>
- * Modelled on AVP: Human's irradiated grenade, with one deliberate difference: {@code ExplosionInteraction.NONE} rather
- * than {@code BLOCK}. A hive that cratered its own corridors every time an egg was disturbed would demolish itself, and
- * a weapon that rearranges the terrain is a very different thing from one that poisons it.
- * <p>
- * Dosing goes through the usual bridge - AVP: Human's shared exposure counter when that mod is present, our own
- * {@link RadiationSicknessStatusEffect} when it is not - so the blast means the same thing either way. Aliens are
- * skipped by the same rule claws and talons use, so a detonating egg does not gas the hive that laid it. Aberrants are
- * NOT skipped: they are the one strain radiation can touch.
+ * How irradiated eggs and huggers die: they explode. The irradiated strain has no chestburster, so its egg (when
+ * damaged) and hugger (on reaching a face) are ordnance. Modelled on AVP: Human's irradiated grenade but with
+ * {@code ExplosionInteraction.NONE}, so hives don't blow up their own corridors. Radiation goes through AVP: Human's
+ * exposure counter when present, otherwise {@link RadiationSicknessStatusEffect}; aliens are skipped except aberrants.
  */
 public final class IrradiatedDetonation {
 
@@ -62,11 +52,7 @@ public final class IrradiatedDetonation {
         leaveCloud(source, serverLevel);
     }
 
-    /**
-     * The explosion alone would only bruise things. The radiation is the actual payload, so it is applied directly to
-     * everything in the blast rather than left to the cloud - something that walks out immediately should still have
-     * been dosed.
-     */
+    /** Radiation is the real payload, so it's applied to everything in the blast, not left to the cloud. */
     private static void doseEverythingCaught(Alien source, net.minecraft.server.level.ServerLevel serverLevel) {
         var box = source.getBoundingBox().inflate(EXPLOSION_RADIUS);
 
@@ -76,10 +62,7 @@ public final class IrradiatedDetonation {
     }
 
     /**
-     * One dose, through whichever radiation system is actually present.
-     * <p>
-     * Public because the cloud needs the same decision, and because anything else the irradiated strain grows into a
-     * weapon should poison the same way rather than inventing its own.
+     * One dose through whichever radiation system is present. Public so the cloud and other strain weapons share it.
      */
     public static void irradiate(LivingEntity victim) {
         if (!canBeIrradiated(victim)) {
@@ -100,10 +83,7 @@ public final class IrradiatedDetonation {
         );
     }
 
-    /**
-     * The species is radiation-immune by decree - EXCEPT aberrants, the weak line, which is exactly why they cannot
-     * convert to irradiated and why a blast like this kills them instead.
-     */
+    /** Xenomorphs are radiation-immune except aberrants, which is why they can't convert to irradiated and die here. */
     private static boolean canBeIrradiated(Entity victim) {
         return !(victim instanceof Alien alien)
             || alien.getVariant() == com.alien.common.model.alien.variant.AlienVariant.ABERRANT;

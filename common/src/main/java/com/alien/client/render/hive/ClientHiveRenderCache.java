@@ -8,10 +8,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Client-side cache of the most-recent {@link S2CHiveRenderDataPayload}, decoded into a render-friendly form. The
- * world-render hook (per loader) reads {@link #current()} each frame and draws the wireframe. Holds at most one
- * snapshot — each payload clears and replaces. Empty until the first payload arrives (overlay just toggled on) and
- * after {@link #clear()} (overlay toggled off / world unloaded).
+ * Client cache of the latest {@link S2CHiveRenderDataPayload}, decoded for rendering. The per-loader world-render hook
+ * reads {@link #current()} each frame to draw the wireframe. Each payload replaces the snapshot; empty until the first
+ * payload and after {@link #clear()}.
  */
 public final class ClientHiveRenderCache {
 

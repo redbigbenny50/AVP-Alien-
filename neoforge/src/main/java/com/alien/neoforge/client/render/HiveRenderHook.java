@@ -25,9 +25,7 @@ public final class HiveRenderHook {
             buffers,
             event.getCamera().getPosition()
         );
-        // ⭐⭐ THE WAYPOINT BEAM WAS FABRIC-ONLY. I checked the shipped 0.2.3 jar: this hook called only HiveRenderer
-        // and LimbHitboxRenderer, and NOTHING anywhere in the NeoForge build called WaypointBeamRenderer. Tracked
-        // queens have had no beacon beam on NeoForge at all - which is most players.
+        // Waypoint beams for tracked queens, matching the Fabric hook.
         com.alien.client.render.waypoint.WaypointBeamRenderer.render(
             event.getPoseStack(),
             buffers,

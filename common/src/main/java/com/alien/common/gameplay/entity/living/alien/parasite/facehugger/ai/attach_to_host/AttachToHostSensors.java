@@ -38,26 +38,23 @@ public class AttachToHostSensors {
             return false;
         }
 
-        // Compute squared horizontal distance (ignore Y-axis).
+        // Squared horizontal distance (Y ignored).
         var dx = pathfinderMob.getX() - target.getX();
         var dz = pathfinderMob.getZ() - target.getZ();
         var horizontalDistanceSqr = dx * dx + dz * dz;
 
-        // TODO: Store these instead of constantly recomputing.
+        // TODO: store these instead of recomputing.
         var minimumRangeSquared = AttachToHostSensors.MIN_LUNGE_RANGE_IN_BLOCKS * AttachToHostSensors.MIN_LUNGE_RANGE_IN_BLOCKS;
         var maximumRangeSquared = AttachToHostSensors.MAX_LUNGE_RANGE_IN_BLOCKS * AttachToHostSensors.MAX_LUNGE_RANGE_IN_BLOCKS;
 
-        // Always reject targets too far horizontally.
         var isTargetTooFarAwayHorizontally = horizontalDistanceSqr > maximumRangeSquared;
 
         if (isTargetTooFarAwayHorizontally) {
             return false;
         }
 
-        // Nov 10 - [tester] a facehugger "launching 60 feet" up a tower at a villager instead of climbing. A host well
-        // ABOVE is climbed to now, not leapt at: the leap may rise at most a couple of blocks. Downward leaps keep
-        // their
-        // full range, and a facehugger that cannot climb right now (game rule off) keeps the old upward leap.
+        // A host well above is climbed to, not leapt at: the leap may rise at most a couple of blocks. Downward
+        // leaps keep full range, and a facehugger that can't climb right now (game rule off) keeps the upward leap.
         if (
             pathfinderMob instanceof com.blib.api.common.pathfinding.v1.movement.PathSurfaceClimber climber
                 && climber.blib$canClimbSurfacesNow()
@@ -66,7 +63,6 @@ public class AttachToHostSensors {
             return false;
         }
 
-        // Vertical distance (Y only).
         var dy = Math.abs(pathfinderMob.getY() - target.getY());
         var verticalDistanceSqr = dy * dy;
 

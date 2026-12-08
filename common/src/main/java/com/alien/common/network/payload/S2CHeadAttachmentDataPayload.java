@@ -10,12 +10,10 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Server → client: the complete set of facehugger head-attachment profiles, encoded by
- * {@link com.alien.common.registry.HeadAttachmentRegistry#encodeAll()}. Sent to each player as they load in and
- * re-broadcast to everyone after a datapack reload; consumed by
- * {@code AlienClientPacketListener#handleHeadAttachmentData}, which rebakes the client render cache wholesale. The set
- * is small (dozens of entries, a few doubles each), so full replacement beats delta tracking. Single-field payload, so
- * the codec delegates straight to {@link CompoundTagStreamCodec} rather than going through a record-style codec.
+ * Server to client: every facehugger head-attachment profile, from
+ * {@link com.alien.common.registry.HeadAttachmentRegistry#encodeAll()}. Sent on login and re-broadcast after a datapack
+ * reload; {@code AlienClientPacketListener#handleHeadAttachmentData} rebuilds the client cache wholesale (the set is
+ * small).
  */
 public record S2CHeadAttachmentDataPayload(
     CompoundTag data

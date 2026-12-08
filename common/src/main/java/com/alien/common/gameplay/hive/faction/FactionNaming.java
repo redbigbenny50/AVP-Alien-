@@ -3,7 +3,7 @@ package com.alien.common.gameplay.hive.faction;
 import com.alien.common.model.alien.variant.AlienVariant;
 
 /**
- * Faction display names. Numbers are monotonic per parent (variant counts lineages; lineage counts locations) — dead
+ * Faction display names. Numbers are monotonic per parent (variant counts lineages; lineage counts locations); dead
  * lineages/locations don't return their numbers to the sequence, so the names stay stable for the lifetime of the
  * faction.
  */
@@ -11,7 +11,7 @@ public final class FactionNaming {
 
     private FactionNaming() {}
 
-    /** Lowercase pluralized variant component. {@code IRRADIATED} stays singular — no graceful plural exists. */
+    /** Lowercase pluralized variant component. {@code IRRADIATED} stays singular: no graceful plural exists. */
     public static String variantPath(AlienVariant variant) {
         return switch (variant) {
             case NORMAL -> "normals";

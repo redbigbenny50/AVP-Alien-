@@ -1,10 +1,8 @@
 package com.alien.common.gameplay.block.crusher;
 
 /**
- * Identifies which crusher-texture variant a crusher-head block / block-entity uses for rendering. The
- * {@link #entityTextureName} maps to {@code textures/entity/<entityName>.png} — the same stem the asset-driven item
- * renderer configs use under {@code assets/avp_alien/blib/item_renderers/}, so the block renderer can reuse the same
- * texture resolution path.
+ * Crusher texture variant of a placed crusher head. {@link #entityTextureName()} is the stem of
+ * {@code textures/entity/<name>.png}, the same stem the item renderer configs use.
  */
 public enum CrusherHeadVariant {
 

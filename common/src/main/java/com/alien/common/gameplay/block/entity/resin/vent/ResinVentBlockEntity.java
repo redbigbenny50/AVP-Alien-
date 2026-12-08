@@ -24,9 +24,8 @@ import org.jetbrains.annotations.Nullable;
 import java.time.Duration;
 
 /**
- * Vent block entity. In hive this binds to a {@link HiveLocation} (not a faction) — the location's chunk-claim set is
- * the source of truth for "which hive owns this vent." Each tick we re-resolve which location currently owns this
- * vent's chunk. If that location's variant matches the vent's variant, the vent registers itself with the location's
+ * Vent block entity. Binds to the {@link HiveLocation} that owns its chunk (or its recorded owner); when that
+ * location's strain matches the vent's, the vent registers with its
  * {@link com.alien.common.gameplay.hive.vent.HiveVentManager} so AI queries can find it.
  */
 public class ResinVentBlockEntity extends BlockEntity implements GameEventListener.Provider<CryForHelpListener> {
@@ -35,55 +34,31 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
 
     private static final String KIND_CLASSIFIER_VERSION_TAG = "avp_vent_kind_classifier_version";
 
-    /**
-     * Bump when the kind-classification rule changes in a way that already-persisted answers must be corrected. Version
-     * 2 = the shelf-aware surface test: before it, every nether vent that went through classification was measured
-     * against the bedrock ROOF heightmap and persisted as FRONTIER - which is why tester worlds had working, placed,
-     * webbed vents that the party system refused to count as surface. The heal below re-runs classification ONCE per
-     * vent in CEILED dimensions only; sky dimensions were classified correctly all along and their persisted (including
-     * deliberately placed) kinds are never touched.
-     */
-    /**
-     * How often a vent re-resolves which hive owns it.
-     * <p>
-     * ⚠ Not persisted and deliberately not synced - it is a throttle, not state. An unbound vent ignores it entirely.
-     * </p>
-     */
+    /** How often a bound vent re-resolves which hive owns it. A throttle, not state: not saved or synced. */
     private static final int BINDING_REFRESH_INTERVAL_TICKS = 20;
 
-    /**
-     * How often a vent with NO resolvable owner tries again.
-     * <p>
-     * ⚠ Longer than the bound interval on purpose: this is the path that runs findNearestInDim, and a vent left behind
-     * by a dead hive will keep failing it forever. Five seconds is still fast enough that a vent inside a hive that is
-     * being founded binds promptly.
-     * </p>
-     */
+    /** How often an unowned vent retries. Longer than the bound interval because this path runs findNearestInDim. */
     private static final int UNBOUND_RETRY_INTERVAL_TICKS = 100;
 
     /** Consecutive failed lookups before a vent accepts that its hive is gone. */
     private static final int ORPHAN_STRIKES_BEFORE_DORMANT = 5;
 
-    /**
-     * How often a dormant, hiveless vent bothers to look again.
-     * <p>
-     * ⚠ Three minutes. Long enough that a graveyard of dead-hive vents costs effectively nothing, short enough that a
-     * new hive founding on top of the ruins picks them up while its first workers are still digging.
-     * </p>
-     */
+    /** How often a dormant, hiveless vent looks again (three minutes), so a new hive on the ruins still adopts it. */
     private static final int DORMANT_RETRY_INTERVAL_TICKS = 20 * 180;
 
     private int orphanStrikes;
 
     private int ticksSinceBindingRefresh;
 
+    /**
+     * Bump when the kind-classification rule changes and saved kinds must be corrected. Version 2 is the shelf-aware
+     * surface test; ceiled-dimension vents classified before it re-run classification once.
+     */
     private static final int KIND_CLASSIFIER_VERSION = 2;
 
     private int kindClassifierVersion = 0;
 
-    /**
-     * Deliberate placements carry an authoritative kind - stamp them current so the heal pass never re-derives them.
-     */
+    /** Deliberate placements carry an authoritative kind; stamp them current so the heal pass never re-derives them. */
     public void markKindCurrent() {
         kindClassifierVersion = KIND_CLASSIFIER_VERSION;
     }
@@ -110,11 +85,8 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
 
         var positionSource = new BlockPositionSource(blockPos);
 
-        // 5s per vent. History: 3s originally, raised to 10s because the cry-for-help event fires on EVERY hit a
-        // hive member takes and every vent within earshot answers independently, so vent-dense rooms (hubs run 40+
-        // vents) filled with defenders the moment a player opened fire. 10s overcorrected — playtesters reported
-        // too few aliens coming to the aid — so this sits at the midpoint. Vent density stays the difficulty dial;
-        // this only caps how fast each individual vent can pump.
+        // 5 s per vent: the cry-for-help fires on every hit a hive member takes and every vent in earshot answers, so
+        // vent density stays the difficulty dial and this only caps how fast one vent can pump.
         this.alienSpawnCooldown = Cooldown.withCooldownTime("spawnAlienCooldown", Duration.ofSeconds(5));
         this.cryForHelpListener = new CryForHelpListener(positionSource);
     }
@@ -152,9 +124,8 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
         if (kindClassifierVersion > 0) {
             compoundTag.putInt(KIND_CLASSIFIER_VERSION_TAG, kindClassifierVersion);
         }
-        // Persist the owning hive. Without this the binding was lost on every reload, forcing serverTick to
-        // re-derive ownership from getByChunk - which only knows CLAIMED chunks, so a surface vent dropped on
-        // open frontier ground could never be re-owned and never re-registered (host hunts saw no surface vent).
+        // Persist the owner: getByChunk only knows claimed chunks, so a surface vent on unclaimed ground would never be
+        // re-owned after a reload.
         if (boundLocationId != null) {
             compoundTag.putString(BOUND_TAG, boundLocationId.value().toString());
         }
@@ -180,34 +151,9 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
         // The cooldown is the only thing here that genuinely needs twenty ticks a second.
         vent.alienSpawnCooldown.tick();
 
-        // 🚨🚨 EVERYTHING BELOW IS A BINDING REFRESH, AND IT RAN EVERY TICK ON EVERY VENT. A crash report from a live
-        // server showed 849 resin vents in one dimension - so this body ran roughly 17,000 times a SECOND, and each
-        // pass does a chunk-map lookup, a faction lookup and a vent re-registration.
-        //
-        // ⚠⚠ AND AN UNBOUND VENT IS FAR WORSE: it calls findNearestInDim, which is a FOUR-DEEP nested loop over 64
-        // rings - up to about a million iterations - once per vent per tick. A handful of orphaned vents alone could
-        // dominate a tick.
-        //
-        // ⭐ A VENT'S OWNING HIVE ALMOST NEVER CHANGES. Refreshing once a second is indistinguishable in play and cuts
-        // the work by twenty. An UNBOUND vent still resolves immediately, so a freshly placed or freshly loaded vent
-        // binds on its first tick rather than waiting.
-        // 🚨🚨 AN ORPHANED VENT IS THE EXPENSIVE CASE, NOT THE CHEAP ONE - THROTTLE IT HARDEST.
-        //
-        // ⚠⚠ WHEN A HIVE DIES ITS VENTS KEEP TICKING. They are ordinary block entities; nothing unregisters them. So
-        // every one of them fails to resolve an owner and falls through to findNearestInDim - a FOUR-DEEP nested loop
-        // over 64 rings, up to about a million iterations - and it would do that EVERY TICK, forever, for every vent
-        // the dead hive left behind. A server with 849 vents that loses a large hive is doing hundreds of millions of
-        // iterations a second for nothing.
-        //
-        // ⭐ SO THE UNBOUND CASE BACKS OFF FURTHEST. A bound vent re-checks once a second because its answer is cheap
-        // and might change; an unbound one waits five, because its answer is expensive and almost certainly will not.
-        // 🚨🚨 A VENT LEFT BY A DEAD HIVE GIVES UP EVENTUALLY. NOTHING REMOVES HIVE BLOCKS WHEN A LOCATION DIES - the
-        // resin and the vents simply stay in the world - so without this every vent of every hive that has EVER died
-        // keeps hunting for an owner for the rest of the world's life. That load only accumulates.
-        //
-        // ⭐ After ORPHAN_STRIKES_BEFORE_DORMANT consecutive failures it goes dormant and re-checks only every few
-        // minutes, so a chunk that is later claimed by a NEW hive still adopts its vents - just not at the cost of
-        // searching hundreds of times a minute in the meantime.
+        // Binding refresh, throttled: a world can have hundreds of vents, and an unowned vent runs findNearestInDim (up
+        // to about a million iterations). Bound vents re-check once a second, unowned ones every five seconds, and
+        // after ORPHAN_STRIKES_BEFORE_DORMANT failures (a dead hive's leftovers) only every few minutes.
         var interval = vent.boundLocationId != null
             ? BINDING_REFRESH_INTERVAL_TICKS
             : vent.orphanStrikes >= ORPHAN_STRIKES_BEFORE_DORMANT
@@ -226,27 +172,22 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
         }
         var ventVariant = ventVariantTypeOption.unwrap().variant();
 
-        // Re-resolve every tick: the chunk's owning location may have changed (claim transfer or death).
+        // Re-resolve: the chunk's owning location may have changed (claim transfer or death).
         var owningLocation = HiveLocationRegistry.INSTANCE.getByChunk(level.dimension(), new ChunkPos(ventPos));
 
-        // getByChunk only knows CLAIMED chunks. A SURFACE vent is deliberately dropped on open frontier ground
-        // the hive does not claim, so its chunk resolves to null even though the vent legitimately belongs to a
-        // live hive. Fall back to the RECORDED owner (persisted since placement) rather than disowning it - that
-        // false-disown is exactly why host hunts reported no surface vent despite one sitting in the open.
+        // getByChunk only knows claimed chunks; a surface vent on unclaimed frontier ground falls back to its recorded
+        // owner.
         if (owningLocation == null && vent.boundLocationId != null) {
             owningLocation = HiveLocationRegistry.INSTANCE.get(vent.boundLocationId);
         }
 
-        // Recovery for vents placed BEFORE owner-persistence existed (or whose owner id was lost): a vent with a
-        // stamped KIND is a real placed vent, so adopt the nearest same-variant hive within territory range and
-        // write the owner back down. This heals existing worlds' orphaned surface vents without a reset; a fresh
-        // vent is always already bound at placement, so this only ever runs for legacy orphans.
+        // Legacy vents placed before owners were saved: a vent with a kind is a real placed vent, so adopt the nearest
+        // same-strain hive within territory range and record it.
         if (owningLocation == null && vent.kind != null) {
             var nearest = HiveLocationRegistry.INSTANCE.findNearestInDim(level.dimension(), ventPos);
             if (nearest != null) {
                 var config = HiveLocationRegistry.INSTANCE.config();
-                // Territory radius plus a drift margin: surface parties roam a few chunks past the claimed
-                // footprint before dropping a vent, so allow that much slack when adopting an orphan.
+                // Surface parties roam a few chunks past the claim before dropping a vent, so allow that slack.
                 var rangeChunks = config.maxTerritoryRadiusChunks() + LEGACY_ORPHAN_DRIFT_CHUNKS;
                 var ventChunk = new ChunkPos(ventPos);
                 var centerChunk = new ChunkPos(nearest.centerPos());
@@ -264,12 +205,8 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
         if (owningLocation == null) {
             vent.orphanStrikes = Math.min(vent.orphanStrikes + 1, ORPHAN_STRIKES_BEFORE_DORMANT);
 
-            // ⭐⭐ ITS HIVE IS GONE - GO DORMANT AND STOP TICKING ENTIRELY. Setting DORMANT makes getTicker return null,
-            // so Minecraft drops this block entity from the ticking list altogether: the ruin stays in the world as
-            // scenery and costs nothing at all.
-            //
-            // ⚠ FLAG 2 (clients only, no neighbour updates) - this is a state flip on a block nobody is interacting
-            // with, and neighbour updates on hive blocks are exactly what filled a live server's scheduled-tick queue.
+            // The hive is gone: go dormant. DORMANT makes getTicker return null, so this block entity stops ticking
+            // entirely. Flag 2 (clients only, no neighbour updates) to avoid filling the scheduled-tick queue.
             if (
                 vent.orphanStrikes >= ORPHAN_STRIKES_BEFORE_DORMANT
                     && level != null
@@ -288,29 +225,26 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
             return;
         }
 
-        // The owning location's lineage variant must match the vent's variant — otherwise this vent isn't part of
-        // that hive's network (e.g., a normal-variant vent inside a normal lineage's territory after the chunk was
-        // contested away from an aberrant lineage).
+        // The owning location's lineage strain must match the vent's, or the vent isn't part of that hive's network.
         var lineageFaction = com.alien.Alien.MOD.factions().get(owningLocation.lineageFactionId());
         if (
             lineageFaction == null
                 || !(lineageFaction.data() instanceof com.alien.common.gameplay.hive.faction.LineageFactionData lineage)
                 || lineage.variant() != ventVariant
         ) {
-            // Variant mismatch — disown.
+            // Strain mismatch: disown.
             if (vent.boundLocationId != null) {
                 vent.boundLocationId = null;
             }
             return;
         }
 
-        // Bound to this location. Register the vent in its vent manager.
+        // Bound to this location: register the vent with its vent manager.
         vent.boundLocationId = owningLocation.id();
         vent.orphanStrikes = 0;
 
         if (vent.kind == null) {
-            // Template-stamped, or from a world older than vent kinds. Work it out once and write it down, so nothing
-            // downstream ever has to guess from geometry again.
+            // Template-stamped, or from a world older than vent kinds: classify once and save it.
             var config = HiveLocationRegistry.INSTANCE.config();
             vent.setKind(
                 HiveVents.classifyUntagged(level, owningLocation, ventPos, config.surfacePartySurfaceBandBlocks())
@@ -321,10 +255,8 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
                 && level != null
                 && level.dimensionType().hasCeiling()
         ) {
-            // THE ONE-TIME HEAL for kinds poisoned by the roof-heightmap bug (see KIND_CLASSIFIER_VERSION): in a
-            // ceiled dimension, re-derive the kind under the fixed shelf-aware rule and write it down again. A shelf
-            // vent flips FRONTIER -> SURFACE right where it stands; structure and pocket vents re-derive to what
-            // they already were. Runs once per vent, then the version stamp retires it forever.
+            // One-time heal for kinds misclassified against the roof heightmap (see KIND_CLASSIFIER_VERSION): in a
+            // ceiled dimension, re-derive the kind with the shelf-aware rule. The version stamp stops it running again.
             var config = HiveLocationRegistry.INSTANCE.config();
             vent.setKind(
                 HiveVents.classifyUntagged(level, owningLocation, ventPos, config.surfacePartySurfaceBandBlocks())
@@ -333,7 +265,7 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
             vent.setChanged();
         }
         if (vent.kindClassifierVersion < KIND_CLASSIFIER_VERSION) {
-            // Sky dimension: the old rule was already correct there - just retire the heal check.
+            // Sky dimension: the old rule was already correct; just retire the heal check.
             vent.kindClassifierVersion = KIND_CLASSIFIER_VERSION;
             vent.setChanged();
         }

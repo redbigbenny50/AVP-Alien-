@@ -35,27 +35,15 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
     private int crawlOneShotHoldTicks;
 
     /**
-     * This caste authors an EMERGE-oriented molt clip ({@code molt.emerge}) rather than the {@code molt.enter} most
-     * castes ship, so it stays on the emerge-first path: the clip plays forwards to emerge and backwards to cocoon in.
-     * Left on the default it would ask for a {@code molt.enter} that does not exist.
-     */
-    /**
-     * ⚠⚠ THE LOOP NAME WAS A LITERAL `"molting"` AND THE ART HAS NEVER CONTAINED IT — the loop half of every
-     * warrior→ravager molt was bind-posing, silently. Sixth caste caught by this. Named through the Refs now.
-     * <p>
-     * Emerge-oriented, correctly: the ravager is a molt DESTINATION only, so it has no enter clip and the tracker makes
-     * the cocooning half by reversing the emerge.
-     * </p>
+     * Clip names come from the Refs (the art has no "molting" loop). Emerge-oriented: the ravager is only a molt
+     * destination, so it has {@code molt.emerge} and no enter; the tracker reverses the emerge to cocoon in.
      */
     private final CocoonAnimationStateTracker<Ravager> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         ravager -> RavagerAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
         ravager -> RavagerAnimationRefs.MOLT_EMERGE_ANIMATION_NAME
     );
 
-    /**
-     * ⭐⭐ THE JUMP DIAL. Ticks airborne before the jump clip plays - RAISE IT if they look like they are hopping over
-     * every stair and slab. Same figure as every other caste.
-     */
+    /** Ticks airborne before the jump clip plays. Raise it if they hop over every stair and slab. */
     private static final int AIRBORNE_TICKS_BEFORE_JUMP = 3;
 
     /** Blocks per tick of vertical motion below which the entity counts as ground-bound, not falling. */
@@ -83,7 +71,7 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** Spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Ravager> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.LARGE);
@@ -95,7 +83,7 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
 
         if (posedByClip) {
@@ -110,9 +98,8 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
     private void runPassiveAnimations(Ravager ravager) {
         var dispatcher = ravager.getAnimationDispatcher();
 
-        // Crawl posture transitions - edge-driven one-shots off the synced crawl flag; a leg-loss collapse plays
-        // the same drop clip at double speed with half the hold ([stated]). Above the attack block so a posture
-        // change visually pre-empts a swing; the server blocks NEW attacks for the same window.
+        // Crawl posture one-shots, edge-driven off the synced crawl flag; a leg-loss collapse plays the drop at double
+        // speed with half the hold. Runs before attacks so a posture change pre-empts a swing.
         if (crawlOneShotHoldTicks > 0) {
             crawlOneShotHoldTicks--;
             return;
@@ -142,8 +129,7 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(ravager, attackType);
 
-                // ⭐ Prone, the bite has its own clip now (crawl.bite) rather than borrowing the standing one.
-                // Nov 9 - prone includes holding a wall.
+                // Prone (including on a wall), the bite uses crawl.bite.
                 if (attackType == Ravager.BITE && ravager.isProne())
                     dispatcher.crawlBiteAttack();
                 else if (attackType == Ravager.BITE)
@@ -168,17 +154,16 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
             return;
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
+        // win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(ravager)) {
             return;
         }
 
         var isCrawling = ravager.getCrawlingManager().isCrawling();
 
-        // ⭐ AIRBORNE. ⚠ VERTICAL MOTION IS REQUIRED, NOT JUST !onGround: flickering ground contact would
-        // otherwise dispatch the HOLD_ON_LAST_FRAME jump and then block every gait clip below, leaving the body
-        // sliding with its pose frozen. Same guard as every other caste.
+        // Airborne needs vertical motion, not just !onGround: flickering ground contact would otherwise play the held
+        // jump clip and block every gait clip below.
         if (
             !ravager.onGround()
                 && Math.abs(ravager.getDeltaMovement().y) > AIRBORNE_VERTICAL_EPSILON
@@ -187,7 +172,7 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
         ) {
             airborneTicks++;
 
-            // Fire ONCE, on the tick the count EQUALS the floor - re-dispatching restarts the clip and freezes it.
+            // Fire once, when the count equals the floor; re-dispatching restarts the clip.
             if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
                 dispatcher.jump();
                 jumpPlayed = true;
@@ -255,11 +240,8 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
 
         var animation = getAnimation(ravager, animationName);
 
-        // ⚠⚠ A MISSING CLIP MUST NEVER NPE THE RENDER THREAD. getAnimation returns NULL for a clip the loader
-        // threw away - and GeckoLib discards an ENTIRE clip when one Molang expression fails to parse, so a
-        // single bad keyframe in the art turns this line into a client crash the moment that animation is
-        // selected. That is exactly what killed the game when a queen lost a leg: the forced crawl asked for
-        // crawl.attack.*, which had been discarded, and this dereferenced null.
+        // A missing clip must never NPE the render thread: the loader drops a whole clip when one Molang expression
+        // fails to parse.
         if (animation == null) {
             return 1.0f;
         }

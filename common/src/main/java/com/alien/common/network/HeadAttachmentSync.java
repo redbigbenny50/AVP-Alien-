@@ -9,15 +9,9 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Keeps every client's head-attachment cache in step with the server's datapack state. Two triggers:
- * <ul>
- * <li><b>Player load</b> — the shared {@code onEntityLoad} hook fires for {@link ServerPlayer}s when they enter a level
- * (initial join and every dimension change; the resend on dimension change is a harmless full replace).</li>
- * <li><b>Datapack reload</b> — {@code HeadAttachmentReloadListener} calls {@link #broadcastToAll()} after reparsing, so
- * {@code /reload} propagates without anyone relogging. The server reference for that broadcast is captured from the
- * started/stopped lifecycle events; during initial boot it is still null, which is fine — nobody is connected yet, and
- * each player syncs on load anyway.</li>
- * </ul>
+ * Keeps every client's head-attachment cache in step with the server's datapack state. Sent when a player loads into a
+ * level (join and dimension change), and to everyone after {@code /reload} via {@link #broadcastToAll()}. The server
+ * for that broadcast is captured from lifecycle events; it is null during first boot, when nobody is on.
  */
 public final class HeadAttachmentSync {
 

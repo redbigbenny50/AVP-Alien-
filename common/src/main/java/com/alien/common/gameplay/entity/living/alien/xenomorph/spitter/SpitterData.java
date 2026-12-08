@@ -27,7 +27,7 @@ public class SpitterData implements NBTSerializable {
         this.lastSpitTick = tick;
     }
 
-    /** Nov 13 - what it is aiming at from a wall or ceiling, and the last tick that aim holds for. Not saved. */
+    /** What it is aiming at from a wall or ceiling, and the last tick that aim holds for. Not saved. */
     private int surfaceAimTargetId = -1;
 
     private int surfaceAimUntilTick = Integer.MIN_VALUE;

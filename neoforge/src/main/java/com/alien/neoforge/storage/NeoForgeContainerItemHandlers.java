@@ -13,14 +13,9 @@ import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import net.neoforged.neoforge.items.wrapper.SidedInvWrapper;
 
 /**
- * Nov 1 - NeoForge item access for this mod's item-holding block entities, so hoppers, Refined Storage and other mods'
- * pipes (avp_human's included) can reach them. NeoForge exposes nothing a mod does not register; Fabric's transfer API
- * already exposes any container block entity itself, so this is NeoForge only.
- * <p>
- * Every block entity type of this mod is covered: a sided container keeps its per-face rules (SidedInvWrapper asks its
- * canPlaceItemThroughFace / canTakeItemThroughFace), a plain container is offered whole, anything else gets nothing -
- * so a new item-holding block needs nothing added here.
- * </p>
+ * Registers NeoForge item handlers for this mod's item-holding block entities so hoppers and other mods' pipes can
+ * reach them (Fabric's transfer API already exposes containers). Covers every block entity type: sided containers keep
+ * their per-face rules via SidedInvWrapper, plain containers are offered whole, anything else gets nothing.
  */
 public final class NeoForgeContainerItemHandlers {
 

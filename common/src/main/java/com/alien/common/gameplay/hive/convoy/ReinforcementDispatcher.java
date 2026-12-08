@@ -23,13 +23,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Periodic empress task: scans pairs of sister locations within a lineage and dispatches reinforcement convoys from
- * donors with surplus to receivers that are low.
- * <p>
- * Phase 8 ships a simple "surplus/deficit by total reserve count" heuristic. Phase 8b can refine with per-type analysis
- * or react to combat damage in real time.
- * <p>
- * Per {@code HIVE_REDESIGN_06_CONVOYS.md} § 4: empress-gated, per-source dispatch cooldown, 4–10 members per convoy.
+ * Periodic empress task: scans sister locations within a lineage and sends reinforcement convoys from donors with a
+ * reserve surplus to receivers that are low. Empress-gated, with a per-source cooldown and
+ * {@code reinforcementMinSize}..{@code reinforcementMaxSize} members per convoy.
  */
 public final class ReinforcementDispatcher {
 
@@ -43,8 +39,8 @@ public final class ReinforcementDispatcher {
     }
 
     /**
-     * Scans every loaded lineage and dispatches reinforcements where appropriate. Cheap to call on a periodic schedule
-     * (every few seconds is plenty); per-source cooldowns gate aggressive dispatch.
+     * Scans every loaded lineage and dispatches reinforcements where needed. Cheap enough to call every few seconds;
+     * per-source cooldowns limit dispatch.
      */
     public static void scanAndDispatch(MinecraftServer server) {
         var currentTick = server.overworld().getGameTime();
@@ -83,7 +79,7 @@ public final class ReinforcementDispatcher {
 
         for (var location : lineage.locationsById().values()) {
             if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
-                continue; // END-STYLE: End hives neither send nor receive reinforcement convoys
+                continue; // End-style hives neither send nor receive
             }
             if (!location.isAlive() || location.isExiled()) {
                 // A remnant neither donates nor receives - the lineage has written it off.
@@ -92,17 +88,8 @@ public final class ReinforcementDispatcher {
             var reserveTotal = location.localReserves().getCountMatching(profile::matches);
             var threshold = Math.max(1, config.populationPerChunk());
 
-            // ⭐⭐⭐ A HIVE FIGHTING ANOTHER EMPIRE IS ALWAYS A RECEIVER, WHATEVER ITS BANK SAYS.
-            //
-            // [stated] the proxy war is where "she sends that hive reinforcements and a war breaks out until one of
-            // the touching hives is dead."
-            //
-            // ⚠⚠ THE SURPLUS/DEFICIT HEURISTIC BELOW HAS NO WAR AWARENESS AT ALL, and that is exactly wrong for a
-            // siege: the hive under attack is usually the one with bodies still banked, so it reads as HEALTHY and
-            // gets nothing, while a quiet hive at the far end of the empire is fed instead. The war IS the deficit.
-            //
-            // ⚠ It does not become a donor either - a hive being besieged must never be stripped to supply
-            // somebody else's quiet corner.
+            // A hive in an empress war is always a receiver and never a donor, whatever its bank says: the surplus
+            // heuristic below has no war awareness, and a besieged hive often still has bodies banked.
             if (com.alien.common.gameplay.hive.war.AlienTerritoryWarSystem.isInEmpressWar(location)) {
                 receivers.add(location);
                 continue;

@@ -24,9 +24,8 @@ public final class HiveConfigUpdateHandler {
             var updated = HiveConfigSchema.withParsedValue(current, payload.fieldName(), payload.value());
             HiveLocationRegistry.INSTANCE.setConfig(updated);
 
-            // \u2b50\u2b50 PERSIST IT. This handler was the ONLY writer of the live config in the entire mod, and
-            // nothing wrote a file \u2014 so every edit made through the in-game inspector was lost on restart. That is
-            // the whole bug the config file exists to fix; the GUI was never the problem, the missing save was.
+            // Persist it: this is the only writer of the live config, so without the save every in-game edit was lost
+            // on restart.
             var server = player.getServer();
             if (server != null) {
                 com.alien.common.gameplay.hive.config.HiveConfigFile.save(server);

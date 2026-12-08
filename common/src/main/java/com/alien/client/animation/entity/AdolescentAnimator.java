@@ -26,26 +26,15 @@ public class AdolescentAnimator extends AzEntityAnimator<Adolescent> {
     private static final String ROYAL_NAME = "royal_adolescent";
 
     /**
-     * The royal adolescent is the SAME entity class on the SAME renderer - only its texture, geo and now its animation
-     * file differ. The renderer already switches the geo on {@code isRoyal()}; this does the same for the clips, which
-     * were authored separately for the royal proportions. Clip NAMES are identical between the two files, so one
-     * dispatcher drives both.
+     * The royal adolescent is the same entity and renderer with its own texture, geo and animation file. Clip names
+     * match between the two files, so one dispatcher drives both.
      */
     private static final ResourceLocation ROYAL_ANIMATION = AlienResources.entityAnimationLocation(ROYAL_NAME);
 
     /**
-     * ⭐⭐ THE ADOLESCENT'S MOLT, WHICH NEVER PLAYED BEFORE.
-     * <p>
-     * Two things had to be true and neither was: the entity had to reach a cocoon state at all (it now does - it
-     * extends Xenomorph, so GrowthManager routes it through the cocoon pipeline instead of swapping it instantly), and
-     * something had to dispatch the clips. This is that something.
-     * </p>
-     * <p>
-     * ⚠ THE SELECTORS ARE DESTINATION-KEYED, unlike every other caste's. The adolescent has a separate enter/loop pair
-     * per form it can become, so both selectors read {@code getCocoonManager().getTargetType()} rather than returning a
-     * constant. ENTER-ORIENTED ({@code true}): the pair is authored as a wrapping-up, and the adolescent is only ever a
-     * molt SOURCE, so the emerge side is never reached on this entity.
-     * </p>
+     * Plays the adolescent's molt. Unlike other castes the selectors are keyed by destination: each form it can become
+     * has its own enter/loop pair, read from {@code getCocoonManager().getTargetType()}. Enter-oriented, since the
+     * adolescent is only ever a molt source.
      */
     private final CocoonAnimationStateTracker<Adolescent> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         adolescent -> AdolescentAnimationRefs.moltLoopFor(moltFormOf(adolescent)),
@@ -54,12 +43,8 @@ public class AdolescentAnimator extends AzEntityAnimator<Adolescent> {
     );
 
     /**
-     * The bare caste name of what this adolescent is turning into - "spitter" for {@code avp_alien:nether_spitter}.
-     * <p>
-     * Strain prefixes are stripped because the clips are per FORM, not per strain: a nether adolescent becoming a
-     * nether spitter plays the same {@code molt.spitter.*} pair as a normal one. {@code modelForEntityPath} already
-     * does exactly this stripping for the limb-hitbox roster, so the rule lives in one place.
-     * </p>
+     * The bare caste name of what this adolescent is turning into ("spitter" for {@code avp_alien:nether_spitter}).
+     * Clips are per form, not per strain; reuses {@code modelForEntityPath}'s prefix stripping.
      */
     private static String moltFormOf(Adolescent adolescent) {
         var target = adolescent.getCocoonManager().getTargetType();
@@ -109,7 +94,7 @@ public class AdolescentAnimator extends AzEntityAnimator<Adolescent> {
         return animatable.isRoyal() ? ROYAL_ANIMATION : ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** Spring physics on the tail via the BLib pose system; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Adolescent> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.JUVENILE);
@@ -122,7 +107,7 @@ public class AdolescentAnimator extends AzEntityAnimator<Adolescent> {
         // Ahead of everything: a molting adolescent is doing nothing else.
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
 
         if (posedByClip) {
@@ -131,13 +116,13 @@ public class AdolescentAnimator extends AzEntityAnimator<Adolescent> {
 
         AzAlienHeadAnimationUtil.applyHeadLookFromBindPose(animatable, context(), partialTicks, "gNeck");
 
-        // TODO: This belongs in rendering, not in animation.
+        // TODO: belongs in rendering, not animation.
         showDorsalTubes(animatable);
 
         runPassiveAnimations(animatable);
     }
 
-    // TODO: This belongs in rendering, not in animation.
+    // TODO: belongs in rendering, not animation.
     private void showDorsalTubes(Adolescent entity) {
         var bakedModel = context().boneCache().getBakedModel();
         hideDorsalTube(entity, bakedModel, "gLeftUpperDorsalTubeNub");
@@ -146,7 +131,7 @@ public class AdolescentAnimator extends AzEntityAnimator<Adolescent> {
         hideDorsalTube(entity, bakedModel, "gRightLowerDorsalTubeNub");
     }
 
-    // TODO: This belongs in rendering, not in animation.
+    // TODO: belongs in rendering, not animation.
     private static void hideDorsalTube(Adolescent entity, AzBakedModel bakedModel, String dorsalTubeBoneName) {
         var dorsalTubeNub = bakedModel.getBoneOrNull(dorsalTubeBoneName);
 

@@ -14,8 +14,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * [stated] Oct 19 - both arms are full while carrying an egg: no item can be used, in the air or on a block.
- * ({@link EggCarrying}). Both sides refuse, so the client never shows a use the server will not do.
+ * Both arms are full while carrying an egg ({@link EggCarrying}): no item can be used. Refused on both sides so the
+ * client never shows a use the server won't do.
  */
 @Mixin(ItemStack.class)
 public abstract class MixinItemStack_EggCarrying {

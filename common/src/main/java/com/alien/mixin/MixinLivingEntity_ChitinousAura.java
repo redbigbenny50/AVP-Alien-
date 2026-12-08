@@ -13,15 +13,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The bite behind {@link ChitinousAuraStatusEffect}. A {@link net.minecraft.world.effect.MobEffect} gets no callback
- * when its holder is struck, so the retaliation has to be injected into {@code LivingEntity.hurt}.
- * <p>
- * Injected at RETURN and gated on the return value, so only blows that actually LANDED provoke it - a hit stopped by
- * invulnerability frames, a shield, or the wrong difficulty draws no blood on the spines.
- * <p>
- * Thorns damage is deliberately excluded from provoking more thorns. Two coated fighters trading blows would otherwise
- * volley retaliation back and forth until one of them died of it, and each volley would nest a {@code hurt} call inside
- * the last.
+ * The retaliation behind {@link ChitinousAuraStatusEffect}: a {@link net.minecraft.world.effect.MobEffect} gets no
+ * callback when its holder is struck, so it is injected into {@code LivingEntity.hurt}. At RETURN and gated on the
+ * result, so only blows that landed provoke it. Thorns damage never provokes more thorns, or two coated fighters would
+ * volley until one died.
  */
 @Mixin(LivingEntity.class)
 public abstract class MixinLivingEntity_ChitinousAura {

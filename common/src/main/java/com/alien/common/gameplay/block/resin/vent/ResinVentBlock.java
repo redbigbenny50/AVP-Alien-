@@ -40,18 +40,9 @@ public class ResinVentBlock extends BaseEntityBlock {
         @NotNull BlockState blockState2,
         boolean bl
     ) {
-        // 🚨🚨🚨 DEREGISTER BEFORE super, NOT AFTER. EVERY BROKEN VENT WAS LEAVING A GHOST.
-        //
-        // ⚠⚠ VANILLA'S BlockBehaviour.onRemove CALLS removeBlockEntity - verified in the 1.21.1 bytecode. So
-        // reading getBlockEntity AFTER super returned NULL every time, the instanceof failed, and removeVent was
-        // NEVER CALLED. The manager kept the entry forever.
-        //
-        // ⚠⚠ AND NOTHING ANYWHERE VALIDATES THAT A REGISTERED VENT'S BLOCK STILL EXISTS - the manager never
-        // looks at the world. So a destroyed vent stayed a live entry: counted by the defence scan, offered to
-        // emergencePosNear, and able to pass its clearance checks on the empty air where it used to be. A hive
-        // could report vents it did not have and try to push defenders through them.
-        //
-        // ⭐ Reading the block entity FIRST is the whole fix - the state is still intact at that point.
+        // Read the block entity before super: vanilla's onRemove calls removeBlockEntity, so reading it afterwards
+        // returns null and the vent is never deregistered. The vent manager never checks the world, so a missed
+        // removeVent leaves a ghost vent the hive keeps counting and spawning through.
         var blockEntity = level.getBlockEntity(blockPos);
 
         if (blockEntity instanceof ResinVentBlockEntity resinVentBlockEntity) {
@@ -63,10 +54,10 @@ public class ResinVentBlock extends BaseEntityBlock {
 
         super.onRemove(blockState, level, blockPos, blockState2, bl);
 
-        // Oct 24 - any fire, Burnt's included (ResinFire.RESIN_BURNERS).
+        // Any fire, Burnt's included (ResinFire.RESIN_BURNERS).
         if (com.alien.common.gameplay.block.resin.ResinFire.isFireAdjacent(level, blockPos)) {
             level.setBlock(blockPos, Blocks.BASALT.defaultBlockState(), 3);
-            // [stated] Oct 20 - the hive whose claim this is starts its burnt-resin repair cooldown.
+            // The hive whose claim this is starts its burnt-resin repair cooldown.
             com.alien.common.gameplay.hive.structure.HiveBurnCooldown.onConverted(level, blockPos);
         }
     }
@@ -78,20 +69,10 @@ public class ResinVentBlock extends BaseEntityBlock {
     }
 
     /**
-     * True once this vent has accepted that its hive is gone.
-     * <p>
-     * 🚨🚨 A DORMANT VENT IS NOT TICKED AT ALL - see {@link #getTicker}. Nothing removes hive blocks when a location
-     * dies, and ruins are wanted, but a ruin should be SCENERY: without this every vent of every hive that ever died
-     * kept running a 64-ring nearest-hive search forever, and that load only accumulated over a world's life.
-     * </p>
-     * <p>
-     * ⚠ A dormant vent cannot wake itself, because it is not ticking. It is revived by the hive that adopts its chunk -
-     * see {@code HiveLocationClaims.claim} - which is event-driven and free, rather than polled.
-     * </p>
-     * <p>
-     * ⚠ NO MODEL OR DATAGEN CHANGE: the vents use createTrivialCube, whose blockstate is a single {@code ""} variant
-     * that matches every state.
-     * </p>
+     * True once this vent has accepted that its hive is gone. A dormant vent gets no ticker (see {@link #getTicker}),
+     * so ruins stay scenery instead of running a nearest-hive search forever. It is revived by the hive that adopts its
+     * chunk ({@code HiveLocationClaims.claim}). The vent's blockstate has a single variant, so no model change is
+     * needed.
      */
     public static final BooleanProperty DORMANT = BooleanProperty.create("dormant");
 
@@ -108,7 +89,7 @@ public class ResinVentBlock extends BaseEntityBlock {
         @NotNull BlockState blockState,
         @NotNull BlockEntityType<T> blockEntityType
     ) {
-        // ⭐ THE WHOLE POINT: a dead vent returns no ticker, so Minecraft never adds it to the ticking list.
+        // A dead vent returns no ticker, so Minecraft never adds it to the ticking list.
         if (level.isClientSide || blockState.getValue(DORMANT)) {
             return null;
         }

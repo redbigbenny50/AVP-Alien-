@@ -16,8 +16,8 @@ import net.minecraft.world.phys.Vec3;
 
 public class HatchManager {
 
-    // How far from the egg to look for the host that triggered the hatch. An egg delivered to a host chamber sits
-    // directly in front of its webbed host, so the hugger should take THAT host immediately.
+    // How far from the egg to look for the triggering host. An egg delivered to a host chamber sits right in front of
+    // its webbed host, so the hugger should take that host at once.
     private static final double TRIGGERING_HOST_RADIUS = 3.0;
 
     private final HatchDesireManager hatchDesireManager;
@@ -49,18 +49,18 @@ public class HatchManager {
         var level = ovomorph.level();
 
         if (
-            // If the running code is client-side...
+            // Don't hatch client-side,
             level.isClientSide
-                // OR the ovomorph is not alive...
+                // or when the ovomorph is not alive,
                 || !ovomorph.isAlive()
-                // OR the ovomorph is dead or dying...
+                // or dead or dying.
                 || ovomorph.isDeadOrDying()
         ) {
-            // then return, the ovomorph should never attempt to hatch under any of these conditions.
+            // None of these may hatch.
             return;
         }
 
-        // [stated] Oct 19 - frozen or tied shut, an egg does not open: one already opening simply pauses where it is.
+        // Frozen or tied shut, an egg does not open; one already opening pauses where it is.
         if (ovomorph.isHeldShut()) {
             return;
         }
@@ -86,9 +86,7 @@ public class HatchManager {
 
         if (remainingSpawnDelayInTicks.get() == 0) {
             spawnFacehugger(level);
-            // Reset spawn delay.
             remainingSpawnDelayInTicks.reset();
-            // Increment the spawns created.
             spawnCount.set(spawnCount.get() + 1);
         }
     }
@@ -107,11 +105,11 @@ public class HatchManager {
 
     public void hatch() {
         if (isHatching() || isHatched()) {
-            // If the ovomorph is hatching or has already hatched, then don't bother trying to hatch again.
+            // Already hatching or hatched.
             return;
         }
 
-        // [stated] Oct 19 - frozen or tied shut, it cannot open.
+        // Frozen or tied shut, it cannot open.
         if (ovomorph.isHeldShut()) {
             return;
         }
@@ -132,10 +130,8 @@ public class HatchManager {
     }
 
     /**
-     * [stated] Oct 19 - an egg carried in someone's arms that opens: "youre instantly facehugged". The egg opens at
-     * once (fully hatched, its one hugger already spent so nothing else climbs out later) and the hugger it releases
-     * goes straight onto {@code host} - through the hugger's own attach, so every rule about who it can take still
-     * applies.
+     * An egg carried in someone's arms that opens: it fully hatches at once (its one hugger spent) and the hugger goes
+     * straight onto {@code host} through its normal attach, so every host rule still applies.
      */
     public void hatchOnto(LivingEntity host) {
         var level = ovomorph.level();
@@ -184,28 +180,24 @@ public class HatchManager {
         var ovomorphSuffocatingAboveCheck = ovomorph.level()
             .getBlockState(ovomorphAbovePos)
             .isSuffocating(ovomorph.level(), ovomorphAbovePos);
-        // Spawns it at the top of the ovomorph if the above block is not a suffocating block, else spawn at the bottom
-        // of ovomorph.
+        // Spawn on top of the ovomorph unless the block above suffocates; otherwise at its base.
         var ovomorphYPos = ovomorphSuffocatingAboveCheck ? ovomorph.position().y : ovomorph.position().y + ovomorph.getBbHeight();
         facehugger.setPos(ovomorph.position().x, ovomorphYPos, ovomorph.position().z);
 
-        // Explicitly set the yaw and pitch to ensure accurate orientation
         facehugger.setYRot(ovomorph.getYRot());
         facehugger.setXRot(ovomorph.getXRot());
 
-        // Synchronize the visual body rotation.
         facehugger.yBodyRot = ovomorph.yBodyRot; // Body rotation
         facehugger.yHeadRot = ovomorph.yHeadRot; // Head rotation
 
-        // Make sure the facehugger persists after being released from the ovomorph.
+        // Persist after release.
         facehugger.setPersistenceRequired();
 
-        // If a viable host is right here - e.g. the webbed host this egg was delivered to - hand it straight to the
-        // hugger and leap TOWARD it. Without this the hugger scattered in a random direction with no target and
-        // only found the host later via the normal acquisition cycle, which looked wrong.
+        // If a viable host is right here (e.g. the webbed host this egg was delivered to), target it and leap toward
+        // it.
         var triggeringHost = findTriggeringHost(facehugger);
 
-        // Gives the facehugger a jump like movement if the block above is not a suffocating block.
+        // Jump out if the block above is not suffocating.
         if (!ovomorphSuffocatingAboveCheck) {
             if (triggeringHost != null) {
                 var toHost = triggeringHost.position().subtract(ovomorph.position());

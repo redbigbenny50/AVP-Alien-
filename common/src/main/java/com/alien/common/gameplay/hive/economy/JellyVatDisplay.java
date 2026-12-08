@@ -16,22 +16,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Keeps the physical jelly vats in step with the hive's jelly BANKS. Generalized over both jellies: the ROYAL bank
- * displays in the jelly vaults and royal chambers (royal chambers fill first, drain last - the queen's premium stores),
- * and the SCOURGE bank displays in the scourge chamber's vats. Bank surplus above a working reserve trickles into vats
- * each growth cycle (bulk catch-up on the first sync after load); stray vats are pruned with their contents salvaged
- * into the bank (jelly is never destroyed); missing vats regrow on their slots; and slot vats are kept typed to their
- * chamber's jelly. When a spend site's bank cannot cover a cost ({@link #coverShortfall} /
- * {@link #coverScourgeShortfall}), the shortfall is withdrawn from the physical store back into the bank (for royal:
- * vaults drain before the royal chambers). Jelly raided from vats is genuinely stolen from the hive.
+ * Keeps the physical jelly vats in step with the hive's royal and scourge jelly banks. Surplus above a working reserve
+ * trickles into vats each growth cycle (bulk catch-up on the first sync after load); stray vats are pruned and salvaged
+ * into the bank; missing slot vats regrow. Shortfalls are pulled back from vats ({@link #coverShortfall},
+ * {@link #coverScourgeShortfall}), royal vaults before royal chambers. Jelly raided from vats is really gone.
  */
 public final class JellyVatDisplay {
 
     private static final int TRICKLE_PER_CYCLE = 3; // bank -> vats per growth cycle (the "interest" pacing)
 
-    // Liquid jelly the bank keeps; only surplus goes to storage. Kept SMALL: coverShortfall pulls jelly back
-    // from vats on demand, and slow early production (~1 jelly per few minutes) never cleared the old 20 -
-    // vats sat visibly empty for hours while the hive was in fact accruing jelly.
+    // Liquid jelly the bank keeps; only surplus goes to storage. Kept small because coverShortfall pulls jelly back on
+    // demand, and a large reserve left vats visibly empty for hours.
     private static final int BANK_WORKING_RESERVE = 5;
 
     /** Per-hive, per-bank: whether the first-sync bulk catch-up fill has run since load. */
@@ -42,10 +37,8 @@ public final class JellyVatDisplay {
 
     /** Maintains vats and trickles bank surplus into them, for BOTH banks. Runs on the growth cadence. */
     public static void sync(ServerLevel level, HiveLocation location) {
-        // [stated] "they dont refill from the reserve and the hive doesnt consume the vats. they are left alone after
-        // they are converted." So the sync is severed in BOTH directions for a converted hive: nothing is pushed out
-        // to the vats and nothing is drawn back in. Whatever was in them at conversion, halved, is the player's prize
-        // for coming back and fighting for it.
+        // A converted (irradiated) hive's vats are left alone in both directions: nothing pushed out, nothing drawn
+        // back.
         if (IrradiatedHiveRules.isIrradiated(location)) {
             return;
         }
@@ -68,9 +61,7 @@ public final class JellyVatDisplay {
                 continue;
             }
             var slots = HiveChamberSlots.vatSlots(level, location, chamber);
-            // 🚨 Oct 1: per chamber, not per hive. In build-free hiveFloorY() is the bottom of the 48-block band, so
-            // the
-            // stray sweep scanned a layer of rock 23 blocks under the queen. A cluster's row is its measured floor.
+            // Per chamber, not per hive: in build-free hiveFloorY() is the bottom of the band, deep in rock.
             int slotRow;
             if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()) {
                 var clusterFloor = com.alien.common.gameplay.hive.config.BuildFreeClusters.clusterFloorY(level, location, chamber);
@@ -152,10 +143,7 @@ public final class JellyVatDisplay {
 
     /** Royal-bank shortfall cover: vaults drain before royal chambers - the queen's stores go last. */
     public static void coverShortfall(ServerLevel level, HiveLocation location, int needed) {
-        // [stated] "they dont refill from the reserve and the hive doesnt consume the vats. they are left alone after
-        // they are converted." So the sync is severed in BOTH directions for a converted hive: nothing is pushed out
-        // to the vats and nothing is drawn back in. Whatever was in them at conversion, halved, is the player's prize
-        // for coming back and fighting for it.
+        // A converted hive never draws from its vats.
         if (IrradiatedHiveRules.isIrradiated(location)) {
             return;
         }
@@ -225,16 +213,9 @@ public final class JellyVatDisplay {
      * scourge chamber(s). Stable order.
      */
     private static List<ChunkPos> chambersFor(ServerLevel level, HiveLocation location, JellyType type) {
-        // \u2b50\u2b50 BUILD-FREE: SCATTERED VAT CLUSTERS INSTEAD OF VAULT CHAMBERS.
-        //
-        // \u2b50 THESE ARE NOT DECORATION, AND THAT IS WHY THEY EXIST AT ALL. [stated] "the jelly vats that survive
-        // would convert to the irradiated jelly like normal" - NukeConversion retints physical vats when a hive is
-        // nuked, so a mode with no vats anywhere would quietly delete the irradiated conversion's subject matter.
-        // He added the clusters on that reasoning, and they double as the mode's loot.
-        //
-        // \u26a0 EVERY VAT OPERATION FUNNELS THROUGH THIS ONE METHOD - fill, drain, display, shortfall cover, both
-        // jelly types and both overloads of each. Routing the mode here rather than at the four vatSlots call sites
-        // is what stops one of them being forgotten and a hive ending up with vats it fills but never drains.
+        // Build-free: scattered vat clusters instead of vault chambers. They exist so NukeConversion has vats to
+        // retint, and
+        // they double as loot. Every vat operation goes through this method, so routing the mode here covers them all.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
             var center = new ChunkPos(location.centerPos());
             var clusters = type == JellyType.ROYAL

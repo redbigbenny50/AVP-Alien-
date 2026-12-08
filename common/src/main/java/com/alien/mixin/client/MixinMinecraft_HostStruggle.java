@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Drives the mash input for BOTH struggles - being carried off by a drone, and having a facehugger on your face.
+ * Drives the mash input for both struggles: being carried off by a drone, and a facehugger on your face.
  * {@link HostStruggleInputHandler} works out which (if either) applies.
  */
 @Mixin(Minecraft.class)

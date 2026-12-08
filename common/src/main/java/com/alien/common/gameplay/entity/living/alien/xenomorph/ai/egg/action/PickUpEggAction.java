@@ -14,8 +14,8 @@ public class PickUpEggAction {
 
     private static final double PICKUP_RANGE_SQUARED = 2.0 * 2.0;
 
-    // Vent duct leg (mirrors the drop-off leg): a worker fetching a loose egg that is far away - e.g. a fresh egg the
-    // queen just laid back in her ring - ducts most of the way via an interior vent instead of trudging the whole path.
+    // Vent duct leg (mirrors the drop-off leg): a worker fetching a far-away egg ducts most of the way through an
+    // interior vent instead of walking.
     private static final StateKey<Boolean> KEY_VENT_PLANNED = StateKey.sensed("egg_pickup_vent_planned");
 
     private static final StateKey<BlockPos> KEY_VENT_ENTRY = StateKey.sensed("egg_pickup_vent_entry");
@@ -41,11 +41,8 @@ public class PickUpEggAction {
             eggCarrier.getEggPickupManager().setTargetOvomorph(null);
             return Action.Signal.ABORT;
         }
-        // ONE egg per hauler. The guards above test the EGG's state, but nothing tested the HAULER's - after a
-        // grab the manager clears its slot, the sensor hands out a fresh target, and this action would mount a
-        // SECOND ovomorph (xenomorphs allow multiple passengers for the host-carry system, so vanilla's single
-        // -rider default does not save us; tester screenshot: aberrant drone hauling two eggs). Already loaded ->
-        // this plan is done; drop-off owns the turn.
+        // One egg per hauler: xenomorphs allow several passengers (for host carrying), so nothing else stops a second
+        // egg being mounted. Already loaded: this plan is done and drop-off takes over.
         if (isCarryingAnEgg(xenomorph)) {
             eggCarrier.getEggPickupManager().setTargetOvomorph(null);
             return Action.Signal.ABORT;
@@ -53,18 +50,17 @@ public class PickUpEggAction {
 
         var blackboard = context.getBlackboard(Blackboard.Scope.ACTION);
 
-        // Plan the duct leg once per fetch: if the egg is far, set an interior entry/exit vent pair to shortcut to it.
+        // Plan the duct leg once per fetch.
         if (!blackboard.getOrDefault(KEY_VENT_PLANNED, false)) {
             blackboard.set(KEY_VENT_PLANNED, true);
             planVentLeg(xenomorph, targetOvomorph.blockPosition(), blackboard);
         }
 
-        // Duct leg: head to a standable spot beside the entry vent; on reaching it, duct to the exit vent near the egg,
-        // then resume the normal walk. Any pathing trouble on this leg just abandons the duct and walks the whole way.
+        // Duct leg: walk beside the entry vent, duct to the exit vent near the egg, then walk. Any pathing trouble
+        // abandons the duct and walks the whole way.
         var ventEntry = blackboard.getOrDefault(KEY_VENT_ENTRY, (BlockPos) null);
         if (ventEntry != null) {
-            // Approach a STANDABLE spot beside/below the vent, not the vent block: vents sit in walls (often 2-3 up),
-            // so the worker can never reach the vent center. emergencePosNear finds the floor spot the exit side uses.
+            // Approach a standable spot beside the vent, not the vent block: vents sit in walls, often 2-3 up.
             var ventApproach = HiveVents.emergencePosNear(xenomorph.level(), ventEntry);
             var ventTarget = ventApproach != null ? Vec3.atBottomCenterOf(ventApproach) : Vec3.atCenterOf(ventEntry);
             var ventResult = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
@@ -93,7 +89,7 @@ public class PickUpEggAction {
             }
         }
 
-        // ⚠ targetOvomorph is reassigned above, so it cannot be captured by a lambda directly.
+        // targetOvomorph is reassigned above, so copy it for the lambda.
         var targetOvomorphFinal = targetOvomorph;
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/PickUpEggAction",
@@ -120,9 +116,8 @@ public class PickUpEggAction {
                     eggCarrier.getEggPickupManager().setTargetOvomorph(null);
                     yield Action.Signal.CONTINUE;
                 }
-                // Finished navigating but still short of the egg (blocked/truncated) - abort so the planner re-plans
-                // instead of freezing the drone next to an egg it can't quite reach.
-                // Oct 6 - arrived nowhere near it: remember the egg so the next call is not answered at once.
+                // Finished navigating but still short of the egg: remember it as unreachable and abort so the planner
+                // re-plans.
                 eggCarrier.getEggPickupManager().noteUnreachable(targetOvomorph);
                 yield Action.Signal.ABORT;
             }
@@ -134,8 +129,9 @@ public class PickUpEggAction {
         };
     }
 
-    /** If the egg is far enough to be worth it, pick an interior entry/exit vent pair that shortens the trip. */
-    /** Delegates to the shared planner - this was a private copy of HiveVents.planInteriorLeg. */
+    /**
+     * Plans an interior entry/exit vent pair when the egg is far enough away; delegates to HiveVents.planInteriorLeg.
+     */
     private static void planVentLeg(Xenomorph xenomorph, BlockPos egg, Blackboard blackboard) {
         HiveVents.planInteriorLeg(xenomorph, egg, false).ifPresent(leg -> {
             blackboard.set(KEY_VENT_ENTRY, leg.entry());
@@ -155,7 +151,7 @@ public class PickUpEggAction {
         throw new UnsupportedOperationException();
     }
 
-    /** True when any current passenger is an ovomorph - the hauler's hands are full. */
+    /** True when any passenger is an ovomorph (the hauler's hands are full). */
     private static boolean isCarryingAnEgg(Xenomorph xenomorph) {
         for (var passenger : xenomorph.getPassengers()) {
             if (passenger instanceof com.alien.common.gameplay.entity.living.alien.ovomorph.Ovomorph) {

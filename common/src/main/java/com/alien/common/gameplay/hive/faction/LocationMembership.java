@@ -13,30 +13,26 @@ import net.minecraft.world.level.ServerLevelAccessor;
 import java.util.HashSet;
 
 /**
- * Helpers for the location-tier faction. Centralizes the lineage-superset invariant
- * ({@code location.members() ⊆ lineage.members()}) so callers can't accidentally add to a location faction without also
- * being in the parent lineage.
+ * Helpers for the location-tier faction. Keeps location members a subset of the parent lineage's members, so callers
+ * can't add to a location faction without also joining the lineage.
  */
 public final class LocationMembership {
 
     private LocationMembership() {}
 
     /**
-     * Idempotent join: ensures the entity is a member of the location's parent lineage faction, then of the location
-     * faction itself. Lineage first to maintain the subset invariant. Refuses the join if the entity's variant doesn't
-     * match the parent lineage's variant — see {@link FactionVariantPolicy}.
+     * Idempotent join: lineage first, then the location faction, to keep the subset rule. Refused if the entity's
+     * variant doesn't match the lineage's (see {@link FactionVariantPolicy}).
      */
     public static void join(HiveLocation location, Entity entity) {
-        // \u2b50\u2b50 Oct 3 - THE CHOKE POINT FOR "A CAPTIVE JOINS NOTHING". Every way into a hive ends here: the
-        // spawn
-        // auto-join (whole claim column, any height), autoJoinAtPosition after a molt, stray adoption, wild adoption
-        // and the rescue reconciliation. A captive queen, or one in her release grace outside a hive's slab, is turned
-        // away. Anything that is not a queen passes untouched. See QueenCaptivity.mayJoinHive.
+        // Every way into a hive ends here (spawn auto-join, molts, stray and wild adoption, rescue). A captive queen,
+        // or
+        // one in her release grace outside a hive's slab, is turned away. See QueenCaptivity.mayJoinHive.
         if (!com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.mayJoinHive(entity)) {
             return;
         }
 
-        // Nov 8 - an arena mob belongs to no hive, ever (avp_predator's arena; see ArenaMobs).
+        // Arena mobs belong to no hive (avp_predator's arena; see ArenaMobs).
         if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(entity)) {
             return;
         }

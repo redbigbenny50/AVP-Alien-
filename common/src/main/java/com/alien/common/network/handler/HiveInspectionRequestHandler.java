@@ -18,9 +18,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Server-side handler for {@link C2SRequestHiveInspectionPayload}. Resolves the requested faction id, dispatches to the
- * matching snapshot builder (Location / Lineage / Variant), and replies with {@link S2CHiveInspectionPayload}. Op-gated
- * (permission level ≥ 2) since the panel is a debug surface.
+ * Server-side handler for {@link C2SRequestHiveInspectionPayload}: resolves the faction id, builds the matching
+ * snapshot (location, lineage or variant) and replies with {@link S2CHiveInspectionPayload}. Op-gated (level 2+).
  */
 public final class HiveInspectionRequestHandler {
 
@@ -45,9 +44,8 @@ public final class HiveInspectionRequestHandler {
         }
         var data = faction.data();
         if (data instanceof LocationFactionData) {
-            // Location faction id is exactly the HiveLocationId's ResourceLocation, so prefer a direct registry lookup
-            // over LocationFactionData.locationId() — the latter is nullable on legacy / mid-load state and silently
-            // skipping the reply makes the panel appear stuck.
+            // Look the location up directly by id: LocationFactionData.locationId() can be null mid-load, and skipping
+            // the reply makes the panel look stuck.
             var locationId = HiveLocationId.of(factionId);
             var location = HiveLocationRegistry.INSTANCE.get(locationId);
             if (location == null) {
@@ -91,10 +89,8 @@ public final class HiveInspectionRequestHandler {
             return null;
         }
 
-        // ⚠ AGE OUT STALE ENTRIES. This map is only a rate limiter, but it is keyed by FACTION ID and nothing ever
-        // removed from it - so a long-running pack accumulated one entry per lineage that ever failed a lookup,
-        // forever, including lineages long since dead. Anything older than the retry window can no longer affect a
-        // decision, so it is safe to drop.
+        // Age out entries older than the retry window; otherwise the rate limiter keeps one entry per failed lineage
+        // forever.
         LAST_LOCATION_REBUILD_TICK_BY_FACTION
             .entrySet()
             .removeIf(entry -> currentTick >= entry.getValue() + LOCATION_REBUILD_RETRY_TICKS);

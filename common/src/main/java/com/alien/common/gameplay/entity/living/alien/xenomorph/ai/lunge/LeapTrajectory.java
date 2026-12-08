@@ -4,15 +4,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Nov 10 - THE LEAP'S LAUNCH VELOCITY, aimed so it lands on the target. [tester] facehuggers "launching 60 feet" and
- * "weird lunging at far distances"; the log showed facehuggers 14 blocks below a player ending up 18 blocks ABOVE him.
- * <p>
- * The old launch pointed straight at the target with a speed of a fifth of the distance per tick and ignored gravity
- * and air drag: 14 blocks straight up became 2.8 blocks a tick upward - about 50 blocks of climb - and a 12-block
- * pounce across flew 20 or more. This solves for the velocity that actually carries the body to the target in a set
- * flight time under Minecraft's own airborne physics (gravity each tick, then 0.98 vertical and 0.91 horizontal drag),
- * so a near pounce is a quick hop and a far one a longer arc that comes down on the prey, not past it.
- * </p>
+ * Launch velocity for a leap that lands on the target. Solves for a set flight time under Minecraft's airborne physics
+ * (gravity each tick, then 0.98 vertical and 0.91 horizontal drag), so near pounces are quick hops and far ones arc
+ * down onto the prey instead of overshooting.
  */
 public final class LeapTrajectory {
 
@@ -22,17 +16,17 @@ public final class LeapTrajectory {
     /** Vertical drag per airborne tick. */
     private static final double VERTICAL_DRAG = 0.98;
 
-    /** Blocks per tick the leap covers on average across the ground; the flight time follows from it. */
+    /** Average ground speed of a leap, in blocks per tick; the flight time follows from it. */
     private static final double AVERAGE_GROUND_SPEED = 0.9;
 
     private static final int MIN_FLIGHT_TICKS = 6;
 
     private static final int MAX_FLIGHT_TICKS = 22;
 
-    /** No launch faster than this, in blocks per tick - a ceiling, not a target. */
+    /** Speed cap in blocks per tick: a ceiling, not a target. */
     private static final double MAX_LAUNCH_SPEED = 2.0;
 
-    /** Every leap leaves the ground at least this fast upward, so it is a leap and not a slide. */
+    /** Minimum upward launch speed, so it is a leap and not a slide. */
     private static final double MIN_LIFT = 0.25;
 
     private LeapTrajectory() {}
@@ -57,7 +51,7 @@ public final class LeapTrajectory {
         var horizontalFactor = (1.0 - Math.pow(HORIZONTAL_DRAG, ticks)) / (1.0 - HORIZONTAL_DRAG);
         var horizontalSpeed = ground / horizontalFactor;
 
-        // Vertical: height after T ticks is A * v0 - B, A the dragged sum of the launch speed and B what gravity takes.
+        // Vertical: height after T ticks is A * v0 - B; A sums the dragged launch speed, B what gravity takes.
         var a = 0.0;
         var b = 0.0;
         var decay = 1.0;

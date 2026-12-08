@@ -5,17 +5,9 @@ import com.blib.api.client.animation.v1.command.AzCommand;
 import com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors;
 
 /**
- * Whole-body dispatch for the reworked adolescent.
- * <p>
- * This used to compose every action across {@code AzAlienAnimationUtil.XENO_LIMBS} - seven separate tracks per action,
- * named {@code walk.body}, {@code walk.head} and so on. The rework replaced that with 13 single whole-body clips, so
- * every command here plays one clip on the BODY track, matching the house pattern in the Crusher, RazorClaw and Queen
- * dispatchers.
- * <p>
- * The old composition was also actively broken: it asked for base names {@code "sprint"} and {@code "lunge"} that no
- * animation file has ever contained. A composed base that does not resolve fails SILENTLY, per limb, per frame - which
- * is why Razorem's log carried 924 "Unable to find animation: sprint.&lt;limb&gt; for Adolescent" warnings per track,
- * 6,468 in total, on the render thread. One clip that does not resolve now costs one warning, not seven.
+ * Whole-body dispatch for the adolescent: every command plays one clip on the BODY track, like the Crusher, RazorClaw
+ * and Queen dispatchers. The old per-limb composition asked for clips that never existed and logged a warning per limb
+ * per frame; an unresolved clip now costs one warning.
  */
 public class AdolescentAnimationDispatcher {
 
@@ -97,15 +89,12 @@ public class AdolescentAnimationDispatcher {
         BITE_ATTACK.dispatchForEntity(adolescent);
     }
 
-    /**
-     * Kept under the old name so every existing caller still compiles. The rework retired the per-arm claw clip in
-     * favour of a single whole-body swipe, so this now plays {@code attack.swipe}.
-     */
+    /** Kept under the old name for existing callers; plays the whole-body {@code attack.swipe}. */
     public void rightClawAttack() {
         SWIPE_ATTACK.dispatchForEntity(adolescent);
     }
 
-    /** New with the rework - nothing calls this yet; wire it where the bite is chosen while underwater. */
+    /** Nothing calls this yet; wire it where the bite is chosen while underwater. */
     public void swimBiteAttack() {
         SWIM_BITE_ATTACK.dispatchForEntity(adolescent);
     }

@@ -4,10 +4,9 @@ import com.alien.common.registry.tag.AlienEntityTypeTags;
 import net.minecraft.world.entity.EntityType;
 
 /**
- * Caste-disposition ranks used by leader-pick comparators across the hive system. Higher rank wins. Empress (5)
- * outranks queen (4); within "fighter" castes, praetorians/crushers > warriors/prowlers > drones/runners.
- * <p>
- * Relocated from {@code com.alien.common.gameplay.hive.util} as part of the Phase 12 cutover.
+ * Caste-disposition ranks for leader-pick comparators; higher wins. Drones/runners 0, warriors/prowlers 1,
+ * praetorians/crushers 2, predaliens 3, queens 4, empresses 5. Empresses are tested before queens because the QUEENS
+ * tag also holds #empresses.
  */
 public class HiveLeaderDispositionUtil {
 
@@ -26,10 +25,10 @@ public class HiveLeaderDispositionUtil {
             return 2;
         } else if (entityType.is(AlienEntityTypeTags.PREDALIENS)) {
             return 3;
-        } else if (entityType.is(AlienEntityTypeTags.QUEENS)) {
-            return 4;
         } else if (entityType.is(AlienEntityTypeTags.EMPRESSES)) {
             return 5;
+        } else if (entityType.is(AlienEntityTypeTags.QUEENS)) {
+            return 4;
         }
 
         return -1;

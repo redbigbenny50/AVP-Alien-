@@ -19,7 +19,7 @@ public class SwimToLandAction {
             return Action.Signal.ABORT;
         }
 
-        // Nov 10 - out of lava counts as landed too, for a nether strain that swims in it.
+        // Out of lava counts as landed too, for nether strains that swim in it.
         if (xenomorph.onGround() && !xenomorph.isInWater() && !(xenomorph.isNetherAfflicted() && xenomorph.isInLava())) {
             return Action.Signal.CONTINUE;
         }
@@ -31,14 +31,8 @@ public class SwimToLandAction {
             return Action.Signal.CONTINUE;
         }
 
-        // ⭐⭐⭐ THIS IS THE SPIN. A xenomorph a few blocks off shore has no ADJACENT land, so the step-out above
-        // fails - and the fallback then asked a GROUND navigator to path, from inside water, to a target standing on
-        // dry land. It cannot, so it produced nothing, and the whole decision re-ran next tick. She paddled on the
-        // spot forever, in full view of the player watching her try.
-        //
-        // ⭐ Head for the nearest shore instead, using the SAME search SWIM_TO_SHORE uses. Getting out of the water
-        // is progress toward the target in every case that matters - once she is on land the ordinary combat pathing
-        // takes over and can actually reach him.
+        // No adjacent land: head for the nearest shore (same search as SWIM_TO_SHORE). A ground navigator can't path
+        // from water to a target on land, so pathing at the target here just paddles on the spot.
         var shore = SwimToShoreAction.findNearestDrySurface(
             xenomorph,
             SwimToShoreAction.SHORE_SEARCH_RADIUS,
@@ -51,7 +45,7 @@ public class SwimToLandAction {
             return Action.Signal.CONTINUE;
         }
 
-        // No shore anywhere in range - open ocean. Swimming at the target is genuinely the best move available.
+        // No shore in range (open water): swim straight at the target.
         xenomorph.getLookControl().setLookAt(target);
         xenomorph.getNavigation().moveTo(target, NAVIGATION_SPEED);
 

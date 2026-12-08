@@ -36,10 +36,10 @@ public class AlienMobEffectTagProvider extends FabricTagProvider<MobEffect> {
         // The host's own pregnancy state, which must not become a permanent trait of what crawls out of it.
         getOrCreateTagBuilder(AlienMobEffectTags.NOT_INHERITED_BY_EMBRYO)
             .add(
-                // Rung IV deals wither-TYPE damage on a loop with no health floor. Inherited forever, it left the
-                // burster in a permanent damage stall - never dying, bleeding acid the whole time.
+                // Rung IV deals wither-type damage on a loop with no health floor; inherited, it stalls the burster
+                // forever.
                 AlienMobEffects.getJellySicknessHolder().value(),
-                // The potion that triggered the birth. Inherited forever, it sat on the newborn as a permanent effect.
+                // The potion that triggered the birth; inherited, it would sit on the newborn permanently.
                 AlienMobEffects.getMetamorphosisHolder().value(),
                 AlienMobEffects.getGrowthSuppressionHolder().value(),
                 // Would send the newborn straight up the scourge ladder on a parent's dose.
@@ -47,13 +47,11 @@ public class AlienMobEffectTagProvider extends FabricTagProvider<MobEffect> {
                 // Unbounded poison, and blood loss shaves max health with no end to restore it.
                 AlienMobEffects.getHivesBaneHolder().value(),
                 AlienMobEffects.getBloodLossHolder().value(),
-                // Would make the newborn PERMANENTLY radiation-immune off a dose its parent drank - and an aberrant
-                // burster inheriting it would be immune for life, which is the one thing that strain must never be.
-                // Their weakness to radiation is why they cannot convert; a potion the host swallowed cannot be
-                // allowed to hand it back.
+                // Would make the newborn permanently radiation-immune off its parent's dose; an aberrant burster must
+                // never be,
+                // since radiation weakness is why that strain can't convert.
                 AlienMobEffects.getRadiationResistanceHolder().value(),
-                // The withered-burster stall again, in a new coat: an endless-duration sickness on a newborn is a
-                // permanent damage loop it can never finish.
+                // An endless sickness on a newborn is a permanent damage loop.
                 AlienMobEffects.getRadiationSicknessHolder().value()
             );
     }

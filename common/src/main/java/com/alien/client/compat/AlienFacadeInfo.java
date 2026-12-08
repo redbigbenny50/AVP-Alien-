@@ -12,8 +12,8 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 
 /**
- * The resin facade page in JEI, REI and EMI ([stated] Oct 24: every new block ships with its recipe-viewer support).
- * The stonecutter recipes themselves show in each viewer's own stonecutter tab.
+ * The resin facade page in JEI, REI and EMI. The stonecutter recipes themselves show in each viewer's own stonecutter
+ * tab.
  */
 public final class AlienFacadeInfo {
 

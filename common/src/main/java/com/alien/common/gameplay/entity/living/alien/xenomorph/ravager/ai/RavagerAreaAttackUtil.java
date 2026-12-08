@@ -43,10 +43,8 @@ public class RavagerAreaAttackUtil {
     }
 
     /**
-     * True when {@code target}'s bounding-box height is less than the ravager's. Used as the gate for
-     * dismemberment-on-strike behaviours so the ravager can only tear limbs off things shorter than itself; volume was
-     * misleading for stockier mobs (cow, sheep) that read as "small" to the eye but had similar mass to the ravager
-     * once width was squared.
+     * True when {@code target} is shorter than the ravager; gates tearing limbs off on a strike. Height, not volume,
+     * because volume made stocky mobs like cows read as ravager-sized.
      */
     public static boolean isSmallerThanRavager(Ravager ravager, LivingEntity target) {
         return target.getBbHeight() < ravager.getBbHeight();

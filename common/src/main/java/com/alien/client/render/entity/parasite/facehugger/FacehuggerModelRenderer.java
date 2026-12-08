@@ -67,8 +67,8 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
             return;
         }
 
-        // Compatibility tier: sibling mods (avp_human, avp_predator) register their own mobs into the legacy
-        // code-driven cache during client setup. Honored second so a head_data JSON can always override.
+        // Sibling mods (avp_human, avp_predator) register their mobs into the legacy code-driven cache during client
+        // setup. Checked second so a head_data JSON always wins.
         var legacyData = EntityHeadDataCache.get(host.getType());
 
         if (legacyData != null) {
@@ -76,9 +76,8 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
             return;
         }
 
-        // No head profile for this host type (typically a third-party mob nobody has written a
-        // data/<ns>/head_data JSON for yet): approximate the face from the host's eye height and hitbox so the
-        // hugger still latches somewhere sensible instead of floating at the vanilla passenger position.
+        // No head profile for this host (usually a third-party mob with no data/<ns>/head_data JSON): approximate the
+        // face from eye height and hitbox so the hugger doesn't float at the vanilla passenger position.
         applyFallbackHuggingRotations(facehugger, poseStack, partialTick, host);
     }
 
@@ -149,10 +148,8 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
         var headPitch = Mth.rotLerp(partialTick, host.getXRot(), host.xRotO);
         var hostHeight = standingHeight(host);
 
-        // Per-individual size adaptation: when the profile declares the hitbox height it was tuned against,
-        // measure this specific host and scale the whole placement to match (mods like MCA give the same entity
-        // type a different size per individual, and keep the hitbox honest via refreshDimensions). Without a
-        // declared reference, fall back to the vanilla SCALE attribute, which is 1.0 for ordinary mobs.
+        // Per-individual size: when the profile declares the hitbox height it was tuned for, scale to this host's
+        // height (mods like MCA size each individual differently). Otherwise use the vanilla SCALE attribute.
         var scale = data.referenceHeight() != null
             ? hostHeight / data.referenceHeight()
             : (double) host.getScale();
@@ -174,18 +171,16 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
         var yOffset = data.verticalOffset() != null ? data.verticalOffset() * scale : -ySize;
         var zOffset = data.faceOffset() != null ? data.faceOffset() * scale : zSize;
 
-        // Profiles are authored against the standard facehugger; larger or smaller hugger variants push out or pull
-        // in by their height difference so one JSON stays correct for every parasite size. Deliberately unscaled —
-        // this term is about the parasite, not the host.
+        // Profiles are tuned for the standard facehugger; bigger or smaller variants shift by their height difference.
+        // Unscaled on purpose: this term is about the parasite, not the host.
         zOffset += facehugger.getBbHeight() - AlienEntityTypes.FACEHUGGER_HEIGHT;
 
         poseStack.translate(0, yOffset, zOffset);
     }
 
     /**
-     * Pre-datapack placement path, kept verbatim for entries the sibling mods still register into
-     * {@link EntityHeadDataCache} in code. Identical math to the original renderer, including the optional per-mob
-     * offset suppliers from {@link ParasiteHeadAttachmentOffsetDataCache}.
+     * Pre-datapack placement path for entries the sibling mods still register into {@link EntityHeadDataCache} in code,
+     * including the optional per-mob offsets from {@link ParasiteHeadAttachmentOffsetDataCache}.
      */
     private void applyLegacyHuggingRotations(
         Facehugger facehugger,
@@ -247,8 +242,8 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
             layAlongLyingBody(facehugger, poseStack, partialTick, host);
             poseStack.translate(0, host.getEyeHeight(Pose.STANDING), 0);
         } else {
-            // Re-anchor the hugger at the host's eye point, rotate with the host's body and head there, then push it
-            // forward onto the front of the hitbox — a plausible face latch for any mob shape.
+            // Re-anchor at the host's eye point, rotate with its body and head, then push forward onto the front of the
+            // hitbox.
             poseStack.translate(
                 hostX - entityX,
                 hostY + host.getEyeHeight() - entityY,
@@ -308,17 +303,11 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
     }
 
     /**
-     * Moves the pose stack from the hugger to the lying host's feet and turns it exactly as the host's own renderer
-     * turns a sleeper, so that "up" runs along the body toward the head and "forward" points out of the face (up, for a
-     * body on its back). Read from vanilla's LivingEntityRenderer and BLib's AzEntityModelRenderer, which agree:
-     * <ul>
-     * <li>in a bed, the body is drawn shifted (standing eye height - 0.1) toward the foot of the bed and turned by the
-     * bed's direction (south 90, west 0, north 270, east 180);</li>
-     * <li>anywhere else (an altar), with no shift, turned by the body yaw;</li>
-     * <li>then Y(turn), Z(90), Y(270).</li>
-     * </ul>
-     * A standing host's renderer turns Y(180 - yaw) where the hugger's frame turns Y(-yaw); the closing Y(180) is that
-     * same difference, so every head profile keeps the latch it was tuned for, only lying down.
+     * Moves the pose stack from the hugger to the lying host's feet and turns it as the host's renderer turns a
+     * sleeper, so "up" runs toward the head and "forward" out of the face. In a bed the body is shifted (standing eye
+     * height - 0.1) toward the foot and turned by the bed's direction; elsewhere (an altar) turned by body yaw; then
+     * Y(turn), Z(90), Y(270). The closing Y(180) matches a standing host's Y(180 - yaw), so every head profile keeps
+     * its tuned latch.
      */
     private static void layAlongLyingBody(
         Facehugger facehugger,

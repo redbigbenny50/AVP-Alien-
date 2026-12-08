@@ -18,16 +18,15 @@ public class QueenAnimationRefs {
 
     public static final String BOUND_STRUGGLE_ANIMATION_NAME = "bound.struggle";
 
-    /** ⚠ MIRRORED PAIR - the side is chosen at dispatch by MirroredAttackSide, never baked into a caller. */
+    /** Mirrored pair: the side is chosen at dispatch by MirroredAttackSide, never by a caller. */
     public static final String CRAWL_ATTACK_LEFT_ANIMATION_NAME = "crawl.attack.left";
 
     public static final String CRAWL_ATTACK_RIGHT_ANIMATION_NAME = "crawl.attack.right";
 
     public static final String CRAWL_ATTACK_BITE_ANIMATION_NAME = "crawl.attack.bite";
 
-    // Crawl posture transitions (edge-driven one-shots, mirrored by the dig triptychs below). Tick counts are the
-    // authored clip lengths x20 and are SHARED between the client animator's track hold and the server's
-    // CrawlingManager block window - one constant, two consumers, so the sides can never disagree.
+    // Crawl posture transitions (edge-driven one-shots). Tick counts are the clip lengths x20, shared by the client
+    // animator's track hold and the server's CrawlingManager block window so the two agree.
     public static final String CRAWL_DROP_ANIMATION_NAME = "crawl.drop";
 
     public static final String CRAWL_RISE_ANIMATION_NAME = "crawl.rise";
@@ -68,31 +67,19 @@ public class QueenAnimationRefs {
 
     public static final String RIDE_EGG_SACK_ANIMATION_NAME = "ride.eggsack.free";
 
-    /**
-     * ⭐⭐ THE CHAINED SACK. [stated] "theres a new riding eggsack animation for when she is inhibited and chained on the
-     * restrained eggsack." Same seat, a bound posture - so the two share every caller and differ only here.
-     */
+    /** Riding the chained eggsack while inhibited: same seat, a bound posture. */
     public static final String RIDE_EGG_SACK_RESTRAINED_ANIMATION_NAME = "ride.eggsack.restrained";
 
     public static final String ATTACK_BITE_ANIMATION_NAME = "attack.bite";
 
     public static final String SWIM_ATTACK_BITE_ANIMATION_NAME = "swim.attack.bite";
 
-    /** ⭐ A forward head ram - her only non-limb strike. */
+    /** A forward head ram, her only non-limb strike. */
     public static final String ATTACK_HEADRAM_ANIMATION_NAME = "attack.headram";
 
     public static final String SPECIAL_ATTACK_SCREAM_ANIMATION_NAME = "special.attack.scream";
 
-    /**
-     * ⭐⭐ THE EMPRESS MOLT, AND IT IS PLAYED IN REVERSE. [stated] "the molt.emerge.empress needs to be played in reverse
-     * like the other emerges that were entering molts to new forms."
-     * <p>
-     * ⚠ THE NAME IS NOW CORRECT ON BOTH SIDES - he re-exported it from `molt.enter.empress` to `molt.emerge.empress`,
-     * which is what the mod's convention wants: a clip that gets REVERSED to produce the cocooning is an EMERGE clip,
-     * and calling it an "enter" invited exactly the mistake of handing it to the tracker as one (which switches off all
-     * reversal).
-     * </p>
-     */
+    /** The empress molt. An emerge clip: played reversed to cocoon, forwards to emerge, like the other emerges. */
     public static final String MOLT_EMERGE_EMPRESS_ANIMATION_NAME = "molt.emerge.empress";
 
     public static final String MOLT_LOOP_EMPRESS_ANIMATION_NAME = "molt.loop.empress";

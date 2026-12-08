@@ -29,13 +29,8 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
     private int rollAnimationTicks = 0;
 
     /**
-     * ⚠⚠ EXPLICIT SELECTORS. The no-arg tracker hardcodes "molting" + "molt.enter", and this art has NEVER contained a
-     * clip called "molting" - so the loop half of every prowler→chrysalis molt was bind-posing SILENTLY (no crash, no
-     * log, because the ctor never mentions the name and nothing fails to compile).
-     * <p>
-     * Enter-oriented: the chrysalis ships an enter and a loop but no emerge, so the tracker makes the emerge by
-     * reversing the enter. That is unchanged and correct.
-     * </p>
+     * Clip names passed explicitly: the no-arg tracker hardcodes "molting", which this art does not have. The chrysalis
+     * ships an enter and a loop but no emerge, so the tracker reverses the enter to emerge.
      */
     private final CocoonAnimationStateTracker<Chrysalis> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         chrysalis -> ChrysalisAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
@@ -43,10 +38,7 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
         true
     );
 
-    /**
-     * ⭐⭐ THE JUMP DIAL. Ticks airborne before the jump clip plays - RAISE IT if they look like they are hopping over
-     * every stair and slab. Same figure as every other caste.
-     */
+    /** Ticks airborne before the jump clip plays. Raise it if they hop over every stair and slab. */
     private static final int AIRBORNE_TICKS_BEFORE_JUMP = 3;
 
     /** Blocks per tick of vertical motion below which the entity counts as ground-bound, not falling. */
@@ -80,7 +72,7 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** Spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Chrysalis> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.LARGE);
@@ -92,7 +84,7 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
 
         if (posedByClip) {
@@ -107,10 +99,8 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
     private void runPassiveAnimations(Chrysalis chrysalis) {
         var dispatcher = chrysalis.getAnimationDispatcher();
 
-        // ⭐⭐ THE DEFENSIVE CURL OUTRANKS EVERYTHING BELOW IT. [stated] "nothing can get it out of this stance", so
-        // the gait, the attacks, the crawl and the roll must not animate over it. Edge-detected: defense.start is
-        // dispatched ONCE and HOLDS its last frame for the whole 30 seconds (there is no authored loop), and
-        // defense.end plays once on the way out.
+        // The defensive curl outranks everything below: nothing animates over it. defense.start is dispatched once and
+        // holds its last frame (there is no loop); defense.end plays once on the way out.
         if (chrysalis.isDefending.get()) {
             if (!wasDefending) {
                 dispatcher.defenseStart();
@@ -160,11 +150,11 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(chrysalis, attackType);
 
-                // ⚠ POSTURE FIRST. Underwater it has a bite-only attack clip; crawling it must use the crawl clips
-                // or the body snaps upright for the swing.
+                // Posture first: underwater has a bite-only clip; crawling uses the crawl clips or the body snaps
+                // upright.
                 if (chrysalis.isUnderWater())
                     dispatcher.swimAttack();
-                // Nov 9 - prone includes holding a wall or ceiling: a climbing chrysalis swipes with its crawl clips.
+                // Prone includes holding a wall or ceiling: a climbing chrysalis swipes with its crawl clips.
                 else if (chrysalis.isProne()) {
                     if (attackType == Chrysalis.BITE)
                         dispatcher.crawlBiteAttack();
@@ -184,16 +174,16 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
             return;
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
+        // win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(chrysalis)) {
             return;
         }
 
         var isCrawling = chrysalis.getCrawlingManager().isCrawling();
 
-        // ⭐ THE CRAWL TRANSITIONS. Both are BLOCKING: dispatched once on the flip and allowed to finish.
-        // ⚠ A LOST LEG PLAYS THE SAME DROP CLIP FASTER rather than a different clip.
+        // Crawl transitions are blocking: dispatched once on the flip and left to finish. A lost leg plays the drop
+        // faster.
         if (previousCrawling == null) {
             previousCrawling = isCrawling;
         } else if (previousCrawling != isCrawling) {
@@ -207,19 +197,15 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
             return;
         }
 
-        // ⭐ AIRBORNE. A TIME floor, not a height one - see AIRBORNE_TICKS_BEFORE_JUMP above.
-        // ⚠ NOT while rolling: the roll has its own clip set and drives itself.
-        // ⚠⚠ VERTICAL MOTION IS REQUIRED, NOT JUST !onGround. A mob whose ground contact FLICKERS while it walks
-        // (a short caste on an uneven floor, resin ledges, a slab lip) would otherwise reach the airborne floor,
-        // dispatch the HOLD_ON_LAST_FRAME jump, and then be blocked from every gait clip below by the jumpPlayed
-        // guard - so it slides along with its pose frozen. That is precisely the "gliding, animation paused, still
-        // on all fours" the burster was doing. Nothing that is genuinely airborne has zero vertical velocity.
+        // Airborne is a time floor (AIRBORNE_TICKS_BEFORE_JUMP), not while rolling (the roll drives itself). Needs
+        // vertical motion too: flickering ground contact would otherwise play the held jump clip and block every gait
+        // clip below.
         var verticallyAirborne = Math.abs(chrysalis.getDeltaMovement().y) > AIRBORNE_VERTICAL_EPSILON;
 
         if (!chrysalis.onGround() && verticallyAirborne && !chrysalis.isUnderWater() && !isCrawling) {
             airborneTicks++;
 
-            // Fire ONCE, on the tick the count EQUALS the floor - re-dispatching restarts the clip and freezes it.
+            // Fire once, when the count equals the floor; re-dispatching restarts the clip.
             if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
                 dispatcher.jump();
                 jumpPlayed = true;
@@ -269,7 +255,7 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
 
         var animation = getAnimation(chrysalis, ChrysalisAnimationRefs.ROLL_SMASHED_ANIMATION_NAME);
 
-        // ⚠ A missing clip must never NPE the render thread - see DroneAnimator.calculateAttackSpeed.
+        // A missing clip must never NPE the render thread.
         if (animation == null) {
             return 1.0f;
         }
@@ -300,7 +286,7 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
 
         var animation = getAnimation(chrysalis, animationName);
 
-        // ⚠ A missing clip must never NPE the render thread - see DroneAnimator.calculateAttackSpeed.
+        // A missing clip must never NPE the render thread.
         if (animation == null) {
             return 1.0f;
         }

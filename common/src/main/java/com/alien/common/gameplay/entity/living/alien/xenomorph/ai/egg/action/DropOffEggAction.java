@@ -47,18 +47,17 @@ public class DropOffEggAction {
 
     private static final StateKey<Integer> KEY_TARGET_SET_TICK = StateKey.sensed("egg_drop_target_set_tick");
 
-    /** How many times this hauler has abandoned its STAMPED host-drop target on this haul. */
+    /** How many times this hauler has abandoned its stamped host-drop target on this haul. */
     private static final StateKey<Integer> KEY_STAMP_ATTEMPTS = StateKey.sensed("egg_drop_stamp_attempts");
 
     /**
-     * A stamped delivery survives this many abandons (stuck, no-path, truncated walk) before the stamp is cleared and
-     * the egg falls back to the nursery. Early abandons do NOT blacklist the cell: the stuck path has already unlocked
-     * the vents (KEY_WALK_FAILED), so the re-search re-picks the SAME cell and tries the duct instead of walking the
-     * egg straight back to a nursery bed - the U-turn the tester kept watching.
+     * A stamped delivery survives this many abandons before the stamp is cleared and the egg goes to the nursery. Early
+     * abandons don't blacklist the cell: the vents are unlocked (KEY_WALK_FAILED), so the re-search picks the same cell
+     * and tries the duct instead.
      */
     private static final int STAMP_MAX_ATTEMPTS = 3;
 
-    /** Walk attempts spent on the CURRENT nursery bed before it is written off. See {@code abandonTarget}. */
+    /** Walk attempts spent on the current nursery bed before it is written off. See {@code abandonTarget}. */
     private static final StateKey<Integer> KEY_BED_ATTEMPTS = StateKey.sensed("egg_drop_bed_attempts");
 
     /** One walk, then one ducted retry, then the bed is blacklisted. */
@@ -73,20 +72,20 @@ public class DropOffEggAction {
 
     private static final StateKey<Integer> KEY_VENT_LEG_START_TICK = StateKey.sensed("egg_dropoff_vent_leg_start");
 
-    /** Entry vents this hauler could not reach on this run - never offered to it again for this haul. */
+    /** Entry vents this hauler couldn't reach on this run; never offered again for this haul. */
     private static final StateKey<Set<BlockPos>> KEY_FAILED_VENTS = StateKey.sensed("egg_dropoff_failed_vents");
 
     /**
-     * Set once a hauler has FAILED to walk to a spot. From then on the duct is on the table no matter how near the next
-     * target looks: proximity is what made it choose to walk in the first place, and walking is what failed.
+     * Set once a hauler has failed to walk to a spot. From then on the duct is allowed however near the next target
+     * looks, since walking is what failed.
      */
     private static final StateKey<Boolean> KEY_WALK_FAILED = StateKey.sensed("egg_dropoff_walk_failed");
 
     private static final double VENT_WORTHWHILE_DIST_SQUARED = 32.0 * 32.0; // shorter hauls just walk
 
     /**
-     * The ducted route must beat the direct walk by at least this many blocks to be worth taking. A margin (not just
-     * "any shorter") keeps a hauler from flip-flopping between duct and walk when the two are near-equal.
+     * The ducted route must beat the direct walk by at least this many blocks, so haulers don't flip-flop when the two
+     * are near-equal.
      */
     private static final double VENT_MIN_SHORTCUT_BLOCKS = 8.0;
 
@@ -95,29 +94,15 @@ public class DropOffEggAction {
     private static final int SEARCH_RETRY_DELAY_TICKS = 20;
 
     /**
-     * Consecutive fully-exhausted searches (every bed, host drop, and queen-zone cell refused) before the hauler gives
-     * up and SHELVES the egg where it stands. A couple of empties can be transient - a chamber chunk mid-load, a race
-     * on the last bed - but this many in a row means the hive genuinely has nowhere to put an egg (testers: 24/24 beds
-     * occupied and the queen dead). Rooting the egg at the hauler's feet generalizes the existing "eggs accumulate
-     * around the queen once the nursery is full" rule to the queenless case, and rooting flips canBeHeld() false, so a
-     * shelved egg stops broadcasting pickup requests - no haul-shelve-haul loop.
+     * Consecutive fully exhausted searches (every bed, host drop and queen-zone cell refused) before the hauler banks
+     * or shelves the egg where it stands. A couple can be transient; this many means the hive has nowhere for an egg. A
+     * rooted egg can't be held, so it stops asking for pickup.
      */
     private static final int SHELVE_AFTER_EXHAUSTED_SEARCHES = 6;
 
     /**
-     * ⭐⭐ THE EXHAUSTION COUNT LIVES ON THE ENTITY, NOT THE BLACKBOARD, AND THAT IS THE WHOLE FIX.
-     * <p>
-     * It used to be a {@code StateKey.sensed} blackboard value. Sensed keys do not survive the sensor pass between
-     * planning cycles, so every retry read back 0, the counter never reached {@link #SHELVE_AFTER_EXHAUSTED_SEARCHES},
-     * and the shelve safety net below was UNREACHABLE. The symptom in the field is exactly what it looks like: haulers
-     * standing frozen holding eggs, several piled on the same block, logging "Egg haul STUCK" forever. Razorem's log
-     * has 62 STUCK lines from two haulers and **zero** SHELVED lines.
-     * </p>
-     * <p>
-     * ⚠ A WeakHashMap keyed on the entity, deliberately: it outlives the blackboard, costs nothing when the hauler
-     * unloads, and needs no NBT - a reload resetting the count just gives the hive a few more seconds of grace, which
-     * is the correct behaviour anyway.
-     * </p>
+     * The exhaustion count, kept per entity rather than on the blackboard: sensed keys reset between planning cycles,
+     * so the count never reached {@link #SHELVE_AFTER_EXHAUSTED_SEARCHES}. Weak keys, no NBT; a reload just resets it.
      */
     private static final java.util.Map<Xenomorph, Integer> EXHAUSTED_SEARCHES = new java.util.WeakHashMap<>();
 
@@ -125,7 +110,7 @@ public class DropOffEggAction {
 
     private static final int MAX_PATH_VALIDATION_ATTEMPTS = 24;
 
-    private static final int STUCK_TIMEOUT_TICKS = 200; // ~10s pursuing one spot without arriving -> re-pick
+    private static final int STUCK_TIMEOUT_TICKS = 200; // ~10 s pursuing one spot without arriving, then re-pick
 
     private static final int EGG_GRID_SPACING_BLOCKS = 3;
 
@@ -147,10 +132,9 @@ public class DropOffEggAction {
         if (!hasSearched || targetPos == null) {
             var nextSearchTick = blackboard.getOrDefault(KEY_NEXT_SEARCH_TICK, 0);
 
-            // Entity tickCount RESETS TO 0 when the entity reloads, but the blackboard can still hold a retry tick
-            // from the previous session (e.g. 50000). "tickCount < nextSearchTick" was then true FOREVER: the
-            // hauler bailed out here every tick - never searching, never moving, never logging - and just stood
-            // holding its egg. Anything further out than the retry delay is stale, so search immediately.
+            // tickCount resets to 0 on reload while the blackboard can keep an old retry tick, so a wait longer than
+            // the retry
+            // delay is stale: search immediately.
             var waitRemaining = nextSearchTick - xenomorph.tickCount;
             if (waitRemaining > 0 && waitRemaining <= SEARCH_RETRY_DELAY_TICKS) {
                 return Action.Signal.CONTINUE;
@@ -159,24 +143,21 @@ public class DropOffEggAction {
             blackboard.set(KEY_HAS_SEARCHED, true);
 
             var failedSpots = getFailedSpots(blackboard);
-            // Amnesty: a large failed set means the whole nursery got poisoned (range quirks, temporary
-            // blockages). Forget and retry rather than falling back to the queen forever.
+            // Amnesty: a large failed set means the whole nursery got poisoned; forget it and retry.
             if (failedSpots.size() > 24) {
                 failedSpots.clear();
             }
-            // STORAGE FIRST: haul the egg to a free bed in an egg chamber while any exists - eggs only accumulate
-            // around the queen (the original spiral search below) once the nursery chambers are full or unreachable.
-            // HOST DELIVERY FIRST: an embedded host awaiting an egg outranks nursery storage - the egg opens in
-            // front of it and the facehugger attaches. Falls through to nursery/spiral when no host needs one.
+            // Host delivery first: an embedded host waiting for an egg outranks nursery storage. Then a free nursery
+            // bed, and
+            // only when the nursery is full or unreachable, the queen's clutch zone.
             java.util.Optional<net.minecraft.core.BlockPos> hostDrop = java.util.Optional.empty();
             if (xenomorph.level() instanceof net.minecraft.server.level.ServerLevel hostDropLevel) {
                 var hostDropLocation = resolveLocation(hostDropLevel, xenomorph);
                 var ownEgg = getPassengerOvomorphs(xenomorph).stream().findFirst().orElse(null);
                 if (hostDropLocation != null && ownEgg != null) {
-                    // STAMP FIRST: an egg the ferry (or a previous search) designated for a host cell already KNOWS
-                    // where it is going - no query runs, so nothing else in the hive can hide the destination. Only
-                    // re-validate that the host still wants it; a served/dead host clears the stamp and the egg
-                    // becomes an ordinary nursery haul again.
+                    // A stamped egg already knows its host cell, so no query runs; just re-check that the host still
+                    // wants it. A served
+                    // or dead host clears the stamp and the egg becomes a normal nursery haul.
                     var stamped = ownEgg.getHostDropTarget();
                     if (stamped != null) {
                         if (HostEggDelivery.isHostDropStillValid(hostDropLevel, hostDropLocation, stamped)) {
@@ -186,13 +167,13 @@ public class DropOffEggAction {
                         }
                     }
                     if (hostDrop.isEmpty() && ownEgg.getHostDropTarget() == null) {
-                        // UNSTAMPED egg (e.g. a fresh clutch egg being hauled to the nursery): it may still serve a
-                        // waiting host opportunistically. The carrier-aware query ignores our own egg; a spot another
-                        // hauler is already on its way to is NOT free (three drones once queued on ONE webbed host).
+                        // An unstamped egg may still serve a waiting host. The carrier-aware query ignores our own egg,
+                        // and a spot another
+                        // hauler is heading to is not free.
                         hostDrop = HostEggDelivery.findHostDropForCarrier(hostDropLevel, hostDropLocation, ownEgg)
                             .filter(spot -> !isClaimedByOther(xenomorph, spot));
-                        // Self-stamp on the spot: from this instant the delivery is visible to the ferry gate and
-                        // every other carrier, so no duplicate egg is released or routed for this cell.
+                        // Self-stamp now, so the ferry gate and other carriers see this delivery and don't duplicate
+                        // it.
                         hostDrop.ifPresent(ownEgg::setHostDropTarget);
                     }
                 }
@@ -204,36 +185,27 @@ public class DropOffEggAction {
                 : findChamberBedSpot(xenomorph, failedSpots);
             var isChamberBed = !isHostDrop && freeSpot.isPresent();
             if (freeSpot.isEmpty()) {
-                // OVERFLOW: nurseries full/unreachable -> the queen's clutch zone (a bounded patch in FRONT of
-                // her). The old fallback spiralled outward from the HAULER's position, which pushed overflow eggs
-                // into hallways and doorways. The zone is anchored to the queen and eggs can never leave it.
+                // Overflow: nurseries full or unreachable, so use the queen's clutch zone, a bounded patch in front of
+                // her.
                 freeSpot = findQueenZoneSpot(xenomorph, failedSpots);
             }
             setFailedSpots(blackboard, failedSpots);
 
             if (freeSpot.isEmpty()) {
-                // Nowhere to put this egg. Report WHY - a hauler frozen holding an egg with no log was the single
-                // hardest thing to troubleshoot in testing.
+                // Nowhere to put this egg: log why.
                 logNoEggDestination(xenomorph, blackboard);
 
-                // AMNESTY ON EXHAUSTION. The size-based amnesty above can only fire while the failed set is still
-                // GROWING - and growth stops at exactly the moment the hauler gets stuck: once every bed is
-                // blacklisted no target is ever chosen, so no new failure is ever recorded. The set froze short of
-                // the threshold (testers saw 14-21 entries against 12-17 genuinely FREE beds) and every retry
-                // re-ran against the same poisoned list, leaving runners standing around holding eggs forever.
-                // Reaching here means nothing at all was accepted, so the blacklist has no value left: drop it and
-                // let the next retry reconsider the whole nursery. Spots that really are bad simply fail again.
+                // Amnesty on exhaustion: once every bed is blacklisted the failed set stops growing and never hits the
+                // size
+                // amnesty, so drop it here and let the next retry reconsider the whole nursery.
                 blackboard.set(KEY_FAILED_SPOTS, List.<BlockPos>of());
 
-                // A FROZEN HAULER IS THE ONE FORBIDDEN OUTCOME. Count consecutive exhausted searches; past the
-                // threshold, root the egg right here and finish - the runner returns to its normal duties and the
-                // egg sits shelved like any nursery-overflow clutch egg until something hatches it or clears it.
+                // A frozen hauler is the one forbidden outcome: after enough exhausted searches, bank or root the egg
+                // here.
                 var exhausted = EXHAUSTED_SEARCHES.merge(xenomorph, 1, Integer::sum);
                 if (exhausted >= SHELVE_AFTER_EXHAUSTED_SEARCHES) {
-                    // ⭐⭐ BANK IT FIRST. [stated] "if there is a bonus or overflow of eggs... they can be banked if
-                    // the bank is capped put them in anyway as a bonus." An egg in the reserve is a real asset the
-                    // hive spends later; an egg rooted on the floor is litter nothing ever collects. So the shelf
-                    // below is now only the LAST resort - when the reserve refuses the egg outright.
+                    // Bank it first (even over the cap); shelving on the floor is the last resort if the reserve
+                    // refuses it.
                     if (bankOverflowEgg(xenomorph)) {
                         EXHAUSTED_SEARCHES.remove(xenomorph);
                         return Action.Signal.ABORT;
@@ -255,21 +227,13 @@ public class DropOffEggAction {
                 return Action.Signal.CONTINUE;
             }
 
-            // A destination exists again - the drought is over, so the shelve countdown starts fresh.
+            // A destination exists again: the shelve countdown starts fresh.
             EXHAUSTED_SEARCHES.remove(xenomorph);
 
-            // Ours now - other haulers will look elsewhere. The claim expires by itself if we never arrive.
+            // Ours now; other haulers look elsewhere. The claim expires if we never arrive.
             claimSpot(xenomorph, freeSpot.get());
-            // 🚨🚨 BLOCK CENTRE IS HALF A BLOCK TOO HIGH. BlockPos.getCenter() returns x+0.5, y+0.5, z+0.5 - and this
-            // Vec3 is fed straight into setPos as the egg's FEET, so every egg a drone delivered to a chamber bed sat
-            // exactly half a block above the floor. Reported as "placed exactly 1 slab height above the ground".
-            //
-            // ⚠⚠ DRONES ONLY, WHICH IS THE TELL. Runners drop eggs through findShelfSpot, which already uses
-            // atBottomCenterOf and puts them down correctly - so the bug tracked the CASTE doing the hauling rather
-            // than anything about the egg, and that is what pointed here.
-            //
-            // ⭐ atBottomCenterOf is the same x/z centring with the floor of the block for Y, which is what a
-            // feet position means.
+            // Bottom centre, not getCenter(): this is the egg's feet position, and the block centre put eggs half a
+            // block up.
             targetPos = Vec3.atBottomCenterOf(freeSpot.get());
             blackboard.set(KEY_TARGET_POS, targetPos);
             blackboard.set(KEY_TARGET_SET_TICK, xenomorph.tickCount);
@@ -282,14 +246,13 @@ public class DropOffEggAction {
             return Action.Signal.ABORT;
         }
 
-        // Duct leg: while an entry vent is planned, head there first; on reaching it the drone (egg riding
-        // along) duct-travels to the exit vent near the chamber, and the normal walk to the bed resumes from
-        // there. Any pathing trouble on this leg just abandons the duct and walks the whole way.
+        // Duct leg: with an entry vent planned, head there first; the drone duct-travels to the exit vent near the
+        // chamber and walks the rest. Any trouble on this leg abandons the duct and walks.
         var ventEntry = blackboard.getOrDefault(KEY_VENT_ENTRY, (BlockPos) null);
         if (ventEntry != null) {
-            // Approach a STANDABLE spot beside/below the vent, never the vent block itself: vents sit IN walls,
-            // often 2-3 blocks up, so a hauler pathing at the vent centre can never reach it - NeoMoveToPos
-            // returned MOVING forever and the drone stood frozen holding its egg with a perfectly valid target.
+            // Approach a standable spot beside or below the vent, never the vent block itself: vents sit in walls,
+            // often
+            // above the floor, and can't be reached directly.
             var ventApproach = HiveVents.emergencePosNear(xenomorph.level(), ventEntry);
             var ventTarget = ventApproach != null
                 ? Vec3.atBottomCenterOf(ventApproach)
@@ -308,15 +271,14 @@ public class DropOffEggAction {
                 }
                 return Action.Signal.CONTINUE;
             }
-            // Give up on the duct if the entry vent is not reached in time: a hauler must never be trapped by its
-            // own shortcut. Falls through to walking the whole way.
+            // Give up on the duct if the entry vent isn't reached in time, and walk instead.
             var ventLegStart = blackboard.getOrDefault(KEY_VENT_LEG_START_TICK, xenomorph.tickCount);
             blackboard.set(KEY_VENT_LEG_START_TICK, ventLegStart);
             var ventLegElapsed = xenomorph.tickCount - ventLegStart;
             if (ventLegElapsed < 0 || ventLegElapsed > VENT_LEG_TIMEOUT_TICKS) {
-                // Could not reach this entry vent (blocked, unreachable, bad geometry). Blacklist it for this
-                // haul and re-plan onto the NEXT-nearest vent rather than abandoning the shortcut outright -
-                // one bad vent should not cost the hauler its duct. Only when no usable vent remains does it walk.
+                // Couldn't reach this entry vent: blacklist it for this haul and re-plan onto the next-nearest one.
+                // Only when no
+                // usable vent remains does it walk.
                 var failedVents = getFailedVents(blackboard);
                 failedVents.add(ventEntry);
                 setFailedVents(blackboard, failedVents);
@@ -338,7 +300,7 @@ public class DropOffEggAction {
             return Action.Signal.CONTINUE;
         }
 
-        // ⚠ targetPos is reassigned above, so it cannot be captured by a lambda directly.
+        // targetPos is reassigned above, so a lambda can't capture it directly.
         var dropTarget = targetPos;
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/DropOffEggAction",
@@ -351,14 +313,11 @@ public class DropOffEggAction {
                 if (arrived) {
                     yield arriveAtTarget(context, xenomorph, blackboard, targetPos);
                 }
-                // Wedged against another hauler, or orbiting a node it can't quite reach: after a generous window
-                // give up on this spot and pick a different bed instead of freezing here holding the egg forever.
+                // Wedged or orbiting a node it can't reach: after a generous window pick a different spot.
                 if (isTargetStale(blackboard, xenomorph.tickCount)) {
-                    // Could not WALK there in time. Unlock the duct for the rest of this haul: a nursery or host
-                    // chamber only a short way off can still be unreachable on foot (a dead-end room, a wall, a
-                    // drop), and simply re-picking another NEARBY spot walks straight back into the same trap.
-                    // Carriers were filing into a dead-end room beside the queen and standing there forever,
-                    // never reconsidering the vents, because proximity ruled ducting out before they set off.
+                    // Couldn't walk there in time: unlock the duct for the rest of this haul, since a nearby spot can
+                    // still be
+                    // unreachable on foot (a dead-end room, a wall, a drop).
                     blackboard.set(KEY_WALK_FAILED, true);
                     yield abandonTarget(context, blackboard, targetPos, xenomorph.tickCount);
                 }
@@ -368,9 +327,9 @@ public class DropOffEggAction {
                 if (arrived) {
                     yield arriveAtTarget(context, xenomorph, blackboard, targetPos);
                 }
-                // Navigation completed but the drone is still short of the bed - the path was truncated (bed boxed
-                // in, or another drone/egg blocking the final step). Without this branch the drone re-finishes every
-                // tick and freezes holding the egg. Blacklist the spot and re-search.
+                // Navigation finished but still short of the bed (path truncated): blacklist the spot and re-search, or
+                // it
+                // re-finishes every tick.
                 yield abandonTarget(context, blackboard, targetPos, xenomorph.tickCount);
             }
             case NO_PATH -> abandonTarget(context, blackboard, targetPos, xenomorph.tickCount);
@@ -382,7 +341,7 @@ public class DropOffEggAction {
         NeoMoveToPosAction.onFinish(context);
     }
 
-    /** Root the carried egg(s) at the target, unless another drone claimed the spot mid-approach (then re-search). */
+    /** Roots the carried egg(s) at the target, unless another drone claimed the spot mid-approach (then re-search). */
     private static Action.Signal arriveAtTarget(
         Action.Context<? extends Xenomorph> context,
         Xenomorph xenomorph,
@@ -393,14 +352,14 @@ public class DropOffEggAction {
             return abandonTarget(context, blackboard, targetPos, xenomorph.tickCount);
         }
         placeEggs(xenomorph, targetPos);
-        EggSpotClaims.release(BlockPos.containing(targetPos)); // delivered - release the reservation
-        blackboard.set(KEY_WALK_FAILED, false); // delivered - stop forcing the duct
-        blackboard.set(KEY_STAMP_ATTEMPTS, 0); // delivered - the next stamped haul starts with a clean slate
-        blackboard.set(KEY_BED_ATTEMPTS, 0); // delivered - the next bed starts with its full retry budget
+        EggSpotClaims.release(BlockPos.containing(targetPos)); // delivered: release the reservation
+        blackboard.set(KEY_WALK_FAILED, false); // delivered: stop forcing the duct
+        blackboard.set(KEY_STAMP_ATTEMPTS, 0); // delivered: the next stamped haul starts clean
+        blackboard.set(KEY_BED_ATTEMPTS, 0); // delivered: the next bed starts with its full retry budget
         return Action.Signal.CONTINUE;
     }
 
-    /** Give up on the current target: blacklist it, clear the search so a fresh spot is picked, stop navigating. */
+    /** Gives up on the current target: blacklist it, clear the search so a fresh spot is picked, stop navigating. */
     private static Action.Signal abandonTarget(
         Action.Context<? extends Xenomorph> context,
         Blackboard blackboard,
@@ -408,9 +367,9 @@ public class DropOffEggAction {
         int currentTick
     ) {
         var target = BlockPos.containing(targetPos);
-        // A STAMPED host delivery is not given up lightly: early abandons keep the cell OFF the failed list so the
-        // re-search re-picks it (with the vents now unlocked via KEY_WALK_FAILED). Only after the attempt cap does
-        // the stamp clear - the egg goes to a nursery and the ferry re-serves the host after its cooldown.
+        // A stamped host delivery keeps its cell off the failed list for early abandons (the vents are now unlocked),
+        // and
+        // clears the stamp only after the attempt cap; the ferry re-serves the host after its cooldown.
         var stampedEgg = getPassengerOvomorphs(context.getActor())
             .stream()
             .filter(egg -> target.equals(egg.getHostDropTarget()))
@@ -420,7 +379,7 @@ public class DropOffEggAction {
             var attempts = blackboard.getOrDefault(KEY_STAMP_ATTEMPTS, 0) + 1;
             blackboard.set(KEY_STAMP_ATTEMPTS, attempts);
             if (attempts < STAMP_MAX_ATTEMPTS) {
-                EggSpotClaims.release(target); // giving up this leg - but NOT the delivery
+                EggSpotClaims.release(target); // giving up this leg, not the delivery
                 scheduleSearchRetry(blackboard, currentTick);
                 NeoMoveToPosAction.onFinish(context);
                 return Action.Signal.CONTINUE;
@@ -428,12 +387,8 @@ public class DropOffEggAction {
             stampedEgg.setHostDropTarget(null);
             blackboard.set(KEY_STAMP_ATTEMPTS, 0);
         }
-        // NURSERY BED, WALK FAILED: give the DUCT its turn before writing the bed off. KEY_WALK_FAILED was just
-        // set, which unlocks ducting for this haul - but blacklisting the bed in the same breath meant the
-        // re-search could never pick it again, so the ducted route to THAT bed was never attempted. Only stamped
-        // host deliveries got the retry the design intended; ordinary nursery hauls were written off on the first
-        // failed walk. A bed that is unreachable on foot but fine through the hive's own ducts therefore poisoned
-        // the failed list one entry at a time until nothing was left to choose.
+        // Nursery bed, walk failed: give the duct its turn before writing the bed off, or a bed reachable only through
+        // the hive's ducts would be blacklisted on the first failed walk.
         var walkFailed = blackboard.getOrDefault(KEY_WALK_FAILED, false);
         var bedAttempts = blackboard.getOrDefault(KEY_BED_ATTEMPTS, 0) + 1;
         if (walkFailed && bedAttempts < BED_MAX_ATTEMPTS) {
@@ -446,7 +401,7 @@ public class DropOffEggAction {
         blackboard.set(KEY_BED_ATTEMPTS, 0);
 
         rememberFailedSpot(blackboard, target);
-        EggSpotClaims.release(target); // giving up - let another hauler have it
+        EggSpotClaims.release(target); // giving up: let another hauler have it
         scheduleSearchRetry(blackboard, currentTick);
         NeoMoveToPosAction.onFinish(context);
         return Action.Signal.CONTINUE;
@@ -455,15 +410,14 @@ public class DropOffEggAction {
     /** True once the drone has been pursuing the current target longer than the stuck window without arriving. */
     private static boolean isTargetStale(Blackboard blackboard, int currentTick) {
         var setTick = blackboard.getOrDefault(KEY_TARGET_SET_TICK, currentTick);
-        // A set-tick in the FUTURE means the entity reloaded and its tickCount reset. Treat the target as stale
-        // instead of letting it live forever, which froze haulers holding eggs across a relog.
+        // A set tick in the future means the entity reloaded and tickCount reset: treat the target as stale.
         if (setTick > currentTick) {
             return true;
         }
         return currentTick - setTick > STUCK_TIMEOUT_TICKS;
     }
 
-    /** True when another ovomorph already occupies (or a race just claimed) the spot - the caller re-searches. */
+    /** True when another ovomorph occupies (or a race just claimed) the spot; the caller re-searches. */
     private static boolean isClaimedByOther(Xenomorph xenomorph, BlockPos spot) {
         if (!(xenomorph.level() instanceof ServerLevel serverLevel)) {
             return false;
@@ -496,15 +450,9 @@ public class DropOffEggAction {
             ovomorph.stopRiding();
             ovomorph.setPos(center.x, center.y, center.z);
 
-            // 🚨🚨 ONLY ROOT AN EGG THAT HAS A FLOOR UNDER IT. Rooting freezes an egg where it is put, and this used
-            // to root unconditionally - so an egg placed in mid-air stayed in mid-air. A xenomorph CLIMBS, and
-            // findShelfSpot's last resort is the carrier's OWN position, so a drone that ran out of options while on a
-            // wall or ceiling rooted its egg there.
-            //
-            // ⚠⚠ Reported as rooted eggs floating with nothing but air beneath them.
-            //
-            // ⭐ Left LOOSE instead when there is no support: gravity settles it on the floor, and a loose egg is
-            // eligible to be hauled again, so nothing is lost - the hive simply retries from where it lands.
+            // Only root an egg with a floor under it: a climbing drone out of options can be on a wall or ceiling.
+            // Without
+            // support the egg is left loose to fall and can be hauled again.
             var restingOn = BlockPos.containing(center).below();
             var supported = ovomorph.level()
                 .getBlockState(restingOn)
@@ -512,7 +460,7 @@ public class DropOffEggAction {
 
             ovomorph.isRooted.set(supported);
 
-            // ⭐ Same as the lay path: an egg takes the vein's cell rather than sitting inside it.
+            // As on the lay path, an egg takes the vein's cell rather than sitting inside it.
             var veinCell = BlockPos.containing(center);
 
             if (ovomorph.level().getBlockState(veinCell).is(com.alien.common.registry.tag.AlienBlockTags.RESIN_VEINS)) {
@@ -536,32 +484,17 @@ public class DropOffEggAction {
     }
 
     /**
-     * ⭐⭐ BANKS A HELD EGG THE NURSERY HAS NO BED FOR, and DELIBERATELY IGNORES `RESERVE_EGG_CAP`.
-     * <p>
-     * [stated] "if the bank is capped put them in anyway as a bonus." `HiveLocationReserves.tryAdd` is itself uncapped
-     * - the 100-egg ceiling lives only in the LAYING sensor, which decides whether the queen should keep producing.
-     * That separation is exactly right here: the queen must stop at the cap, but an egg that ALREADY exists and is
-     * being carried around should never be thrown away for being over it.
-     * </p>
-     * <p>
-     * ⚠ THE CARRIED OVOMORPHS ARE DISCARDED, NOT DROPPED. They are becoming an abstract reserve entry - leaving the
-     * entities in the world as well would duplicate them.
-     * </p>
-     * <p>
-     * ⚠ RETURNS FALSE FOR AN END-STYLE HIVE or a variant mismatch, and the caller falls back to shelving. [stated] "no
-     * eggs only adults in the end" - so an End hive genuinely cannot bank one.
-     * </p>
-     */
-    /**
-     * Hard ceiling on a hive's banked eggs of one type.
-     * <p>
-     * ⚠ Above this an egg handed in is ACCEPTED AND DESTROYED rather than refused, so a hauler is never left holding
-     * something it cannot put down. Laying stops at EggLayingSensors.RESERVE_EGG_CAP (100); the gap is headroom for
-     * eggs already laid or in transit when that ceiling was hit.
-     * </p>
+     * Hard ceiling on a hive's banked eggs of one type. Above it an egg handed in is accepted and destroyed, so a
+     * hauler is never stuck holding it. Laying stops at EggLayingSensors.RESERVE_EGG_CAP (100); the gap covers eggs in
+     * transit.
      */
     public static final int EGG_BANK_KILL_CAP = 150;
 
+    /**
+     * Banks a held egg the nursery has no bed for, ignoring {@code RESERVE_EGG_CAP} (that cap only stops laying). The
+     * carried ovomorphs are discarded, not dropped, since they become a reserve entry. Returns false for an end-style
+     * hive or a variant mismatch, and the caller shelves instead.
+     */
     private static boolean bankOverflowEgg(Xenomorph xenomorph) {
         if (!(xenomorph.level() instanceof ServerLevel serverLevel)) {
             return false;
@@ -586,16 +519,10 @@ public class DropOffEggAction {
         var banked = 0;
 
         for (var ovomorph : carried) {
-            // 🚨🚨 THE KILL CAP. The bank must NEVER refuse a carried egg - a hauler with nowhere to put one would
-            // hold it forever, and a stuck hauler blocks carve sites and nurseries behind it. So the egg is always
-            // taken off its back; past the cap it is simply not stored.
-            //
-            // ⚠⚠ [stated] "Once it hits 150 it still accepts eggs but deletes them. And triggers the log. This way we
-            // get the alert. The hive doesnt overkill forever, the carriers can still empty."
-            //
-            // ⚠ THE HEADROOM IS DELIBERATE: laying stops at RESERVE_EGG_CAP (100), and the extra 50 absorbs eggs that
-            // were already laid or in transit when the ceiling was reached. Reaching 150 therefore means something is
-            // producing eggs in a loop, which is why it warns rather than passing quietly.
+            // The kill cap: the bank never refuses a carried egg, or the hauler would hold it forever. Past the cap the
+            // egg is
+            // taken but not stored, and a warning is logged, since reaching it means something is producing eggs in a
+            // loop.
             if (location.localReserves().getCount(ovomorph.getType()) >= EGG_BANK_KILL_CAP) {
                 com.alien.Alien.LOGGER.warn(
                     "Hive {}: egg bank is at or past the kill cap of {} - discarding a carried {} instead of banking"
@@ -634,9 +561,8 @@ public class DropOffEggAction {
     }
 
     /**
-     * Where to root an egg the hive has no home for: the hauler's own feet when nothing else claims that spot,
-     * otherwise the first free horizontal neighbor with solid footing. Falls back to the feet even when crowded - two
-     * overlapping shelved eggs beat one eternally frozen hauler.
+     * Where to root an egg the hive has no home for: the hauler's feet if free, otherwise the first free horizontal
+     * neighbour with solid footing. Falls back to the feet even when crowded rather than freezing the hauler.
      */
     private static Vec3 findShelfSpot(Xenomorph xenomorph) {
         var feet = xenomorph.blockPosition();
@@ -679,11 +605,6 @@ public class DropOffEggAction {
             .toList();
     }
 
-    /**
-     * Plans the duct leg for a long chamber haul: nearest vent to the drone as entry, nearest vent to the bed as exit -
-     * only when both exist, differ, the walk is long enough to be worth it, and the exit genuinely shortens the
-     * remaining trip.
-     */
     private static Set<BlockPos> getFailedVents(Blackboard blackboard) {
         var failed = blackboard.getOrDefault(KEY_FAILED_VENTS, (Set<BlockPos>) null);
         return failed == null ? new HashSet<>() : new HashSet<>(failed);
@@ -694,9 +615,8 @@ public class DropOffEggAction {
     }
 
     /**
-     * Delegates to the shared planner. The walk-failed override survives as the {@code ignoreProximity} flag: once a
-     * walk to the bed has failed, the duct stops being an optimisation and becomes the only route left, so the
-     * worthwhile-distance test must not veto it.
+     * Plans the duct leg via the shared planner. Once a walk to the bed has failed, {@code ignoreProximity} is set so
+     * the worthwhile-distance test can't veto the only route left.
      */
     private static void planVentLeg(Xenomorph xenomorph, BlockPos bed, Blackboard blackboard) {
         var walkFailed = blackboard.getOrDefault(KEY_WALK_FAILED, false);
@@ -708,17 +628,8 @@ public class DropOffEggAction {
     }
 
     /**
-     * The nearest free, reachable egg-chamber bed in the drone's hive: chambers sorted by distance, beds read from the
-     * tendril-floor slots, a bed counting as free when no rooted ovomorph sits on it. Unreachable beds join the
-     * failed-spot memory so retries skip them; empty result means the nursery is full/absent and the caller falls back
-     * to the around-the-queen spiral.
-     */
-    /** A free cell in the queen's clutch zone (bounded patch in front of her), nearest to her first. */
-    /**
-     * Oct 9 - THE ROYAL EGGS GO AROUND: the hive's founding queen, or - when there is none - the empress sitting in it.
-     * [tester] with an empress-led hive "drones instead of placing the eggs around her merely delete them": this looked
-     * for a QUEEN only, found none ("queen clutch zone has -1 free cell(s) (queen MISSING)"), had no egg chamber
-     * either, and banked every egg. An empress lays like a queen, so her eggs ring her like a queen's.
+     * The royal eggs go around: the hive's founding queen, or the empress sitting in it when there is none. An empress
+     * lays like a queen, so her eggs ring her too.
      */
     private static @org.jetbrains.annotations.Nullable net.minecraft.world.entity.LivingEntity eggRoyal(
         ServerLevel serverLevel,
@@ -745,6 +656,7 @@ public class DropOffEggAction {
         return null;
     }
 
+    /** A free cell in the queen's clutch zone (bounded patch in front of her), nearest to her first. */
     private static Optional<BlockPos> findQueenZoneSpot(Xenomorph xenomorph, Set<BlockPos> failedSpots) {
         if (!(xenomorph.level() instanceof ServerLevel serverLevel)) {
             return Optional.empty();
@@ -758,8 +670,7 @@ public class DropOffEggAction {
             return Optional.empty();
         }
         for (var pos : QueenEggZone.candidates(serverLevel, queen)) {
-            // Claim check inside the loop for the same reason as the bed search above - one claimed cell must
-            // not hide the other forty.
+            // Claim check inside the loop, as in the bed search: one claimed cell must not hide the others.
             if (failedSpots.contains(pos) || isClaimedByOther(xenomorph, pos)) {
                 continue;
             }
@@ -768,25 +679,19 @@ public class DropOffEggAction {
         return Optional.empty();
     }
 
-    /**
-     * The hive this hauler belongs to. getByChunk only resolves CLAIMED chunks, so a hauler standing a chunk outside
-     * the claim (or in a not-yet-claimed pocket) resolved to null - every destination search then came back empty and
-     * the drone froze holding its egg. Fall back to the nearest hive in this dimension.
-     */
     /** Blackboard key: last tick we logged a "nowhere to put this egg" diagnostic (rate limit). */
     private static final StateKey<Integer> KEY_LAST_NO_DEST_LOG = StateKey.sensed("egg_no_destination_log_tick");
 
-    private static final int NO_DEST_LOG_INTERVAL_TICKS = 200; // at most once per 10s per hauler
+    private static final int NO_DEST_LOG_INTERVAL_TICKS = 200; // at most once per 10 s per hauler
 
     /**
-     * Explain why a hauler holding an egg has nowhere to put it: which of the three destinations (host drop, nursery
-     * bed, queen clutch zone) refused, and the counts behind each refusal.
+     * Explains why a hauler holding an egg has nowhere to put it: which of the three destinations (host drop, nursery
+     * bed, queen clutch zone) refused, and the counts behind each.
      */
     private static void logNoEggDestination(Xenomorph xenomorph, Blackboard blackboard) {
         int now = xenomorph.tickCount;
         int last = blackboard.getOrDefault(KEY_LAST_NO_DEST_LOG, -NO_DEST_LOG_INTERVAL_TICKS - 1);
-        // NB: do NOT default to Integer.MIN_VALUE - (now - MIN_VALUE) OVERFLOWS to a negative number, which is
-        // always < the interval, so this rate-limiter silently suppressed the diagnostic FOREVER.
+        // Don't default to Integer.MIN_VALUE: (now - MIN_VALUE) overflows negative and would suppress the log forever.
         if (last <= now && now - last < NO_DEST_LOG_INTERVAL_TICKS) {
             return;
         }
@@ -844,6 +749,10 @@ public class DropOffEggAction {
         );
     }
 
+    /**
+     * The hive this hauler belongs to. getByChunk only resolves claimed chunks, so a hauler just outside the claim
+     * falls back to the nearest hive in this dimension.
+     */
     private static com.alien.common.gameplay.hive.location.HiveLocation resolveLocation(
         ServerLevel serverLevel,
         Xenomorph xenomorph
@@ -861,6 +770,11 @@ public class DropOffEggAction {
         );
     }
 
+    /**
+     * The nearest free egg-chamber bed in the drone's hive: chambers by distance, beds from the tendril-floor slots,
+     * free when no rooted ovomorph sits on it. Empty means the nursery is full or absent and the caller uses the
+     * queen's zone.
+     */
     private static Optional<BlockPos> findChamberBedSpot(Xenomorph xenomorph, Set<BlockPos> failedSpots) {
         if (!(xenomorph.level() instanceof ServerLevel serverLevel)) {
             return Optional.empty();
@@ -880,41 +794,25 @@ public class DropOffEggAction {
                 continue;
             }
             for (var bed : HiveChamberSlots.eggBedSlots(serverLevel, location, chamber)) {
-                // The claim check MUST live inside this loop. It used to be a .filter() on the returned
-                // Optional at the call site, which meant that if the single nearest free bed happened to be
-                // claimed by another hauler the whole search collapsed to empty - with two dozen other free
-                // beds untouched. Worse, the rejected bed was never TARGETED, so it never entered failedSpots,
-                // so the next retry picked the same bed and failed the same way. Every hauler converging on one
-                // nursery livelocked together and shelved its egg where it stood. Razorem: eggs rooted on top of
-                // each other while the log reported 25 free beds and 0 spots on the failed list.
+                // The claim check must be inside this loop: filtering the nearest bed afterwards collapsed the whole
+                // search to
+                // empty whenever that one bed was claimed, and haulers converging on one nursery livelocked.
                 if (failedSpots.contains(bed) || isBedOccupied(serverLevel, bed) || isClaimedByOther(xenomorph, bed)) {
                     continue;
                 }
-                // NO path pre-check: the navigator's follow-range makes distant beds read "unreachable" at
-                // search time even though the walk (or the vent duct) handles them fine - the pre-check was
-                // poisoning every bed into the failed set and stranding all eggs at the queen. Real navigation
-                // failures still land in failedSpots through the NO_PATH branch.
+                // No path pre-check: the navigator's follow range makes distant beds look unreachable even though the
+                // walk or
+                // duct handles them. Real navigation failures still reach failedSpots via NO_PATH.
                 return Optional.of(bed);
             }
         }
         return Optional.empty();
     }
 
-    /** A bed is occupied while a rooted ovomorph sits within a block of it. */
     /**
-     * \u2b50\u2b50 WHERE EGGS GO. Egg chambers normally; in build-free mode, the cluster chunks.
-     * <p>
-     * \u26a0\u26a0 BOTH CALL SITES MUST USE THIS. The action picks a bed and the diagnostic counts free beds, and they
-     * enumerate independently - if the two ever disagreed about which chunks are nurseries, the action would target a
-     * bed the diagnostic says does not exist. A one-list-two-readers split is what produced the "25 free beds and 0
-     * spots on the failed list" livelock in the chamber code, and it is not a mistake worth making twice.
-     * </p>
-     * <p>
-     * \u2b50 The cluster is STAMPED HERE, on demand, rather than by a build step. The disc write is idempotent and only
-     * touches cells that are not already tendril, so a hauler arriving at an unstamped cluster lays the floor it is
-     * about to use and every later visit costs a scan. No "is this cluster built yet" flag exists, so none can drift
-     * out of sync with the blocks actually on the ground.
-     * </p>
+     * Where eggs go: egg chambers normally, the cluster chunks in build-free mode. Both the action and the diagnostic
+     * must use this so they agree on which chunks are nurseries. Clusters are stamped here on demand (idempotent), so
+     * there is no "built yet" flag to drift.
      */
     private static List<ChunkPos> eggDestinationChunks(
         ServerLevel serverLevel,
@@ -943,6 +841,7 @@ public class DropOffEggAction {
         return chambers;
     }
 
+    /** A bed is occupied while a rooted ovomorph sits within a block of it. */
     private static boolean isBedOccupied(ServerLevel level, BlockPos bed) {
         var center = bed.getCenter();
         var box = new AABB(center.x - 1.0, bed.getY() - 1.0, center.z - 1.0, center.x + 1.0, bed.getY() + 2.0, center.z + 1.0);
@@ -1000,8 +899,9 @@ public class DropOffEggAction {
 
         for (var i = 0; i < Math.min(viable.size(), MAX_PATH_VALIDATION_ATTEMPTS); i++) {
             var pos = viable.get(i);
-            // Oct 2 - a bed the hauler can reach through a duct is as good as one it can walk to: the drop-off plans
-            // the duct leg itself once the bed is chosen. Walking-only rejected every bed across a hallway.
+            // A bed reachable through a duct is as good as one reachable on foot; the drop-off plans the duct leg once
+            // the bed
+            // is chosen.
             if (com.alien.common.gameplay.hive.vent.DuctRouting.canReach(xenomorph, pos, true)) {
                 return Optional.of(pos);
             } else {

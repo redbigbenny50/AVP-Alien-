@@ -8,18 +8,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Which egg destinations are already SPOKEN FOR.
+ * Which egg destinations are already spoken for.
  * <p>
- * A destination is only "free" if no egg is sitting in it - but an egg still being carried across the hive is not
- * sitting anywhere yet. So every hauler looking for somewhere to put an egg saw the same empty cell and all of them set
- * off for it. Three drones queued up on ONE webbed host, all placed an egg, and all three hatched: one host, three
- * facehuggers.
- * <p>
- * A claim is a soft reservation: the first hauler to pick a spot owns it, and other haulers look elsewhere. It EXPIRES
- * ({@link #CLAIM_LIFETIME_TICKS}) so a carrier that dies, despawns, or gets stuck en route cannot lock a nursery bed or
- * a host out of the hive forever - the spot simply frees itself and someone else takes the job.
- * <p>
- * Deliberately transient (server-side, not persisted): on reload nothing is in flight, so nothing is claimed.
+ * A spot looks free until an egg sits in it, so several haulers would head for the same cell (one host, three
+ * facehuggers). A claim is a soft reservation that expires after {@link #CLAIM_LIFETIME_TICKS}, so a carrier that dies
+ * or gets stuck can't lock a spot forever. Server-side and not saved: on reload nothing is in flight.
  */
 public final class EggSpotClaims {
 
@@ -40,14 +33,14 @@ public final class EggSpotClaims {
         CLAIMS.put(spot.immutable(), new Claim(carrier, level.getGameTime() + CLAIM_LIFETIME_TICKS));
     }
 
-    /** True if somebody OTHER than {@code carrier} currently holds this spot. */
+    /** True if somebody other than {@code carrier} currently holds this spot. */
     public static boolean isClaimedByOther(ServerLevel level, BlockPos spot, UUID carrier) {
         var claim = CLAIMS.get(spot);
         if (claim == null) {
             return false;
         }
         if (level.getGameTime() > claim.expiresAtGameTime()) {
-            CLAIMS.remove(spot); // stale - the carrier never made it
+            CLAIMS.remove(spot); // stale: the carrier never made it
             return false;
         }
         return !claim.carrier().equals(carrier);
@@ -61,5 +54,13 @@ public final class EggSpotClaims {
     /** Drop every claim this carrier holds (it died, or lost its egg). */
     public static void releaseAll(UUID carrier) {
         CLAIMS.entrySet().removeIf(entry -> entry.getValue().carrier().equals(carrier));
+    }
+
+    /**
+     * Server stopped: forget everything. These are this world's game times; another world with an older clock would
+     * read them as live for hours.
+     */
+    public static void clear() {
+        CLAIMS.clear();
     }
 }

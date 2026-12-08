@@ -17,16 +17,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Host-chamber spot reader. Unlike egg and jelly chambers - whose functional slots sit on the tendril FLOOR - a host
- * chamber embeds its captives into the resin WEBBING that lines the authored piece's walls and columns. A host spot is
- * therefore a web cell at standing height: a {@code resin_webs} block one above the hive floor, next to an open
- * interior cell. A delivered host is planted there (feet inside the webbing, which slows it - the block is
- * {@code noCollision} so the body genuinely occupies it), facing the open cell where its egg is later set. Players stay
- * mobile-but-slowed and can cut free; mobs are additionally frozen (see {@code HostParking}).
- * <p>
- * Host chambers are 2x2 (four chunks sharing a {@code chamber_host} piece id). This reader resolves each distinct 2x2
- * group's min-corner chunk exactly like {@link HarvestChamberTask}, then reads the webbing across the whole footprint.
- * Spots are chosen deterministically (seeded by the group) and spaced so captives spread around the room.
+ * Host-chamber spot reader. Host chambers embed captives in the resin webbing on their walls and columns, so a spot is
+ * a {@code resin_webs} cell one above the hive floor beside an open interior cell; the host stands in it facing the
+ * cell where its egg goes. Chambers are 2x2 groups sharing a {@code chamber_host} piece id; spots are chosen
+ * deterministically per group and spaced out.
  */
 public final class HostChamberSlots {
 
@@ -51,9 +45,7 @@ public final class HostChamberSlots {
         Direction facing
     ) {}
 
-    /**
-     * Min-corner chunks of each distinct 2x2 host chamber (the four chunks sharing a {@code chamber_host} piece id).
-     */
+    /** Min-corner chunks of each 2x2 host chamber (four chunks sharing a {@code chamber_host} piece id). */
     public static List<ChunkPos> hostChamberGroups(HiveLocation location) {
         Map<ChunkPos, String> byChunk = location.structurePieceByChunk();
         var hostChunks = new HashSet<ChunkPos>();
@@ -64,12 +56,9 @@ public final class HostChamberSlots {
         }
         var origins = new ArrayList<ChunkPos>();
         for (var chunk : hostChunks) {
-            // EVERY full 2x2 square of host chunks is a group - deliberately including overlapping squares. The
-            // old min-corner exclusivity meant TWO host chambers built touching each other merged into one blob
-            // whose second half was never enumerated: its beds were invisible to firstFreeSpot and egg delivery
-            // ([stated] "the second host chamber never gets used. the main one fills up and the second one sits
-            // unused"). Overlapping origins re-list some wall cells; every consumer checks the actual world state
-            // per cell (occupancy, existing eggs), so duplicates cost a few reads and change nothing.
+            // Every full 2x2 square of host chunks is a group, overlaps included, so two touching host chambers are
+            // both
+            // enumerated. Consumers check the world per cell, so duplicate cells cost a few reads and change nothing.
             if (
                 hostChunks.contains(new ChunkPos(chunk.x + 1, chunk.z))
                     && hostChunks.contains(new ChunkPos(chunk.x, chunk.z + 1))
@@ -109,8 +98,8 @@ public final class HostChamberSlots {
             }
         }
 
-        // Deterministic shuffle (seeded by the group), then relaxing-spacing selection - spread first, densify only as
-        // needed. Mirrors HiveChamberSlots.slots().
+        // Deterministic shuffle (seeded by the group), then relaxing-spacing selection. Mirrors
+        // HiveChamberSlots.slots().
         var random = RandomSource.create(origin.toLong() ^ 0x40571L);
         for (int i = candidates.size() - 1; i > 0; i--) {
             int j = random.nextInt(i + 1);
@@ -153,14 +142,8 @@ public final class HostChamberSlots {
     }
 
     /**
-     * Whether a non-alien living entity is already embedded at {@code spot} (aliens passing through do not count).
-     * <p>
-     * ⚠ Nov 13 - NOR DOES A HOST STILL IN A DRONE'S ARMS. A carrier walks its host to the cell in front of a spot and
-     * hands it over from two and a half blocks away, and the host it is holding can be within reach of that very spot:
-     * the spot then read as taken BY THE HOST IT WAS FOR. With other spots free the host simply went to the next one;
-     * with this the last free spot, the hand-off found nothing and the carrier stood beside it holding its host for
-     * good. A carried host is on its way to a spot, not in one.
-     * </p>
+     * Whether a non-alien living entity is already embedded at {@code spot} (aliens passing through don't count). A
+     * host still in a carrier's arms doesn't count either: it can be within reach of the spot it is being delivered to.
      */
     public static boolean isSpotOccupied(ServerLevel level, BlockPos spot) {
         var box = new AABB(spot).inflate(OCCUPIED_RADIUS);
@@ -178,14 +161,9 @@ public final class HostChamberSlots {
 
     /** The first free web spot across all built, loaded host chambers of this hive, or {@code null} if none. */
     public static Spot firstFreeSpot(ServerLevel level, HiveLocation location) {
-        // \u2b50\u2b50 BUILD-FREE: WEB THEM ANYWHERE IN THE SLAB, PREFERRING NEAR EGGS.
-        //
-        // [stated] "with no room dedicated to it hosts will need to be brought inside the hive slab and then resin
-        // webbed inplace. they can do this anywhere in the hive but it shoud occure close to eggs."
-        //
-        // \u2b50 THE WEBBING MECHANIC IS UNCHANGED AND ALREADY WORKED - HostParking.embed does the whole act, and
-        // the debug command has been driving it for months. Only the SLOT SOURCE was chamber-bound. So this is a
-        // finder, not a new system.
+        // Build-free: hosts are webbed in place anywhere in the slab, preferring spots near eggs. HostParking.embed
+        // does the
+        // webbing as usual; only the spot source differs.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
             return firstFreeBuildFreeSpot(level, location);
         }
@@ -204,14 +182,9 @@ public final class HostChamberSlots {
     }
 
     /**
-     * {@return how many host spots are free right now} Counted exactly the way {@link #firstFreeSpot} looks for one -
-     * the same chambers, the same spots, the same test for "taken" - so this is zero exactly when that returns null.
-     * Nov 13: a hunt has to know how MANY hosts the hive can still take, not only whether it can take one (see
-     * {@code HostLarder}).
-     * <p>
-     * ⚠ As costly as {@link #firstFreeSpot} on a full chamber: a 32x32 block read per chamber group and an entity query
-     * per spot. Ask {@code HostLarder.freeSpots}, which keeps the answer for a second, not this.
-     * </p>
+     * {@return how many host spots are free right now} Counted the same way {@link #firstFreeSpot} looks for one, so
+     * this is zero exactly when that returns null. As costly as {@link #firstFreeSpot}; use
+     * {@code HostLarder.freeSpots}, which caches it.
      *
      * @param level    the hive's level
      * @param location the hive
@@ -229,8 +202,8 @@ public final class HostChamberSlots {
             return free;
         }
 
-        // Two host chambers built touching each other are listed as overlapping groups (see hostChamberGroups), so a
-        // spot can come up twice. Counted once.
+        // Touching host chambers produce overlapping groups (see hostChamberGroups), so a spot can come up twice; count
+        // once.
         var seen = new HashSet<BlockPos>();
 
         for (var origin : hostChamberGroups(location)) {
@@ -277,26 +250,11 @@ public final class HostChamberSlots {
     }
 
     /**
-     * ⭐⭐ BUILD-FREE HOSTS ARE WEBBED IN PLACE, NEXT TO THE EGGS - NOT STUCK TO WALLS THAT DO NOT EXIST.
-     * <p>
-     * 🚨🚨 THE OLD VERSION COULD NEVER RETURN A SPOT (Oct 1 audit). It reused the chamber reader, which looks for
-     * EXISTING resin webbing one block above {@code hiveFloorY()} - and in build-free that is the bottom of a 48-block
-     * band, 23 blocks under the queen, inside rock. Carriers held their host forever ("no free host-chamber spot"), and
-     * every attempt scanned 32x32 blocks per CLAIMED chunk - up to ~370,000 block reads per call, repeated every tick
-     * while a carrier held a host.
-     * </p>
-     * <p>
-     * [stated] "webbing hosts in place instead of sticking them to already existing walls." ⇒ a spot is any ground cell
-     * beside an egg cluster (then the queen's own chunk) that a host can stand in: solid floor at the cluster's
-     * measured height, {@link com.alien.common.gameplay.hive.config.BuildFreeClusters#CLUSTER_HEADROOM} open cells for
-     * tall hosts, and an open cell in front for its egg. The web is laid by {@code HostCaptureTask} at the moment the
-     * host is embedded. Cells that are egg beds, or the cell in front of one, are never used, so hosts and eggs share
-     * the cluster without taking each other's places.
-     * </p>
-     * <p>
-     * ⚠ Bounded and cached: at most {@link #BUILD_FREE_SPOT_CHUNKS} chunks are read, and the list is held for
-     * {@link #BUILD_FREE_SPOT_TTL_TICKS}. Occupancy is always checked live by the caller.
-     * </p>
+     * Build-free host spots: any ground cell beside an egg cluster (then the queen's chunk) with solid floor at the
+     * cluster's height, {@link com.alien.common.gameplay.hive.config.BuildFreeClusters#CLUSTER_HEADROOM} open cells and
+     * an open cell in front for the egg; never an egg bed or the cell in front of one. The web is laid by
+     * {@code HostCaptureTask}. Reads at most {@link #BUILD_FREE_SPOT_CHUNKS} chunks and caches for
+     * {@link #BUILD_FREE_SPOT_TTL_TICKS}; occupancy is checked live by the caller.
      */
     private static List<Spot> buildFreeSpots(ServerLevel level, HiveLocation location) {
         var now = level.getGameTime();
@@ -360,7 +318,7 @@ public final class HostChamberSlots {
                     continue; // no ground under the host
                 }
                 if (!com.alien.common.gameplay.hive.config.BuildFreeClusters.hasHeadroom(level, x, standY, z)) {
-                    continue; // [stated] room for tall hosts
+                    continue; // room for tall hosts
                 }
                 var facing = buildFreeFacing(level, spotPos, chunk, reserved);
                 if (facing != null) {
@@ -461,9 +419,9 @@ public final class HostChamberSlots {
         Direction towardZ = spot.getZ() < centreZ ? Direction.SOUTH : Direction.NORTH;
         for (Direction dir : new Direction[] { towardX, towardZ, towardX.getOpposite(), towardZ.getOpposite() }) {
             var front = spot.relative(dir);
-            // Resin growth (veins/webs) spreads over the hive constantly. If a vein grew in front of a host spot,
-            // facing() returned null, the spot silently stopped existing, firstFreeSpot went empty - and the hive
-            // would refuse to dispatch a host hunt ("no free host-chamber spot"). Resin is not an obstruction.
+            // Resin growth spreads constantly; if a vein in front of a spot counted as an obstruction, spots would
+            // vanish and
+            // the hive would stop dispatching host hunts.
             if (isOpenForHost(level, front) && isOpenForHost(level, front.above())) {
                 return dir;
             }

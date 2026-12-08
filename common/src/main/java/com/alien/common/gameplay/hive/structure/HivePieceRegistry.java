@@ -12,13 +12,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The catalog of parsed hive structure pieces, loaded once per server from the hand-authored .nbt templates. This is
- * the assembler's menu: it turns the raw structure templates into queryable {@link HivePiece} records (footprint, typed
- * sockets, functional positions) so the planner can ask "which pieces can attach to this frontier socket?".
- * <p>
- * Loaded lazily on first access with a server (via {@link #get(MinecraftServer)}), because structure templates are only
- * available once the server's {@code StructureTemplateManager} exists. Cleared on server stop (wire in the same place
- * other hive registries clear).
+ * Parsed hive structure pieces (footprint, typed sockets, functional positions) loaded from the .nbt templates, so the
+ * planner can ask which pieces attach to a socket. Loaded lazily on first {@link #get(MinecraftServer)}, once the
+ * server's template manager exists, and cleared on server stop.
  */
 public final class HivePieceRegistry {
 
@@ -30,7 +26,7 @@ public final class HivePieceRegistry {
 
     private HivePieceRegistry() {}
 
-    /** Returns the registry, loading it from the server's structure templates on first call. */
+    /** The registry, loaded from the server's structure templates on first call. */
     public static HivePieceRegistry get(MinecraftServer server) {
         if (!INSTANCE.loaded) {
             INSTANCE.load(server);
@@ -39,8 +35,8 @@ public final class HivePieceRegistry {
     }
 
     /**
-     * Parses every catalog piece from the server's structure templates into {@link HivePiece} records. Missing or
-     * unreadable templates are logged and skipped (the rest still load), so one bad piece never breaks the catalog.
+     * Parses every catalog piece into a {@link HivePiece}. Missing or unreadable templates are logged and skipped, so
+     * one bad piece never breaks the catalog.
      */
     public void load(MinecraftServer server) {
         pieces.clear();
@@ -78,15 +74,14 @@ public final class HivePieceRegistry {
         return Collections.unmodifiableMap(pieces);
     }
 
-    /** Normal-set pieces with the given door type. Prefer the variant overload - growth is strain-scoped. */
+    /** Normal-set pieces with the given door type. Prefer the variant overload: growth is strain-scoped. */
     public List<HivePiece> piecesWithDoorType(String doorType) {
         return piecesWithDoorType(doorType, null);
     }
 
     /**
-     * All loaded pieces of the given lineage variant's STRAIN SET that expose at least one socket of the given door
-     * type (in their authored orientation). A nether lineage grows from nether pieces, an aberrant lineage from
-     * aberrant pieces, everything else from the normal set - strain hives are built from their own architecture.
+     * Pieces of the variant's strain set (normal, aberrant, nether or irradiated) exposing a socket of the given door
+     * type in their authored orientation. Strain hives grow from their own architecture.
      */
     public List<HivePiece> piecesWithDoorType(
         String doorType,
@@ -94,8 +89,7 @@ public final class HivePieceRegistry {
     ) {
         return pieces.values()
             .stream()
-            // The queen chamber (ANY strain's) is the founding seed only - it must never be selected as a growth
-            // piece, or the planner would stamp a second core off an open royal socket.
+            // Any strain's queen chamber is the founding seed only, never a growth piece.
             .filter(p -> !HivePieceCatalog.isQueenChamber(p.id()))
             .filter(p -> HivePieceCatalog.belongsToStrain(p.id(), variant))
             .filter(p -> p.hasSocketType(doorType))

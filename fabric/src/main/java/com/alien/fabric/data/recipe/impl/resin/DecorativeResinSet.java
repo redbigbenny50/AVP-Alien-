@@ -5,7 +5,7 @@ import net.minecraft.world.level.block.Block;
 import java.util.function.Supplier;
 
 record DecorativeResinSet(
-    Supplier<Block> resinBlock, // the input you cut from
+    Supplier<Block> resinBlock, // The input block you cut from.
     Supplier<Block> doorway,
     Supplier<Block> spine,
     Supplier<Block> ribbed,
@@ -23,5 +23,5 @@ record DecorativeResinSet(
     Supplier<Block> tendril,
     Supplier<Block> tendrilSlab,
     Supplier<Block> tendrilStairs
-    // ...and the slab/stairs for whichever 4th block has them
+    // ...and the slab/stairs for whichever 4th block has them.
 ) {}

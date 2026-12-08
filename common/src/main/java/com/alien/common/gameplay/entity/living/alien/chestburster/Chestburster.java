@@ -25,10 +25,8 @@ import org.jetbrains.annotations.Nullable;
 public class Chestburster extends Xenomorph implements GOAPUser<Chestburster>, ChestbursterCocoon.Holder {
 
     /**
-     * ⚠⚠ WATER AFFINITY IS THE WHOLE REASON THIS CONFIG IS NOT JUST SMALL_DOOR. [stated] "all xenomorphs can swim
-     * except chest bursters just arent very good at it and avoid the water". Before this reparent a chestburster was an
-     * {@code Alien} with no BLib navigator at all, so it could not swim by accident; becoming a {@link Xenomorph} would
-     * have HANDED it full water pathing, which is the opposite of the spec. AVOID keeps it out.
+     * Water affinity is why this isn't just SMALL_DOOR: chestbursters swim badly and avoid water, so AVOID keeps the
+     * inherited Xenomorph water pathing from sending them in.
      */
     private static final XenomorphConfig CONFIG = XenomorphConfig
         .builder(
@@ -63,10 +61,7 @@ public class Chestburster extends Xenomorph implements GOAPUser<Chestburster>, C
         this.animationDispatcher = new ChestbursterAnimationDispatcher(this);
         this.cocoonClock = new ChestbursterCocoon.Clock(this);
 
-        // ⚠⚠ THE INHERITED GrowthManager, NOT A SECOND ONE — the same trap the adolescent reparent hit. Xenomorph
-        // already builds, ticks, saves and loads one (with growOverTime FALSE, since adult castes molt on triggers
-        // rather than on a clock). Keeping the old private field here would have run growth TWICE PER TICK and
-        // written its NBT twice. Only the flag differs, so only the flag is set.
+        // Use the inherited GrowthManager (Xenomorph builds, ticks and saves it); only its growOverTime flag differs.
         getGrowthManager().setGrowOverTime(true);
     }
 
@@ -96,7 +91,7 @@ public class Chestburster extends Xenomorph implements GOAPUser<Chestburster>, C
     @Override
     public void tick() {
         super.tick();
-        // growthManager.tick() is NOT called here any more - Xenomorph.tick already ticks the inherited one.
+        // Xenomorph.tick already ticks the inherited growth manager.
         cocoonClock.tick();
 
         // Eat a spent egg / spent facehugger lying next to us to skip a molt phase (and clear the litter) - but not
@@ -111,14 +106,11 @@ public class Chestburster extends Xenomorph implements GOAPUser<Chestburster>, C
         return 0.5F;
     }
 
-    // readAdditionalSaveData / addAdditionalSaveData no longer override anything here: the growth NBT they used to
-    // write is the inherited manager's, and Xenomorph already saves and loads it. Writing it twice would have put two
-    // copies of the same key in the tag.
+    // No save-data overrides: Xenomorph already saves the inherited growth manager's NBT.
 
     /**
-     * ⭐ A GOAP AGENT, so the COCOON CAN ACTUALLY TICK. {@code CocoonActions.COCOON} is the only caller of
-     * {@code performCocoonTick()} anywhere in the mod, and it is a GOAP action — an entity without an agent that enters
-     * a cocoon locks in PENDING forever. That is precisely what stranded the adolescents.
+     * A GOAP agent so the cocoon can tick: {@code CocoonActions.COCOON} is the only caller of
+     * {@code performCocoonTick()}, and without an agent a cocoon stays PENDING forever.
      */
     @Override
     public Agent.Builder<Chestburster> blib$applyGOAPAgentProperties(Agent.Builder<Chestburster> agentBuilder) {

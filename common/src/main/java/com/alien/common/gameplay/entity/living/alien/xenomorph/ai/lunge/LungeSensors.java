@@ -54,9 +54,8 @@ public class LungeSensors {
             return false;
         }
 
-        // Nov 10 - [tester] xenos "launching" up the face of a temple at prey on its roof, "crawling on air". A target
-        // well ABOVE is climbed to now, not leapt at: a lunge may rise at most a ledge's height. Downward pounces keep
-        // their full range, and with climbing switched off (game rule, caste) the old upward leap is the way up.
+        // A target well above is climbed to, not leapt at: a lunge may rise at most a ledge's height, so xenos don't
+        // "crawl on air" up walls. Downward pounces keep full range, and without climbing the upward leap stays.
         if (xenomorph.isSurfaceClimbCapableNow() && target.getY() - xenomorph.getY() > MAX_LUNGE_RISE_WHEN_CLIMBING) {
             return false;
         }

@@ -22,13 +22,12 @@ public class AlienFabric implements ModInitializer {
         LootTableModifier.initialize();
         FlammableBlockRegistry.initialize();
 
-        // Capture-chain hold tether (server-side reel-in for player-held mobs).
-        // Every player is handed the field manual once, on first join. The grant is idempotent - it checks a
-        // persistent player tag - so this fires on every join and acts on only the first.
+        // Every player gets the field manual once, on first join (FieldManualGrant checks a persistent player tag).
         ServerPlayConnectionEvents.JOIN.register(
             (handler, sender, server) -> FieldManualGrant.grantIfNeeded(handler.getPlayer())
         );
 
+        // Capture-chain hold tether (server-side reel-in for player-held mobs).
         ServerTickEvents.END_SERVER_TICK.register(CaptureHoldManager::tick);
         ServerTickEvents.END_SERVER_TICK.register(MobChainManager::tick);
 

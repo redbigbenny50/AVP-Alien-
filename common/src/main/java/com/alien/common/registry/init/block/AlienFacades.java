@@ -28,15 +28,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * ⭐ RESIN FACADES - the 14 BLib facade shapes in resin, one neutral set plus one per strain (see
- * {@link ResinFacadeBlock}). [stated] Nov 3 recipes, stonecutter only: any full resin block gives 4 neutral Resin
- * Facades ({@link #FACADE_SOURCES}); a Resin Facade gives 2 of each half-height shape or 1 of each full-height shape.
- * <p>
- * ⚠ THE NAMES ARE LOAD-BEARING. The hive maps resin between strains BY NAME ({@code HiveStrainNormalisation} turns
- * {@code resin_x} into {@code <strain>_resin_x}; the irradiation sweep builds {@code irradiated_resin_x}), so the
- * normal set is {@code resin_facade_<shape>} and the others {@code <strain>_resin_facade_<shape>}. The neutral set is
- * {@code neutral_resin_facade_<shape>}: it carries no strain tag, so no strain rule ever picks it up.
- * </p>
+ * Resin facades: BLib's 16 placeable facade shapes in resin, one neutral set plus one per strain (see
+ * {@link ResinFacadeBlock}), made in the stonecutter. Names matter: the hive maps resin between strains by name, so the
+ * normal set is {@code resin_facade_<shape>}, the others {@code <strain>_resin_facade_<shape>}, and the neutral set
+ * {@code neutral_resin_facade_<shape>} carries no strain tag so no strain rule picks it up.
  */
 public final class AlienFacades {
 
@@ -63,7 +58,7 @@ public final class AlienFacades {
 
     static {
         for (var shape : FacadeShape.values()) {
-            // Dec 6 - the bent stair forms are geometry a Stairs facade takes on, not blocks of their own.
+            // The bent stair forms are geometry a Stairs facade takes on, not blocks of their own.
             if (!shape.isGeometryOnly()) {
                 createNeutral(shape);
             }
@@ -137,7 +132,7 @@ public final class AlienFacades {
         return Collections.unmodifiableMap(BY_STRAIN.get(variant));
     }
 
-    /** All 55 resin facade blocks: the neutral set, then each strain's. */
+    /** All 80 resin facade blocks: the neutral set, then each strain's. */
     public static List<BLibHolder<Block>> all() {
         return Collections.unmodifiableList(ALL);
     }
@@ -160,9 +155,9 @@ public final class AlienFacades {
     }
 
     /**
-     * Resin's own values (AlienBlockProperties: strength 4, needs the right tool, honey-block sound, only that strain's
-     * aliens spawn on it), built FRESH - the shared builders are mutable. Neutral facades let any alien spawn. ⚠ NO
-     * noOcclusion(): the BLib facade switches its occlusion with the disguise.
+     * Resin's own values (strength 4, needs the right tool, honey-block sound, only that strain's aliens spawn on it),
+     * built fresh since the shared builders are mutable. Neutral facades let any alien spawn. No noOcclusion(): the
+     * BLib facade switches occlusion with its disguise.
      */
     private static BlockPropertyBuilder properties(@Nullable AlienVariant variant) {
         var spawnTag = variant == null ? AlienEntityTypeTags.ALIENS : switch (variant) {

@@ -15,22 +15,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * ⭐⭐⭐ THE HIVE CONFIG FILE. Until this existed THERE WAS NO CONFIG FILE AT ALL.
- * <p>
- * ⚠⚠ WHAT WAS ACTUALLY BROKEN: {@code HiveLocationRegistry} initialised to {@link HiveConfig#defaults()} and
- * {@code setConfig} had exactly ONE caller in the whole repo — the network handler behind the in-game inspector GUI.
- * Nothing read a file, nothing wrote one, and the registry never serialised the config into its SavedData. So all ~150
- * fields were hardcoded, an op with the GUI open was the only way to change one, and every change was LOST ON RESTART.
- * A pack author could not pre-configure anything at all.
- * </p>
- * <p>
- * ⭐ NO NEW MACHINERY WAS NEEDED. {@link HiveConfigSchema} already reflected over every record component, grouped them,
- * and could format and parse each one as a string. It only ever lacked somewhere to put the result.
- * </p>
- * <p>
- * PER INSTANCE, NOT PER WORLD: {@code config/avp_alien-hive.json} beside every other mod's config, which is where a
- * pack author expects to find it.
- * </p>
+ * The hive config file, {@code config/avp_alien-hive.json} (per instance, beside other mods' configs). Without it the
+ * config lived only in memory and inspector changes were lost on restart. Uses {@link HiveConfigSchema} to list, format
+ * and parse every field.
  */
 public final class HiveConfigFile {
 
@@ -38,16 +25,14 @@ public final class HiveConfigFile {
 
     private static final String CONFIG_DIR = "config";
 
-    /** Human-readable companion to the JSON. Never read back - see writeReference. */
+    /** Human-readable companion to the JSON. Never read back; see writeReference. */
     private static final String REFERENCE_FILE_NAME = "avp_alien-hive-README.txt";
 
     private HiveConfigFile() {}
 
     /**
-     * Reads the file into the live config, writing a fully-populated default file first if none exists.
-     * <p>
-     * ⚠ Any failure leaves the DEFAULTS in place and logs — a malformed config must never stop a server booting.
-     * </p>
+     * Reads the file into the live config, writing a full default file first if none exists. Any failure keeps the
+     * defaults and logs; a bad config must never stop a server booting.
      */
     public static void load(MinecraftServer server) {
         var path = path(server);
@@ -68,8 +53,7 @@ public final class HiveConfigFile {
 
             for (var entry : flat.entrySet()) {
                 if (HiveConfigSchema.field(entry.getKey()) == null) {
-                    // ⚠ NAMED, NOT SWALLOWED. A typo in a hand-edited file otherwise does nothing at all and looks
-                    // like the setting being ignored, which is a miserable thing to debug from the outside.
+                    // Log unknown fields, so a typo doesn't just look like the setting being ignored.
                     Alien.LOGGER.warn("Hive config: unknown field '{}' ignored", entry.getKey());
                     unknown++;
                     continue;
@@ -88,9 +72,8 @@ public final class HiveConfigFile {
 
             HiveLocationRegistry.INSTANCE.setConfig(clamp(config));
 
-            // Nov 30 - [stated] keep the player's values and "overwrite the file with all the new options", so an old
-            // file gains every option added since without anyone deleting it. save writes the live config, which is
-            // the file's values with defaults only where the file had none.
+            // Rewrite the file so an old one gains every option added since, keeping the player's values (save
+            // writes the live config: file values, defaults where the file had none).
             save(server);
             Alien.LOGGER.info(
                 "Hive config: loaded {} ({} values applied, {} unknown). Fields absent from the file keep their defaults.",
@@ -105,11 +88,8 @@ public final class HiveConfigFile {
     }
 
     /**
-     * Writes the live config back out, grouped and ordered by {@link HiveConfigSchema}.
-     * <p>
-     * ⭐ WRITTEN GROUPED, READ FLAT — see {@link #flatten}. The groups exist to make a 150-field file legible to a
-     * human; they carry no meaning on the way back in.
-     * </p>
+     * Writes the live config back out, grouped and ordered by {@link HiveConfigSchema}. Written grouped, read flat (see
+     * {@link #flatten}): the groups are only for readability.
      */
     public static void save(MinecraftServer server) {
         var root = new JsonObject();
@@ -134,18 +114,8 @@ public final class HiveConfigFile {
     }
 
     /**
-     * ⭐⭐ A PLAIN-TEXT REFERENCE BESIDE THE CONFIG, REWRITTEN EVERY SAVE.
-     * <p>
-     * [stated] "can we put a short message that says what each choice does so normal people know what to change it to."
-     * JSON has no comments, so the explanations cannot live in the file being edited without becoming fake settings
-     * that a typo turns into "unknown field" warnings. A companion file carries them instead: it is never read back, so
-     * nothing in it can break a boot, and it is regenerated on every save so it can never describe a version of the
-     * config that no longer exists.
-     * </p>
-     * <p>
-     * Each entry shows the CURRENT value alongside the default, so someone reading it can see what has been changed
-     * without diffing anything.
-     * </p>
+     * Writes a plain-text reference beside the config, explaining each field with its current and default value. JSON
+     * has no comments, so the explanations live here; it is never read back and is rewritten every save.
      */
     private static void writeReference(Path directory, HiveConfig config) {
         var text = new StringBuilder();
@@ -181,7 +151,7 @@ public final class HiveConfigFile {
         try {
             Files.writeString(directory.resolve(REFERENCE_FILE_NAME), text.toString());
         } catch (IOException exception) {
-            // ⚠ A missing reference is a documentation problem, not a gameplay one - never let it stop a save.
+            // A missing reference is only a documentation problem; never let it stop a save.
             Alien.LOGGER.warn("Hive config: could not write {}", REFERENCE_FILE_NAME, exception);
         }
     }
@@ -207,12 +177,8 @@ public final class HiveConfigFile {
     }
 
     /**
-     * Collapses the grouped file into name → value, ignoring the group structure entirely.
-     * <p>
-     * ⭐ THIS IS WHY A HAND-EDITED FILE SURVIVES AN UPDATE. Keys are matched on NAME ALONE, so moving a value between
-     * groups, renaming a group, or a future version regrouping the fields all keep working. Anything absent simply
-     * keeps its default, so ADDING fields in a later version never invalidates an existing file.
-     * </p>
+     * Collapses the grouped file into name to value, ignoring groups, so regrouping or renaming groups in a later
+     * version still reads old files. Absent fields keep their defaults.
      */
     private static Map<String, String> flatten(JsonObject root) {
         var flat = new LinkedHashMap<String, String>();
@@ -240,20 +206,8 @@ public final class HiveConfigFile {
     }
 
     /**
-     * ⭐⭐ THE ONE RULE THAT CANNOT BE LEFT TO THE EDITOR: a queen who founds where she is placed CANNOT HAVE DAUGHTERS.
-     * <p>
-     * A daughter cannot found inside her mother's claim (the spread-zone check refuses outright) and in build-free mode
-     * she cannot dig her way somewhere else either — so she would walk until something killed her. [stated] "if they
-     * select queen founds where placed/spawns it should turn off daughters."
-     * </p>
-     * <p>
-     * ⚠ CLAMPED SILENTLY WITH A LOG, NOT REJECTED. A mapmaker who sets both should get the sane result and an
-     * explanation, not a boot failure over a combination that is easy to reach by accident.
-     * </p>
-     */
-    /**
-     * Nov 30 - the same floors and ceilings the file gets at load, for a value set on the settings screen, so a value
-     * the mod can't run on (a population ratio of 0, 9 daughter queens) is raised or lowered before it is used.
+     * Applies the same floors and ceilings as loading, for a value set on the settings screen, so unusable values (a
+     * population ratio of 0, 9 daughter queens) are corrected before use.
      */
     public static HiveConfig clampSetting(HiveConfig config) {
         return clamp(config);
@@ -331,6 +285,8 @@ public final class HiveConfigFile {
             "scourge vat clusters"
         );
 
+        // A queen who founds where placed can't have daughters: they can't found inside her claim and can't dig
+        // elsewhere in build-free mode. Clamped with a log rather than refusing to boot.
         if (
             config.buildFreeModeEnabled()
                 && config.buildFreeQueenFoundsWherePlaced()
@@ -347,16 +303,8 @@ public final class HiveConfigFile {
     }
 
     /**
-     * \u2b50 CLAMP, DO NOT REJECT, AND ALWAYS SAY WHY.
-     * <p>
-     * A config file turns every constant in the mod into something a pack author can set to anything. Most values are
-     * harmless to get wrong - a hive grows faster or slower - but a few break a mechanic outright, and the failure is
-     * silent: the hive simply stops doing something and nobody knows which line caused it.
-     * </p>
-     * <p>
-     * \u26a0 Refusing to boot over a bad number would be worse. The value is corrected, the reason is logged, and the
-     * server starts.
-     * </p>
+     * Raises a value to its floor and logs why. Bad values are corrected rather than refusing to boot, and the log says
+     * which line caused it.
      */
     private static HiveConfig clampFloor(HiveConfig config, String field, int actual, int floor, String why) {
         if (actual >= floor) {

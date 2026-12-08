@@ -6,14 +6,9 @@ import net.fabricmc.fabric.api.datagen.v1.provider.FabricLanguageProvider;
 import java.util.function.Consumer;
 
 /**
- * Display names and tooltips for this mod's game rules, as shown on the Edit Game Rules screen.
- * <h2>Why these were raw keys</h2> None of the rules had an entry, so the screen showed {@code gamerule.gunBalancing}
- * and friends verbatim. Commands were never affected - they use the rule id, not these strings.
- * <h2>How vanilla reads them</h2> Verified in {@code EditGameRulesScreen.addEntry} (1.21.1): the name is
- * {@code key.getDescriptionId()}, which {@code GameRules.Key} builds as {@code "gamerule." + id}; the tooltip is that
- * same key plus {@code ".description"}, shown only when it exists, and is word-wrapped at 150 px under the yellow rule
- * id and above the default value. Every id comes from the {@link AlienGameRules} key itself, so a renamed rule cannot
- * leave a stale string here.
+ * Display names and tooltips for this mod's game rules on the Edit Game Rules screen. Vanilla reads
+ * {@code "gamerule." + id} for the name and the same key plus {@code ".description"} for the tooltip (if present). Ids
+ * come from the {@link AlienGameRules} keys, so a renamed rule can't leave a stale string.
  */
 public class EnUsGameRuleProvider {
 
@@ -22,7 +17,7 @@ public class EnUsGameRuleProvider {
         builder.add(gunBalancing, "Gun Mod Balancing");
         builder.add(
             gunBalancing + ".description",
-            // ⚠ Same text avp_predator writes for this key - the rule is shared between the two mods.
+            // Same text avp_predator writes for this key - the rule is shared between the two mods.
             "Scales TACZ and Point Blank damage against xenomorphs and yautja to match AVP: Human's guns. Turn off for their full, unmodified damage."
         );
 
@@ -68,7 +63,7 @@ public class EnUsGameRuleProvider {
             "When on, xenomorphs climb walls and ceilings to reach their prey, or to get back into their hive. Boilers and juveniles never climb."
         );
 
-        // [stated] Nov 26 - the hiveRepair game rule.
+        // The hiveRepair game rule.
         var hiveRepair = AlienGameRules.HIVE_REPAIR.getDescriptionId();
         builder.add(hiveRepair, "Hive Repair");
         builder.add(

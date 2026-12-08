@@ -37,27 +37,15 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
     private boolean hasPrevEntityPosition;
 
     /**
-     * This caste authors an EMERGE-oriented molt clip ({@code molt.emerge}) rather than the {@code molt.enter} most
-     * castes ship, so it stays on the emerge-first path: the clip plays forwards to emerge and backwards to cocoon in.
-     * Left on the default it would ask for a {@code molt.enter} that does not exist.
-     */
-    /**
-     * ⚠⚠ THE LOOP NAME WAS A LITERAL `"molting"` AND THE ART HAS NEVER CONTAINED IT — the loop half of every carrier
-     * molt was bind-posing, silently. Now named through the Refs so a future rename is a one-line change.
-     * <p>
-     * Emerge-oriented: the carrier is a molt DESTINATION only, so it has no enter clip and the tracker makes the
-     * cocooning half by reversing the emerge.
-     * </p>
+     * The carrier ships an emerge-oriented molt ({@code molt.emerge}, no {@code molt.enter}) since it is only ever a
+     * molt destination, so the tracker reverses the emerge for the cocooning half. The loop name comes from the Refs.
      */
     private final CocoonAnimationStateTracker<Carrier> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         carrier -> CarrierAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
         carrier -> CarrierAnimationRefs.MOLT_EMERGE_ANIMATION_NAME
     );
 
-    /**
-     * ⭐⭐ THE JUMP DIAL. Ticks airborne before the jump clip plays - RAISE IT if carriers look like they are hopping
-     * over every stair and slab. Same figure as every other caste.
-     */
+    /** Ticks airborne before the jump clip plays; raise it if carriers hop over every stair. Same as other castes. */
     private static final int AIRBORNE_TICKS_BEFORE_JUMP = 3;
 
     /** Blocks per tick of vertical motion below which the entity counts as ground-bound, not falling. */
@@ -67,10 +55,10 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
 
     private boolean jumpPlayed;
 
-    /** Latched so the collapse is dispatched ONCE - re-sending it every frame would restart the clip forever. */
+    /** Latched so the collapse is dispatched once; re-sending it every frame would restart the clip. */
     private boolean collapsePlayed;
 
-    /** Edge detection for the BLOCKING crawl transitions - null until the first posture is observed. */
+    /** Edge detection for the blocking crawl transitions; null until the first posture is seen. */
     private Boolean previousCrawling;
 
     public CarrierAnimator() {
@@ -91,7 +79,7 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** Spring physics on the tail via the BLib pose system; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Carrier> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.LARGE);
@@ -103,7 +91,7 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
 
         if (posedByClip) {
@@ -119,13 +107,11 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
     private void runPassiveAnimations(Carrier carrier) {
         var dispatcher = carrier.getAnimationDispatcher();
 
-        // ⭐ DYING BEATS EVERYTHING. `Carrier.die` releases the whole brood, and this is the body dropping as they
-        // scatter - so it must outrank the gait, the attacks and the crawl, all of which would otherwise keep
-        // animating a corpse. `deathTime` is driven client-side off the vanilla death event, so no sync is needed.
+        // Dying beats everything: the body drops as the brood scatters, and nothing else may animate the corpse.
+        // deathTime is driven client-side by the vanilla death event, so no sync is needed.
         if (carrier.deathTime > 0) {
             if (!collapsePlayed) {
-                // ⚠ POSTURE READ ONCE, HERE. The latch means a body that settles out of its crawl partway through
-                // dying keeps the clip it started - it cannot swap mid-collapse.
+                // Posture is read once here, so a body that leaves its crawl mid-death keeps the clip it started.
                 dispatcher.collapse(carrier.getCrawlingManager().isCrawling());
                 collapsePlayed = true;
             }
@@ -137,12 +123,11 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
 
         if (!attackType.isNone()) {
             if (attackId != previousAttackId) {
-                // ⚠ POSTURE FIRST. Underwater it has its own mirrored swim attack; crawling it must use the crawl
-                // clips or the body snaps upright for the swing.
+                // Posture first: underwater uses its mirrored swim attack, and crawling must use the crawl clips.
                 if (carrier.isUnderWater() && attackType != Carrier.THROW && attackType != Carrier.SCREAM)
                     dispatcher.swimAttack();
                 else if (
-                    // Nov 9 - prone includes holding a wall or ceiling.
+                    // Prone includes holding a wall or ceiling.
                     carrier.isProne()
                         && attackType != Carrier.THROW
                         && attackType != Carrier.SCREAM
@@ -167,16 +152,15 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
             return;
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one, the climb owns the body track (crawl / crawl.idle, then land or
+        // crawl.rise on touchdown). Attacks and lunges above still win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(carrier)) {
             return;
         }
 
         var isCrawling = carrier.getCrawlingManager().isCrawling();
 
-        // ⭐ THE CRAWL TRANSITIONS. Both are BLOCKING: dispatched once on the flip and allowed to finish.
-        // ⚠ A LOST LEG PLAYS THE SAME DROP CLIP FASTER rather than a different clip.
+        // Crawl transitions: both blocking, dispatched once on the flip. A lost leg plays the same drop clip faster.
         if (previousCrawling == null) {
             previousCrawling = isCrawling;
         } else if (previousCrawling != isCrawling) {
@@ -190,18 +174,14 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
             return;
         }
 
-        // ⭐ AIRBORNE. A TIME floor, not a height one - see AIRBORNE_TICKS_BEFORE_JUMP above.
-        // ⚠⚠ VERTICAL MOTION IS REQUIRED, NOT JUST !onGround. A mob whose ground contact FLICKERS while it walks
-        // (a short caste on an uneven floor, resin ledges, a slab lip) would otherwise reach the airborne floor,
-        // dispatch the HOLD_ON_LAST_FRAME jump, and then be blocked from every gait clip below by the jumpPlayed
-        // guard - so it slides along with its pose frozen. That is precisely the "gliding, animation paused, still
-        // on all fours" the burster was doing. Nothing that is genuinely airborne has zero vertical velocity.
+        // Airborne: a time floor (AIRBORNE_TICKS_BEFORE_JUMP). Requires real vertical motion, not just !onGround, or
+        // flickering ground contact would hold the jump frame and freeze every gait below.
         var verticallyAirborne = Math.abs(carrier.getDeltaMovement().y) > AIRBORNE_VERTICAL_EPSILON;
 
         if (!carrier.onGround() && verticallyAirborne && !carrier.isUnderWater() && !isCrawling) {
             airborneTicks++;
 
-            // Fire ONCE, on the tick the count EQUALS the floor - re-dispatching restarts the clip and freezes it.
+            // Fire once, when the count equals the floor; re-dispatching restarts the clip.
             if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
                 dispatcher.jump();
                 jumpPlayed = true;
@@ -260,10 +240,11 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
                 bone.setTrackingMatrices(true);
                 var worldPos = bone.getWorldPosition();
 
-                // Matrix tracking is updated after this animation pass, during model rendering. The world position
-                // available here is therefore from the previous render and includes the carrier's tick position from
-                // that same render. Subtract that tick position, not the interpolated render position, so movement
-                // interpolation is applied exactly once by the facehugger renderer.
+                // Matrix tracking updates after this pass, during rendering, so the world position here is from the
+                // previous
+                // render. Subtract that render's tick position, not the interpolated one, so the facehugger renderer
+                // applies
+                // interpolation exactly once.
                 offsets[spine.getPassengerIndex()] = new Vector3d(
                     worldPos.x - prevEntityX,
                     worldPos.y - prevEntityY,
@@ -295,7 +276,7 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
         if (attackType == Carrier.BITE)
             animationName = CarrierAnimationRefs.ATTACKBITE_ANIMATION_NAME;
         else if (attackType == Carrier.CLAW)
-            // Mirrored pair, same length - the right clip stands in for both when measuring.
+            // Mirrored pair of the same length; the right clip stands in for both.
             animationName = CarrierAnimationRefs.ATTACK_CLAW_RIGHT_ANIMATION_NAME;
         else if (attackType == Carrier.TAIL)
             animationName = CarrierAnimationRefs.ATTACKTAIL_ANIMATION_NAME;
@@ -312,7 +293,7 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
 
         var animation = getAnimation(carrier, animationName);
 
-        // ⚠ A missing clip must never NPE the render thread - see DroneAnimator.calculateAttackSpeed.
+        // A missing clip must never NPE the render thread; see DroneAnimator.calculateAttackSpeed.
         if (animation == null) {
             return 1.0f;
         }

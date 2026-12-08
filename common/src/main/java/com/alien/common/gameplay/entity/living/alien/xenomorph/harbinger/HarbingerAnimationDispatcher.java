@@ -36,10 +36,8 @@ public class HarbingerAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, HarbingerAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
-    // ---- Back-whip layer -------------------------------------------------------------------------------
-    // These run on LEFT_WHIP / RIGHT_WHIP, not BODY, so they play in parallel with whatever the body is
-    // doing. Idempotent: the animator re-dispatches every frame and the track ignores a repeat of what it
-    // is already playing.
+    // Back-whip layer: these run on LEFT_WHIP / RIGHT_WHIP in parallel with the body. Idempotent, since the animator
+    // re-dispatches every frame.
 
     private static final AzCommand<Harbinger> LEFT_WHIP_IDLE = AzCommand.<Harbinger>idempotent()
         .play(
@@ -154,10 +152,8 @@ public class HarbingerAnimationDispatcher {
     }
 
     /**
-     * The crawl BITE reuses {@link #biteAttack} - the model's only bite clip is already the crawl one.
-     * <p>
-     * The whipstab clips touch ONLY that side's whip bones, so they are dispatched to that side's whip track rather
-     * than to BODY. The body keeps crawling underneath and the opposite whip keeps its own loop.
+     * The crawl bite reuses {@link #biteAttack} (the only bite clip is the crawl one). Whipstab clips move only that
+     * side's whip, so they play on its whip track and the body keeps crawling.
      */
     public void leftWhipstabAttack(float speed) {
         AzCommand.<Harbinger>replay()
@@ -183,7 +179,7 @@ public class HarbingerAnimationDispatcher {
             .dispatchForEntity(harbinger);
     }
 
-    /** Crawl posture transitions - one-shots on the crawl edge; speed 2 on a leg-loss collapse. */
+    /** Crawl posture transitions: one-shots on the crawl edge; speed 2 on a leg-loss collapse. */
     public void crawlDown(float speed) {
         AzCommand.<Harbinger>replay()
             .play(AzAlienAnimationUtil.BODY, HarbingerAnimationRefs.CRAWL_DOWN_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
@@ -199,7 +195,7 @@ public class HarbingerAnimationDispatcher {
             .dispatchForEntity(harbinger);
     }
 
-    /** ⚠ ONE authored clip using BOTH arms - not a mirrored pair. */
+    /** One authored clip using both arms, not a mirrored pair. */
     public void swimClawsAttack() {
         AzCommand.<Harbinger>replay()
             .play(
@@ -238,7 +234,7 @@ public class HarbingerAnimationDispatcher {
         rightClawAttack(1.0F);
     }
 
-    /** ⚠ MIRRORED. Kept under the old NAME so no caller changes - the side is decided HERE, once per swing. */
+    /** Mirrored; kept under the old name. The side is decided here, once per swing. */
     public void rightClawAttack(float speed) {
         var clip = MirroredAttackSide.useLeftArm(harbinger)
             ? HarbingerAnimationRefs.ATTACK_CLAW_LEFT_ANIMATION_NAME
@@ -251,7 +247,7 @@ public class HarbingerAnimationDispatcher {
             .dispatchForEntity(harbinger);
     }
 
-    /** ⚠ MIRRORED prone claw swipe - new, the crawl set had only the whipstabs and the bite before. */
+    /** Mirrored prone claw swipe. */
     public void crawlAttack() {
         crawlAttack(1.0F);
     }
@@ -268,10 +264,7 @@ public class HarbingerAnimationDispatcher {
             .dispatchForEntity(harbinger);
     }
 
-    /**
-     * ⚠ THE STANDING WHIPSTAB, per side. Dispatched on that side's WHIP TRACK, not the body track - the body must stay
-     * free to keep walking underneath, exactly as the crawling pair already does.
-     */
+    /** The standing whipstab, per side, on that side's whip track so the body can keep walking. */
     public void whipStab(boolean leftSide) {
         AzCommand.<Harbinger>replay()
             .play(
@@ -301,8 +294,7 @@ public class HarbingerAnimationDispatcher {
         tailAttack(1.0F);
     }
 
-    /** Regular swing that throws whatever crowded in. */
-    /** ⚠ MIRRORED. The side is decided HERE, once per swing, by the shared seeded helper. */
+    /** Regular swing that throws whatever crowded in. Mirrored: the side is decided here, once per swing. */
     public void backhandAttack(float speed) {
         var clip = MirroredAttackSide.useLeftArm(harbinger)
             ? HarbingerAnimationRefs.ATTACK_BACKHAND_LEFT_ANIMATION_NAME
@@ -341,7 +333,7 @@ public class HarbingerAnimationDispatcher {
             .dispatchForEntity(harbinger);
     }
 
-    /** Triggered crowd-breaker. Body track: it moves the whole skeleton, whips included via their own tracks. */
+    /** Triggered crowd-breaker on the body track; the whips follow on their own tracks. */
     public void groundSlamAttack(float speed) {
         AzCommand.<Harbinger>replay()
             .play(
@@ -354,7 +346,7 @@ public class HarbingerAnimationDispatcher {
             .dispatchForEntity(harbinger);
     }
 
-    /** ⚠ MIRRORED. The side is decided HERE, once per swing, by the shared seeded helper. */
+    /** Mirrored: the side is decided here, once per swing. */
     public void tailAttack(float speed) {
         var clip = MirroredAttackSide.useLeftArm(harbinger)
             ? HarbingerAnimationRefs.ATTACK_TAIL_LEFT_ANIMATION_NAME

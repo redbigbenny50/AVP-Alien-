@@ -36,13 +36,9 @@ public class Crusher extends Xenomorph implements GOAPUser<Crusher> {
         .build();
 
     /**
-     * ⭐ THE HEADBUTT. [stated] "the headbutt attack is meant to be a high knockback attack. it does medium damage and
-     * it throws the player back and up."
-     * <p>
-     * It is the only attack in the mod that lifts as well as shoves. `HeadbuttAttack` reuses the backhand's scaled
-     * damage and away-vector maths but with a much larger vertical component - the throw is the point, the damage is
-     * secondary. 0.7 of the crusher's own 10 damage reads as medium against its own bite.
-     * </p>
+     * The headbutt: medium damage, high knockback, and the only attack that throws the target up as well as back.
+     * {@code HeadbuttAttack} reuses the backhand's damage and away-vector maths with a much larger vertical component.
+     * 0.7 of the crusher's own 10 damage.
      */
     private static final float HEADBUTT_DAMAGE_FRACTION = 0.7F;
 
@@ -96,9 +92,9 @@ public class Crusher extends Xenomorph implements GOAPUser<Crusher> {
     }
 
     /**
-     * Nov 13 - the attacks this caste's animator draws with a crawl clip when prone (CrusherAnimator: the bite as
-     * crawl.attack.bite, the tail and headbutt as crawl.attack.left/right), so the ones it may use while it holds a
-     * wall or ceiling. See Xenomorph.isAttackDrawnProne. Not the charge or its windup.
+     * The attacks the animator draws with a crawl clip when prone (bite as crawl.attack.bite, tail and headbutt as
+     * crawl.attack.left/right), so the ones usable while holding a wall or ceiling. Not the charge or its windup. See
+     * Xenomorph.isAttackDrawnProne.
      */
     @Override
     public boolean isAttackDrawnProne(AttackType attack) {

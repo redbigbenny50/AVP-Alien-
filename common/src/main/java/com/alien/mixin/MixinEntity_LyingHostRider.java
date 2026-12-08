@@ -10,12 +10,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Nov 14 - a parasite riding a host that is lying down (a bed, or an avp_predator sacrificial altar) sits on its face.
- * <p>
- * Vanilla seats a passenger on top of its vehicle's hitbox, and a sleeper's hitbox is the 0.2-block box at the point
- * its body is drawn from - the feet, on an altar. The renderer already draws the hugger on the face (see LyingHost);
- * this moves the hugger itself there too, so hitting it, its sounds and particles all happen at the face rather than
- * down by the victim's feet. Standing hosts, and every other passenger, keep vanilla's seat.
+ * A parasite riding a host that is lying down (a bed, or an avp_predator sacrificial altar) sits on its face. Vanilla
+ * seats passengers on top of the sleeper's 0.2-block hitbox, at the feet on an altar; the renderer already draws the
+ * hugger on the face (see LyingHost), and this moves the hugger itself there so hits, sounds and particles match.
+ * Standing hosts and other passengers keep vanilla's seat.
  */
 @Mixin(Entity.class)
 public abstract class MixinEntity_LyingHostRider {

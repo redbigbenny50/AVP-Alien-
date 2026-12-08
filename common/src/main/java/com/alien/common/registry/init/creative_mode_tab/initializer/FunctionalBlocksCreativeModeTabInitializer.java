@@ -12,11 +12,7 @@ public class FunctionalBlocksCreativeModeTabInitializer {
         addResinContainers(output);
     };
 
-    /**
-     * ⚠ FUNCTIONAL BLOCKS, NOT THE BUILDING TAB. The containers are furniture with an inventory, so they sit beside the
-     * heads rather than among the resin building set - and it keeps four one-per-strain entries out of a tab that is
-     * already long.
-     */
+    /** In the functional blocks tab, beside the heads, rather than the already long resin building tab. */
     private static void addResinContainers(CreativeModeTab.Output output) {
         CreativeModeTabUtil.accept(output, AlienBlocks.RESIN_CONTAINER);
         CreativeModeTabUtil.accept(output, AlienBlocks.NETHER_RESIN_CONTAINER);

@@ -70,7 +70,7 @@ public class Acid extends Entity implements DataUser {
 
         var level = level();
 
-        // Oct 6 - profiler v3 laps; free while no session runs.
+        // Profiler laps; free while no session runs.
         var perfLap = com.blib.api.common.perf.v1.BLibPerf.start();
 
         if (!level.isClientSide && !horizontalCollision && !isRestingOnSupport(level)) {
@@ -104,11 +104,9 @@ public class Acid extends Entity implements DataUser {
     }
 
     /**
-     * ⭐ Oct 6 - A POOL LYING ON THE GROUND DOES NOT RE-RUN ITS FALL. GravityUtil moves the entity down every tick and
-     * lets collision put it back - a full collision sweep each tick for a pool that has not moved since it landed. That
-     * was 7.4 us per pool per tick by /blib perf (0.2 ms with 147 pools in a fight). Resting means: on the ground, no
-     * upward motion, and something non-air directly under its centre - checked every tick with one block read, so when
-     * the acid eats through the block it sits on (or anything else removes it) the next tick finds air and it falls.
+     * Whether the pool is lying still on something solid, so it can skip re-running its fall (a full collision sweep
+     * each tick). On the ground, no upward motion and a collidable block under its centre; checked every tick with one
+     * block read, so when the acid eats through its support it falls the next tick.
      */
     private boolean isRestingOnSupport(Level level) {
         if (!onGround() || getDeltaMovement().y > 0.0) {
@@ -185,8 +183,7 @@ public class Acid extends Entity implements DataUser {
 
     /**
      * The strain this acid came from, for its particles. Irradiated and nether acid carry their own flags; anything
-     * else (including aberrant blood, which has no acid particle of its own) is drawn as normal acid. This was the
-     * deprecated {@code AlienVariantTypes.getFor(Acid)} - moved here, its only caller, and the overload removed.
+     * else (including aberrant blood, which has no acid particle of its own) is drawn as normal acid.
      */
     public com.alien.common.model.alien.variant.AlienVariantType getVariantType() {
         if (isIrradiated()) {

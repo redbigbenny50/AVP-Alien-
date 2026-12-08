@@ -11,22 +11,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The catch-all half of the sibling-mod gate: refuses to add an irradiated alien or a predalien to a server level while
- * the mod that family belongs to is missing. See {@link AlienModGates}.
- * <p>
- * {@code addFreshEntity} is the single door every NEW entity comes through - {@code /summon} (via
- * {@code tryAddFreshEntityWithPassengers}), spawn eggs, spawner blocks, the hive's own reserve spawns, and any other
- * mod calling the ordinary API. Blocking here means no spawn path has to be found and patched one at a time.
- * <p>
- * Chunk loading is deliberately NOT covered, and that is the point: entities already saved in a world arrive through
- * {@code addLegacyChunkEntities} / {@code addWorldGenChunkEntities} on the entity manager, and teleports arrive through
- * {@code addDuringTeleport}. A player who uninstalls AVP: Human keeps the irradiated xenomorphs already living in their
- * save - the hive simply cannot make any more. Deleting somebody's mobs out from under them is not what "hide this
- * content" should mean.
- * <p>
- * Silent by design. The player-facing explanations live where a person actually asked for the entity by name -
- * {@code MixinSummonCommand_GatedEntityDeny} and {@code MixinSpawnEggItem_GatedEntityDeny} - because a spawner block
- * ticking against a gate has no one to talk to.
+ * Refuses to add an irradiated alien or a predalien to a server level while its sibling mod is missing (see
+ * {@link AlienModGates}). {@code addFreshEntity} is the door every new entity comes through. Chunk loading and
+ * teleports are deliberately not covered, so mobs already in a save are kept. Silent; the summon command and spawn egg
+ * mixins explain the refusal to players.
  */
 @Mixin(ServerLevel.class)
 public abstract class MixinServerLevel_GatedEntitySpawnDeny {

@@ -39,13 +39,13 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
 
     private static final int[][] CARDINAL_OFFSETS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
 
-    /** [stated] "there is a period of 3 mc days before hostilities start" when two hives share a slab band. */
+    /** Three Minecraft days of grace before hostilities when two hives share a slab band. */
     private static final long SLAB_GRACE_TICKS = 3L * 24000L;
 
-    /** [stated] "each hive must have a minimum of 50 members to start the hostilities" when only territory overlaps. */
+    /** Members each hive needs before hostilities start when only territory overlaps. */
     private static final int MINIMUM_MEMBERS_FOR_LEVELLED_WAR = 50;
 
-    /** [stated] "after two extensions let the war commence" - a levelled pact waits nine days at the very most. */
+    /** Three-day extensions a levelled pact gets before the war starts anyway (nine days at most). */
     private static final int MAX_LEVELLED_WAR_EXTENSIONS = 2;
 
     /** How far behind a hive must fall before it downs tools - the gap that stops the freeze flapping. */
@@ -93,10 +93,8 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
             return false;
         }
 
-        // ⚠⚠ PERF: RESOLVE EACH LineageFactionData EXACTLY ONCE. This predicate runs PER CANDIDATE PER SENSE SCAN -
-        // it is one of the hottest paths in the mod. shareEmpressAuthority used to look both lineages up itself, and
-        // the remembrance check then looked them BOTH up again (once per direction), so a single rival pair cost four
-        // faction lookups where two will do. Hoisted here and passed down; the exemptions are unchanged.
+        // Resolve each LineageFactionData once: this predicate runs per candidate per sense scan, one of the hottest
+        // paths in the mod.
         var firstData = lineageData(firstLineage);
         var secondData = lineageData(secondLineage);
 
@@ -105,24 +103,9 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     }
 
     /**
-     * ⭐⭐ THE PERIOD OF REMEMBRANCE. [stated] "i would say theres a period of rememberance where they are nuetral to
-     * allow the daughter to leave and found".
-     * <p>
-     * A separating daughter mints her OWN lineage, and the ordinary rule is that same-strain hives of different
-     * lineages are at war. So the instant she broke away, her mother's hive read her - and her escort - as rivals and
-     * attacked. That is what produced "the members freed her from the chains but then went to attacking her": the
-     * damage drove the mother past her rouse threshold and unbound her from her own ovipositor.
-     * </p>
-     * <p>
-     * ⚠ MUTUAL AND DIRECTIONLESS. Checked BOTH ways round, because the pair arrives in whatever order the two aliens
-     * happened to be passed in, and a truce that only held in one direction would let one side beat on the other.
-     * </p>
-     * <p>
-     * ⚠ IT EXPIRES ON PURPOSE. He asked for a PERIOD, not an alliance - the daughter gets time to walk out and dig in,
-     * and after that the hive-war rule resumes and they are rivals like any other pair of lineages. The permanent
-     * version of this already exists and is deliberately harder to get: {@link #shareEmpressAuthority}, where an
-     * EMPRESS unifies lineages under one authority.
-     * </p>
+     * The period of remembrance: a mother and her freshly separated daughter lineage stay neutral for
+     * {@link #REMEMBRANCE_TICKS}, so the daughter can leave and found instead of being attacked as a rival. Checked
+     * both ways round. It expires on purpose; the permanent version is {@link #shareEmpressAuthority}.
      */
     private static boolean withinRemembrance(
         net.minecraft.world.level.Level level,
@@ -261,8 +244,7 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
         var power = 2;
 
         for (var player : level.players()) {
-            // A creative or spectator owner adds no standing to his own claim - the hive contests the ground as if
-            // he were not on it.
+            // A creative or spectator owner adds no standing to their own claim.
             if (!owner.equals(player.getUUID()) || com.alien.common.util.AlienPredicates.isIgnoredByHive(player)) {
                 continue;
             }
@@ -326,10 +308,8 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     }
 
     /**
-     * ⭐ THE DIAL: how long a mother and her freshly separated daughter stay neutral. THREE MINECRAFT DAYS (72,000
-     * ticks, about an hour of real time) - long enough for the daughter to travel clear, carve her core and get a first
-     * brood standing, which is what the truce is FOR. <b>Raise it</b> if daughters are still being cut down
-     * mid-migration; <b>lower it</b> if rival hives feel too slow to turn on each other.
+     * How long a mother and her separated daughter stay neutral: three Minecraft days (about an hour), long enough to
+     * travel clear, carve a core and raise a first brood.
      */
     private static final long REMEMBRANCE_TICKS = 3L * 24_000L;
 
@@ -351,16 +331,14 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
         return lineage;
     }
 
-    /** ⚠ Exposed so the targeting predicates can ask the same question this class already answers internally. */
+    /** Exposed so the targeting predicates can ask the same question this class answers internally. */
     public static @org.jetbrains.annotations.Nullable ResourceLocation lineageOf(UUID entityId) {
         return lineageFor(entityId);
     }
 
     private static ResourceLocation lineageFor(UUID entityId) {
-        // Prefer the lineage the entity's LOCATION membership names. A membership set is unordered, so an entity
-        // that ended up in two lineages (a founder who didn't shed her old one, a worker mid-migration) would
-        // otherwise resolve by iteration order and could read as an enemy of its own hive. A location membership
-        // is unambiguous - it points at exactly one lineage - so it wins over a bare lineage-faction membership.
+        // Prefer the lineage the location membership names: membership sets are unordered, so an entity in two lineages
+        // could otherwise read as an enemy of its own hive.
         ResourceLocation lineageFallback = null;
         for (var factionId : Alien.MOD.factions().getFactionIds(entityId)) {
             if (HiveLocationIds.isHiveLocationId(factionId)) {
@@ -380,20 +358,16 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     private static boolean isFrozenByWar(ResourceLocation winner, ResourceLocation loser) {
         var winnerLocation = hiveLocation(winner);
         var loserLocation = hiveLocation(loser);
-        // PENDING counts too: ground the two have already committed to fight over should not change hands on a power
-        // score during the grace period either. It is disputed from the moment the pact forms.
+        // Pending counts too: ground committed to a fight doesn't change hands on a power score during the grace
+        // period.
         return winnerLocation != null
             && loserLocation != null
             && (winnerLocation.isAtWarWith(loser) || winnerLocation.pendingWars().containsKey(loser));
     }
 
     /**
-     * Flags this location's lineage for saving.
-     * <p>
-     * REQUIRED for everything in this class. The loaded tick marks a lineage dirty once per tick, which covers every
-     * mutation made while somebody is standing near the hive - but war state is driven from the REGISTRY sweep, which
-     * reaches hives nobody has loaded. Those mutations must mark themselves or they are never written, and a war
-     * declared, extended, concluded or lost while the hive was unloaded would silently vanish on restart.
+     * Flags this location's lineage for saving. Required for every mutation here: war state is driven from the registry
+     * sweep, which reaches unloaded hives that the loaded tick never marks dirty.
      */
     private static void markLineageDirty(HiveLocation location) {
         var faction = Alien.MOD.factions().get(location.lineageFactionId());
@@ -413,23 +387,20 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     }
 
     /**
-     * Resolves open wars. [stated] "The war ends when all members are dead excluding banked eggs those just vanish when
-     * the hive has no more members." A side is SPENT when it holds no loaded members and its reserves are empty; a side
-     * whose location has died is spent by definition. Runs on the registry scan, so a war between two hives nobody is
-     * watching still concludes.
+     * Resolves open wars. A side is spent when it has no loaded members and empty reserves (banked eggs don't count),
+     * or its location has died. Runs on the registry scan, so unwatched wars still conclude.
      */
     public static void tickWars(MinecraftServer server) {
         tickPendingWars(server);
 
-        // One simulated round per sweep at most, claimed here rather than tested per pair - otherwise the first
-        // pair would consume the round and every other war would sit still.
+        // At most one simulated round per sweep, claimed here so the first pair doesn't take it from every other war.
         boolean simulationRoundDue = WarSimulation.claimRound(server.overworld().getGameTime());
 
         for (var location : new ArrayList<>(HiveLocationRegistry.INSTANCE.all())) {
             if (!location.isAtWar()) {
                 continue;
             }
-            // The preparation truce is over the moment the fighting starts - a hive at war builds if it wants to.
+            // The preparation truce ends when the fighting starts; a hive at war builds if it wants to.
             if (location.isBuildFrozenForWarPrep()) {
                 location.setBuildFrozenForWarPrep(false);
             }
@@ -437,20 +408,19 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
             for (var enemyId : new ArrayList<>(location.warEnemies())) {
                 var enemy = hiveLocation(enemyId);
                 if (enemy == null) {
-                    // The enemy died (or was removed) while the war ran - this side simply won.
+                    // The enemy died or was removed during the war: this side won.
                     concludeWar(level, location, enemyId, location.id().value());
                     continue;
                 }
-                // [stated] the queen falling is the trigger for the last push, not the end of the war.
+                // The queen falling triggers the last push, not the end of the war.
                 raiseLastStandIfQueenless(server, location);
                 raiseLastStandIfQueenless(server, enemy);
 
                 boolean weAreSpent = isSpent(server, location);
                 boolean theyAreSpent = isSpent(server, enemy);
 
-                // [stated] "when the chunks unload the war continues simulated until a victor is decided." If either
-                // side is not loaded the fight cannot play out in the world, so it plays out on paper instead - and
-                // only THEN can an unloaded hive be judged spent.
+                // If either side isn't loaded the fight plays out on paper (WarSimulation), and only then can an
+                // unloaded hive be judged spent.
                 if (!weAreSpent && !theyAreSpent && !bothLoaded(server, location, enemy)) {
                     if (
                         simulationRoundDue
@@ -466,8 +436,7 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
                 }
                 // Both spent at once is a mutual bleed-out; nobody is named the victor.
                 var victor = weAreSpent == theyAreSpent ? null : (weAreSpent ? enemyId : location.id().value());
-                // [stated] the beaten hive is excluded from replacement too - a successor crowned into a hive with
-                // nothing left just dies and wastes the slot. Both sides are marked in a mutual bleed-out.
+                // The beaten hive is excluded from queen replacement too; both sides are marked in a mutual bleed-out.
                 if (weAreSpent) {
                     location.markLostAWar();
                     markLineageDirty(location);
@@ -481,10 +450,6 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
         }
     }
 
-    /**
-     * A hive with nothing left to send. Loaded members and the reserve bank both count - banked EGGS deliberately do
-     * not, per [stated] "excluding banked eggs those just vanish when the hive has no more members".
-     */
     /** Both sides actually present in the world - the only case the loaded end condition may judge. */
     private static boolean bothLoaded(MinecraftServer server, HiveLocation first, HiveLocation second) {
         return isLoaded(server, first) && isLoaded(server, second);
@@ -503,9 +468,7 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     }
 
     /**
-     * [stated] "When the queen dies the hive gets a boost 'last stand'... its the hives last push." Raised the first
-     * time a hive at war is seen queenless, and only while it is loaded enough to know - a hive nobody can see is not
-     * declared queenless on the strength of an empty entity list.
+     * Raises the last stand the first time a hive at war is seen queenless, and only while it is loaded enough to know.
      */
     private static void raiseLastStandIfQueenless(MinecraftServer server, HiveLocation location) {
         if (location.isInLastStand() || !isLoaded(server, location)) {
@@ -519,15 +482,13 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
         Alien.LOGGER.info("War: hive {} has lost its queen — LAST STAND.", location.id());
     }
 
+    /** A hive with nothing left to send: loaded members and the reserve bank count, banked eggs don't. */
     private static boolean isSpent(MinecraftServer server, HiveLocation location) {
         if (!location.isAlive()) {
             return true;
         }
-        // AN UNLOADED HIVE IS NOT A DEFEATED HIVE. loadedMembersByType only holds members whose entities are
-        // currently ticking, so a hive nobody is standing near reports ZERO of them - and a hive that has just put
-        // its whole garrison in the field has an empty bank as well. Judged on those two numbers alone, an unwatched
-        // hive would lose its war by accident and be marked a permanent loss, barred from ever crowning again. Until
-        // the abstract wargame lands, an unloaded side simply is not judged.
+        // An unloaded hive is not a defeated one: loadedMembersByType is empty when nobody is near, and a hive with its
+        // garrison in the field has an empty bank too. An unloaded side is not judged here.
         var level = server.getLevel(location.dimension());
         if (level == null || !HiveLocationLoadedTickTask.hasLoadedClaimedChunk(level, location)) {
             return false;
@@ -559,9 +520,7 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
             markLineageDirty(enemy);
         }
 
-        // [stated] nobody is left standing in a hive that no longer has a war to fight - both sides pull their
-        // survivors out of the other's ground before the pairing is forgotten. Done HERE because this is the last
-        // moment either side still knows who the enemy was.
+        // Both sides pull their survivors out of each other's ground, done here while each still knows the enemy.
         if (level != null) {
             WarOffensive.recallFrom(level, location, enemy);
             if (enemy != null) {
@@ -586,9 +545,8 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     }
 
     /**
-     * A hive war is world news, not local news: every player on the server gets the line and the morse broadcast,
-     * wherever they are. Range-limiting it would have hidden exactly the warning it exists to give - the point is that
-     * you learn the coordinates BEFORE you wander into a warzone.
+     * A hive war is world news: every player gets the line and the morse broadcast, so they learn the coordinates
+     * before wandering into a warzone.
      */
     private static void broadcast(
         ServerLevel level,
@@ -606,13 +564,8 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     }
 
     /**
-     * The hive whose coordinates BOTH announcements quote, chosen the same way at declaration and at conclusion so the
-     * all-clear names the place the warning named.
-     * <p>
-     * It cannot simply be "the location that noticed", because a war is symmetric and either side may be the one that
-     * ticks the conclusion. Ordering the two ids gives both ends the same answer with nothing persisted. If the chosen
-     * side has already left the registry by conclusion time, the survivor stands in - the war is over either way, and a
-     * slightly different coordinate beats no all-clear at all.
+     * The hive whose coordinates both announcements quote, chosen by ordering the two ids so declaration and conclusion
+     * agree with nothing persisted. If that side is gone by conclusion, the survivor stands in.
      */
     private static BlockPos warAnchorPos(
         @org.jetbrains.annotations.Nullable HiveLocation first,
@@ -660,17 +613,15 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
             contest.reason()
         );
 
-        // A contested border between rivals commits them to war - but NOT to fighting yet. [stated] hives that build
-        // into the same band get three days to prepare; hives sharing ground at different levels wait until both can
-        // field fifty. The pact is recorded here and matures in tickWars.
+        // A contested border between rivals commits them to war, but not to fighting yet: slab-sharing hives get three
+        // days, hives sharing ground at different levels wait until both can field fifty. The pact matures in tickWars.
         openPendingWar(level, contest.attacker(), contest.defender());
     }
 
     /**
-     * Records the pact and the terms of the wait. Which rule applies is decided ONCE, when the pairing forms: if the
-     * two hives' slab bands overlap in Y where their ground overlaps in XZ they are building into each other and the
-     * three-day clock starts; if they only share ground at different levels there is no clock, just the fifty-member
-     * threshold. Already-pending and already-fighting pairs are left alone.
+     * Records the pact and its terms, decided once when it forms: slab bands overlapping in Y over shared ground start
+     * the three-day clock; ground shared at different levels waits for the member threshold. Existing pairs are left
+     * alone.
      */
     private static void openPendingWar(ServerLevel level, ResourceLocation firstId, ResourceLocation secondId) {
         var first = hiveLocation(firstId);
@@ -702,32 +653,16 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     }
 
     /**
-     * [stated] "In terms of same strain if the hive is empress influenced it follows the same adoption rules. Only if
-     * the cap of 8 hives is full would an empress influenced hive engage in the war. If its a different strain then it
-     * activates as normal."
-     * <p>
-     * An empress does not spend her own strain on a fight she could end by taking them in - while her empire still has
-     * a seat free, a same-strain rival is a lineage to absorb, not an enemy. The restraint dies with the last free
-     * seat, and it never applies across strains: a foreign strain is a war whatever the seat count says.
+     * An empress-influenced hive doesn't fight a same-strain rival while her empire has a free seat: it is a lineage to
+     * absorb. Never applies across strains.
      */
     private static boolean empressRestraintHolds(long graceNow, HiveLocation first, HiveLocation second) {
         if (!java.util.Objects.equals(first.lineageVariantOrNull(), second.lineageVariantOrNull())) {
             return false; // different strain - normal activation
         }
 
-        // ⭐⭐⭐ TWO CROWNS MEETING IS A CONTEST, NOT A SHRUG.
-        //
-        // ⚠⚠ THIS WAS A PERMANENT STALEMATE. The restraint below declines war while EITHER side still has a free
-        // seat, and EmpressNetworkSync only ever adopts lineages that have NO empress. So two empresses with room to
-        // grow could neither fight nor absorb each other - they sat side by side indefinitely doing nothing, which
-        // is the one outcome nobody wants to watch.
-        //
-        // [stated] "She should try to absorb it and if the other empress fails the roll then it gets lost. However if
-        // the other empress succeeds the roll then it becomes an empress proxy war."
-        //
-        // ⚠ A REFUSED ABSORPTION FALLS THROUGH TO THE ORDINARY WAR DECLARATION BELOW, which is exactly what the proxy
-        // war is: the wars themselves are already empire-aware through isInEmpressWar, so holding her ground opens a
-        // real war rather than needing a parallel one.
+        // Two empresses meeting is a contest: one tries to absorb the other, and a refused absorption falls through to
+        // the ordinary war declaration below, which is the proxy war (wars are empire-aware through isInEmpressWar).
         if (
             com.alien.common.gameplay.hive.empress.EmpressAbsorption
                 .tryResolveMeeting(graceNow, first, second)
@@ -741,28 +676,17 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     }
 
     /**
-     * Is this hive fighting ANOTHER empire - two crowns, not one?
-     * <p>
-     * [stated] "If the war is between two different empress hive territories... They also will not do the usual hive
-     * queen replacement if the hive dies", clarified as: "the empress can rejuvenate a hive with no pending queen
-     * twice... just want to make sure in the case the firewall hive dies the empress will count it as a loss and not
-     * try to replace." The rescue transfer is that rejuvenation, and it is exactly what would otherwise undo a war loss
-     * - so in an empire war a dead hive stays dead and counts against her.
-     */
-    /**
-     * No hive crowns a queen while a war is on, and none crowns one after losing it.
-     * <p>
-     * [stated] "crowning a new queen during the war wouldn't make much sense and costs resources so dont let it", and
-     * [stated] "if a hive loses a war then it would exclude it as well otherwise the new smaller hive would die and
-     * waste a slot." Both halves apply to ORDINARY queen-vs-queen wars, not only empire ones: the firewall fund and the
-     * jelly are needed for the fighting, and a successor seated mid-war only inherits a war already going badly. A
-     * PENDING pact is deliberately NOT covered - the grace period is exactly when a hive should be putting itself back
-     * together.
+     * No hive crowns a queen while a war is on, and none after losing one, in ordinary wars as well as empire wars. A
+     * pending pact is not covered: the grace period is when a hive should rebuild.
      */
     public static boolean isExcludedFromQueenReplacement(HiveLocation location) {
         return location.hasLostAWar() || location.isAtWar();
     }
 
+    /**
+     * Is this hive fighting another empire? In an empire war a dead hive stays dead and counts against her, rather than
+     * being rejuvenated by a rescue transfer.
+     */
     public static boolean isInEmpressWar(HiveLocation location) {
         var ourEmpress = empressIdOf(location);
         if (ourEmpress == null || !location.isAtWar()) {
@@ -834,9 +758,8 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     }
 
     /**
-     * Do these two hives occupy the same space, or merely the same map? [stated] "contested chunks aren't always
-     * directly horizontal with hive slabs" - two hives can share claimed ground with a hundred blocks of stone between
-     * their floors. Slabs meet only when a chunk is claimed by BOTH and their bands overlap in Y.
+     * Do these two hives occupy the same space, or merely the same map? Slabs meet only when a chunk is claimed by both
+     * and their bands overlap in Y.
      */
     private static boolean slabsIntersect(HiveLocation first, HiveLocation second) {
         if (!first.dimension().equals(second.dimension())) {
@@ -852,7 +775,7 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
                 return true;
             }
         }
-        // No shared claim yet, but a shared BUILD BOX is the same collision one piece later.
+        // No shared claim yet, but a shared build box is the same collision one piece later.
         for (var chunk : first.structurePieceByChunk().keySet()) {
             if (second.structurePieceByChunk().containsKey(chunk)) {
                 return true;
@@ -883,9 +806,7 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
                     continue;
                 }
 
-                // The quarrel can end before the war starts - a claim released, a frontier that moved. Without this
-                // the pact (and the loser's building freeze, and the frozen border) would outlive the dispute that
-                // created it, forever.
+                // The quarrel can end before the war starts; drop the pact (and the freeze and frozen border) with it.
                 if (!stillDisputed(location, enemy)) {
                     location.pendingWars().remove(enemyId);
                     enemy.pendingWars().remove(location.id().value());
@@ -900,12 +821,11 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
                 }
 
                 if (pact.slabsMeet()) {
-                    // [stated] the weaker hive stops building and spends the grace growing instead.
+                    // The weaker hive stops building and spends the grace growing instead.
                     int ours = CastePopulation.totalTrackedPopulation(location);
                     int theirs = CastePopulation.totalTrackedPopulation(enemy);
-                    // Hysteresis: a hive already down tools keeps them down until it has actually CAUGHT UP, and a
-                    // building hive only stops once it is clearly behind. Without the gap, two hives within a member
-                    // of each other would halt and resume every cycle and log a line each time.
+                    // Hysteresis: a frozen hive stays frozen until it catches up, and a building one stops only when
+                    // clearly behind, so near-equal hives don't flip every cycle.
                     holdingBack |= location.isBuildFrozenForWarPrep()
                         ? ours < theirs
                         : ours < theirs - BUILD_FREEZE_MARGIN;
@@ -918,7 +838,7 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
                     continue;
                 }
 
-                // [stated] levelled overlap: build all you like, but nobody starts until both can field fifty.
+                // Levelled overlap: build all you like, but nobody starts until both can field the minimum.
                 if (level == null) {
                     continue;
                 }
@@ -932,10 +852,8 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
                     continue;
                 }
 
-                // Still short of fifty when the window runs out. [stated] "extend the pact timeframe until 50 is
-                // reached extend it by 3 more days after two extensions let the war commence" - so the threshold is
-                // a target, not a veto. Two reprieves of three days each, then they fight with whatever they have,
-                // which stops a hive that can never reach fifty from freezing that border forever.
+                // Still short of the minimum when the window ends: extend by three days, at most twice, then fight
+                // anyway, so a hive that can never reach it doesn't freeze the border forever.
                 if (level.getGameTime() - pact.sinceTick() < SLAB_GRACE_TICKS) {
                     continue;
                 }
@@ -954,7 +872,7 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
                     continue;
                 }
 
-                // Another three days to muster. Written to BOTH sides so the pair's clocks never drift apart.
+                // Another three days, written to both sides so their clocks never drift.
                 var extended = new HiveLocation.PendingWar(
                     level.getGameTime(),
                     pact.slabsMeet(),
@@ -1027,8 +945,7 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
 
     @Override
     public void onContestResolved(ServerLevel level, TerritoryContest contest, ResourceLocation winner, ResourceLocation loser) {
-        // A frozen border re-opens its contest every cycle by design; logging each of those at INFO would bury the
-        // log in the same two lines forever. Only genuine transfers are announced.
+        // A frozen border re-opens its contest every cycle; only genuine transfers are logged.
         if (REASON.equals(contest.reason()) && !isFrozenByWar(winner, loser)) {
             Alien.LOGGER.info(
                 "Alien territory war resolved: winner={}, loser={}, chunk=[{}, {}], dimension={}",
@@ -1042,9 +959,8 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
 
         var chunk = contest.chunkPos();
 
-        // [stated] "the chunks freeze at the contested areas." While the two hives are at war the ground does not
-        // change hands on a power score - it is decided by the fighting, so the contest is simply re-opened and the
-        // claim transfer below is skipped. That is what stops the endless flip-flop testers were seeing.
+        // While at war the contested chunks freeze: the contest is re-opened and the claim transfer skipped, so ground
+        // doesn't flip-flop on power scores.
         if (isFrozenByWar(winner, loser)) {
             Alien.MOD.territory().contests().startContest(level, chunk, contest.attacker(), contest.defender(), REASON);
             return;

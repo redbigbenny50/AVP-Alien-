@@ -12,10 +12,9 @@ import org.jetbrains.annotations.NotNull;
 import java.util.UUID;
 
 /**
- * Client → server: destroy the tracker attached to a specific queen. Clears her tracker tag (if she is loaded, and on
- * her next tick otherwise) and removes her from the tracked-queen registry. This is a clean removal — unlike death or
- * empress interference, it does <em>not</em> produce a "tracker lost" warning. Handled by
- * {@code DestroyTrackerHandler}. The queen UUID rides in the {@code data} tag under {@code "id"}.
+ * Client to server: destroy the tracker on one queen. Clears her tracker tag (now if loaded, else on her next tick) and
+ * removes her from the tracked-queen registry, with no "tracker lost" warning. Handled by
+ * {@code DestroyTrackerHandler}; the queen UUID rides in {@code data} under {@code "id"}.
  */
 public record C2SDestroyTrackerPayload(CompoundTag data) implements CustomPacketPayload {
 

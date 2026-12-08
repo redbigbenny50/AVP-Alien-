@@ -13,11 +13,8 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * Writes the legacy-hive → new-(lineage, location) mapping to {@code data/avp_alien/hive_migration.log} in the world
- * folder. One file per server start (overwrites previous).
- * <p>
- * Per {@code HIVE_REDESIGN_11_IMPLEMENTATION.md} § 6 step 19. Useful for support: an admin can grep the file for an old
- * hive id and find what it became.
+ * Writes the legacy-hive to new (lineage, location) mapping to {@code data/avp_alien/hive_migration.log} in the world
+ * folder, overwritten each server start. Lets an admin grep an old hive id and find what it became.
  */
 public final class MigrationLog {
 

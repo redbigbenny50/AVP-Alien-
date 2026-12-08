@@ -22,11 +22,7 @@ public class SwimActions {
         .withPerformCallback(SwimToLandAction::perform)
         .build();
 
-    /**
-     * ⭐⭐ THE IDLE CROSSING. Gated on {@code IS_STRANDED_IN_WATER} alone, so it needs no target and no hive — a
-     * xenomorph dropped in a lake now has somewhere to be.
-     * </p>
-     */
+    /** The idle crossing: gated on {@code IS_STRANDED_IN_WATER} alone, so it needs no target and no hive. */
     public static final Action<Xenomorph> SWIM_TO_SHORE = BLibAction.<Xenomorph>builder("SwimToShoreAction")
         .addMasks(ActionMasks.MOVE, ActionMasks.LOOK)
         .addPrecondition(SwimSensors.IS_STRANDED_IN_WATER.key(), Expressions.Boolean.isTrue())
@@ -35,10 +31,8 @@ public class SwimActions {
         .build();
 
     /**
-     * ⚠ RANKED BELOW COMBAT BY ITS PRECONDITION, NOT BY A PRIORITY NUMBER. The goal requires NO attack target, so the
-     * instant a xenomorph acquires one this goal stops being satisfiable and the combat plan takes over mid-swim. That
-     * is also why it cannot fight {@code SWIM_TO_LAND}, which requires the opposite.
-     * </p>
+     * Ranked below combat by its precondition, not a priority number: the goal requires no attack target, so combat
+     * takes over mid-swim the moment one is acquired. For the same reason it never competes with {@code SWIM_TO_LAND}.
      */
     public static final Goal REACH_DRY_LAND = Goal.builder("ReachDryLandGoal")
         .addPrecondition(SwimSensors.IS_STRANDED_IN_WATER.key(), Expressions.Boolean.isTrue())

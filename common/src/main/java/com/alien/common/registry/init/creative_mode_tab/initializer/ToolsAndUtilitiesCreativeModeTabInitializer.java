@@ -13,8 +13,7 @@ public class ToolsAndUtilitiesCreativeModeTabInitializer {
         CreativeModeTabUtil.accept(output, AlienItems.FIELD_MANUAL);
         CreativeModeTabUtil.accept(output, AlienItems.CAPTURE_CHAIN);
         CreativeModeTabUtil.accept(output, AlienItems.INHIBITOR);
-        // Tracker + tracking PDA are human tech: hidden without the human module, same gate as the other
-        // AVPHuman-unlocked content.
+        // Tracker and tracking PDA are human tech: only shown with avp_human, like the other avp_human-gated content.
         if (AVPHuman.MOD.isLoaded()) {
             CreativeModeTabUtil.accept(output, AlienItems.TRACKER);
             CreativeModeTabUtil.accept(output, AlienItems.TRACKING_PDA);

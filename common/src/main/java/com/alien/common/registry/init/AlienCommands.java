@@ -13,36 +13,25 @@ public class AlienCommands {
 
     private static final BLibCommandRegistry REGISTRY = Alien.MOD.registries().createCommandRegistry();
 
-    /** [stated] "can we further reduce it to just /avp hive". */
+    /** Short command root: /avp. */
     private static final String SHORT_ROOT = "avp";
 
     public static void initialize() {
-        // ⭐⭐ THE WHOLE TREE MOVED UP TWO WORDS: /avp_alien debug hive inspect_queen -> /avp hive here queen.
-        //
-        // ⚠⚠ AND THE WIRING BUG IS GONE. This used to register Commands.literal("hive") TWICE under debug -
-        // once wrapping NearestHiveCommand and once as HiveDebugCommands.create(), which is itself literal("hive").
-        // Brigadier merges same-named literal siblings so it happened to work, but two declarations of one node is a
-        // trap for whoever edits it next: adding a .requires() or a .executes() to either copy silently applies to
-        // only half the tree. There is now exactly ONE hive node, and NearestHiveCommand hangs off it.
+        // One hive node in the tree; NearestHiveCommand hangs off it.
         REGISTRY.register(root(SHORT_ROOT));
 
-        // ⚠ The long root is KEPT as a full duplicate rather than a redirect. A Brigadier redirect makes the
-        // alias behave like a different node for suggestions and for anything that walks the tree, and existing
-        // macros, command blocks and datapacks are all still typing the old path. Rebuilding it costs one call.
+        // The long root is a full duplicate, not a redirect: redirects behave like different nodes for suggestions and
+        // tree walks, and existing macros and command blocks still use the old path.
         REGISTRY.register(root(Alien.MOD.id()));
     }
 
     /**
-     * The command tree, built fresh per root.
-     * <p>
-     * ⚠ A LiteralArgumentBuilder CANNOT BE SHARED BETWEEN TWO REGISTRATIONS - building it twice is required, not
-     * wasteful, because {@code build()} produces a node that would otherwise be re-parented rather than copied.
-     * </p>
+     * The command tree, built fresh per root: a built LiteralArgumentBuilder node can't be shared between
+     * registrations.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> root(String rootName) {
-        // Nov 30 - the op check is on each command, not on /avp itself. Brigadier merges every mod's /avp into one
-        // node and keeps the FIRST registration's check for all of it, so a check here locked non-ops out of
-        // /avp alien settings (which they may open to look) and of avp_predator's /avp arena storage too.
+        // The op check is on each command, not on /avp: Brigadier merges every mod's /avp into one node and keeps the
+        // first registration's check, which would lock non-ops out of the open commands.
         return LiteralArgumentBuilder.<CommandSourceStack>literal(rootName)
             .then(opOnly(CountCommand.create()))
             .then(opOnly(com.alien.common.gameplay.command.TailPhysicsCommand.create()))

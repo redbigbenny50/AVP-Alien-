@@ -27,20 +27,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * [stated] Oct 20 - the resonator's field (avp_human's block drives it; everything the xenos DO is here).
- * <ul>
- * <li>A powered resonator pulses once a second ({@link #pulse}). Every alien inside its 32-block sphere is exposed:
- * Slowness III at once, and after 15 seconds of unbroken exposure it falls asleep - AI off, lying on its side in its
- * molt pose. Eggs in the field cannot open.</li>
- * <li>Sleep ends when exposure stops (power cut, out of range, resonator broken - no pulse for 2 seconds), or when
- * something attacks it: it wakes and fights, still slowed, and sleeps again after another 15 seconds.</li>
- * <li>Unaffected: queens, empresses and harbingers; any xeno within 16 blocks of a queen or 32 of an empress; frenzied
- * xenos (who go for the resonator instead - see Xenomorph); cocooning / molting xenos and royal cocoons; anything
- * netted or frozen solid; and anything inside a hive's SLAB (its built chunks, floor to 16 above).</li>
- * <li>Overlapping fields do nothing extra.</li>
- * </ul>
- * ⚡ Cost: one pulse per powered resonator per second - one box query for aliens, one for royals; per alien a few field
- * reads. Sleep and waking are timestamps on the alien, checked once a second; a sleeping xeno runs no AI.
+ * The resonator's field (avp_human's block drives it). A powered resonator pulses once a second ({@link #pulse}):
+ * aliens within {@link #RADIUS} blocks get Slowness III, and after 15 seconds of unbroken exposure fall asleep (AI off)
+ * until exposure lapses or something attacks them; eggs in the field can't open. Exempt: royals, xenos near a queen or
+ * empress, frenzied xenos (who attack the resonator), cocooning, netted or frozen xenos, and anything in a hive's slab.
  */
 public final class Resonance {
 
@@ -53,7 +43,7 @@ public final class Resonance {
     /** 15 seconds of continuous exposure puts a xeno to sleep. */
     public static final int SLEEP_AFTER_TICKS = 15 * 20;
 
-    /** No pulse for this long and the exposure is over (2 pulses missed). */
+    /** No pulse for this long ends the exposure (about two missed pulses). */
     public static final int EXPOSURE_LAPSE_TICKS = 45;
 
     /** How long one pulse's slowness lasts; re-applied only once it runs low, to keep effect packets rare. */
@@ -110,12 +100,12 @@ public final class Resonance {
     }
 
     private static boolean isImmune(ServerLevel level, Alien alien, List<Xenomorph> sheltering) {
-        // Already held still by something else (a command, another mod) - leave its noAi alone; ours is the sleep's.
+        // Already held still by something else (a command, another mod): leave its noAi alone.
         if (alien.isNoAi() && !alien.isResonanceAsleep()) {
             return true;
         }
 
-        // A chestburster in its cocoon (and the predalien one) - it finishes its change.
+        // A chestburster (or predalien one) in its cocoon finishes its change.
         if (
             alien instanceof com.alien.common.gameplay.entity.living.alien.chestburster.ChestbursterCocoon.Holder holder
                 && holder.getCocoonClock().isCocooning()
@@ -161,8 +151,7 @@ public final class Resonance {
             return false;
         }
 
-        // [stated] Oct 21 - "same test": the hive's own slab test (HiveLocation.withinSlab), not a copy of it, so the
-        // resonator and the hive can never disagree about where the slab is.
+        // The hive's own slab test (HiveLocation.withinSlab), so the resonator and the hive always agree.
         return location.withinSlab(pos.getY());
     }
 
@@ -204,11 +193,8 @@ public final class Resonance {
     private static final double STRIKE_REACH_SQR = 2.75D * 2.75D;
 
     /**
-     * [stated] Oct 20 - "Xenos will target it in frenzy if they can path to it ... fight it like a block to break; when
-     * frenzied, pathing should count blocks they can break". A frenzied xeno with nobody to fight, inside a live field,
-     * goes for the resonator: walks to it if it can, otherwise digs straight at it through anything frenzy can break
-     * (xenomorph_frenzy_breakable), and once in reach strikes the resonator itself until it breaks. Twice a second, and
-     * only for a frenzied xeno that is inside a field - everything else returns at the first check.
+     * A frenzied xeno with nobody to fight inside a live field goes for the resonator: walks to it if it can, otherwise
+     * digs straight at it through frenzy-breakable blocks, then strikes it until it breaks. Twice a second.
      */
     public static void frenzyTick(Xenomorph xeno) {
         if (!(xeno.level() instanceof ServerLevel level) || xeno.tickCount % 10 != 0) {
@@ -291,5 +277,13 @@ public final class Resonance {
     /** True for any creature currently asleep in a field (client and server; the flag is synced). */
     public static boolean isAsleep(LivingEntity entity) {
         return entity instanceof Alien alien && alien.isResonanceAsleep();
+    }
+
+    /**
+     * Server stopped: forget everything. These are this world's game times; another world in single player would read
+     * them as live.
+     */
+    public static void clear() {
+        FIELDS.clear();
     }
 }

@@ -34,36 +34,18 @@ public class AlienPredicates {
     private static final float LOW_BIOMASS_TARGET_THRESHOLD = 0.25F;
 
     /**
-     * ⭐⭐ THE HIVE DOES NOT SEE THIS ENTITY AT ALL.
-     * <p>
-     * [stated] "creative and spectator shouldnt build up anything or threat level. hive should treat these players as
-     * if they arent even there."
-     * </p>
-     * <p>
-     * The stance already existed in about a dozen places, each written out by hand as
-     * {@code player.isCreative() || player.isSpectator()} - and the ones that had been MISSED were the expensive kind:
-     * an admin swinging a sword in creative was stamping attack campaigns, feeding the siege clock, arming combat
-     * respites and earning himself a retribution raid. One named predicate, so a new hive system asks the question
-     * instead of remembering to write the check.
-     * </p>
-     * <p>
-     * ⚠ THIS IS A GAMEMODE TEST, NOT A HOSTILITY TEST. It says nothing about whether a mob is a valid target - that is
-     * {@link #isTargetThreatAllowed}. It answers only "should this player's presence and actions register on the hive's
-     * books at all", and for creative and spectator the answer is no.
-     * </p>
+     * Whether the hive ignores this entity entirely: creative and spectator players register nothing on its books
+     * (threat, campaigns, siege clock, respites). A game-mode test, not a hostility test; see
+     * {@link #isTargetThreatAllowed} for that.
      */
     public static boolean isIgnoredByHive(@org.jetbrains.annotations.Nullable Entity entity) {
         return entity instanceof Player player && (player.isCreative() || player.isSpectator());
     }
 
     /**
-     * Vanilla's {@code Level.hasNearbyAlivePlayer} with creative players removed as well as spectators.
-     * <p>
-     * ⚠⚠ EVERY "is a player too close for the hive to do this" GATE MUST USE THIS. Vanilla's version drops spectators
-     * and keeps creative, so a builder flying around in creative silently suppressed surface parties, vent planting and
-     * reserve materialisation for 32 blocks in every direction - the hive going quiet for exactly the person most
-     * likely to be watching it.
-     * </p>
+     * Vanilla's {@code Level.hasNearbyAlivePlayer}, but ignoring creative players as well as spectators. Every "is a
+     * player too close for the hive to do this" gate should use it, or a creative builder silences the hive around
+     * them.
      */
     public static boolean hasNearbyRealPlayer(
         net.minecraft.world.level.Level level,
@@ -88,20 +70,9 @@ public class AlienPredicates {
     private static final int RETALIATION_GRUDGE_TICKS = 200;
 
     /**
-     * ⭐⭐ A CHILD. [stated] "adolescents should be exempt from most if not all hive parties they arent attackers or
-     * workers or builders they are children whos only job is growing into adults."
-     * <p>
-     * They ARE hive members - they live there, they are counted, they are protected - but they are never CONSCRIPTED.
-     * This became necessary the moment they were reparented onto {@code Xenomorph} so their molt would run: every hive
-     * system that selects by class rather than by caste tag suddenly saw them.
-     * </p>
-     * <p>
-     * ⚠ TAG-BACKED ON PURPOSE. There are two adolescent classes ({@code Adolescent}, which also backs the royal, and
-     * {@code PredalienAdolescent}), so an instanceof list would rot; {@code ADOLESCENTS} already covers both plus every
-     * strain. ⚠ AND THE CONVERSE: do NOT "fix" a conscription site by adding adolescents to the
-     * {@code avp_alien:xenomorphs} tag - most hive logic filters on THAT, and it is what keeps them out of raid wave
-     * pools, attack/host-hunt/biomass/surface parties, throne defence and the dormant-queen purge for free.
-     * </p>
+     * Adolescents are hive members but never conscripted into parties or defences. Tag-backed ({@code ADOLESCENTS}
+     * covers both adolescent classes and every strain). Don't fix a conscription site by adding them to
+     * {@code avp_alien:xenomorphs}: most hive logic filters on that tag, which is what keeps them out.
      */
     public static boolean isJuvenile(@NotNull Entity entity) {
         return entity.getType().is(AlienEntityTypeTags.ADOLESCENTS);
@@ -113,15 +84,15 @@ public class AlienPredicates {
     }
 
     public static boolean canAcquireTarget(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
-        // Oct 7: a target this alien just proved it cannot reach is left alone for a while (ChaseGiveUp) - checked
-        // before the line-of-sight raycast, which is the expensive part.
+        // A target this alien just proved it can't reach is left alone for a while (ChaseGiveUp); checked before the
+        // expensive line-of-sight raycast.
         return canTarget(alien, potentialTarget)
             && !com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.isGivenUp(alien, potentialTarget)
             && alien.getSensing().hasLineOfSight(potentialTarget);
     }
 
     public static boolean canContinueTargeting(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
-        // Nov 7 - [stated] "all alien strains do not target this mob even if its in the hive" (CameronsFolly).
+        // No strain targets Cameron (CameronsFolly).
         if (com.alien.common.gameplay.entity.living.alien.ovipositor.CameronsFolly.isCameron(potentialTarget)) {
             return false;
         }
@@ -133,61 +104,38 @@ public class AlienPredicates {
         if (isHelplessKinQueen(alien, potentialTarget) || isHelplessQueenStrikingKin(alien, potentialTarget)) {
             return false;
         }
-        // A host on a drone's back is CARGO, not prey. The hive spent a whole party fetching it and is carrying it
-        // home to a chamber to be implanted - killing it on the way is pure self-sabotage. A tester watched a spitter
-        // shoot the wolf a drone was hauling, purely because a wolf reads as a low-tier threat.
-        //
-        // This gates CONTINUATION as well as acquisition (canAcquireTarget runs through here), so a xenomorph that was
-        // already hunting the wolf DROPS it the moment a drone picks it up. It also sits ABOVE the retaliation
-        // override in isTargetThreatAllowed, which is ANDed with this - so even a captive that lashes out on the way
-        // home does not get itself shot by the escort. The carrier itself stays a valid target: hitting IT is how a
-        // rescue works.
+        // A host on a drone's back is cargo, not prey. This gates continuation too, so hunters drop it once it's picked
+        // up, and it sits above the retaliation override. The carrier stays a valid target; hitting it is how a rescue
+        // works.
         if (isCapturedHost(potentialTarget)) {
             return false;
         }
-        // Target must still be valid - OR be a host this alien no longer spares (HostMercy: it struck this alien, or
-        // attacked a royal of its lineage)...
+        // The target must still be valid, or be a host this alien no longer spares (HostMercy)...
         return (isValidTarget(alien.getVariant(), potentialTarget) || isUnsparedHost(alien, potentialTarget))
-            // AND is not an alien OR if it is an alien, is an enemy alien.
-            // We add this check here because the target alien might change strain or hive membership mid-targeting.
+            // ...and not an alien unless an enemy one (strain or hive membership can change mid-targeting)...
             && (!(potentialTarget instanceof Alien targetedAlien) || areAliensEnemies(alien, targetedAlien))
-            // AND, for a royal-change cocoon (a plain Mob with its strain encoded in its entity type), only a rival
-            // strain may attack it -- a xenomorph never strikes its own strain's forming royal.
+            // ...and for a royal-change cocoon (strain in its entity type), only a rival strain may attack it...
             && (!(potentialTarget instanceof RoyalCocoon cocoon) || alien.getVariant() != cocoon.getVariant())
-            // AND, for a royal's eggsack - queen OR empress (a plain Mob riding her, so no ally shield applies) - only
-            // an
-            // ENEMY of that queen may attack it. Untagged, the eggsack fell through every threat tier to the
-            // "low-danger prey" fallback - harmless around a rich hive, but a FRESHLY FOUNDED hive is biomass-starved,
-            // so the second queen's own newly spawned workers entered prey mode and harvested her brand-new eggsack
-            // (reading as "the hive attacking her"). Ally rules sit above the retaliation override, so her own side
-            // can never attack it even after friendly fire; rival strains/lineages still can - hive war intact.
-            // [Flag for teammate review: aggression/threat targeting flow.]
+            // ...and a royal's eggsack (queen or empress) only by an enemy of that royal, or a freshly founded hive's
+            // starving workers would harvest their own queen's sack as prey.
             && (!(potentialTarget instanceof Ovipositor eggsack) || isEnemyEggsack(alien, eggsack));
     }
 
     /**
-     * An eggsack's hive identity is the ROYAL it rides: attacking it is allowed exactly when attacking HER would be.
-     * The carrier is matched as any {@link Alien} (not just {@link Queen}) because the EMPRESS carries the same
-     * Ovipositor entity but extends Xenomorph, not Queen - a Queen-only match would have made her eggsack untouchable
-     * even for rival lineages. An orphaned eggsack (royal dead/gone) is never a target - it self-discards within a tick
-     * anyway.
+     * An eggsack's hive identity is the royal it rides: attacking it is allowed exactly when attacking her would be.
+     * Matches any {@link Alien} carrier, since the empress isn't a Queen. An orphaned eggsack is never a target.
      */
     private static boolean isEnemyEggsack(@NotNull Alien alien, @NotNull Ovipositor eggsack) {
         return eggsack.getVehicle() instanceof Alien carrier && areAliensEnemies(alien, carrier);
     }
 
     /**
-     * True if this entity is currently being carried off by a xenomorph as a captured host.
-     * <p>
-     * Deliberately routed through {@code HostCaptureTask.carriedHost}, which only ever returns a NON-alien passenger,
-     * so this covers captives without also shielding an ovomorph riding an egg-hauler from a rival hive's attention.
-     */
-    /**
-     * How far above a ground alien a hunting target may sit before it counts as unreachable. Roughly the height a
-     * xenomorph can close on by jumping or by walking up terrain; anything hovering higher is never caught.
+     * How far above a ground alien a hunting target may be before it counts as unreachable: about what a xenomorph can
+     * close by jumping or walking up terrain.
      */
     private static final double MAX_HUNTABLE_HEIGHT_ABOVE = 4.0;
 
+    /** True while this entity is a captured host: on a drone's back (not an ovomorph) or webbed in a host chamber. */
     private static boolean isCapturedHost(@NotNull LivingEntity potentialTarget) {
         // On a drone's back, on its way home.
         if (
@@ -197,41 +145,22 @@ public class AlienPredicates {
             return true;
         }
 
-        // Or webbed to the wall of a host chamber, waiting for its egg. A captive is MEAT IN STORAGE, not an enemy on
-        // the field - and that holds however much the hive hates what it is. A marine the hive went to the trouble of
-        // dragging home got executed in its own chamber, purely because marines are a hated faction. Killing the thing
-        // you captured is the same self-sabotage as the spitter shooting the wolf a drone was carrying.
+        // Or webbed in a host chamber waiting for its egg: stored captives are never targets, whatever their faction.
         return HostParking.isParked(potentialTarget);
     }
 
     /**
-     * Blocks a GROUND caste from committing to prey it can never actually reach.
-     * <p>
-     * A biomass hunting party that aggros a phantom walks under it forever: the target is legitimate, the pathing is
-     * legitimate, and the party circles beneath it until something else interrupts. Blaze, breeze and ghast do the same
-     * thing, and the catch-all at the bottom of the tier check sweeps every modded flyer into the same trap, so naming
-     * the four in a tag would only fix the four we happen to know about.
-     * <p>
-     * Height rather than pathfinding on purpose: this runs inside target selection, and building a Path per candidate
-     * per scan is far too expensive for what it buys. A hoverer sits well above its pursuer, so the gap is the cheap
-     * tell.
-     * <p>
-     * Applies ONLY to proactive HUNTING. Retaliation is checked earlier and is untouched - something that hurts this
-     * alien stays a valid target however far out of reach it is, which is what keeps a spitter shooting back at a blaze
-     * instead of ignoring it. Climbers are exempt: a xenomorph on a wall reaches things a drone on the floor cannot.
+     * Stops a ground caste committing to prey it can never reach (phantoms, blazes, any modded flyer). A height check
+     * rather than pathfinding, since this runs in target selection. Only for proactive hunting: retaliation is checked
+     * earlier. Climbers and swimmers are exempt.
      */
     private static boolean isReachableForHunting(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
         if (alien.onClimbable() || alien.isInWater() || potentialTarget.isInWater()) {
             return true;
         }
 
-        // 🚨 Nov 10 - A WALL CLIMBER REACHES WHAT STANDS ABOVE IT. [tester] drones at the jungle temple "not after the
-        // villagers" on its roof, "not even trying to path or climb": a villager more than 4 blocks up was not huntable
-        // at all - the rule above was written before xenomorphs could climb, and its only climber exemption was a
-        // vanilla LADDER. A xenomorph (or facehugger) that can climb walls right now hunts anything STANDING up there -
-        // on a roof, a ledge, a tower. Something hovering in the air (a phantom, a blaze) still is not: a climber
-        // cannot
-        // reach the sky any more than a walker can, which is what this rule exists to stop.
+        // A climber that can climb walls right now hunts anything standing above it (roof, ledge, tower); something
+        // hovering in the air is still out of reach.
         if (
             alien instanceof com.blib.api.common.pathfinding.v1.movement.PathSurfaceClimber climber
                 && climber.blib$canClimbSurfacesNow()
@@ -244,10 +173,9 @@ public class AlienPredicates {
     }
 
     /**
-     * {@return whether {@code potentialTarget} hurt this alien recently enough to count as a fight it is in} The one
-     * definition of "just hurt me": 10 s, or 25 s for an attacker standing above it
-     * (ChaseGiveUp.ELEVATED_PERSIST_TICKS, so a shooter on a ledge does not read as "too high to hunt" between its own
-     * shots). Shared by the retaliation override below and the target sensor's self-defence priority.
+     * {@return whether {@code potentialTarget} hurt this alien recently enough to count as a fight} 10 s, or 25 s for
+     * an attacker above it (ChaseGiveUp.ELEVATED_PERSIST_TICKS). Shared by the retaliation override and the target
+     * sensor's self-defence priority.
      */
     public static boolean isRecentAttacker(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
         var grudgeTicks = com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.isElevated(alien, potentialTarget)
@@ -258,12 +186,8 @@ public class AlienPredicates {
     }
 
     private static boolean isTargetThreatAllowed(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
-        // RETALIATION OVERRIDE: whatever the threat tiers say, something that recently hurt this alien is a
-        // valid target - an iron golem beating on the queen dies, ignore-list or not. The validity/ally rules
-        // in canContinueTargeting still apply on top of this, so friendly fire from the alien's own side never
-        // escalates into a civil war; only the tier gating below is bypassed.
-        // Oct 17: a target ABOVE (shooting down from a ledge) is remembered for 25 s, not 10 - otherwise it reads as
-        // "too high to hunt" again between its own shots. See ChaseGiveUp.ELEVATED_PERSIST_TICKS.
+        // Retaliation override: something that recently hurt this alien is a valid target whatever the tiers say. The
+        // ally rules in canContinueTargeting still apply, so friendly fire never starts a civil war.
         if (isRecentAttacker(alien, potentialTarget)) {
             return true;
         }
@@ -272,9 +196,7 @@ public class AlienPredicates {
             return true;
         }
 
-        // VERMIN RULE: non-alien monsters INSIDE a hive's slab are always huntable - the hive keeps its own
-        // halls clean (and turns intruding vermin into biomass) regardless of the prey tiers below. Covers
-        // mobs that bypass natural-spawn suppression (event/horde mods, pre-construction cave survivors).
+        // Vermin rule: non-alien monsters inside a hive's slab are always huntable, whatever the prey tiers.
         if (
             potentialTarget instanceof net.minecraft.world.entity.monster.Monster
                 && !com.alien.Alien.MOD_ID.equals(
@@ -307,17 +229,15 @@ public class AlienPredicates {
             return false;
         }
 
-        // Match the old 1.21.1 aggro baseline: anything valid and not explicitly ignored/passive/high-danger is
-        // treated as low danger, so modded hostile mobs still enter the biomass-gated prey pool without a data tag.
+        // Anything valid and not ignored, passive or high-danger counts as low danger, so modded hostiles enter the
+        // biomass-gated prey pool without a tag.
         return isReachableForHunting(alien, potentialTarget)
             && (isHiveLowOnBiomass(alien) || isActiveBiomassHuntingPartyMember(alien));
     }
 
     /**
-     * True when {@code alien} is a currently-materialized member of an active {@code HiveParty.BiomassHunting} party.
-     * Unlike the passive hive-wide biomass gate above, this party's whole purpose is proactive THREAT_2 hunting, so its
-     * members bypass {@link #isHiveLowOnBiomass} entirely rather than only engaging once the hive is already
-     * struggling.
+     * True when {@code alien} is a materialized member of an active {@code HiveParty.BiomassHunting} party; those hunt
+     * proactively without waiting for {@link #isHiveLowOnBiomass}.
      */
     private static boolean isActiveBiomassHuntingPartyMember(@NotNull Alien alien) {
         var membership = alien.partyMembership();
@@ -342,10 +262,8 @@ public class AlienPredicates {
     }
 
     /**
-     * True when {@code location}'s current biomass is at or below {@link #LOW_BIOMASS_TARGET_THRESHOLD} (25%) of its
-     * cap. Public so location-level callers that don't have a live {@link Alien} entity — e.g.
-     * {@code SurfacePartyLifecycleTask}'s opportunistic-claim gating — can use the exact same "low biomass" definition
-     * as the hive-wide threat-tier gate above, rather than maintaining a second, differently-shaped threshold.
+     * True when {@code location}'s biomass is at or below {@link #LOW_BIOMASS_TARGET_THRESHOLD} of its cap. Public so
+     * location-level callers without a live alien share the same definition.
      */
     public static boolean isLocationLowOnBiomass(@NotNull HiveLocation location) {
         var cap = BiomassIncome.biomassCap(location, HiveLocationRegistry.INSTANCE.config());
@@ -369,29 +287,22 @@ public class AlienPredicates {
     }
 
     public static boolean isAlienTarget(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
-        // If a target is tagged as an alien...
+        // The target is tagged as an alien...
         return potentialTarget.getType().is(AlienEntityTypeTags.ALIENS)
-            // AND target is a typed alien...
+            // ...is an Alien...
             && potentialTarget instanceof Alien potentialAlienTarget
-            // AND aliens are enemies (either opposing hives or opposing strains).
+            // ...and the two are enemies (opposing hives or strains).
             && areAliensEnemies(alien, potentialAlienTarget);
     }
 
-    // This function is here for semantics reasons.
     public static boolean areAliensEnemies(Alien first, Alien second) {
-        // BONDED THROUGH PAIN. The irradiated strain is the one exception to hive war: every irradiated alien is
-        // allied to every other irradiated alien REGARDLESS OF LINEAGE, and hostile to everything else.
-        //
-        // This has to short-circuit BEFORE the lineage comparison, and that is the whole point. Each converted hive is
-        // minted its own lineage of one - it is an island - so by the ordinary rule two irradiated hives read as rival
-        // lineages and would fight. They do not. Note this also makes the strain's rescue behaviour work: any
-        // irradiated xenomorph will come for any other, which is the same fact seen from the other side.
+        // The irradiated strain is allied across lineages and hostile to everything else. Checked before the lineage
+        // test because each converted hive is its own lineage of one.
         if (isIrradiated(first) && isIrradiated(second)) {
             return false;
         }
 
-        // Different strains always fight. Same-strain hives also fight when their lineages are not unified under the
-        // same empress authority.
+        // Different strains always fight; same-strain hives fight unless united under the same empress.
         return areAliensDifferentStrains(first, second)
             || AlienTerritoryWarSystem.areAlienLineagesEnemies(first, second);
     }
@@ -401,46 +312,15 @@ public class AlienPredicates {
     }
 
     /**
-     * KIN MERCY: a HELPLESS queen of the attacker's OWN STRAIN - chained OR incapacitated (downed) - is never a valid
-     * target, not even for a rival lineage at war with hers. Helpless royalty transcends the hive feud: her kind break
-     * chains ({@code QueenRescueManager}), never necks. Rival STRAINS retain execution rights - a helpless rival queen
-     * is a war prize. Consequence, accepted by design: a same-strain hive war cannot finish a DOWNED queen; she must be
-     * beaten while standing.
-     * <p>
-     * Public and named because it is enforced in TWO places that cannot see each other. The targeting pipeline asks it
-     * through {@link #canContinueTargeting}, which every sensor path funnels into - but {@code Alien.setTarget} trusts
-     * its caller completely, so anything holding an entity reference can force a target past the sensors entirely.
-     * Convoy dispatch, hive aggro and the cry-for-help listener all do exactly that, and the listener's
-     * {@code retargetIfPossible} copies whatever the crier was already fighting straight onto a freshly summoned
-     * defender. One definition, enforced at both doors.
-     */
-    /**
-     * KIN MERCY, the other way round: a HELPLESS queen does not strike her own strain, whatever their lineage.
-     * <p>
-     * {@code QueenRescueManager.isEligibleRescuer} recruits on STRAIN ALONE - lineage is not consulted, because kin
-     * cross hive lines to free captive royalty. Her own hostility test does not: {@link #areAliensEnemies} counts a
-     * rival lineage as an enemy. So a rescuer from another lineage was simultaneously entitled to break her chains and
-     * a legitimate target for her while doing it, and she would maul whichever of her rescuers happened to be at war
-     * with her - intermittently, since the ones sharing her lineage were never valid targets anyway.
-     * <p>
-     * Mercy has to run both ways or it is not mercy. If her kind will cross the feud to free her, she does not get to
-     * open them up for it while they work. This lapses the moment she is free, and rival STRAINS are untouched by it -
-     * they were never coming to help.
-     */
-    /**
-     * ⚠⚠ THE EMPRESS WAS NOT COVERED BY ANY OF THE THREE MERCY RULES. She extends Xenomorph and NOT Queen, so every
-     * {@code instanceof Queen} here fell straight through for her: a downed empress could strike the kin coming to free
-     * her, her own kin would attack her while she lay there, and her own lineage was free to target her.
-     * XenomorphTargetSensors.applyHiveWorkerLeash already learned this exact lesson - the QUEENS tag CONTAINS
-     * #avp_alien:empresses - and the fix never reached this file.
+     * Whether this is a helpless royal: a chained queen, or an incapacitated queen or empress (the QUEENS tag includes
+     * empresses, which don't extend Queen).
      */
     private static boolean isHelplessRoyal(@NotNull LivingEntity entity) {
         if (!entity.getType().is(AlienEntityTypeTags.QUEENS)) {
             return false;
         }
 
-        // ⚠ CHAINS ARE THE QUEEN'S ALONE - only she has a BindManager - but incapacitation is shared through
-        // IncapacitatableRoyal, which the empress DOES implement.
+        // Only the queen can be chained (BindManager); incapacitation is shared via IncapacitatableRoyal.
         if (entity instanceof Queen chained && chained.getBindManager().hasAnyChain()) {
             return true;
         }
@@ -449,12 +329,21 @@ public class AlienPredicates {
             && royal.isIncapacitated();
     }
 
+    /**
+     * Kin mercy the other way: a helpless royal never strikes her own strain, whatever the lineage, since rescuers
+     * recruit on strain alone. Lapses once she is free.
+     */
     public static boolean isHelplessQueenStrikingKin(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
         return isHelplessRoyal(alien)
             && potentialTarget instanceof Alien kin
             && !areAliensDifferentStrains(alien, kin);
     }
 
+    /**
+     * Kin mercy: a helpless royal of the attacker's own strain is never a valid target, even for a rival lineage at war
+     * (her kind break chains, not necks). Rival strains may still execute her. Enforced both in targeting and in
+     * {@code Alien.setTarget}, which callers can reach directly.
+     */
     public static boolean isHelplessKinQueen(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
         return isHelplessRoyal(potentialTarget)
             && potentialTarget instanceof Alien helplessRoyal
@@ -462,26 +351,12 @@ public class AlienPredicates {
     }
 
     /**
-     * ⭐⭐⭐ A HIVE NEVER ATTACKS ITS OWN QUEEN. NOT WHEN SHE IS HELPLESS - EVER.
-     * <p>
-     * [stated] "got a hive killing it's own queen again" and "saw the queen off her sack killing her xenos", both on a
-     * LEGACY queen.
-     * </p>
-     * <p>
-     * ⚠⚠ THE EXISTING MERCY ONLY COVERS A HELPLESS QUEEN - chained or incapacitated - and everything else relies on
-     * variant and lineage bookkeeping agreeing. A legacy queen is exactly the case where that bookkeeping is least
-     * trustworthy: she predates the lineage system, and if her recorded variant or lineage does not line up with the
-     * hive around her, {@code areAliensDifferentStrains} reads her as a rival strain and the whole hive turns on her.
-     * </p>
-     * <p>
-     * ⭐ SHARING A LINEAGE IS THE TEST, and it is a safety net rather than a replacement: a queen who invades somebody
-     * else's territory has a DIFFERENT lineage, so she is still fair game. This only says that members of her own
-     * lineage may never aim at her, whatever the strain bookkeeping thinks.
-     * </p>
+     * A hive never attacks its own queen (or empress): members of her lineage never target her, whatever the strain
+     * bookkeeping says. A safety net for legacy queens whose recorded variant may not match; a queen in another
+     * lineage's territory is still fair game.
      */
     public static boolean isOwnLineageQueen(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
-        // ⚠ THE QUEENS TAG, NOT instanceof - it contains #avp_alien:empresses, and "a hive never attacks its own
-        // queen" was never meant to exclude the royal who outranks her.
+        // The QUEENS tag, not instanceof: it includes empresses.
         if (!potentialTarget.getType().is(AlienEntityTypeTags.QUEENS)) {
             return false;
         }
@@ -498,15 +373,13 @@ public class AlienPredicates {
 
     public static boolean isValidTarget(AlienVariant selfVariant, @NotNull LivingEntity potentialTarget) {
         return isValidIgnoringEmbryo(potentialTarget)
-            // AND *shouldn't* attack entities with an embryo inside them.
+            // ...and shouldn't attack hosts carrying an embryo (unless it's an enemy strain's).
             && (!AlienPredicates.hasEmbryo(potentialTarget) || doesTargetHaveEnemyVariantEmbryo(selfVariant, potentialTarget));
     }
 
     /**
-     * {@return whether this host has lost the hive's mercy with this alien} Oct 17 - [stated] "any host that hits an
-     * alien gets attacked. any host that attacks an alien queen their ignore is lifted and the whole hive attacks." ⚠
-     * Every OTHER validity rule still applies - only the embryo exemption is set aside; a parasite still on its face
-     * keeps it spared.
+     * {@return whether this host has lost the hive's mercy with this alien} (it struck an alien, or attacked a queen).
+     * Only the embryo exemption is set aside; every other validity rule still applies.
      */
     private static boolean isUnsparedHost(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
         return hasEmbryo(potentialTarget)
@@ -516,15 +389,15 @@ public class AlienPredicates {
 
     /** Every validity rule except the embryo exemption. */
     private static boolean isValidIgnoringEmbryo(@NotNull LivingEntity potentialTarget) {
-        // Pacifist list (bats, creepers, anything modpacks add) is data-driven via the tag.
+        // Not on the data-driven ignore list (bats, creepers, anything packs add)...
         return !potentialTarget.getType().is(AlienEntityTypeTags.IGNORED_BY_XENOMORPHS)
-            // AND the target must be alive in order for it to be killed (duh).
+            // ...alive...
             && potentialTarget.isAlive()
-            // AND can't attack what can't be attacked (duh).
+            // ...attackable...
             && potentialTarget.attackable()
-            // AND can't attack immortal players.
+            // ...not an invulnerable player...
             && (!(potentialTarget instanceof Player) || !BLibEntityPredicates.isInvulnerable(potentialTarget))
-            // AND *shouldn't* attack entities with a parasite attached.
+            // ...and no parasite attached.
             && !AlienPredicates.isParasiteAttached(potentialTarget);
     }
 
@@ -537,13 +410,13 @@ public class AlienPredicates {
     }
 
     public static boolean isTargetingHiveMember(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
-        // Mobs hold targeting behavior...
+        // A mob...
         return potentialTarget instanceof Mob mob
-            // AND the target must not be null.
+            // ...with a target...
             && mob.getTarget() != null
-            // AND the mob's target is an alien.
+            // ...that is an alien...
             && mob.getTarget() instanceof Alien targetedAlien
-            // AND the mob's targeted alien is the same hive as this alien.
+            // ...of this alien's hive.
             && areAliensSameHive(alien, targetedAlien);
     }
 
@@ -551,7 +424,7 @@ public class AlienPredicates {
         var hiveSignatureOption = alien.getHiveManager().signature();
         var otherHiveSignatureOption = otherAlien.getHiveManager().signature();
 
-        // Two aliens with null/missing hives are not considered part of the same hive.
+        // Aliens without a hive are never in the same hive.
         return hiveSignatureOption.isSome()
             && otherHiveSignatureOption.isSome()
             && Objects.equals(hiveSignatureOption, otherHiveSignatureOption);
@@ -568,7 +441,7 @@ public class AlienPredicates {
 
     private static boolean isHated(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
         if (BLibEntityPredicates.isInvulnerable(potentialTarget)) {
-            // If the target is immortal, then alien can't "hate" them.
+            // Can't hate an invulnerable target.
             return false;
         }
 
@@ -586,22 +459,17 @@ public class AlienPredicates {
             !hasEmbryo(hostTarget) &&
             !isSelfOrOtherParasiteAttached(parasite, hostTarget)
             && !hasFacehuggerResistantHelmet((LivingEntity) hostTarget)
-            // A host that has just torn a hugger off its face gets 30 seconds before the next one may try. This is the
-            // one choke point every route onto a face passes through - GOAP targeting, an ovomorph's hatch desire, and
-            // Parasite's attach-on-touch / attach-on-hit - so gating it here covers all of them at once.
+            // A host that just tore a hugger off gets 30 seconds before the next. This is the one choke point every
+            // route onto a face passes through.
             && !HuggerImmunity.isImmune(hostTarget)
-            // ⚠ Oct 2 - AND NEVER A CREATIVE OR SPECTATOR PLAYER. [stated] "in all modes creative and spectator players
-            // are never seen as an intruder or anything like that." Nothing here checked game mode, so a hugger could
-            // latch onto a creative player by touch, and an egg would open for one standing next to it. This is the
-            // single choke point for every route onto a face, so one line covers them all.
+            // ...and never a creative or spectator player.
             && !isIgnoredByHive(hostTarget);
     }
 
     /**
-     * Nov 9 - a victim bound to a sarcophagus by avp_predator (its sacrificial altar) carries this entity tag. While
-     * bound it is a host whatever its type ([stated] "Also draws facehuggers to the bound victim") - a bound worshipper
-     * included - and facehuggers smell it from further and go for it first (FacehuggerGOAP). Plain string: avp_alien
-     * does not depend on avp_predator. Keep it equal to SacrificeBinding.BOUND_TAG.
+     * Entity tag avp_predator puts on a victim bound to a sarcophagus. While bound it counts as a host whatever its
+     * type, and facehuggers smell it from further and prefer it (FacehuggerGOAP). A plain string so there is no
+     * dependency; keep it equal to SacrificeBinding.BOUND_TAG.
      */
     public static final String BOUND_SACRIFICE_TAG = "avp_predator.bound_sacrifice";
 

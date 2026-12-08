@@ -21,11 +21,8 @@ import java.util.WeakHashMap;
 public final class XenomorphTargetSensors {
 
     /**
-     * How many attackable candidates the nearest-first scan collects before it stops.
-     * <p>
-     * ⚠ Enough that the five filters below cannot strip the list empty, small enough that the raycast cost no longer
-     * scales with how many animals happen to be standing nearby.
-     * </p>
+     * How many attackable candidates the nearest-first scan collects before it stops: enough that the filters below
+     * rarely empty the list, few enough that raycast cost does not scale with nearby animal count.
      */
     private static final int MAX_SCANNED_TARGETS = 4;
 
@@ -47,35 +44,9 @@ public final class XenomorphTargetSensors {
             var targets = new ArrayList<LivingEntity>();
             var currentTarget = xenomorph.getTarget();
 
-            // 🚨🚨 NEAREST-FIRST, AND STOP EARLY. THIS LOOP WAS THE SINGLE MOST EXPENSIVE THING THE MOD DID.
-            //
-            // ⚠⚠ canAcquireTarget ends in hasLineOfSight - A RAYCAST - and this ran it against EVERY entity in the
-            // sense cache. In a world with ordinary animal density (one live server had 210 chickens, 195 sheep and
-            // 183 pigs) a xenomorph standing near a herd raycast dozens of times PER EVALUATION. Measured with
-            // /avp hive diag all: a drone cost 0.796 ms per tick against 0.034 ms for a chicken, and 43 xenomorphs
-            // took 34% of the whole server tick.
-            //
-            // ⭐ SORT BY DISTANCE AND TAKE THE FIRST FEW THAT PASS. Everything downstream wants the NEAREST target -
-            // the chain is NEARBY -> NEAREST_ATTACKABLE_TARGETS -> NEAREST_ATTACKABLE_TARGET - so raycasting the far
-            // ones was pure waste. Sorting is cheap; raycasting is not.
-            //
-            // ⚠ WHY A HANDFUL AND NOT JUST ONE: all five apply* filters below only ever REMOVE from this list. If we
-            // kept only the nearest and a filter dropped it, the xenomorph would end up with no target at all where
-            // before it would have fallen back to the runner-up. Keeping a few preserves that fallback while still
-            // turning dozens of raycasts into a handful.
-            // ⭐⭐ THE RAYCAST SCAN IS MEMOISED FOR A FEW TICKS; EVERYTHING AFTER IT IS NOT.
-            //
-            // ⚠⚠ just-goap RE-VALIDATES AN ACTIVE PLAN EVERY TICK - ConditionContainer.satisfiedBy was measured at
-            // 3.31% of the server thread, essentially all of it inside SensingWorldState.getOrNull reaching this
-            // sensor. The conditions are asked constantly, so the answer has to be cheap rather than the question
-            // rarer, which is not something this mod can change from outside the library.
-            //
-            // ⚠ ONLY THE SCAN IS CACHED. Who is nearby and visible barely changes in a few ticks - it costs a
-            // hasLineOfSight raycast per candidate - while the CURRENT TARGET, the hive intruder and every filter
-            // below depend on live state and are re-applied from scratch on every call.
-            //
-            // ⚠ Acquisition can lag by at most TARGET_SCAN_CACHE_TICKS. Vanilla's own NearestAttackableTargetGoal
-            // re-scans every 10 ticks, so this is still more than twice as responsive as a vanilla mob.
+            // Nearest-first and stop early: canAcquireTarget ends in a raycast, so scanning every sensed entity near a
+            // herd was the mod's biggest tick cost. Keep a few, since the filters below only remove. Only this scan is
+            // cached (just-goap re-checks conditions every tick); the filters below re-run on live state every call.
             var scan = SCAN_CACHE.get(xenomorph.getUUID());
 
             if (scan == null || xenomorph.tickCount - scan.tick() >= TARGET_SCAN_CACHE_TICKS) {
@@ -118,21 +89,9 @@ public final class XenomorphTargetSensors {
                 targets.add(currentTarget);
             }
 
-            // 🚨 Oct 24 - SELF-DEFENCE FIRST. [stated, relayed] xenos "will from time to time just sit there and not
-            // really fight back... turn a blind eye to nethermorphs despite being attacked and it will take a long
-            // while to attack them but by then theyd be almost dead". Two holes, both here:
-            //
-            // 1. NEAREST WINS, ALWAYS. BLib's NEAREST_ATTACKABLE_TARGET re-sorts this list by distance every tick, so a
-            // xenomorph already locked onto a closer target (the player it was "going haywire on") kept that target
-            // while a rival strain chewed on it from a few blocks further away. Being hurt changed nothing.
-            // 2. THE ATTACKER COULD FALL OFF THE LIST. The scan keeps only the nearest MAX_SCANNED_TARGETS that pass,
-            // so with a few closer valid targets around, the thing actually hurting it was never even a candidate.
-            //
-            // ⭐ So whatever hurt it in the last 10 s (25 s from above) is added explicitly - no line of sight needed to
-            // answer a blow - and, if it survives every filter below, it becomes the ONLY target until the grudge
-            // lapses. The ally rules still apply (canTarget): friendly fire from its own side never starts a fight.
-            // Duties that deliberately disarm (egg duty, a host hunt's own rules) run first and still win, because the
-            // priority below only ever narrows to an attacker they left in the list.
+            // Self-defence first: whatever hurt it in the last 10 s (25 s from above) is added even without line of
+            // sight, since the nearest-first scan could leave it off the list. If it survives the filters it becomes
+            // the only target (see below). Ally rules still apply, and disarming duties run first and still win.
             var attacker = xenomorph.getLastHurtByMob();
             if (
                 attacker == null
@@ -156,10 +115,8 @@ public final class XenomorphTargetSensors {
                 targets.add(hiveIntruderTarget);
             }
 
-            // Founding leash (Option B): a queen who is still founding her hive (location exists but not yet
-            // reproductive) must not pursue targets OUTSIDE her claimed chunks. This keeps her from chasing prey out of
-            // her territory and abandoning the founding ritual (or walking into hazards en route). She can still defend
-            // against intruders standing INSIDE her claim. No-op for everything except a founding queen.
+            // Leashes and duty filters: a founding queen stays inside her claim, hive workers stay near the built hive,
+            // and busy workers keep their jobs. Each is a no-op for xenos it does not apply to.
             applyFoundingLeash(xenomorph, targets);
             applyHiveWorkerLeash(xenomorph, targets);
             applyWorkerDutyDisarm(xenomorph, targets);
@@ -179,7 +136,7 @@ public final class XenomorphTargetSensors {
 
     /**
      * Removes any target outside the founding queen's claimed chunks. Only acts when {@code xenomorph} is a queen whose
-     * current location is founded-but-not-yet-reproductive; otherwise does nothing.
+     * current location is founded but not yet reproductive.
      */
     private static void applyFoundingLeash(Xenomorph xenomorph, List<LivingEntity> targets) {
         if (!(xenomorph instanceof Queen)) {
@@ -192,43 +149,21 @@ public final class XenomorphTargetSensors {
         targets.removeIf(target -> !location.claimedChunks().contains(new ChunkPos(target.blockPosition())));
     }
 
-    /**
-     * Territory leash for hive WORKERS (Option 1, structure-scoped): a non-queen xenomorph in a live hive defends the
-     * BUILT structure but must NOT chase prey outside it. Scoped to chunks that contain a placed structure piece (not
-     * the whole claim) - on a flat world the claim is huge and full of surface mobs. Dispatched party members are
-     * EXEMPT; a xeno not in any live territory is left to wild behaviour.
-     * <p>
-     * [Flag for teammate review: aggression/threat targeting flow.]
-     */
-    /** Matches AlienPredicates' own RETALIATION_GRUDGE_TICKS - one definition of "just hurt me", two enforcers. */
+    /** Matches AlienPredicates' RETALIATION_GRUDGE_TICKS: one definition of "just hurt me". */
     private static final int LEASH_RETALIATION_TICKS = 200;
 
     /**
-     * A xenomorph already doing hive work does not drop it to fight.
-     * <p>
-     * 🚨🚨 THE HIVE STOPPED BUILDING TO STARE AT VERMIN. Any xenomorph that could see an intruder took it as a target,
-     * workers included - and a live hive logged "carve site is unstaffed - no free drones" twelve times while its
-     * entire population stood in one corridor. Every zombie that spawns in a cave hive counts as an intruder, so this
-     * was not rare: it was the steady state.
-     * </p>
-     * <p>
-     * ⭐ [stated] "defense should not conscript working class xenos unless their is no more defenders." So a worker on a
-     * real job - egg duty, a party, carrying, repair crew, returning to reserve - keeps it, UNLESS the hive has nobody
-     * else. The escape hatch matters: a hive of nothing but busy drones must still be able to defend itself.
-     * </p>
-     * <p>
-     * ⚠ SELF-DEFENCE IS NEVER DISARMED. Something already fighting this xenomorph, or a rival alien, stays targetable
-     * whatever it is carrying - a drone being eaten does not politely keep hauling.
-     * </p>
+     * A xenomorph already doing hive work (egg duty, a party, carrying, repair crew, returning to reserve) does not
+     * drop it to fight, unless the hive has too few free defenders. Otherwise idle zombies in a cave hive stalled all
+     * building. Self-defence is never disarmed: something already fighting it, or a rival alien, stays targetable.
      */
     private static void applyWorkerDutyDisarm(Xenomorph xenomorph, List<LivingEntity> targets) {
         if (targets.isEmpty() || !com.alien.common.gameplay.hive.structure.carve.CarveWorkers.isOnHiveDuty(xenomorph)) {
             return;
         }
 
-        // ⚠ MATCHES VentDefenseTask.MIN_DEFENDERS_BEFORE_CONSCRIPTION. The two halves must agree: that task withdraws
-        // nearby workers only while the hive still has fighters, and this keeps those workers disarmed under exactly
-        // the same condition. Different thresholds would give a worker that retreats and then turns to fight anyway.
+        // Must match VentDefenseTask.MIN_DEFENDERS_BEFORE_CONSCRIPTION, or a worker withdrawn by that task would turn
+        // and fight anyway.
         if (countLiveDefenders(xenomorph) < com.alien.common.gameplay.hive.defense.VentDefenseTask.MIN_DEFENDERS_BEFORE_CONSCRIPTION) {
             return; // The hive is down to its workers - everyone fights.
         }
@@ -243,11 +178,8 @@ public final class XenomorphTargetSensors {
     }
 
     /**
-     * Whether this hive has any loaded xenomorph NOT already committed to a job.
-     * <p>
-     * ⚠ Walks the location roster rather than the world - no entity query - and stops at the first free member, so the
-     * common answer costs a handful of map lookups.
-     * </p>
+     * How many loaded xenos in this hive are not committed to a job. Walks the location roster, not the world, so no
+     * entity query is needed.
      */
     private static int countLiveDefenders(Xenomorph xenomorph) {
         var location = HiveLocationRegistry.INSTANCE.getByChunk(
@@ -281,19 +213,10 @@ public final class XenomorphTargetSensors {
     }
 
     private static void applyHiveWorkerLeash(Xenomorph xenomorph, List<LivingEntity> targets) {
-        // ROYALS ARE NOT WORKERS. Matched on the QUEENS tag rather than `instanceof Queen`, because the EMPRESS
-        // extends Xenomorph and NOT Queen - so she fell through this guard and got leashed like a drone.
-        //
-        // The symptom was baffling in the field ([stated] "the empress just ignores them and they ignore her",
-        // "they are walking around and have ai", and two empresses of DIFFERENT strains standing peacefully
-        // together): she wandered into a hive a queen had dug, and from that moment every target outside the
-        // location's STRUCTURE chunks was stripped from her list. A claim is far larger than its structure - the
-        // comment below says as much - so standing on her own hive's outer territory pacified her completely
-        // while leaving idle wander untouched. A second empress spawned away from the claim behaved perfectly,
-        // which is what proved it was per-entity position and not a caste-wide flaw.
-        //
-        // The tag ALREADY contains #avp_alien:empresses, so this needs no data change and picks up any future
-        // royal automatically. applyFoundingLeash above stays `instanceof Queen` on purpose - founding is hers.
+        // Leash for hive workers: a non-royal in a live hive defends the built structure but does not chase prey
+        // outside the chunks holding structure pieces (a claim is far larger). Party members are exempt; xenos outside
+        // any live territory act wild. Royals are matched by the QUEENS tag, which includes empresses (Empress does not
+        // extend Queen).
         if (xenomorph.getType().is(AlienEntityTypeTags.QUEENS)) {
             return;
         }
@@ -309,22 +232,8 @@ public final class XenomorphTargetSensors {
         }
         var structureChunks = location.structurePieceByChunk();
 
-        // THE LEASH IS ABOUT PREY, NOT ABOUT DEFENCE.
-        //
-        // Two things must survive it, or a worker standing on his own hive's ground is pacified in a fight he
-        // did not start:
-        //
-        // 1. A RIVAL ALIEN. Surface parties claim chunks as they go ("surface party opportunistic claim" fires
-        // all over the log), so a battle between two strains happens ON claimed territory - far from either
-        // hive STRUCTURE. Every rival was being stripped from the defender's list the moment he stood there.
-        // [stated] "the normal xeno reinforcments wouldnt fight the nether xenos".
-        // 2. ANYTHING THAT JUST HURT HIM. Retaliation already overrides every rule in AlienPredicates; it must
-        // override this one too, or the override is a lie for any leashed caste.
-        //
-        // This also explains why the fight PETERED OUT rather than never starting: the original combatants were
-        // party members and exempt, and the log shows "surface spawn party resolved at dawn". The instant a
-        // party resolved, its members lost partyMembership, fell into this leash and went quiet mid-battle.
-        // [stated] "after a while the pure xenos stopped fighting back".
+        // The leash is about prey, not defence: rival aliens (strain battles happen out on claimed ground) and anything
+        // that just hurt this xeno always stay targetable, so a worker is never pacified mid-fight.
         targets.removeIf(target -> {
             if (target instanceof Alien rival && AlienPredicates.areAliensEnemies(xenomorph, rival)) {
                 return false;
@@ -335,17 +244,8 @@ public final class XenomorphTargetSensors {
             ) {
                 return false;
             }
-            // \u2b50\u2b50\u2b50 BUILD-FREE: THE SLAB IS THE HIVE, BECAUSE THERE ARE NO STRUCTURE CHUNKS.
-            //
-            // \u26a0\u26a0 structurePieceByChunk is EMPTY in this mode - nothing is ever stamped - so the ordinary
-            // rule would strip EVERY target from EVERY worker standing on its own claim. The entire hive would be
-            // permanently pacified: an intruder could walk the whole territory unopposed while drones stood beside
-            // him. This is not a tuning difference, it is the leash inverting into a total disarm.
-            //
-            // \u26a0 The slab is the honest equivalent of "inside the hive proper" when nothing is built: it is
-            // already what bounds spawning and resin spread, and it is meaningful whether or not a piece exists. It
-            // is also NARROWER than the claim, so the leash still does its job - a worker defends the hive's own
-            // volume and does not chase prey out across the territory.
+            // Build-free mode stamps no structure pieces, so the slab stands in for "inside the hive": without this the
+            // leash would strip every target from every worker. The slab is still narrower than the claim.
             if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
                 return !location.withinSlab(target.blockPosition().getY())
                     || !location.claimedChunks().contains(new ChunkPos(target.blockPosition()));
@@ -354,13 +254,9 @@ public final class XenomorphTargetSensors {
         });
     }
 
-    // ===== Target give-up (anti wall-shove / anti kite) ==============================================================
-    // Without this, canContinueTargeting keeps a target forever with no line-of-sight or reachability check, so a xeno
-    // that spotted a mob through a vent/doorway shoves the wall between them indefinitely (and can be kited/abused).
-    // A xeno drops a target only when it is FAR and has made no progress toward it for a while - i.e. it genuinely
-    // can't reach it. A target that is close AND visible counts as actively engaged and is NEVER dropped, so this can
-    // never make a xeno quit mid-fight. Distance + the already-computed LOS only; no pathfinding.
-    // [Flag for teammate review: complements AlienPredicates.canContinueTargeting.]
+    // ---- Target give-up ----
+    // A xeno drops a target it is far from and has made no progress towards for a while (a wall in the way, or being
+    // kited). A close, visible target is never dropped. Uses distance and the existing LOS check only; no pathfinding.
 
     /** Close AND visible = actively fighting; never give up inside this range. */
     private static final double ENGAGE_RANGE_SQUARED = 4.0 * 4.0;
@@ -368,10 +264,10 @@ public final class XenomorphTargetSensors {
     /** Must close by ~1 block to count as progress (ignore jitter). */
     private static final double PROGRESS_EPSILON_SQUARED = 1.0;
 
-    /** ~6s of no progress toward an unreachable far target before dropping it. Tunable. */
+    /** ~6 s of no progress toward a far target before dropping it. */
     private static final int GIVE_UP_TICKS = 120;
 
-    /** Transient per-xeno progress tracking for the current target. Not saved - targets don't persist across reload. */
+    /** Transient per-xeno progress for the current target; not saved, as targets don't persist across reload. */
     private static final Map<Alien, TargetProgress> TARGET_PROGRESS = new WeakHashMap<>();
 
     private static final class TargetProgress {
@@ -384,37 +280,14 @@ public final class XenomorphTargetSensors {
     }
 
     /**
-     * A xenomorph CARRYING AN EGG does not pick fights.
-     * <p>
-     * This is not just flavour: the DROP_OFF_EGG action is gated on {@code HAS_ATTACK_TARGET == false}. A hauler that
-     * acquired any target - through a wall, a passing mob, anything - could therefore never run the drop-off action at
-     * all, and simply stood in place holding its egg forever, with no error and no log (perform() was never even
-     * reached). Dropping the target lets the delivery proceed.
-     * <p>
-     * It keeps defending itself in the sense that anything that hurts it will still be handled once the egg is
-     * delivered - the egg run just takes priority over the fight.
-     */
-    /**
-     * A host-hunt drone is HUNTING, not brawling.
-     * <p>
-     * Two things happen here, and both are needed because CAPTURE_HOST is gated on {@code HAS_ATTACK_TARGET ==
-     * false}:
-     * <ol>
-     * <li><b>A capturable target is never attacked.</b> Players may only be grabbed once worn down to 30% health, so a
-     * drone has to fight them first - but the moment they turn capturable the attack target is dropped, so the drone
-     * stops trying to KILL them and starts trying to TAKE them.</li>
-     * <li><b>Non-hosts are ignored while a host is in reach.</b> The surface is full of mobs; a hunting drone that
-     * locked onto a zombie kept HAS_ATTACK_TARGET true forever and could never capture ANYTHING. It ignores them and
-     * goes for its quarry - unless something actually hurt it, in which case it defends itself.</li>
-     * </ol>
+     * A host-hunt drone is hunting, not brawling; both rules are needed because CAPTURE_HOST requires
+     * {@code HAS_ATTACK_TARGET == false}. A capturable target is never attacked (players become capturable when worn
+     * down), and while a host is in reach anything not hurting the drone is ignored.
      */
     private static void applyHostHuntSwitch(Xenomorph xenomorph, List<LivingEntity> targets) {
-        // (0) NEVER target our own passengers - above all, the host we are already carrying. A carried host is a
-        // passenger, so HostCaptureRules.isCapturable returns false for it (rule below), which means filter (1)
-        // does NOT strip it; and findCaptureTarget returns null while carrying, so filter (2) is skipped too. The
-        // captive therefore stayed a valid ATTACK target, the drone set its own rider as its target, and tried to
-        // path to a thing moving with it - the "tug of war" where a carrier chases the host on its own back. This
-        // runs for ALL host-hunters (not gated on isOnHostHunt) since a carrier could leave hunt state mid-haul.
+        // (0) Never target our own passengers, above all a carried host: neither filter below strips it, so the carrier
+        // would target and chase its own rider. Runs for every carrier, not just host-hunters, since hunt state can end
+        // mid-haul.
         if (!xenomorph.getPassengers().isEmpty()) {
             targets.removeIf(candidate -> candidate.getVehicle() == xenomorph);
             var riding = xenomorph.getTarget();
@@ -454,24 +327,18 @@ public final class XenomorphTargetSensors {
         if (xenomorph.getTarget() != null) {
             xenomorph.setTarget(null);
         }
-        // The [eggdebug] line that used to sit here is gone - it was armed for the frozen-hauler investigation, that
-        // bug is long fixed, and firing per carrier every 5 seconds it was the loudest thing in every log.
+        // A hauler on egg duty drops every target: DROP_OFF_EGG requires HAS_ATTACK_TARGET false, so any target would
+        // freeze the delivery forever.
     }
 
     private static void applyTargetGiveUp(Xenomorph xenomorph, List<LivingEntity> targets) {
         var current = xenomorph.getTarget();
-        // ⚠ Nov 10 - never while it is engaged (hitting, being hit, in reach) - the same exemption the failed-search
-        // give-up has. Something shooting it from a ledge is answered, not dropped (it would only be re-acquired as the
-        // attacker on the next scan anyway).
+        // Never while engaged (hitting, being hit, in reach), as with the failed-search give-up: an attacker on a ledge
+        // is answered, not dropped.
         if (current != null && !ChaseGiveUp.isEngaged(xenomorph, current) && shouldGiveUpOnTarget(xenomorph, current)) {
             targets.remove(current);
-            // Nov 10 - and let go of it for real. Left set, a target the plan had given up still read as "chasing" to
-            // everything outside the plan - climbing stayed allowed and a climber held the wall for 30 s while its plan
-            // wandered ([log] "holding still ... actions=[WanderAction]"). Every other drop rule here clears it too.
-            // ⚠ And remember the give-up (ChaseGiveUp, 10 s, as for failed searches): with the target cleared, the next
-            // scan would otherwise pick the same target straight back up - this rule only looks at the CURRENT target -
-            // chase it for a scan, drop it again, every scan. Its progress record is reset, so after the ten seconds a
-            // fresh attempt starts with a fresh clock.
+            // Clear the target too, or it still reads as "chasing" outside the plan. Recording the give-up
+            // (ChaseGiveUp, 10 s) stops the next scan from picking the same target straight back up.
             ChaseGiveUp.giveUp(xenomorph, current);
             TARGET_PROGRESS.remove(xenomorph);
             xenomorph.setTarget(null);
@@ -504,25 +371,14 @@ public final class XenomorphTargetSensors {
             progress.lastProgressTick = now;
         }
 
-        // 🚨 Nov 10 - A ROUTE THAT IS STILL MOVING IS PROGRESS. [log] at the jungle temple a drone planned a climb to
-        // the
-        // marine on the roof ("climb reached, 37 steps, 19 on walls"), grabbed the wall - and then ran WanderAction
-        // while
-        // its climbing route sat untouched: "holding still ... actions=[WanderAction] route=following ... SURFACE".
-        // This
-        // rule had dropped the target. It measured progress as straight-line distance only, and a climb does not close
-        // that distance for seconds at a time: the route first walks AWAY to the face it climbs, then rises in a column
-        // under the target, re-plans as the target moves. Six seconds of that and the target was gone, the chase plan
-        // collapsed, and the drone wandered at the foot of the building. Now, while its route is still advancing node
-        // by
-        // node, it is making progress (a search being worked out, or just hanging on a wall, is not).
+        // A route still advancing counts as progress: a climb often moves away from or under the target before closing
+        // the straight-line distance. Re-planning or just hanging on a wall does not count.
         if (isRouteAdvancing(xenomorph)) {
             progress.lastProgressTick = now;
         }
 
-        // Far, and no progress for too long: it can't be reached (wall between / being kited) -> drop it. A target
-        // above
-        // gets the same 25 s ChaseGiveUp gives it - it is exactly the one a climb takes longest to reach.
+        // Far, and no progress for too long: it can't be reached, so drop it. A target above gets ChaseGiveUp's longer
+        // 25 s.
         var limit = ChaseGiveUp.isElevated(xenomorph, target) ? ChaseGiveUp.ELEVATED_PERSIST_TICKS : GIVE_UP_TICKS;
         return now - progress.lastProgressTick > limit;
     }
@@ -531,9 +387,8 @@ public final class XenomorphTargetSensors {
     private static final int ROUTE_PROGRESS_TICKS = 40;
 
     /**
-     * {@return whether the xenomorph is following a route and still moving along it} Only real movement along the route
-     * counts - not a search being worked out, and not merely hanging on a wall: a chaser stuck re-planning, or holding
-     * a wall going nowhere, must still be able to give up.
+     * {@return whether the xenomorph is following a route and still moving along it} Re-planning or holding a wall does
+     * not count, so a stuck chaser can still give up.
      */
     private static boolean isRouteAdvancing(Xenomorph xenomorph) {
         var state = xenomorph.getPathNavigator().getState();
@@ -541,9 +396,7 @@ public final class XenomorphTargetSensors {
         return state.isNavigating() && state.getTickCount() - state.getLastProgressTick() < ROUTE_PROGRESS_TICKS;
     }
 
-    /**
-     * The xenomorph's current location IF it is in founding mode (founder set, not yet reproductive), else null.
-     */
+    /** The xenomorph's current location if it is founding (founder set, not yet reproductive), else null. */
     private static HiveLocation foundingLocationOrNull(Xenomorph xenomorph) {
         var location = HiveLocationRegistry.INSTANCE.getByChunk(
             xenomorph.level().dimension(),

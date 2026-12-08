@@ -16,12 +16,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 
 /**
- * Stream-codec for vanilla {@link CompoundTag}. Wire format is {@code VarInt(byteLength) + nbtBytes}, where the NBT
- * bytes are produced by {@link NbtIo#write(CompoundTag, DataOutput)}. Used by the hive-inspection payloads which carry
- * a snapshot tag whose schema would be cumbersome to express as a flat record-style stream codec.
- * <p>
- * Capped at 4MB on decode via {@link NbtAccounter} so a malformed packet can't drive an allocation explosion. Snapshots
- * are bounded by per-location data (single hive's chunks + caste counts), so 4MB is a comfortable ceiling.
+ * Stream codec for vanilla {@link CompoundTag}: {@code VarInt(byteLength) + nbtBytes}, written by
+ * {@link NbtIo#write(CompoundTag, DataOutput)}. Used by the hive-inspection payloads. Decoding is capped at 4 MB via
+ * {@link NbtAccounter} so a malformed packet can't force a huge allocation; one hive's snapshot is far below that.
  */
 public final class CompoundTagStreamCodec implements StreamCodec<CompoundTag> {
 

@@ -94,10 +94,9 @@ public class AlienEntityTypes {
 
     public static final float FACEHUGGER_HEIGHT = 0.25F;
 
-    // Harbinger
-    // [stated] hitbox sized to the model rather than to a corridor: 2.6 x 2.6 x 5.5. Kept SQUARE on purpose -
-    // an AABB cannot rotate and the navigator takes a single integer footprint, so a non-square box would
-    // permanently disagree with pathing on one axis. Harbinger paths as XenomorphPathConfig.HUGE (3 x 6).
+    // Harbinger: hitbox sized to the model, 2.6 x 2.6 x 5.5. Kept square: an AABB can't rotate and the navigator takes
+    // one footprint, so a non-square box would disagree with pathing on one axis. Paths as XenomorphPathConfig.HUGE (3
+    // x 6).
     public static final float HARBINGER_WIDTH = 2.6F;
 
     public static final float HARBINGER_HEIGHT = 5.5F;
@@ -131,38 +130,16 @@ public class AlienEntityTypes {
 
     public static final float PROWLER_HEIGHT = 0.98F;
 
-    // Queen
-    // [stated] "i want to make her hitbox smaller but keep the front of it mostly where it is. most of the back
-    // of the hitbox is tail i want the bulk to be head and body space for attacks and attaching things."
-    //
-    // No forward OFFSET was needed, and an AABB could not have carried one anyway (it cannot rotate). Measured
-    // from queen.geo.json: -Z is forward (gBottomJawBase Z -0.22, gTailBlade Z +7.93), and her torso pivots sit
-    // essentially ON the origin (gUpperBody 0.27, gLowerBody 0.17). Her head reaches only 0.90 blocks in front
-    // of it; the other ~9 blocks of model depth are all tail. So a box centred on the origin is ALREADY
-    // front-biased - 3.8 deep just wasted ~1.0 block of air in front of her face and swallowed ~1.9 of tail
-    // root behind. Shrinking to 2.6 puts the back face at the tail root and keeps the head tip (-0.90) inside.
-    //
-    // REACH, the reason this is safe ([stated] "i want the inhibitor to be placeable from an ok distance"):
-    // a player's ENTITY_INTERACTION_RANGE is 3.0 in EVERY game mode (creative only raises BLOCK reach), and it
-    // is measured to the box SURFACE, so click distance from her centre is 3.0 + half-width. Her own melee
-    // reach is getBbWidth() + 1.0, centre to centre. Shrinking therefore costs the player only half a block of
-    // click range while cutting her reach by the full amount:
-    // 3.8 wide -> click from 4.90, her reach 4.80, margin 0.10
-    // 2.6 wide -> click from 4.30, her reach 3.60, margin 0.70
-    // The old 1x1 box felt like standing inside her not because of range but because the box surface sat at her
-    // spine while the model is 4.2 wide. At 2.6 the surface is 1.3 out, so the player stands beside her.
+    // Queen: her model's depth is mostly tail behind the origin, so a centred 2.6 box keeps her head inside while the
+    // player can stand beside her. Interaction range is 3.0 to the box surface and her melee reach is width + 1.0, so
+    // 2.6 wide gives the player a 0.7-block margin to click her (e.g. to place the inhibitor) before she can reach.
     public static final float QUEEN_WIDTH = 2.6F;
 
-    // 5.5 rather than 5.0 ([stated]): gHead pivots at Y 6.01, so a 5.0 box cut off above her shoulders and
-    // neither her head nor her crest was clickable at full scale - which matters when the inhibitor clamps
-    // onto exactly that crest.
+    // 5.5 tall so her head and crest (gHead pivots at Y 6.01) stay clickable; the inhibitor clamps onto the crest.
     public static final float QUEEN_HEIGHT = 5.5F;
 
-    // Empress. Deliberately SEPARATE constants rather than shared with the queen: all four empresses used to be
-    // sized with QUEEN_WIDTH/QUEEN_HEIGHT, so the two could never differ and resizing one silently resized the
-    // other. [stated] "the empress will need this as well same sizing for the body" - so they hold the same
-    // figures today, but by choice, and either can move without dragging the other. Her model is only 2.89
-    // wide (narrower than the queen's 4.21), so 2.6 fits her at least as well.
+    // Empress: separate constants from the queen so either can change alone. Same figures today; her model is narrower
+    // (2.89 vs 4.21), so 2.6 fits her at least as well.
     public static final float EMPRESS_WIDTH = 2.6F;
 
     public static final float EMPRESS_HEIGHT = 5.5F;
@@ -449,18 +426,11 @@ public class AlienEntityTypes {
             .sized(PROWLER_WIDTH, PROWLER_HEIGHT)
     );
 
+    // The irradiated line has no chestburster or adolescent: its egg and hugger are ordnance (see
+    // IrradiatedDetonation).
     /**
-     * The irradiated line has NO chestburster and NO adolescent, deliberately: an irradiated hive does not breed
-     * through hosts. Its egg and its hugger are ORDNANCE - the egg detonates, and the hugger detonates on the face it
-     * reaches instead of implanting anything. See IrradiatedDetonation.
-     */
-    /**
-     * The spitter the previous pass forgot. Every other caste had an irradiated form; this one fell through and left
-     * Spitter.getType returning null for the strain, so irradiated hives could never field one.
-     * <p>
-     * Nothing special is needed for its behaviour: its acid already reads the strain. An irradiated spitter's blood is
-     * FREEZING blood, and AcidBlockDamageUtil already branches on {@code acid.isIrradiated()} to turn what it destroys
-     * into blue ice (or netherrack over nether resin). Same geo, irradiated texture, and the spit inherits the rest.
+     * The irradiated spitter. Its acid already reads the strain, so its blood freezes what it destroys into blue ice
+     * (or netherrack over nether resin) via AcidBlockDamageUtil. Same geo, irradiated texture.
      */
     public static final BLibHolder<EntityType<Spitter>> IRRADIATED_SPITTER = create(
         "irradiated_spitter",
@@ -667,9 +637,9 @@ public class AlienEntityTypes {
     );
 
     /**
-     * Sized from the GEO, not guessed: the empress model measures 1.29x wider and 1.14x taller than the queen's, so her
-     * hitbox takes the queen ovipositor's 5.0 x 3.25 scaled by the same ratios. Both stay far smaller than the visual
-     * model, which is deliberate and inherited - a 14-block-wide collision box would be unplayable.
+     * Sized from the geo: the empress model is 1.29x wider and 1.14x taller than the queen's, so her hitbox scales the
+     * queen ovipositor's 5.0 x 3.25 by the same ratios. Both stay far smaller than the visual model, or they'd be
+     * unplayable.
      */
     public static final float EMPRESS_OVIPOSITOR_WIDTH = 6.5F;
 
@@ -706,12 +676,8 @@ public class AlienEntityTypes {
     );
 
     /**
-     * ⭐ The fourth strain, added Aug 21 alongside {@code irradiated_royal_cocoon.png}.
-     * <p>
-     * ⚠ Until this existed, an IRRADIATED xenomorph molting into a royal got NO COCOON AT ALL - CocoonManager returned
-     * null for that variant on purpose, so the molt worked but nothing was visible. The texture alone would not have
-     * fixed it: the renderer picks by ENTITY TYPE, so a strain with no type of its own can never reach its own texture.
-     * </p>
+     * The irradiated royal cocoon. The renderer picks the texture by entity type, so the strain needs a type of its own
+     * to show a cocoon at all.
      */
     public static final BLibHolder<EntityType<RoyalCocoon>> IRRADIATED_ROYAL_COCOON = create(
         "irradiated_royal_cocoon",
@@ -967,10 +933,8 @@ public class AlienEntityTypes {
         ATTRIBUTE_REGISTRY.register(ROYAL_COCOON, RoyalCocoon::createRoyalCocoonAttributes);
         ATTRIBUTE_REGISTRY.register(ABERRANT_ROYAL_COCOON, RoyalCocoon::createRoyalCocoonAttributes);
         ATTRIBUTE_REGISTRY.register(NETHER_ROYAL_COCOON, RoyalCocoon::createRoyalCocoonAttributes);
-        // ⚠⚠ REGISTERING THE ENTITY TYPE IS NOT ENOUGH. A LivingEntity type with no attribute supplier fails hard
-        // the moment anything builds the attribute map - which datagen does during setup, BEFORE writing a single
-        // file. That is why runDatagen died without ever creating fabric/src/main/generated, and why NOTHING
-        // regenerated - not the tags, not the lang - rather than just the cocoon's own entries going missing.
+        // Every LivingEntity type needs an attribute supplier: datagen builds attribute maps during setup, and a
+        // missing one fails runDatagen before it writes any file.
         ATTRIBUTE_REGISTRY.register(IRRADIATED_ROYAL_COCOON, RoyalCocoon::createRoyalCocoonAttributes);
         ATTRIBUTE_REGISTRY.register(OVOMORPH, Ovomorph::createOvomorphAttributes);
         ATTRIBUTE_REGISTRY.register(IRRADIATED_OVOMORPH, Ovomorph::createOvomorphAttributes);

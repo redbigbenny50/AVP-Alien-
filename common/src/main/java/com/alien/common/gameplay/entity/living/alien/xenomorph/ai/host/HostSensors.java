@@ -10,22 +10,15 @@ import com.just.ai.goap.sensor.Sensors;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * GOAP state for the host-capture arc: is there a host worth taking, and are we already carrying one.
- * <p>
- * There are exactly TWO ways a xenomorph is allowed to want a host:
- * <ol>
- * <li>It was <b>dispatched on a host hunt</b> ({@link HostHuntDuty}) - an expedition out into the world.</li>
- * <li>It is a drone doing chores and there is a host <b>loose inside the hive</b> ({@link InteriorSweepDuty}) - a cow
- * that wandered in through a vent, or a captive someone cut out of the webbing.</li>
- * </ol>
- * Everything else ignores hosts entirely, so a worker never wanders off across the claim to grab a sheep out of a
- * field.
+ * GOAP state for host capture. A xenomorph only wants a host if it was sent on a host hunt ({@link HostHuntDuty}) or is
+ * a chore drone and a host is loose inside the hive ({@link InteriorSweepDuty}); otherwise workers would wander the
+ * claim grabbing livestock.
  */
 public final class HostSensors {
 
     private HostSensors() {}
 
-    /** How far a host-hunt drone will look for something to carry home. */
+    /** How far a host-hunt drone looks for something to carry home, in blocks. */
     public static final double HOST_SEARCH_RADIUS = 32.0;
 
     public static final Sensor.Mono<Xenomorph, Boolean> HAS_TARGET_HOST = Sensors.map(
@@ -34,15 +27,9 @@ public final class HostSensors {
     );
 
     /**
-     * ⭐ Oct 1 - THE SCAN IS MEMOISED, THE GUARDS ARE NOT. {@code findCaptureTarget} is an entity query over a 32-block
-     * box with claim and reachability filters, and this sensor ran it for every hunting or sweeping drone every tick.
-     * <p>
-     * ⚠ Deliberately NOT {@code Sensors.every} on the whole sensor: "already carrying a host" must stay live - holding
-     * a stale "has a target" while the drone carries one is exactly the capture/deliver flicker documented below. So
-     * the carry check runs every tick, and a remembered target is re-validated (alive, not being carried, not claimed
-     * by another drone) before it is believed. {@code CaptureHostAction} resolves its own target live, so the path
-     * always goes to the real host - this only decides whether to plan a capture, up to half a second later.
-     * </p>
+     * The entity scan is memoised for 10 ticks; the guards are not. The carry check runs every tick (a stale "has
+     * target" while carrying causes capture/deliver flicker), and a remembered target is re-checked (alive, not
+     * carried, not claimed by another drone). {@code CaptureHostAction} resolves its own target live.
      */
     private static boolean hasTargetHost(Xenomorph xenomorph) {
         if (isCarryingHost(xenomorph)) {
@@ -75,21 +62,13 @@ public final class HostSensors {
     }
 
     /**
-     * The best host for this xenomorph to capture, or null.
-     * <p>
-     * A dispatched host-hunt member may take a host anywhere. A drone doing chores may ONLY take one that is loose
-     * inside the hive's built interior - never one out in the claim, or the whole workforce downs tools and goes
-     * cow-fetching.
-     * <p>
-     * Hosts already claimed by another drone are invisible here (see {@link HostClaims}). Every candidate is scored
-     * identically, so without that filter the whole party walks past two viable hosts to pile onto one.
+     * The best host for this xenomorph to capture, or null. Hunt members may take one anywhere; sweeping drones only
+     * one loose inside the hive. Hosts claimed by another drone ({@link HostClaims}) are skipped so a party spreads out
+     * instead of piling onto one.
      */
     public static LivingEntity findCaptureTarget(Xenomorph xenomorph) {
-        // Already got one? Then there is nothing to hunt - go and DELIVER it. Without this the drone still sees the
-        // host on its own back as a valid quarry: HAS_TARGET_HOST and IS_CARRYING_HOST are both true at once, the
-        // planner flickers between CAPTURE and DELIVER, and the drone "chases" the captive it is already holding -
-        // which is the wandering, and the speeding-up-and-slowing-down (chaseSpeedFor recomputing against a target
-        // that moves with it).
+        // Carrying one already: deliver it. Otherwise the drone sees its own captive as quarry and the planner
+        // flickers between capture and deliver.
         if (isCarryingHost(xenomorph)) {
             return null;
         }
@@ -101,21 +80,17 @@ public final class HostSensors {
             return null;
         }
 
-        // A sweeper only sees what is loose INSIDE the hive.
+        // A sweeper only sees what is loose inside the hive.
         var hive = sweeping ? InteriorSweepDuty.hiveOf(xenomorph) : null;
         if (sweeping && hive == null) {
             return null;
         }
 
-        // 🚨 Nov 13 - NOWHERE TO PUT IT = DO NOT TAKE IT, AND THAT GOES FOR A HUNT THAT IS ALREADY OUT. [tester log
-        // latest-54] a party of four filled the host chamber's eight spots in forty seconds and went on grabbing
-        // villagers; every carrier after the eighth stood at the surface vent holding its host. The hunt was only
-        // checked for room when it was SENT. Now each drone asks before every quarry, and the answer counts the hosts
-        // other carriers are already bringing in (HostLarder). Checked before the entity scan below: with the larder
-        // full the scan is not run at all. CaptureHostAction asks this method again on the tick it grabs, so two
-        // drones cannot both take a host for the last spot.
+        // No room in the delivery hive's host chamber (counting hosts already being carried in): don't take one.
+        // Checked before every quarry, before the entity scan; CaptureHostAction asks again on the grab tick, so two
+        // drones can't both take the last spot.
         if (xenomorph.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            // The hive the host would be DELIVERED to - the one whose room matters.
+            // The hive the host would be delivered to.
             var larder = com.alien.common.gameplay.hive.party.HostLarder.deliveryLocation(xenomorph);
 
             if (larder != null && !com.alien.common.gameplay.hive.party.HostLarder.hasRoomFor(serverLevel, larder, xenomorph)) {

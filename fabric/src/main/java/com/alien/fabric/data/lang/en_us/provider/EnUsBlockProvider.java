@@ -29,7 +29,7 @@ public class EnUsBlockProvider {
         addBlock(builder, AlienBlocks.NETHER_RESIN_CONTAINER, "Nether Resin Container");
         addBlock(builder, AlienBlocks.ABERRANT_RESIN_CONTAINER, "Aberrant Resin Container");
         addBlock(builder, AlienBlocks.IRRADIATED_RESIN_CONTAINER, "Irradiated Resin Container");
-        // ⚠ The MENU title, not the block name - the block entity asks for this key when a player opens one.
+        // The menu title, not the block name: the block entity asks for this key when a player opens one.
         builder.add("container.avp_alien.resin_container", "Resin Container");
         addBlock(builder, AlienBlocks.ANCHOR, "Anchor");
         addBlock(builder, AlienBlocks.JELLY_VAT, "Jelly Vat");
@@ -41,10 +41,8 @@ public class EnUsBlockProvider {
         addBlock(builder, AberrantAlienResinBlocks.ABERRANT_RESIN_BRICK_WALL, "Aberrant Resin Brick Wall");
         addBlock(builder, AberrantAlienResinBlocks.ABERRANT_RESIN_SLAB, "Aberrant Resin Slab");
         addBlock(builder, AberrantAlienResinBlocks.ABERRANT_RESIN_STAIRS, "Aberrant Resin Stairs");
-        // [stated] Oct 23 - resin and chitin signs.
-        // Only the standing and ceiling-hanging signs are named: vanilla's wall and wall-hanging sign blocks answer
-        // with
-        // their item's (the standing sign's) translation key, so naming them too is a duplicate key and datagen fails.
+        // Resin and chitin signs. Only standing and ceiling-hanging signs are named: the wall variants use their item's
+        // translation key, so naming them too is a duplicate key and datagen fails.
         addBlock(builder, com.alien.common.registry.init.AlienSigns.RESIN.sign(), "Resin Sign");
         addBlock(builder, com.alien.common.registry.init.AlienSigns.RESIN.hangingSign(), "Resin Hanging Sign");
         addBlock(builder, com.alien.common.registry.init.AlienSigns.ABERRANT_RESIN.sign(), "Aberrant Resin Sign");

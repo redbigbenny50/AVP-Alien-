@@ -11,28 +11,17 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * ⭐ CAMERON. Nov 7 - [stated] "a fun random chance if you kill an alien eggsack ovipositor there is a 5% chance that a
- * skeleton spawns with the name cameron it wont be holding a bow it will be holding a royal jelly item", with a purple
- * advancement - titled "If you know you know..." ("He followed his dreams"), hidden until earned - and "all alien
- * strains do not target this mob even if its in the hive".
- * <p>
- * <ul>
- * <li><b>Who triggers it.</b> A PLAYER killing an egg sack - the queen's, or the empress's (EmpressOvipositor is an
- * Ovipositor). A projectile counts as its shooter. Any other death of the sack never rolls.</li>
- * <li><b>Cameron.</b> A plain vanilla skeleton, his name always shown, Raw Royal Jelly in his main hand and no bow - so
- * the skeleton's own AI fights hand to hand. [stated] He always drops the jelly: a drop chance above 1.0 is vanilla's
- * "guaranteed, undamaged, whatever killed him" (Mob.dropCustomDeathLoot). Named, so he never despawns.</li>
- * <li><b>Aliens leave him alone.</b> He carries {@link #TAG} (saved with the entity), and the targeting pipeline
- * (AlienPredicates.canContinueTargeting) and the setTarget doors on Alien and Xenomorph all refuse him - so no strain
- * picks him, no direct hive dispatch hands him over, and a xeno does not even hiss at him.</li>
- * </ul>
+ * Easter egg: when a player kills an egg sack (queen's or empress's; a projectile counts as its shooter) there is a
+ * {@link #CHANCE} chance a skeleton named Cameron appears holding Raw Royal Jelly instead of a bow, and the killer
+ * earns a hidden advancement. He always drops the jelly and never despawns. He carries {@link #TAG}, and alien
+ * targeting (AlienPredicates.canContinueTargeting and the setTarget checks on Alien and Xenomorph) refuses him.
  */
 public final class CameronsFolly {
 
     /** The saved entity tag that marks Cameron. */
     public static final String TAG = "avp_alien.cameron";
 
-    /** [stated] 5%. */
+    /** 5%. */
     public static final float CHANCE = 0.05F;
 
     private CameronsFolly() {}
@@ -42,10 +31,7 @@ public final class CameronsFolly {
         return entity != null && entity.getTags().contains(TAG);
     }
 
-    /**
-     * The 5% roll after a player kills an egg sack: Cameron appears where it fell, and the killer earns the
-     * advancement.
-     */
+    /** The roll after a player kills an egg sack: Cameron appears where it fell and the killer gets the advancement. */
     public static void tryAppear(ServerLevel level, Ovipositor eggsack, ServerPlayer killer) {
         if (level.getRandom().nextFloat() >= CHANCE) {
             return;
@@ -61,8 +47,8 @@ public final class CameronsFolly {
         cameron.setCustomName(Component.literal("Cameron"));
         cameron.setCustomNameVisible(true);
         cameron.addTag(TAG);
-        // No finalizeSpawn: that is what hands a skeleton its bow. Setting the main hand also makes the skeleton switch
-        // to its melee goal (AbstractSkeleton.setItemSlot -> reassessWeaponGoal).
+        // No finalizeSpawn: that is what hands a skeleton its bow. Setting the main hand also switches the skeleton to
+        // its melee goal (AbstractSkeleton.setItemSlot -> reassessWeaponGoal).
         cameron.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(AlienItems.RAW_ROYAL_JELLY.get()));
         cameron.setDropChance(EquipmentSlot.MAINHAND, 2.0F);
         cameron.setPersistenceRequired();

@@ -15,23 +15,19 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Walk to a viable host and grab it.
- * <p>
- * This is the half that was missing: {@code HostCaptureTask} knew HOW to grab a host and hand it off at a vent, but
- * nothing ever made the drone WALK to one - so host-hunt parties spawned, wandered on their idle goals, captured
- * nothing, and timed out. Movement has to be a GOAP action holding the MOVE mask, exactly like the egg haul.
+ * Walk to a viable host and grab it. Movement must be a GOAP action holding the MOVE mask, like the egg haul;
+ * {@code HostCaptureTask} only does the grab and the vent hand-off.
  */
 public final class CaptureHostAction {
 
     private CaptureHostAction() {}
 
     /**
-     * How much faster than its quarry the drone travels. Just enough to close the gap - not so much that it teleports
-     * onto its prey.
+     * How much faster than its quarry the drone travels: enough to close the gap, not enough to look like teleporting.
      */
     private static final double OVERTAKE_MARGIN = 1.12;
 
-    /** An unhurried approach for prey that is not going anywhere - a drone does not sprint at a grazing cow. */
+    /** An unhurried approach for prey that isn't going anywhere. */
     private static final double STALK_SPEED = 0.7;
 
     /** Never slower than this once actually pursuing, and never so fast it looks like teleporting. */
@@ -52,14 +48,9 @@ public final class CaptureHostAction {
     private static final Map<Xenomorph, Integer> FAILED_PATH_TICKS = new WeakHashMap<>();
 
     /**
-     * The stall detector's second, DISTANCE-BASED net. The NO_PATH counter above only catches a navigator that admits
-     * defeat - but a quarry on an unreachable shelf produces MOVING almost every tick: the navigator happily paths TO
-     * THE CLIFF EDGE, reports success, and re-paths there forever, resetting the counter each time (tester log
-     * latest-3: 71 minutes of drones pacing above a piglin pack 20 blocks below, distSq pinned ~1500, move=MOVING
-     * navDone=true - and zero hosts gathered). Motion is not progress; CLOSING is. Per captor we track the best
-     * distance achieved on the current quarry and the last time it meaningfully improved; a chase that has not closed
-     * in {@link #STALL_TIMEOUT_TICKS} is written off exactly like an admitted NO_PATH, and the sensor hands the drone a
-     * different host next tick.
+     * Distance-based stall net. A quarry on an unreachable shelf keeps the navigator MOVING to the cliff edge forever,
+     * which never trips the NO_PATH counter. A chase that hasn't closed by {@link #PROGRESS_EPSILON_SQUARED} within
+     * {@link #STALL_TIMEOUT_TICKS} is written off like a NO_PATH.
      */
     private static final Map<Xenomorph, ChaseProgress> CHASE_PROGRESS = new WeakHashMap<>();
 
@@ -77,12 +68,9 @@ public final class CaptureHostAction {
     ) {}
 
     /**
-     * VENT DESCENT ([stated] "the host party would spawn in and detect hosts on the level below them and then use the
-     * vent to go down to that level and grab those hosts"): before a stalled hunter writes a quarry off as unreachable,
-     * it checks the duct network - a hive vent within {@link #DUCT_TO_QUARRY_RANGE_SQUARED} of the quarry, while the
-     * hunter itself stands in its hive's territory or near any vent, means the prey IS reachable: through the walls.
-     * The hunter ducts to that vent's emergence spot and the chase restarts from there. One duct per quarry - a second
-     * stall on the same prey means the vent didn't help, and the ordinary write-off proceeds.
+     * Before writing off a stalled quarry, try the ducts: if a hive vent is within
+     * {@link #DUCT_TO_QUARRY_RANGE_SQUARED} of the quarry and the hunter is in its territory or near a vent, it ducts
+     * there and the chase restarts. One duct per quarry.
      */
     private static final Map<Xenomorph, java.util.UUID> DUCTED_FOR_QUARRY = new WeakHashMap<>();
 
@@ -103,8 +91,8 @@ public final class CaptureHostAction {
             return Action.Signal.ABORT; // it healed, got implanted, or someone else took it
         }
 
-        // Call dibs, and keep calling it. The claim lapses on its own if we stop, so an aborted or interrupted pursuit
-        // never leaves a host permanently reserved.
+        // Call dibs, and keep calling it; the claim lapses on its own, so an interrupted pursuit never reserves a host
+        // forever.
         HostClaims.claim(target, xenomorph);
 
         if (xenomorph.distanceToSqr(target) <= GRAB_RANGE_SQUARED) {
@@ -113,13 +101,12 @@ public final class CaptureHostAction {
             FAILED_PATH_TICKS.remove(xenomorph);
             DUCTED_FOR_QUARRY.remove(xenomorph);
             if (!HostCaptureTask.capture(xenomorph, target)) {
-                // It would not mount (see HostCaptureTask.capture). Treat it exactly like unreachable quarry: written
-                // off for this drone, and the sensor hands it something else next tick - instead of standing over it
-                // re-grabbing every tick with the grab sound on loop, which is what MineColonies citizens produced.
+                // It would not mount (see HostCaptureTask.capture): write it off like unreachable quarry rather than
+                // re-grabbing every tick.
                 giveUpOnQuarry(context, xenomorph, target);
                 return Action.Signal.ABORT;
             }
-            // Nov 13 - this host now has a spot spoken for: the next drone's "is there room" counts it (HostLarder).
+            // This host now has a spot spoken for: the next drone's "is there room" counts it (HostLarder).
             var larder = com.alien.common.gameplay.hive.party.HostLarder.deliveryLocation(xenomorph);
 
             if (larder != null) {
@@ -132,15 +119,13 @@ public final class CaptureHostAction {
 
         xenomorph.getLookControl().setLookAt(target, 30.0F, 30.0F);
 
-        // RUN it down. Hosts flee, and a hauler ambling after a bolting villager at walking pace never closes the
-        // gap - it trails it forever. Chase at combat speed, and lead the target the way the combat AI does:
-        // path to where it is GOING, not where it currently is, or every step is aimed at empty ground.
+        // Run it down at combat speed and lead the target: path to where it is going, not where it is.
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/CaptureHostAction",
             () -> NeoMoveToPosAction.perform(
                 context,
-                // Oct 2 - a quarry loose deep inside the hive is reached through the ducts when that is shorter.
-                // Oct 8: a steady aim point - see ChaseTarget.
+                // A quarry deep inside the hive is reached through the ducts when shorter; the aim point is steady
+                // (ChaseTarget).
                 com.alien.common.gameplay.hive.vent.DuctRouting.stepToward(
                     xenomorph,
                     com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseTarget
@@ -151,7 +136,7 @@ public final class CaptureHostAction {
         );
 
         if (xenomorph.tickCount % 60 == 0) {
-            // Oct 2: DEBUG, not INFO - every hunting drone wrote this line to latest.log every 3 seconds.
+            // Debug, not info: every hunting drone hits this every few seconds.
             com.alien.Alien.LOGGER.debug(
                 "[hostdbg] CAPTURE: me={} quarry={} at {} distSq={} move={} navDone={} onGround={}",
                 xenomorph.blockPosition(),
@@ -164,13 +149,8 @@ public final class CaptureHostAction {
             );
         }
 
-        // NEVER abort on a failed path. Aborting made the planner drop the action, re-plan, and abort again -
-        // forever - so a drone with a perfectly valid quarry stood still and never took a single step. Keep the
-        // action alive and let the navigator keep trying.
-        //
-        // But "keep trying forever" is its own trap: quarry that simply CANNOT be reached (on the far side of rock,
-        // across a ravine) pins the drone in place for its whole life. So give up on the HOST, not on hunting - write
-        // it off, and the sensor hands us a different one next tick.
+        // Never abort on a failed path: the planner would re-plan and abort forever while the drone stood still. But an
+        // unreachable host must not pin it for life either, so give up on the host, not on hunting.
         switch (result) {
             case MOVING, FINISHED -> FAILED_PATH_TICKS.remove(xenomorph);
             default -> {
@@ -279,19 +259,8 @@ public final class CaptureHostAction {
     }
 
     /**
-     * Match the quarry.
-     * <p>
-     * Rather than one flat chase speed, the drone takes exactly as much pace as the thing it is hunting demands, plus a
-     * small margin to close the gap. That reads right and it self-tunes:
-     * <ul>
-     * <li><b>A grazing cow</b> is not going anywhere - the drone STALKS in at {@link #STALK_SPEED} rather than
-     * sprinting at a stationary animal.</li>
-     * <li><b>A fleeing villager</b> gets jogged down.</li>
-     * <li><b>A SPRINTING player</b> (or marine) forces a real run: a drone's own speed is only a player's WALKING pace,
-     * so catching a sprint needs roughly 1.45x - which this works out on its own.</li>
-     * </ul>
-     * Because it is derived from the target's actual attributes it copes with anything - modded marines, speed potions,
-     * slowness - without a lookup table of mob types.
+     * Match the quarry's pace plus a small margin, from its actual movement and attributes: stalk a grazing animal at
+     * {@link #STALK_SPEED}, jog down a fleeing villager, and run hard after a sprinting player.
      */
     private static double chaseSpeedFor(Xenomorph xenomorph, LivingEntity target) {
         // Not actually running away? Walk it down. No need for a spectacle.

@@ -13,9 +13,8 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.List;
 
 /**
- * Nov 29 - avp_alien's page in the faction hub (the screen itself is BLib's): the three cults, as in the approved
- * mockup. [stated] cult devotion "is tiered like yautja tiers so keep that at low innitiate"; the devotion, rites,
- * offerings and rewards pages say work in progress until those systems exist.
+ * avp_alien's page in BLib's faction hub: the three cults. Devotion stays at Initiate for now, and the devotion, rites,
+ * offerings and rewards pages show work in progress until those systems exist.
  */
 public final class AlienFactionHub implements FactionHubModule {
 

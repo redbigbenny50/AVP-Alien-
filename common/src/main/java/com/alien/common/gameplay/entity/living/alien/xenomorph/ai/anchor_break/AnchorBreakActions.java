@@ -14,10 +14,7 @@ public final class AnchorBreakActions {
 
     private AnchorBreakActions() {}
 
-    /**
-     * Gated on having no attack target: a live intruder always outranks masonry. A defender finishes the fight, then
-     * goes back to the anchor.
-     */
+    /** Gated on having no attack target: a defender finishes the fight, then goes back to the anchor. */
     public static final Action<Xenomorph> BREAK_ANCHOR = BLibAction.<Xenomorph>builder("BreakAnchorAction")
         .addMasks(ActionMasks.MOVE)
         .addPrecondition(GOAPSensors.HAS_ATTACK_TARGET.key(), Expressions.Boolean.isFalse())

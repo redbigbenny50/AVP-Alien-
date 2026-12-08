@@ -14,24 +14,12 @@ import net.minecraft.world.level.ChunkPos;
 import java.util.ArrayList;
 
 /**
- * Drives the Part 4 recovery pipeline for captured queens. Runs on the slow lifecycle scan (see
- * {@code LineageInvariantTask}). For every hive location:
- * <ol>
- * <li><b>Promote</b> — a pending {@link RescueCampaign} (recorded when she was captured - first chain or inhibitor)
- * becomes active once the lost queen is CAPTIVE and outside this hive's slab. Oct 3, [stated]: "the hive will try to
- * free her if shes still in the slab otherwise it would be like a kidnapped queen." Inside the slab her kin claw at her
- * chains directly ({@code QueenRescueManager}).</li>
- * <li><b>Dispatch / track</b> — while active with attempts remaining and no raid in flight, dispatch a rescue raid at
- * the captor. A raid that ends (returns home / disappears) without freeing her counts as a failed attempt; a failure to
- * even form a party also counts.</li>
- * <li><b>Success</b> — once the queen is free (no chain, no inhibitor) and her release grace is over: if she is
- * standing in this hive's slab and her seat is still empty she is put back on the throne; either way the campaign
- * clears. The raid, if any, is left to return home on its own.</li>
- * <li><b>Exhaustion</b> — at {@link RescueCampaign#MAX_ATTEMPTS} failures, the campaign clears and stops blocking the
- * firewall, which then crowns a replacement.</li>
- * </ol>
- * The recovery→revenge conversion (queen dies mid-recovery) is handled in {@code Alien.die()}, which reads the active
- * campaign's {@code attemptsFailed} and fires a revenge raid carrying it.
+ * Recovery pipeline for captured queens, run on the slow lifecycle scan ({@code LineageInvariantTask}). A pending
+ * {@link RescueCampaign} goes active once the queen is captive outside her hive's slab (inside it, kin work on her
+ * chains via {@code QueenRescueManager}); active campaigns send rescue raids at the captor, and a raid that ends
+ * without freeing her, or fails to form, is a failed attempt. When she is free the campaign clears (reseating her if
+ * she is home and the seat is empty); at {@link RescueCampaign#MAX_ATTEMPTS} failures it clears and the firewall crowns
+ * a replacement. Revenge on her death is handled in {@code Alien.die()}.
  */
 public final class RescueCampaignTask {
 
@@ -52,7 +40,7 @@ public final class RescueCampaignTask {
             }
             for (var location : new ArrayList<>(lineage.locationsById().values())) {
                 if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
-                    continue; // END-STYLE: no rescue campaigns - convoys of every type are off
+                    continue; // End-style: no rescue campaigns; convoys of every type are off
                 }
                 var campaign = location.rescueCampaign();
                 if (campaign != null) {
@@ -72,10 +60,8 @@ public final class RescueCampaignTask {
     ) {
         var queen = serverLevel.getEntity(campaign.queenUuid()) instanceof Queen q ? q : null;
 
-        // \u2b50 Oct 3 - THE LOST-QUEEN CLOCK. Without it a campaign whose queen was carried somewhere unloaded (a far
-        // base,
-        // another dimension) never armed and never failed, and every succession path waits on an open campaign - so
-        // the hive would never get a new queen. See RescueCampaign.LOST_AFTER_UNSEEN_TICKS.
+        // Lost-queen clock: a queen carried somewhere unloaded would otherwise never arm or fail her campaign, and
+        // succession waits on open campaigns. See RescueCampaign.LOST_AFTER_UNSEEN_TICKS.
         var now = serverLevel.getGameTime();
         if (queen != null) {
             campaign.markSeen(now);
@@ -83,9 +69,9 @@ public final class RescueCampaignTask {
             campaign.markUnseen(
                 now,
                 serverLevel.isLoaded(location.centerPos()),
-                // \u26a0 This task runs once per lineage scan (default every 5 minutes). The cap on one counted gap
-                // MUST follow that interval - a fixed 1200 here charged 1 minute per 5-minute scan and made the
-                // one-day limit take five days.
+                // This runs once per lineage scan, so the cap on one counted gap must follow that interval; a fixed
+                // value
+                // would make the one-day limit take several days.
                 2L * Math.max(
                     1L,
                     com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.config()
@@ -97,16 +83,12 @@ public final class RescueCampaignTask {
             return;
         }
 
-        // Success: the queen is free - no chain AND no inhibitor (Oct 3: one chain used to read as "free" because only
-        // four counted as contained). Killed is handled separately in die().
+        // Success: the queen is free (no chain and no inhibitor). Death is handled in die().
         if (queen != null && !com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.isCaptive(queen)) {
-            // \u2b50 Oct 3 - WAIT OUT HER GRACE, THEN BRING HER HOME IF SHE IS HOME. A queen freed inside her own slab
-            // (by a player, or by kin the rescue manager did not recruit) gets her seat back once she may join again;
-            // the campaign is what remembers which seat. Freed anywhere else she is her own queen and it simply clears.
-            // Only a grace that is actually BLOCKING her: the 30s kin grace (anywhere), or the 5-minute one while she
-            // is
-            // outside every slab. Released inside her own slab, the 5-minute grace does not apply ([stated] "any new
-            // queens ... in a hive slab follow the same rules currently") and she goes straight back on her throne.
+            // Wait out any grace that actually blocks her (the 30 s kin grace anywhere, or the 5-minute one outside
+            // every
+            // slab), then give her seat back if she is home. Freed anywhere else she is her own queen and the campaign
+            // clears.
             if (com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.isGraceBlocking(queen)) {
                 return;
             }
@@ -130,7 +112,7 @@ public final class RescueCampaignTask {
             return;
         }
 
-        // Active campaign: check whether the in-flight raid (if any) has ended without success → count a failure.
+        // Count a failure if the in-flight raid ended without success.
         if (campaign.hasActiveRaid()) {
             if (!raidStillActive(lineage, campaign)) {
                 campaign.recordFailure();
@@ -158,10 +140,10 @@ public final class RescueCampaignTask {
             return;
         }
 
-        // Attempts remain and no raid in flight → dispatch the next one.
+        // Attempts remain and no raid in flight: dispatch the next one.
         var captor = campaign.captorPlayerId() == null ? null : server.getPlayerList().getPlayer(campaign.captorPlayerId());
         if (captor == null) {
-            // Captor offline / unknown — can't form a party against nobody; count it as a failed attempt.
+            // Captor offline or unknown: count it as a failed attempt.
             campaign.recordFailure();
             lineage.markDirty();
             return;
@@ -169,7 +151,7 @@ public final class RescueCampaignTask {
 
         var raidId = RaidDispatch.dispatchRescue(server, lineage, factionId, location, captor);
         if (raidId == null) {
-            // Failure to even form a party counts as a failure (Part 4).
+            // Failing to form a party counts as a failure.
             campaign.recordFailure();
         } else {
             campaign.setCurrentRaidId(raidId.value());
@@ -178,13 +160,8 @@ public final class RescueCampaignTask {
     }
 
     /**
-     * [stated] "she is counted as lost. revenge party would then take over and a new queen is crowned either with the
-     * royal bank backup an available praetorian if the bank isnt available or other means built into the mod."
-     * <p>
-     * The same conversion her death runs: the captor (if one was ever named) becomes the hive's grudge, a revenge raid
-     * goes after them if they are online, and the campaign closes - which is all the succession paths were waiting for.
-     * They then crown in their usual order (the royal bank, then a maturing praetorian, then the rest).
-     * </p>
+     * Declares her lost, the same conversion her death runs: the captor (if known) becomes the hive's grudge, a revenge
+     * raid goes after them if online, and the campaign closes so succession can crown in its usual order.
      */
     private static void declareLost(
         MinecraftServer server,
@@ -219,12 +196,11 @@ public final class RescueCampaignTask {
         }
         var queenChunk = new ChunkPos(queen.blockPosition());
         if (location.claimedChunks().contains(queenChunk) && location.withinSlab(queen.blockPosition().getY())) {
-            return; // still in her hive's slab - her kin are working on her chains there, this is not a kidnapping
+            return; // still in her hive's slab, where her kin work on her chains
         }
 
-        // Contained + carried outside her claim = lost. Captor = the nearest player to her right now (the one holding
-        // or escorting her out) — resolved here rather than threaded through chain-placement code. If nobody's nearby
-        // this scan, stay pending and retry next scan.
+        // Captive and outside her claim means lost. The captor is the nearest player right now; if nobody is nearby,
+        // stay pending and retry next scan.
         var captor = nearestPlayer(queen);
         if (captor == null) {
             return;

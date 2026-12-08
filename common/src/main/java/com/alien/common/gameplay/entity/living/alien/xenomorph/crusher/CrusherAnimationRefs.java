@@ -2,16 +2,13 @@ package com.alien.common.gameplay.entity.living.alien.xenomorph.crusher;
 
 public class CrusherAnimationRefs {
 
-    // #####################
-    // ## ANIMATION NAMES ##
-    // #####################
+    // Animation names
 
     public static final String BITE_ATTACK_ANIMATION_NAME = "attack.bite";
 
     public static final String CRAWL_ANIMATION_NAME = "crawl";
 
-    /** ⚠ BLOCKING transition clips - the crusher used to SNAP between postures with these sitting unplayed. */
-    /** ⚠ MIRRORED PAIR - the side is chosen at dispatch by MirroredAttackSide, never baked into a caller. */
+    /** Mirrored pair: the side is chosen at dispatch by MirroredAttackSide, never by a caller. */
     public static final String CRAWL_ATTACK_LEFT_ANIMATION_NAME = "crawl.attack.left";
 
     public static final String CRAWL_ATTACK_RIGHT_ANIMATION_NAME = "crawl.attack.right";
@@ -22,20 +19,20 @@ public class CrusherAnimationRefs {
 
     public static final String CRAWL_RISE_ANIMATION_NAME = "crawl.rise";
 
-    /** ⭐ The headbutt: medium damage, and the only attack in the game that throws a target UP as well as back. */
+    /** The headbutt: medium damage, and the only attack that throws a target up as well as back. */
     public static final String ATTACK_HEADBUTT_ANIMATION_NAME = "attack.headbutt";
 
-    /** ⭐ Plays for the whole CHARGE state, replacing the run clip it used to borrow. */
+    /** Plays for the whole CHARGE state. */
     public static final String SPECIAL_ATTACK_CHARGE_ANIMATION_NAME = "special.attack.charge";
 
-    /** ⚠ Bite-only in the water, as on every other caste - there is no mirrored swim pair. */
+    /** Bite only in the water, as on every other caste; there is no mirrored swim pair. */
     public static final String SWIM_ATTACK_BITE_ANIMATION_NAME = "swim.attack.bite";
 
     public static final String JUMP_ANIMATION_NAME = "jump";
 
     public static final String LAND_ANIMATION_NAME = "land";
 
-    /** ⭐ ALL THREE MOLT CLIPS ARE AUTHORED - enter and emerge both play FORWARDS, nothing is reversed. */
+    /** All three molt clips are authored; enter and emerge both play forwards. */
     public static final String MOLT_ENTER_ANIMATION_NAME = "molt.enter";
 
     public static final String MOLT_LOOP_ANIMATION_NAME = "molt.loop";

@@ -56,9 +56,8 @@ public class DroneAnimationDispatcher {
         .build();
 
     /**
-     * Standing still with a load: the carry clip held on its last frame - arms stay round the host. Same pattern as
-     * {@code CRAWL_HOLD}. There is no idle-carry clip, and the plain idle clip has no arm keys at all, so without this
-     * a drone that stopped (queued at a vent to hand a host in) dropped its arms to its sides.
+     * Standing still with a load: the carry clip held on its last frame so the arms stay round the host (like
+     * {@code CRAWL_HOLD}). There is no idle-carry clip, and plain idle has no arm keys.
      */
     private static final AzCommand<Drone> WALK_CARRY_HOLD = AzCommand.<Drone>idempotent()
         .play(AzAlienAnimationUtil.BODY, DroneAnimationRefs.WALK_CARRY_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
@@ -105,10 +104,8 @@ public class DroneAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the run clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens it
-     * to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The run clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * actually covered (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -129,10 +126,8 @@ public class DroneAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the walk clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens
-     * it to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The walk clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * actually covered (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -150,9 +145,8 @@ public class DroneAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the walk carry clip at a given speed (1 is as authored). With planted feet on, the animator slows or
-     * quickens it to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
+     * The walk carry clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the
+     * ground actually covered (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last speed it was
      * given.
      *
      * @param speed the playback speed
@@ -170,18 +164,12 @@ public class DroneAnimationDispatcher {
         WALK_CARRY_HOLD.dispatchForEntity(drone);
     }
 
-    /**
-     * Digging gait, at 70% speed. Nothing calls this yet - see {@link DroneAnimationRefs#WALK_DIG_ANIMATION_NAME}. It
-     * is here so the carve economy can simply call it.
-     */
+    /** Digging gait at 70% speed, for carve-crew diggers. */
     public void walkDig() {
         walkDig(DIG_ANIMATION_SPEED);
     }
 
-    /**
-     * Digging gait at an explicit speed: the carve economy's placers dig at 50% (slower than the diggers' 70%), per the
-     * construction design §5.
-     */
+    /** Digging gait at an explicit speed; carve-crew placers dig at 50%. */
     public void walkDig(float speed) {
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,
@@ -205,12 +193,9 @@ public class DroneAnimationDispatcher {
     }
 
     /**
-     * A claw swing on whichever arm the drone still has.
-     * <p>
-     * ⚠ THE METHOD NAME IS HISTORICAL - it is kept so no caller has to change, but it is NO LONGER always the right
-     * arm. {@link MirroredAttackSide} decides per swing: a torn-off arm forces the survivor, and an intact drone
-     * alternates for variety. There is no mirror operation at dispatch, so left and right are separate authored clips.
-     * </p>
+     * A claw swing on whichever arm the drone still has. The name is historical: {@link MirroredAttackSide} picks the
+     * side per swing (a lost arm forces the survivor; otherwise it alternates). Left and right are separate authored
+     * clips.
      */
     public void rightClawAttack() {
         clawAttack();
@@ -274,13 +259,8 @@ public class DroneAnimationDispatcher {
     }
 
     /**
-     * Leaving the ground.
-     * <p>
-     * ⚠ HOLD_ON_LAST_FRAME IS THE WHOLE POINT, and it is deliberate authoring, not a shortcut: [stated] "the jump
-     * pauses on the last frame on purpose so it can be extended however long it needs to until it lands." One clip
-     * therefore covers a hop over a two-block rise, a four-block running leap, and a fall off a cliff - the airborne
-     * pose simply holds for as long as the drone is in the air.
-     * </p>
+     * Leaving the ground. HOLD_ON_LAST_FRAME on purpose: the airborne pose holds until landing, so one clip covers a
+     * hop, a running leap or a fall off a cliff.
      */
     public void jump() {
         AzCommand.<Drone>replay()
@@ -297,7 +277,7 @@ public class DroneAnimationDispatcher {
             .dispatchForEntity(drone);
     }
 
-    /** Getting INTO a crawl. A torn-off leg plays the SAME clip faster - speed, not a different clip. */
+    /** Getting into a crawl. A torn-off leg plays the same clip faster. */
     public void crawlDrop(float speed) {
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,

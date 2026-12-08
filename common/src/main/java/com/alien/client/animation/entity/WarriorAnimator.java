@@ -29,13 +29,9 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
     private boolean wasLunging;
 
     /**
-     * Warrior molt: {@code molt.enter} -> {@code molt.loop} -> emerge.
-     * <p>
-     * Only the LOOP is overridden - the warrior's art renamed {@code molting} to {@code molt.loop} while most castes
-     * still ship the old name, so it opts in here rather than changing the shared default. ENTER-ORIENTED ({@code
-     * true}): the clip runs forwards to cocoon and backwards to emerge, so there is no separate emerge clip. Passing
-     * false is the queen's orientation and would run the whole molt in reverse.
-     * </p>
+     * Warrior molt: {@code molt.enter}, {@code molt.loop}, then the enter clip reversed to emerge. Only the loop name
+     * is overridden (the shared default is still {@code molting}). Enter-oriented ({@code true}); false would run the
+     * molt in reverse.
      */
     private final CocoonAnimationStateTracker<Warrior> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         warrior -> WarriorAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
@@ -44,9 +40,8 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
     );
 
     /**
-     * ⭐ THE JUMP DIAL for the warrior - same figure and same reasoning as {@code DroneAnimator}. Raise it if warriors
-     * look like they are hopping over every stair and slab; a TIME floor, because the animator only knows how long it
-     * has been airborne, not how far it means to fall.
+     * Airborne ticks before the jump clip plays (same as {@code DroneAnimator}). Raise it if warriors look like they
+     * hop over every stair; a time floor, because the animator only knows how long it has been airborne.
      */
     private static final int AIRBORNE_TICKS_BEFORE_JUMP = 3;
 
@@ -55,7 +50,7 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
 
     private int airborneTicks = 0;
 
-    /** Only land if a jump actually played - a one-tick stumble must produce neither. */
+    /** Only land if a jump actually played; a one-tick stumble plays neither. */
     private boolean jumpPlayed = false;
 
     public WarriorAnimator() {
@@ -76,13 +71,12 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** Spring physics on the tail via the BLib pose system; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Warrior> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.STANDARD);
-        // Nov 30 - procedural limbs, the drone's settings (hands and feet on walls and ceilings, feet walking); weight
-        // 0 unless /avp
-        // plantedfeet is on.
+        // Procedural limbs with the drone's settings (hands and feet on walls and ceilings, feet walking); weight 0
+        // unless /avp plantedfeet is on.
         XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.STANDARD);
     }
 
@@ -92,7 +86,7 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
         XenomorphPlantedLimbs.update(context(), animatable, XenomorphPlantedLimbs.Profile.STANDARD, posedByClip);
 
@@ -108,15 +102,9 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
     private void runPassiveAnimations(Warrior warrior) {
         var dispatcher = warrior.getAnimationDispatcher();
 
-        // ⭐⭐ THE LUNGE IS A ONE-SHOT AND MUST BE DISPATCHED ONCE, NOT EVERY TICK.
-        //
-        // ⚠⚠ LUNGE is an AzCommand.replay() - re-dispatching RESTARTS it from frame 0. Sending it on every tick of
-        // the lunge state pinned the body to the opening frame for the whole leap, so the mob slid along in a
-        // FROZEN POSE. [stated] "it seems to start but it just glides without moving its limbs." It also RETURNS,
-        // so the gait below never ran either - which is why walk and idle looked missing entirely while run and
-        // crawl (reached in other states) were fine.
-        //
-        // ⚠ Same trap as the jump clips: edge-detect the flip, then let the clip own the track for its length.
+        // The lunge is a replay() one-shot: dispatch it once on the rising edge, since re-sending it every tick
+        // restarts
+        // it from frame 0 and freezes the pose.
         if (warrior.isLunging.get()) {
             if (!wasLunging) {
                 dispatcher.lunge();
@@ -134,8 +122,7 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(warrior, attackType);
 
-                // ⭐ PRONE ATTACKS - the server restricts a crawling caste to crawl AttackTypes, so reaching here
-                // with one means it IS prone. [stated] "the attacks they can do are only the crawl ones."
+                // Prone attacks: the server limits a crawling caste to crawl AttackTypes, so these mean it is prone.
                 if (attackType == Warrior.CRAWL_BITE) {
                     dispatcher.crawlBiteAttack();
                 } else if (attackType == Warrior.CRAWL_CLAW) {
@@ -153,19 +140,16 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
             return;
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one, the climb owns the body track (crawl / crawl.idle, then land or
+        // crawl.rise on touchdown). Attacks and lunges above still win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(warrior)) {
             return;
         }
 
-        // AIRBORNE, ahead of every gait. Jump fires ONCE when the floor is crossed and holds its last frame for the
-        // whole flight; land fires on touchdown. Below the floor it falls through on purpose, so a one-tick stumble
-        // off a slab keeps walking instead of flickering.
-        // ⚠⚠ VERTICAL MOTION IS REQUIRED, NOT JUST !onGround. A mob whose ground contact FLICKERS while it walks
-        // (an uneven floor, resin ledges, a slab lip) would otherwise reach the airborne floor, dispatch the
-        // HOLD_ON_LAST_FRAME jump, and then be blocked from every gait clip below by the jumpPlayed guard - so it
-        // slides along with its pose frozen. Nothing genuinely airborne has zero vertical velocity.
+        // Airborne, ahead of every gait: jump fires once past the floor and holds its last frame, land fires on
+        // touchdown.
+        // Requires real vertical motion, not just !onGround, or flickering ground contact on uneven floors would freeze
+        // the pose on the held jump frame.
         if (warrior.onGround() || Math.abs(warrior.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON) {
             if (jumpPlayed) {
                 dispatcher.land();
@@ -196,9 +180,7 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
             if (isCrawling) {
                 animFunction = () -> dispatcher.crawl(AzAlienAnimationUtil.crawlAnimationSpeed(warrior));
             } else if (AzAlienAnimationUtil.isHauling(warrior)) {
-                // \u2b50 Oct 3 - THE WARRIOR NEVER PLAYED ITS CARRY CLIP. WarriorAnimationDispatcher.walkCarry and the
-                // walk.carry clip both existed; this animator simply never called it. Laden outranks run, as on the
-                // drone: there is no run-carry clip.
+                // Laden outranks run, as on the drone; there is no run-carry clip.
                 var pace = XenomorphPlantedLimbs.pace(context(), warrior, XenomorphPlantedLimbs.Profile.STANDARD, false);
                 animFunction = () -> dispatcher.walkCarry(pace);
             } else if (warrior.isMovingQuickly.get()) {

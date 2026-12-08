@@ -13,16 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The player half of the host-capture arc.
- * <p>
- * <b>Dismount lock.</b> Vanilla lets any passenger simply sneak off its vehicle: {@code Player#rideTick} calls
- * {@code wantsToStopRiding()} (which is just "is the shift key down") and dismounts. Without this, a grabbed player
- * taps SHIFT and walks away free - no struggle, no grab-immunity, no carrier stun - and the whole struggle bar is
- * decoration. A player being carried by a xenomorph cannot voluntarily dismount; the bar is the only way out.
- * <p>
- * <b>Struggle tick.</b> {@link HostStruggle} is driven from the player's own tick rather than the carrier's, so the bar
- * and the carrier's speed modifier are still torn down correctly if the carrier dies, unloads or is otherwise never
- * ticked again.
+ * The player half of the host-capture arc. Dismount lock: vanilla lets a passenger sneak off, which would skip the
+ * struggle bar entirely, so a player carried by a xenomorph can't dismount voluntarily. {@link HostStruggle} ticks from
+ * the player, so the bar and the carrier's speed modifier are cleaned up even if the carrier dies or unloads.
  */
 @Mixin(Player.class)
 public abstract class MixinPlayer_HostCapture {
@@ -42,9 +35,8 @@ public abstract class MixinPlayer_HostCapture {
     }
 
     /**
-     * Death wipes both struggles and the facehugger escalation. A respawn produces a fresh {@code ServerPlayer} object
-     * and the state maps are weakly keyed, so this is belt-and-braces rather than load-bearing - but it also closes any
-     * boss bar the moment the host dies, instead of on the next tick.
+     * Death wipes both struggles and the facehugger escalation. The state maps are weakly keyed and a respawn makes a
+     * new player object, so this mainly closes any boss bar at once rather than on the next tick.
      */
     @Inject(method = "die", at = @At("HEAD"))
     private void avp_alien$clearStruggleOnDeath(DamageSource damageSource, CallbackInfo ci) {

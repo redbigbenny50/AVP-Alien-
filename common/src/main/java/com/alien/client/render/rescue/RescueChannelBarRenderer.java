@@ -9,21 +9,8 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * ⭐⭐⭐ A BAR OVER A XENOMORPH THAT IS REVIVING A DOWNED ROYAL.
- * <p>
- * [stated] "have a bar above their head when they do it that fills. so you can see them attempting."
- * </p>
- * <p>
- * ⚠⚠ THE POINT IS THAT THE PLAYER CAN ACT ON IT. The kin rescue takes ten seconds and any damage to the royal breaks it
- * - but a channel you cannot SEE is indistinguishable from her healing for no reason, which is exactly how the "I hit
- * her and she instantly healed" reports read before the timing was fixed. Showing the attempt is what turns it from
- * something that happens to you into something you can interrupt.
- * </p>
- * <p>
- * ⚠ DRAWN IN THE WORLD PASS, not as a name tag. {@code renderNameTag} only fires for entities that already show a name,
- * so an ordinary drone would never draw one - and every caste has its own renderer with no shared base, so hooking them
- * individually would mean fifteen edits that the next caste would forget.
- * </p>
+ * A filling bar over a xenomorph that is reviving a downed royal, so the player can see the attempt and interrupt it.
+ * Drawn in the world pass rather than as a name tag: {@code renderNameTag} only fires for named entities.
  */
 public final class RescueChannelBarRenderer {
 
@@ -57,8 +44,7 @@ public final class RescueChannelBarRenderer {
                 continue;
             }
 
-            // ⚠ Interpolated, not the raw position: at 20 updates a second an un-lerped bar visibly stutters against
-            // the smoothly drawn body it is supposed to belong to.
+            // Interpolated, so the bar doesn't stutter against the smoothly drawn body.
             var partial = minecraft.getTimer().getGameTimeDeltaPartialTick(false);
             var x = Mth_lerp(partial, alien.xo, alien.getX()) - cameraPos.x;
             var y = Mth_lerp(partial, alien.yo, alien.getY()) - cameraPos.y + alien.getBbHeight() + HEIGHT_ABOVE_HEAD;

@@ -72,7 +72,7 @@ public class ChrysalisAnimationDispatcher {
         )
         .build();
 
-    /** ⚠ HOLD_ON_LAST_FRAME - the jump freezes on its final frame until the ground is regained. */
+    /** HOLD_ON_LAST_FRAME: the jump freezes on its final frame until the ground is regained. */
     private static final AzCommand<Chrysalis> JUMP = AzCommand.<Chrysalis>replay()
         .play(AzAlienAnimationUtil.BODY, ChrysalisAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
         .build();
@@ -89,7 +89,7 @@ public class ChrysalisAnimationDispatcher {
         )
         .build();
 
-    /** ⚠ HOLD_ON_LAST_FRAME: there is no authored defence LOOP, so the held final pose is the stance. */
+    /** HOLD_ON_LAST_FRAME: there is no defence loop, so the held final pose is the stance. */
     private static final AzCommand<Chrysalis> DEFENSE_START = AzCommand.<Chrysalis>replay()
         .play(
             AzAlienAnimationUtil.BODY,
@@ -142,7 +142,7 @@ public class ChrysalisAnimationDispatcher {
         ).dispatchForEntity(chrysalis);
     }
 
-    /** ⭐ Now the REAL crawl.idle loop, not the crawl gait frozen on its last frame. */
+    /** The crawl.idle loop. */
     public void crawlHold() {
         CRAWL_IDLE.dispatchForEntity(chrysalis);
     }
@@ -183,10 +183,7 @@ public class ChrysalisAnimationDispatcher {
             .dispatchForEntity(chrysalis);
     }
 
-    /**
-     * ⚠ MIRRORED. Kept under the old NAME so no caller changes, but it is no longer literally the right arm - the side
-     * is decided HERE, once per swing, by the shared seeded helper.
-     */
+    /** Mirrored: the name is historical; the side is picked here once per swing by {@link MirroredAttackSide}. */
     public void rightClawAttack() {
         rightClawAttack(1.0F);
     }
@@ -250,7 +247,7 @@ public class ChrysalisAnimationDispatcher {
         CRAWL_ATTACK_BITE.dispatchForEntity(chrysalis);
     }
 
-    /** ⚠ Bite-only in the water - there is no mirrored swim pair. */
+    /** Bite only in the water; there is no mirrored swim pair. */
     public void swimAttack() {
         SWIM_ATTACK.dispatchForEntity(chrysalis);
     }
@@ -264,8 +261,7 @@ public class ChrysalisAnimationDispatcher {
     }
 
     /**
-     * Dropping INTO the crawl. BLOCKING and speed-scaled: a leg torn off plays the SAME clip FASTER, which is why the
-     * speed is a parameter rather than a second clip.
+     * Dropping into the crawl. Blocking, and speed-scaled: a leg torn off plays the same clip faster.
      */
     public void crawlDrop(float speed) {
         AzAlienAnimationUtil.singleWithSpeed(

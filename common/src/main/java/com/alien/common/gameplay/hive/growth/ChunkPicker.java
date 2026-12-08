@@ -15,16 +15,10 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Picks chunks a location should try to claim. Loaded growth walks the cardinal-adjacent frontier of its current
- * {@code claimedChunks}, filters out chunks owned by any other registered location, and returns the candidate closest
- * to the location's center (Chebyshev distance). Passive unloaded growth uses the same frontier/occupancy checks but
- * selects a random candidate without requiring the chunk or an explorer xenomorph to be loaded.
- * <p>
- * The "loaded xeno present in the candidate" gate means hive growth is xenomorph-driven: the hive can't passively print
- * territory; an actual unit has to be out exploring an adjacent unclaimed chunk for it to be claimed.
- * <p>
- * See {@code HIVE_REDESIGN_09_GROWTH.md} § 3.2. Same-variant cross-lineage <em>contests</em> per {@code 03_LOCATIONS} §
- * 3 are deferred; until then no overlapping claims are minted.
+ * Picks chunks a location should try to claim, from the cardinal frontier of its claimed chunks, skipping chunks other
+ * locations own. Loaded growth takes the candidate closest to the centre and needs a member standing in it, so growth
+ * is driven by xenos exploring; passive unloaded growth picks a random candidate with no loaded check. Cross-lineage
+ * contests aren't implemented, so claims never overlap.
  */
 public final class ChunkPicker {
 
@@ -44,9 +38,8 @@ public final class ChunkPicker {
             return null;
         }
 
-        // Tiebreak (Chebyshev, Manhattan, x, z): within a ring, axial extremes (e.g., (2,0)) come before
-        // corners (e.g., (2,2)), so partial fills are rotationally symmetric — a cross filling out toward a
-        // square, rather than a square with one column missing.
+        // Tiebreak (Chebyshev, Manhattan, x, z): within a ring, axial cells come before corners, so partial fills grow
+        // symmetrically from a cross toward a square.
         return frontier
             .stream()
             .min(
@@ -91,29 +84,25 @@ public final class ChunkPicker {
                     continue;
                 }
 
-                // Reject any candidate outside the max territory footprint (Chebyshev distance from the queen's
-                // center chunk) — a 3x3 core (radius 1) extending out to radius maxRadius, e.g. radius 9 => 19x19.
-                // This is a spatial bound distinct from maxChunksPerLocation's simple count cap, and prevents thin
-                // "snake" claims from sprawling arbitrarily far from the hive's seat. Empress-influenced hives are
-                // intended to expand this cap later (parked).
+                // Stay within maxRadius (Chebyshev) of the centre chunk, e.g. radius 9 => 19x19, so thin "snake"
+                // claims can't sprawl; separate from the chunk count cap.
                 if (chebyshev(candidate, centerChunk) > maxRadius) {
                     continue;
                 }
 
-                // Reject any chunk owned by another location (any lineage).
+                // Skip chunks owned by any other location.
                 var occupant = HiveLocationRegistry.INSTANCE.getByChunk(dimension, candidate);
                 if (occupant != null) {
                     continue;
                 }
 
                 if (requireLoadedMember) {
-                    // Candidate must be loaded.
+                    // Candidate must be loaded...
                     if (!level.getChunkSource().hasChunk(candidate.x, candidate.z)) {
                         continue;
                     }
 
-                    // At least one location-faction member must be standing in the candidate chunk. This makes loaded
-                    // hive growth xenomorph-driven: an actual unit has to be exploring an adjacent unclaimed chunk.
+                    // ...and have a location member standing in it.
                     if (!hasMemberInChunk(level, locationFaction, candidate)) {
                         continue;
                     }

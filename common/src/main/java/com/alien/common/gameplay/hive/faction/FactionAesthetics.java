@@ -8,11 +8,9 @@ import com.blib.api.common.faction.v1.Faction;
 import com.blib.api.common.faction.v1.ProtectionMode;
 
 /**
- * Standardized protection / flags / color defaults for hive BLib factions. Apply once at first-creation time — admin
- * overrides via the BLib faction UI must stick across reloads.
- * <p>
- * Color scheme: hue by variant (normal=green, aberrant=yellow, nether=red, irradiated=cyan), brightness by tier
- * (variant=darkest, lineage=mid, location=brightest).
+ * Default protection, flags and colour for hive BLib factions. Applied once at creation so admin overrides from the
+ * BLib faction UI stick. Hue by variant (normal=green, aberrant=yellow, nether=red, irradiated=cyan), brightness by
+ * tier (variant darkest, location brightest).
  */
 public final class FactionAesthetics {
 

@@ -19,32 +19,16 @@ import net.minecraft.world.level.ChunkPos;
 import java.util.Map;
 
 /**
- * The irradiated strain leaks. Its ground, its walls and its harvest all dose whoever is near them.
- * <h2>Three sources, all small and continuous</h2>
- * <ul>
- * <li><b>The slab.</b> Standing anywhere inside an irradiated hive's Y band doses you, crater and open air included -
- * the whole site is hot, not just the surfaces.</li>
- * <li><b>Contact.</b> Standing in or on irradiated resin or chitin doses you again, and stacks with the slab, so the
- * floor of a hive is worse than the air above it.</li>
- * <li><b>Carrying.</b> Irradiated material in your pack doses you by the ITEM, so a single chitin is an hour's problem
- * and a full stack is a minute's. [stated] the ratio is "uranium nugget to ingot": nine loose pieces equal one block,
- * and a jelly block simply counts as the nine sources it is.</li>
- * </ul>
- * <h2>What does NOT dose</h2> [stated] "we will be nice and the trophies and shields dont dose" - the heads and head
- * shields are inert. Neither does the ARMOUR, and that one matters: the irradiated chitin sets are the mod's radiation
- * PROTECTION and a full suit grants immunity. Raw material is dangerous, the finished suit is shielded.
- * <h2>Cost</h2> Throttled to once a second, and the slab test is a chunk-map lookup rather than a scan. Everything here
- * also short-circuits the moment {@code RadiationCompat} finds nothing to talk to.
+ * Doses players near irradiated hive material once a second: inside an irradiated hive's slab, standing in or on
+ * irradiated resin or chitin (stacks with the slab), and per irradiated item carried. Trophies, head shields and armour
+ * are inert; the irradiated chitin armour is the protection. The slab test is a chunk-map lookup.
  */
 public final class IrradiatedExposureTask {
 
     /** Once a second. A dose is a slow pressure, not a per-tick drip. */
     private static final int INTERVAL_TICKS = 20;
 
-    /**
-     * Per second, standing inside the hive's slab. At {@code EXPOSURE_PER_SICKNESS_LEVEL} of 3600 this is six minutes
-     * to the first rung on air alone - long enough to raid, short enough to want the suit.
-     */
+    /** Per second inside the hive's slab. At 3600 exposure per sickness level that is six minutes to the first rung. */
     private static final int SLAB_EXPOSURE_PER_SECOND = 10;
 
     /** Per second, standing in or on the strain's own resin or chitin. Stacks with the slab. */
@@ -53,16 +37,16 @@ public final class IrradiatedExposureTask {
     /** Per second, per loose piece carried. A stack of 64 is about a minute to the first rung. */
     private static final int EXPOSURE_PER_CARRIED_PIECE = 1;
 
-    /** Seconds of sickness per point of exposure, when we are keeping the books ourselves. */
+    /** Ticks of sickness per point of exposure, for the fallback effect. */
     private static final int FALLBACK_TICKS_PER_EXPOSURE = 4;
 
     /** However long you linger, the fallback effect tops out here rather than stacking to an unsurvivable timer. */
     private static final int FALLBACK_MAX_DURATION_TICKS = 20 * 60 * 5;
 
-    /** [stated] nugget-to-ingot: the jelly block is nine raw jellies pressed together, so it doses as nine. */
+    /** The jelly block is nine raw jellies pressed together, so it doses as nine. */
     private static final int PIECES_PER_JELLY_BLOCK = 9;
 
-    /** [stated] "the resin and chitin blocks arent made from 9 items only 4" - so they weigh four, not nine. */
+    /** Resin and chitin blocks are made from four items, so they weigh four. */
     private static final int PIECES_PER_BUILDING_BLOCK = 4;
 
     private static long tickCounter;
@@ -93,10 +77,8 @@ public final class IrradiatedExposureTask {
             return;
         }
 
-        // THE FALLBACK MATTERS. RadiationCompat.addExposure is a reflective bridge into AVP: Human and silently does
-        // NOTHING when that mod is absent - so without this branch the entire slab/contact/cargo system was dead on
-        // any server running avp_alien alone, while the egg and hugger detonations correctly fell back. Same bridge,
-        // same rule, both places.
+        // RadiationCompat.addExposure does nothing without AVP: Human, so the fallback effect is needed for avp_alien
+        // alone.
         if (AVPHuman.MOD.isLoaded()) {
             RadiationCompat.addExposure(player, exposure);
             return;
@@ -106,11 +88,8 @@ public final class IrradiatedExposureTask {
     }
 
     /**
-     * Our own sickness effect, for servers without AVP: Human.
-     * <p>
-     * Their model is a continuous exposure counter; ours is a timed effect, so the two cannot be mapped one to one.
-     * Accumulated exposure is converted into effect DURATION - keep standing in the hot zone and the timer keeps being
-     * pushed out, which is the same pressure expressed the only way our effect can express it.
+     * Our own sickness effect for servers without AVP: Human. Accumulated exposure becomes effect duration, so staying
+     * in the hot zone keeps pushing the timer out.
      */
     private static void applyFallbackSickness(ServerPlayer player, int exposure) {
         var existing = player.getEffect(AlienMobEffects.getRadiationSicknessHolder());
@@ -160,10 +139,8 @@ public final class IrradiatedExposureTask {
     }
 
     /**
-     * How many loose pieces an item is worth, or zero if it is inert.
-     * <p>
-     * The building blocks are resolved from the BLOCK TAGS rather than listed, so every irradiated resin and chitin
-     * variant - slabs, stairs, the lot - is covered automatically and a new one added later needs no change here.
+     * How many loose pieces an item is worth, or zero if inert. Building blocks are resolved by block tag, so new
+     * irradiated resin and chitin variants are covered automatically.
      */
     private static int weightOf(Item item) {
         var loose = CARRIED_WEIGHTS.get(item);
@@ -181,12 +158,7 @@ public final class IrradiatedExposureTask {
         return 0;
     }
 
-    /**
-     * The LOOSE material. Building blocks are handled by tag in {@link #weightOf} instead, so this stays short.
-     * <p>
-     * Trophies, shields and armour are absent DELIBERATELY - see the class note. Anything neither listed here nor
-     * carrying an irradiated resin/chitin block is inert.
-     */
+    /** The loose material; building blocks are handled by tag in {@link #weightOf}. Anything else is inert. */
     private static final Map<Item, Integer> CARRIED_WEIGHTS = Map.of(
         AlienItems.IRRADIATED_CHITIN.get(),
         1,

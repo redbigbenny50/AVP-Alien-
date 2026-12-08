@@ -71,7 +71,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
 
     public final DataAccessor<Boolean> isRooted;
 
-    /** [stated] Oct 19 - tied shut: 0 no, 1 with a lead, 2 with avp_human's titanium capture cord. */
+    /** Tied shut: 0 no, 1 with a lead, 2 with avp_human's titanium capture cord. */
     public final DataAccessor<Byte> tiedWith;
 
     public static final byte TIED_NONE = 0;
@@ -97,21 +97,18 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     public boolean pickupRequestAcknowledged;
 
     /**
-     * Ticks this egg has sat reserved without anyone actually collecting it. An acknowledged egg goes SILENT (it stops
-     * broadcasting pickup requests), so if the worker that claimed it dies, unloads, or wanders off, the egg would wait
-     * forever and never be delivered. After {@link #PICKUP_CLAIM_TIMEOUT_TICKS} the claim lapses and it starts calling
-     * for a carrier again.
+     * Ticks this egg has sat reserved without being collected. An acknowledged egg stops broadcasting, so if its
+     * claimer dies or wanders off the claim lapses after {@link #PICKUP_CLAIM_TIMEOUT_TICKS} and it calls for a carrier
+     * again.
      */
     private int pickupClaimTicks;
 
     public boolean wantsPickup;
 
     /**
-     * Host-delivery stamp: the host-chamber egg-drop cell this egg is designated for, or null when it is not
-     * host-bound. The stamp IS the delivery - it lives on the egg (not the hauler), survives reloads and changing
-     * hands, and is the ONLY thing the inbound-egg gate counts. Fresh clutch eggs and ordinary nursery hauls are
-     * unstamped, so they can never hide a host delivery or block one another. Set by the ferry on release (or by a
-     * carrier claiming a drop opportunistically); cleared on rooting or when the delivery is abandoned.
+     * Host-delivery stamp: the host-chamber drop cell this egg is designated for, or null. It lives on the egg so it
+     * survives reloads and hand-offs, and it is the only thing the inbound-egg gate counts. Set by the ferry on release
+     * (or a carrier claiming a drop); cleared on rooting or when the delivery is abandoned.
      */
     @Nullable
     private BlockPos hostDropTarget;
@@ -137,26 +134,9 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     }
 
     /**
-     * An egg only runs GOAP when it has something to decide.
-     * <p>
-     * 🚨🚨 A NULL GRAPH SKIPS THE AGENT ENTIRELY - see MixinLivingEntity_GOAPUser, which returns before touching the
-     * agent when this is null. That makes it the cheapest gate available: not a throttle, not a smaller graph, but no
-     * GOAP at all.
-     * </p>
-     * <p>
-     * ⚠⚠ EGGS ARE THE MOST NUMEROUS THING IN A HIVE AND THE LEAST DECISIVE. A live server profile showed Ovomorph.tick
-     * at 9.10% of the entire server thread - more than any single caste - for entities that sit still and hold one
-     * boolean. The graph is two sensors, one goal and one action, so that cost was the GOAP MACHINERY running a full
-     * plan cycle every tick for an answer that changes once in an egg's life.
-     * </p>
-     * <p>
-     * ⚠ WANTING TO HATCH IS THE ONLY DECISION AN EGG MAKES. Until then it needs no plan; once hatched it needs none
-     * again. Both ends return null, so an ordinary egg sitting in a chamber costs nothing at all.
-     * </p>
-     * <p>
-     * ⚠ The desire itself is still evaluated - HatchDesireManager.tick runs on its own 20-tick cadence from the entity
-     * tick and is unaffected by this. An egg still notices a host walking up to it.
-     * </p>
+     * An egg only runs GOAP when it wants to hatch; otherwise this returns null, and a null graph skips the agent
+     * entirely (see MixinLivingEntity_GOAPUser). Eggs are the most numerous mob in a hive, so a plan cycle every tick
+     * was costly. HatchDesireManager still runs from the entity tick every 20 ticks, so an egg still notices a host.
      */
     @Override
     public @Nullable Graph<Ovomorph> blib$getGOAPGraphOrNull() {
@@ -168,30 +148,14 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     }
 
     /**
-     * A settled egg does no movement work at all.
-     * <p>
-     * 🚨🚨 AN OVOMORPH IS A MOB THAT NEVER MOVES, AND IT WAS PAYING FULL PRICE FOR MOVEMENT ANYWAY. Every tick it ran
-     * the whole vanilla pipeline - travel -> handleRelativeFrictionAndCalculateMovement -> move -> collide ->
-     * collideBoundingBox -> collectColliders -> BlockCollisions -> getBlockState - for a delta of zero.
-     * </p>
-     * <p>
-     * ⚠⚠ AND THEY ARE THE BIGGEST POPULATION IN A HIVE. A live server profile showed 53 ovomorphs against 24 warriors,
-     * with that collision chain the heaviest branch under Xenomorph.tick. Eggs outnumber everything, so the waste
-     * scales faster than any other caste.
-     * </p>
-     * <p>
-     * ⚠ ONLY WHEN GENUINELY AT REST: on the ground with no residual motion. An egg that has just been laid, is falling,
-     * or has been pushed still travels normally, so nothing floats and nothing lands wrong.
-     * </p>
+     * A settled egg skips vanilla movement (travel, move, collide) entirely. Eggs are the largest population in a hive,
+     * so the collision sweep for a zero delta was a heavy cost. Only applies on the ground with no residual motion; a
+     * falling or pushed egg travels normally.
      */
     @Override
     public void travel(net.minecraft.world.phys.Vec3 travelVector) {
-        // 🚨🚨 onGround() IS ONLY UPDATED BY Entity.move(), WHICH THIS SKIP BYPASSES. Once settled, the flag
-        // froze true - so when the block underneath was later mined the entity never re-evaluated and simply
-        // HUNG IN THE AIR. Reported as eggs floating.
-        //
-        // ⭐ So the support is verified directly instead of trusted. One block read per tick against the entire
-        // collision sweep it replaces - still overwhelmingly the cheaper path, and now it cannot go stale.
+        // onGround() is only updated by Entity.move(), which this skips, so check the support directly; otherwise an
+        // egg would hang in the air after its block is mined. One block read is still far cheaper than the sweep.
         if (
             onGround()
                 && getDeltaMovement().lengthSqr() < RESTING_MOTION_EPSILON
@@ -206,12 +170,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         super.travel(travelVector);
     }
 
-    /**
-     * Whether the block underneath can actually hold this entity up.
-     * <p>
-     * ⚠ Checked every tick rather than cached: the whole point is to notice the moment the floor is removed.
-     * </p>
-     */
+    /** Whether the block underneath can hold this entity up. Not cached: the point is to notice the floor going. */
     private boolean hasSolidSupportBelow() {
         var below = blockPosition().below();
 
@@ -227,40 +186,22 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     }
 
     /**
-     * ⭐⭐ AN EGG SWALLOWED BY A ROYAL BODY GETS ITSELF OUT. [stated] "eggs seem to get pushed inside the queens hotbox
-     * and they cant get to it, if that happens they should be able to get them or if theres an egg they cant get to
-     * then that egg despawns into the bank."
-     * <p>
-     * ⚠ THIS IS THE SAFETY NET, NOT THE FIX. The real fix is that xenomorphs no longer push ovomorphs at all
-     * (Xenomorph.doPush), so eggs should stop ending up here. This catches the ones ALREADY buried in a live world, and
-     * anything that gets under her by some other route - a queen walking onto a laid egg, a chunk reload settling her
-     * on top of one.
-     * </p>
-     * <p>
-     * TWO OUTCOMES, IN HIS ORDER OF PREFERENCE: relocate to a free cell in her own clutch zone if one exists, and only
-     * bank the egg when there is genuinely nowhere to put it. Walking through her hitbox was his third option and is
-     * the one I did not take - it would need a per-entity collision exemption on the hauler AND the egg, and it leaves
-     * the egg somewhere no path can reach anyway.
-     * </p>
-     * <p>
-     * ⚠ CHEAP BY CONSTRUCTION: the scan runs once a second and only when this egg is actually intersecting a royal. An
-     * egg sitting normally in a nursery never gets past the first line.
-     * </p>
+     * Gets an egg out from under a royal's hitbox, where no hauler can reach it. Moves it to a free cell in her clutch
+     * zone, or banks it if there is none. Xenomorphs no longer push eggs (Xenomorph.doPush), so this catches older
+     * buried eggs and other routes. Runs once a second and only while intersecting a royal.
      */
     private void rescueFromRoyalHitbox() {
         if (tickCount % ROYAL_RESCUE_INTERVAL_TICKS != 0 || isPassenger() || !isAlive()) {
             return;
         }
 
-        // [stated] Oct 5: "this egg keeps jumping ... its rooted by resin so it shouldnt be moving at all". The rescue
-        // exists for LOOSE eggs a hauler cannot reach under her. A ROOTED egg is never collected - it hatches where it
-        // is - so being under her costs nothing, and moving it dragged chamber eggs into her front clutch (why a rooted
-        // egg sat right beside her). Rooted eggs stay put.
+        // Rooted eggs stay put: they are never collected (they hatch in place), so being under her costs nothing, and
+        // moving them dragged chamber eggs into her clutch.
         if (isRooted.get()) {
             return;
         }
 
-        // Oct 9 - a queen OR an empress: an empress-led hive now rings her with eggs too, so one can end up under her.
+        // A queen or an empress: both are ringed with eggs, so one can end up under either.
         net.minecraft.world.entity.LivingEntity queen = null;
         var royals = level().getEntitiesOfClass(Queen.class, getBoundingBox().inflate(0.05));
 
@@ -280,18 +221,15 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         }
 
         for (var candidate : QueenEggZone.candidates(level(), queen)) {
-            // ⚠ The candidate must not be under her either, or the egg is simply re-buried next second and the
-            // rescue turns into a shuffle that never terminates.
+            // The candidate must not be under her either, or the egg is re-buried and the rescue shuffles forever.
             var target = new net.minecraft.world.phys.Vec3(
                 candidate.getX() + 0.5,
                 candidate.getY(),
                 candidate.getZ() + 0.5
             );
 
-            // [stated] Oct 5: the WHOLE egg must clear her, not just its centre point. A spot that kept only the centre
-            // outside her box left the egg still overlapping her, so it was "rescued" again next second - and her
-            // clutch zone is laid out from her FACING, so each time she turned it went somewhere new: the jumping.
-            // Clear by a margin, and never on top of another egg.
+            // The whole egg must clear her by a margin, not just its centre, and never land on another egg. Otherwise
+            // it is rescued again next second, and since her clutch zone follows her facing it keeps jumping.
             var eggBox = getDimensions(getPose()).makeBoundingBox(target);
 
             if (queen.getBoundingBox().inflate(RESCUE_CLEARANCE).intersects(eggBox)) {
@@ -343,30 +281,10 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     private boolean playerNearby = true;
 
     /**
-     * ⭐⭐ Oct 23 - AN IDLE EGG RUNS THE VANILLA HALF OF ITS TICK ONCE A SECOND, NOT TWENTY TIMES.
-     * <p>
-     * [stated] "yes fix the eggs", after a tester's /blib perf report: 219 eggs cost 8.9 ms of a 48 ms server tick -
-     * 18% of the server - and 179 of them sat in one chunk-loaded spot a thousand blocks from the only player. Our own
-     * egg logic was about 5 us of each egg's 40; the rest was the ordinary mob tick every LivingEntity pays (base tick,
-     * effects, AI step), which in a heavy pack is expensive per mob - and a rooted egg nobody is near needs none of it
-     * twenty times a second.
-     * </p>
-     * <p>
-     * ⚠ WHAT STILL RUNS EVERY TICK: everything in this class's own half - growth, hatching, the vibration listener and
-     * hatch desire, the spent-shell timer, the pickup request. So an egg still notices a host, still counts its timers
-     * at full speed, and still asks drones to collect it exactly as before. Only the inherited mob tick is skipped.
-     * </p>
-     * <p>
-     * ⚠ THE FULL TICK LANDS ON tickCount % 20 == 0 (the level advances tickCount whether or not tick() runs), so every
-     * once-a-second gate in the inherited tick still fires on schedule.
-     * </p>
-     * <p>
-     * ⚠ NEVER IDLE while anything needs the real tick: dead or dying, not rooted, carried or carrying, hurt or still
-     * invulnerable from a hit, burning, in water or lava, under any effect, hatching or hatched, wanting to hatch (its
-     * GOAP lives in the inherited tick), moving, or with a player within {@link #IDLE_PLAYER_DISTANCE}. Each of those
-     * puts it straight back on the full tick; stale state (a fluid flowing in, a floor mined away) is caught on the
-     * next full tick, at most a second later.
-     * </p>
+     * An idle egg runs the inherited mob tick (base tick, effects, AI step) once a second, landing on tickCount % 20 so
+     * once-a-second gates still fire. This class's own half (growth, hatching, hatch desire, timers, pickup requests)
+     * still runs every tick. Never idle while dying, unrooted, carried, hurt, burning, in fluid, under an effect,
+     * hatching, moving, or with a player within {@link #IDLE_PLAYER_DISTANCE}.
      */
     private boolean isIdleThrottled() {
         if (tickCount % IDLE_FULL_TICK_INTERVAL == 0) {
@@ -409,7 +327,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
 
     /** This class's own half of the tick - see {@link #isIdleThrottled()} for why it runs even on idle ticks. */
     private void tickEggParts() {
-        // Oct 6 - profiler v3 laps; free while no session runs.
+        // Profiler laps; free while no session runs.
         var perfLap = com.blib.api.common.perf.v1.BLibPerf.start();
         growthManager.tick();
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "ovomorph.growth", perfLap);
@@ -417,7 +335,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "ovomorph.hatch", perfLap);
         vibrationSystemManager.tick();
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "ovomorph.vibration", perfLap);
-        // Spent shell (already hatched): despawn after a Minecraft day if nothing eats it.
+        // Spent shell (already hatched): despawns after a Minecraft day if nothing eats it.
         com.alien.common.gameplay.entity.living.alien.MoltFeeding.tickRemainsLifetime(this);
 
         if (!level().isClientSide) {
@@ -503,16 +421,9 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     }
 
     /**
-     * Natural aberrant genesis, mirroring the villager-to-witch precedent: lightning striking a normal or nether egg
-     * mutates it into an aberrant egg (royal eggs mutate into royal aberrant eggs). This is the only way to create
-     * aberrants in avp_alien without the AVPHuman genetic system. Eggs only - adults are never converted. Aberrant and
-     * irradiated eggs take the strike like any other mob.
-     * <p>
-     * The replacement keeps the egg's physical state (hatch state, spawn count, rooted, name, persistence) but
-     * deliberately drops hive-logistics state (pickup claims, host-delivery stamp) and lineage membership - the old
-     * lineage would treat the mutated egg as a rival anyway, and the variant-faction auto-join on entity load slots the
-     * new egg into the aberrant variant faction on its own. When the nether-aberrant strain exists, the nether egg
-     * mapping here is the one line to retarget.
+     * Lightning turns a normal or nether egg into an aberrant one (royal into royal aberrant), like villager-to-witch.
+     * The only way to get aberrants in avp_alien without avp_human's genetics. Eggs only; aberrant and irradiated eggs
+     * take the strike like any other mob. See {@code replaceWith} for what carries over.
      */
     @Override
     public void thunderHit(@NotNull ServerLevel serverLevel, @NotNull LightningBolt lightningBolt) {
@@ -529,19 +440,8 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     }
 
     /**
-     * Swaps this egg for one of another type in place, carrying the state an egg should keep across a mutation: hatch
-     * progress, spawn count, rooting, custom name, persistence. Deliberately DROPS hive-logistics state (pickup claims,
-     * host-delivery stamps) and lineage membership - the variant faction re-homes the new egg on load, and a mutated
-     * egg's old lineage would treat it as a rival anyway. Shared by every egg conversion (lightning aberrant genesis,
-     * royal jelly promotion) so the paths cannot drift apart. Returns the new egg, or null when the type could not be
-     * created.
-     */
-    /**
-     * Turns this egg into an irradiated one, crown and all.
-     * <p>
-     * Deliberately resolves the NON-ROYAL type: there is no royal irradiated line, so a royal egg caught by a nuke
-     * becomes a plain irradiated one and the crown is spent - the same trade the jelly-fed conversion makes. Returns
-     * false when there is nothing to do (already irradiated, or client side).
+     * Turns this egg into an irradiated one. There is no royal irradiated line, so a royal egg caught by a nuke becomes
+     * a plain irradiated one, the same trade the jelly-fed conversion makes. Returns false when already irradiated.
      */
     public boolean convertToIrradiated(ServerLevel serverLevel) {
         if (getVariant() == AlienVariant.IRRADIATED) {
@@ -552,6 +452,11 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         return target != null && replaceWith(serverLevel, target) != null;
     }
 
+    /**
+     * Swaps this egg for one of another type in place, keeping hatch progress, spawn count, rooting, the tie, name,
+     * persistence, genes and attribute modifiers. Drops hive-logistics state and lineage: the variant faction re-homes
+     * the new egg on load. Shared by every egg conversion. Returns the new egg, or null if it could not be created.
+     */
     private @Nullable Ovomorph replaceWith(ServerLevel serverLevel, EntityType<? extends Ovomorph> target) {
         var converted = target.create(serverLevel);
 
@@ -574,37 +479,13 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             converted.setPersistenceRequired();
         }
 
-        // GENES RIDE ACROSS. An egg carrying avp_human genes that is promoted with royal jelly (or converted by
-        // lightning, or by a nuke) is the SAME egg wearing a new type - losing its genetics to a rank change makes
-        // the two systems contradict each other, since the whole point of gene work is that it survives the
-        // lifecycle. Direction matches the existing call sites (LayEggAction, MixinLivingEntity_Host): A.transfer(B)
-        // pushes A's genes INTO B, so this is old egg -> new egg. activateDormantGenes stays FALSE so a promotion
-        // never silently switches dormant genes on - it copies the genome as it stands.
-        // No-ops without avp_human: GeneManagerProxy resolves to EMPTY and every branch falls through.
+        // Genes carry across: a promoted or converted egg is the same egg with a new type. A.transfer(B) pushes A's
+        // genes into B; false keeps dormant genes dormant. No-op without avp_human.
         getGeneManager().transfer(converted.getGeneManager(), false);
 
-        // ⭐⭐ AND THE ATTRIBUTE MODIFIERS RIDE ACROSS TOO, [stated] "he had a large egg with multiple huggers in it he
-        // used jelly on it and it became a small normal sized egg again".
-        // <p>
-        // A big egg is NOT a different entity or a bigger model - OVOMORPH and ROYAL_OVOMORPH are registered with the
-        // identical .sized(), the renderer uses a flat 1.35F, and nothing in this mod scales an egg at all. The size
-        // comes from avp_human: Genes.handleBonusParasiteCount reads BONUS_PARASITE_COUNT off the ACTIVE gene map and
-        // applies an AttributeModifier(value / 2.0, ADD_VALUE) to Attributes.SCALE. So "large egg with extra huggers"
-        // is ONE gene, expressed as a derived ATTRIBUTE MODIFIER rather than as stored state.
-        // </p>
-        // <p>
-        // ⚠ The gene VALUE already rode across on the line above - that is why he saw genes survive while the egg
-        // still shrank. What did not ride across is the MODIFIER, because target.create() builds an entity with a
-        // fresh AttributeMap and nothing here ever copied one. assignAllValues copies base values AND modifiers, and
-        // it is safe precisely because every ovomorph type shares one attribute supplier - there is no per-type value
-        // to clobber.
-        // </p>
-        // <p>
-        // ⚠ THIS IS DELIBERATELY BELT-AND-BRACES. avp_human's GeneManager.tick re-applies effects for any key in
-        // GeneMap.getDirtyKeys(), and the transfer above DOES mark them dirty (a null-to-value change counts), so in
-        // principle the modifier should come back on its own. It demonstrably did not. Copying the modifiers restores
-        // the egg regardless of whether that re-apply fires, and costs one call.
-        // </p>
+        // Attribute modifiers carry across too. A large egg is the avp_human bonus-parasite gene applied as a SCALE
+        // modifier, and target.create() starts with a fresh AttributeMap, so without this a fed egg shrinks back. Safe
+        // because every ovomorph type shares one attribute supplier.
         converted.getAttributes().assignAllValues(getAttributes());
 
         serverLevel.addFreshEntity(converted);
@@ -644,20 +525,20 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             && !isPassenger();
     }
 
-    /** [stated] Oct 19 - tied shut with a lead or the capture cord: it cannot open. */
+    /** Tied shut with a lead or the capture cord: it cannot open. */
     public boolean isTied() {
         return tiedWith.get() != TIED_NONE;
     }
 
-    /** [stated] Oct 19 - "frozen eggs cant open until thawed" (avp_human's Frozen Solid). */
+    /** Frozen eggs can't open until thawed (avp_human's Frozen Solid). */
     public boolean isFrozenSolid() {
         return com.alien.common.util.AlienFrozenSolid.isFrozen(this);
     }
 
-    /** [stated] Oct 20 - the last resonator pulse that reached this egg (game time; not saved). */
+    /** The last resonator pulse that reached this egg (game time; not saved). */
     private long resonatedAt;
 
-    /** A powered resonator's field holds it shut ("it would prevent eggs from opening"). Set by Resonance.pulse. */
+    /** A powered resonator's field holds it shut. Set by Resonance.pulse. */
     public void setResonatedAt(long gameTime) {
         resonatedAt = gameTime;
     }
@@ -667,11 +548,8 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     }
 
     /**
-     * ⚠ Oct 20 (tester: "netting eggs does nothing, it'll make the netted texture but eggs will still open and
-     * facehuggers still pop out"). A predator net only cancels serverAiStep and switches off the GOAP agent - but an
-     * egg opens from its own tick (the hatch desire / hatch timer here and in HatchManager), which neither touches. A
-     * netted egg is now held shut like a tied or frozen one: it starts no hatch, one already opening pauses, and no
-     * facehugger comes out until the net is cut or broken.
+     * A predator net holds the egg shut like a tie. The net only stops serverAiStep and GOAP, but an egg opens from its
+     * own tick, so the hatch paths check this: no hatch starts, an opening one pauses, until the net is cut or broken.
      */
     public boolean isNetted() {
         return !level().isClientSide && com.alien.compatibility.avp_predator.PredatorNetServerProxy.isNetted(this);
@@ -683,9 +561,8 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     }
 
     /**
-     * ⚠ Never a vanilla leash: a lead used on an egg TIES it shut (mobInteract). Without this, avp_human's rule that a
-     * frozen mob can be put on a lead would leash a frozen egg instead of tying it - vanilla tries the leash before
-     * mobInteract.
+     * Never a vanilla leash: a lead used on an egg ties it shut (mobInteract). Vanilla tries the leash first, so
+     * without this avp_human's "frozen mobs can be leashed" rule would leash a frozen egg instead.
      */
     @Override
     public boolean canHaveALeashAttachedToIt() {
@@ -713,13 +590,8 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             return super.mobInteract(player, interactionHand);
         }
 
-        // Nov 11 fix - a tester could not put a carried egg down. Picking up needs an empty main hand, but nothing
-        // stops a
-        // carrier changing hotbar slots afterwards, and putting down ALSO required an empty hand - so one scroll or
-        // number key onto an item left the egg stuck in their arms, with no message. Putting down now takes crouch +
-        // right-click on the egg in your arms, whatever is in your hand.
-        // Nov 22 - one press, one action: swallow the repeats of a held right-click just after a pickup or a put-down
-        // (see carryToggledAt). Only the crouch gestures; a plain click still goes through to the block behind.
+        // Putting a carried egg down is crouch + right-click whatever is in your hand (the hand may have changed since
+        // pickup). Swallow the repeats of a held right-click just after a pickup or put-down (see carryToggledAt).
         if (interactionHand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && isInCarryTogglePause()) {
             return InteractionResult.SUCCESS;
         }
@@ -729,14 +601,11 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             return InteractionResult.SUCCESS;
         }
 
-        // [stated] Oct 19 - carrying eggs: crouch + empty main hand picks one up (the arms must be free to take it).
+        // Crouch + empty main hand picks an egg up.
         if (interactionHand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player.getMainHandItem().isEmpty()) {
 
-            // [stated] Oct 30: a rooted egg "needs shears unless player has shears in inventory" - with shears anywhere
-            // in
-            // the inventory, the one crouch-pickup cuts it loose AND picks it up (the shears take their usual 1
-            // damage).
-            // Without shears it still refuses, and says why. A tied egg is left to the normal shears-in-hand untie.
+            // A rooted egg needs shears: with shears anywhere in the inventory, the pickup cuts it loose too (1
+            // damage). Without, it refuses and says why. A tied egg is left to the normal shears-in-hand untie.
             if (isRooted.get() && !isTied() && player.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
                 var shears = EggCarrying.shearsInInventory(player);
                 if (!shears.isEmpty()) {
@@ -756,8 +625,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
                 return InteractionResult.SUCCESS;
             }
 
-            // Field report Oct 28: "can't pick up eggs no matter what" - most eggs in the world are ROOTED (spawned,
-            // laid on resin, placed by a hive), and a refused pickup said nothing. Now it says why.
+            // Most eggs are rooted, so a refused pickup says why.
             var reason = EggCarrying.whyNot(player, this);
             if (reason != null) {
                 player.displayClientMessage(reason, true);
@@ -766,9 +634,8 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
 
         }
 
-        // Nov 10 - carrying: a plain (not crouching) right-click on the egg in your arms goes through it, to the block
-        // you are looking at - otherwise the egg in front of you blocks every door, button and the ovomorph pedestal.
-        // Crouching still puts it down (above).
+        // Carrying: a plain right-click on the egg in your arms goes through to the block behind it (doors, buttons,
+        // the pedestal). Crouching puts it down (above).
         if (interactionHand == InteractionHand.MAIN_HAND && getVehicle() == player && !player.isShiftKeyDown()) {
             return EggCarrying.useBlockBehind(player);
         }
@@ -777,8 +644,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         var resinBallItem = AlienVariantTypes.getFor(this).resinBall().get();
         var isCord = CAPTURE_CORD.equals(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(itemStack.getItem()));
 
-        // [stated] Oct 19 - "if you right click on them with a lead or a capture cord you can tie the egg closed".
-        // Only a closed egg, and only once; the lead or cord is used up while it holds the egg shut.
+        // A lead or capture cord ties a closed egg shut, once; the item is used up while it holds.
         if (!isTied() && (itemStack.is(Items.LEAD) || isCord) && getHatchState().contains(HatchState.SLEEPING)) {
             tiedWith.set(isCord ? TIED_CORD : TIED_LEAD);
             itemStack.consume(1, player);
@@ -800,11 +666,8 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
 
             return InteractionResult.SUCCESS;
         } else if (!isRoyal() && itemStack.is(com.alien.common.registry.init.item.AlienItems.RAW_ROYAL_JELLY.get())) {
-            // ROYAL JELLY PROMOTION: feeding raw royal jelly to an ordinary egg makes it a ROYAL egg. This replaces
-            // the old Metamorphosis-potion path (removed from the growth stages) - royalty is now something you
-            // deliberately invest in, one egg and one jelly at a time, instead of a side effect of splashing a
-            // potion across a clutch. Irradiated eggs have no royal form, so getType returns null and the jelly is
-            // left in hand.
+            // Royal jelly makes an ordinary egg royal, one egg and one jelly at a time. Irradiated eggs have no royal
+            // form, so getType returns null and the jelly stays in hand.
             var royalType = getType(getVariant(), true);
 
             if (royalType != null && level() instanceof ServerLevel serverLevel) {
@@ -817,13 +680,9 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             getVariant() != AlienVariant.IRRADIATED
                 && itemStack.is(com.alien.common.registry.init.item.AlienItems.RAW_IRRADIATED_JELLY.get())
         ) {
-            // IRRADIATION: the same deliberate, one-egg-and-one-jelly investment royal jelly represents, pointed at
-            // STRAIN instead of rank. Normal, nether and aberrant eggs all take it.
-            //
-            // ROYALTY DOES NOT SURVIVE IT. There is no royal irradiated line - getType(IRRADIATED, true) is null by
-            // design - so a royal egg fed this becomes a plain irradiated one and the crown is spent. That is the
-            // trade, not an oversight: the irradiated strain does not breed through hosts at all, so a royal egg has
-            // nothing left to be royal FOR.
+            // Irradiation: the same one-egg-one-item investment, aimed at strain instead of rank. Normal, nether and
+            // aberrant eggs take it. Royalty does not survive: there is no royal irradiated line (getType(IRRADIATED,
+            // true) is null).
             var irradiatedType = getType(AlienVariant.IRRADIATED, false);
 
             if (irradiatedType != null && level() instanceof ServerLevel serverLevel) {
@@ -841,28 +700,18 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         return super.mobInteract(player, interactionHand);
     }
 
-    /** Where the carrier stood when the last step was counted (server). */
     /**
-     * The carrier's walked distance at the last roll (-1 = not yet). ⚠ Oct 21 (quality pass, Create Aeronautics): this
-     * used to measure how far the carrier's POSITION had moved, which also counted riding - a horse, a boat, a Create
-     * seat, a ship - and teleports, so an egg carried aboard a flying ship rolled to open every block the ship flew. It
-     * now counts only the carrier's own walking: vanilla's walkDist, which grows only from the carrier's own movement
-     * and never while it is riding anything (about 0.6 per block walked).
+     * The carrier's walked distance at the last roll (-1 = not yet). Uses vanilla's walkDist, which only grows from the
+     * carrier's own walking (about 0.6 per block), so riding a horse, boat or Create ship doesn't roll the egg open.
      */
     private float carryWalkFrom = -1.0F;
 
     private static final float WALK_PER_BLOCK = 0.6F;
 
     /**
-     * Nov 22 BUG FIX - "they can't put down eggs when they pick them up". Minecraft repeats a HELD right-click every 4
-     * ticks (Minecraft.rightClickDelay, read from the 1.21.1 source). Putting an egg down places it on the block the
-     * carrier is looking at, so the crosshair is on it again - and with an EMPTY hand the very next repeat, a fifth of
-     * a second later, satisfied the pickup rule and lifted it straight back up. Anyone who held the button a moment too
-     * long saw the egg hop back into their arms. (With an item in hand it could not happen, because pickup needs an
-     * empty hand - which is why it looked random.) The same repeat also put a freshly picked up egg straight down.
-     * <p>
-     * Now a pickup or a put-down is followed by a short pause in which further crouch-clicks on this egg do nothing, so
-     * one press is one action however long the button is held. Not saved: it only matters for a second.
+     * Game time of the last pickup or put-down. Vanilla repeats a held right-click every 4 ticks, which would lift a
+     * just-placed egg straight back up (or drop a just-lifted one), so crouch-clicks on this egg are ignored for a
+     * short pause after each. Not saved.
      */
     private long carryToggledAt = Long.MIN_VALUE;
 
@@ -870,15 +719,9 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     private static final long CARRY_TOGGLE_PAUSE_TICKS = 25L;
 
     /**
-     * 🚨 Nov 23 BUG FIX, found by the EGG-DIAG log on the live server: an egg picked up again within 3 seconds of being
-     * put down fell straight back out of the carrier's arms on the next tick ("egg left the arms" with no put-down,
-     * four times in one session, each 2-3 s after a put-down).
-     * <p>
-     * Vanilla gives every entity that leaves a vehicle a 60-tick boarding cooldown (Entity.removePassenger sets
-     * boardingCooldown = 60) and Entity.canRide answers false while it runs - both read from the 1.21.1 bytecode. A
-     * forced startRiding ignores canRide, so the pickup itself worked; but Alien.tick re-checks canRide for every
-     * riding alien EVERY tick and dismounts it when the answer is no. The egg mounted, and was thrown off one tick
-     * later. Clearing the cooldown as she is lifted is all it needs.
+     * Clears vanilla's 60-tick boarding cooldown as the egg is lifted. A forced startRiding ignores canRide, but
+     * Alien.tick re-checks canRide every tick and would dismount an egg picked up again within 3 seconds of being put
+     * down.
      */
     public void clearBoardingCooldown() {
         this.boardingCooldown = 0;
@@ -1002,11 +845,8 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         var isHurt = super.hurt(damageSource, damage);
 
         if (!level().isClientSide && isHurt && damageSource.getEntity() != null) {
-            // An irradiated egg is ordnance, not a nursery. Damage sets it off instead of hatching it - the only way
-            // to open one deliberately is to let a host trigger it, and then what comes out is a bomb too.
-            //
-            // SHEARING IS UNAFFECTED: that removes the resin holding the egg down and never damages the egg, so
-            // harvesting one stays exactly as safe as it is for every other strain.
+            // An irradiated egg is ordnance: damage sets it off instead of hatching it. Shearing never damages the egg,
+            // so harvesting one is as safe as for any other strain.
             if (getVariant() == AlienVariant.IRRADIATED) {
                 IrradiatedDetonation.detonate(this);
                 discard();
@@ -1020,22 +860,9 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     }
 
     /**
-     * ⭐⭐ A ROOTED EGG DOES NO PUSH WORK AT ALL.
-     * <p>
-     * ⚠⚠ THIS IS A REAL TICK COST, NOT A MICRO-OPTIMISATION. Vanilla {@code LivingEntity.pushEntities} runs TWO
-     * {@code Level.getEntities} AABB queries EVERY TICK FOR EVERY LIVING ENTITY, before it has even looked at what it
-     * found. A mature hive holds hundreds of rooted eggs, and every one of them was paying for two spatial queries a
-     * tick to discover that anchored furniture cannot push anything.
-     * </p>
-     * <p>
-     * A rooted egg is already unpushABLE ({@link #isPushable()}), so it was never a target - this closes the other
-     * half, and the pair means a settled nursery costs nothing.
-     * </p>
-     * <p>
-     * ⚠ THIS CHANGES NOTHING ABOUT EGG STACKING, which is why it is safe to keep while egg-on-egg pushing stays on. A
-     * rooted egg was never in anyone's pushable list to begin with, so a loose egg dropped against one was already
-     * unaffected by it - before this change and after. Only LOOSE eggs ever pushed each other apart, and they still do.
-     * </p>
+     * A rooted egg does no push work. Vanilla runs two entity AABB queries per living entity per tick here, and a hive
+     * holds hundreds of rooted eggs. A rooted egg is already unpushable ({@link #isPushable()}), so egg stacking is
+     * unaffected: only loose eggs ever pushed each other.
      */
     @Override
     protected void pushEntities() {
@@ -1057,17 +884,9 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             tryHatch();
         }
 
-        // ⭐⭐ EGGS DO PUSH EACH OTHER, AND THAT IS LOAD-BEARING - DO NOT "OPTIMISE" IT AWAY.
-        //
-        // I removed this once for the tick cost and it was the wrong call. [stated] "i dont want them to make
-        // infinite super stacks and some player machines rely on the eggs making chains to turn off machines and
-        // such with sensors." Mutual repulsion is what spreads loose eggs into a line instead of a single pile -
-        // so it is simultaneously the stack limiter AND a mechanic players have built machines on top of.
-        //
-        // ⚠ THE COST IS REAL AND ACCEPTED: N loose eggs in contact is O(N²) push calls per tick, and each push
-        // imparts velocity, so every egg then runs a full move-with-collision and broadcasts a position update.
-        // The mitigation is the ROOTED skip in pushEntities above, which covers the hundreds of eggs in an actual
-        // hive; a player's crate of LOOSE eggs pays full price by design, because the churn IS the feature.
+        // Eggs push each other on purpose; don't optimise this away. Repulsion spreads loose eggs into a line instead
+        // of an endless stack, and players build sensor machines on those chains. The O(N^2) cost only applies to loose
+        // eggs; rooted ones skip pushEntities.
         if (
             // Entity is not an alien...
             !entity.getType().is(AlienEntityTypeTags.ALIENS)

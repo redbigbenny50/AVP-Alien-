@@ -16,9 +16,8 @@ public class EmpressData implements NBTSerializable {
     private int eggLayCooldownInTicks;
 
     /**
-     * Her hive fell and the lineage left her behind. Permanent and one-way: an exiled empress has surrendered her
-     * ovipositor and can never grow another, so she guards her chamber instead of populating it - the same shape as an
-     * irradiated royal, who also holds a throne she cannot breed from.
+     * Her hive fell and the lineage left her behind. Permanent: an exiled empress has given up her ovipositor and
+     * guards her chamber instead of populating it, like an irradiated royal.
      */
     private boolean exiled;
 

@@ -14,10 +14,9 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import java.util.function.Supplier;
 
 /**
- * [stated] Oct 20 - what burnt and frozen resin turns into, shape for shape. Resin that burns becomes basalt and nether
- * resin that freezes becomes netherrack; until now every shape became a FULL block, so a burnt stair or slab came out
- * as a cube. These keep the shape (see {@code BurntResin}). Ordinary building blocks too: mined with a pickaxe, crafted
- * and stonecut from basalt and netherrack. They copy basalt's and netherrack's own properties - hardness, sound, tool.
+ * Shape-for-shape results for burnt and frozen resin: burnt resin becomes basalt, frozen nether resin becomes
+ * netherrack, and stairs/slabs/walls keep their shape (see {@code BurntResin}). They are also ordinary building blocks
+ * that copy basalt's and netherrack's properties.
  */
 public final class BurntResinBlocks {
 

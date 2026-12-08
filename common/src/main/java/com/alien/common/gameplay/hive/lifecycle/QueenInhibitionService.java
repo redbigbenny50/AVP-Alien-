@@ -13,32 +13,17 @@ import net.minecraft.server.level.ServerLevel;
 import java.util.ArrayList;
 
 /**
- * The inhibitor's effect on a queen's place in the hive system.
- * <p>
- * \u2b50\u2b50 Oct 3 - THE INHIBITOR NO LONGER GIVES HER A CLAIM. [stated] "when capturing a queen she on a chain or
- * with an inhibitor she can no longer make a claim using the faction system." It used to mint her a personal, severed,
- * single-chunk inhibited location that followed her around - which is the only reason chained queens had to be held in
- * the centre of one chunk. Now applying it just SEVERS her from her hive, exactly as the first chain does, and she
- * holds nothing at all. Everything that leaned on that claim was moved off it (see {@link QueenCaptivity}).
- * </p>
- * <p>
- * \u26a0 Old worlds still carry those personal claims. {@link #tearDownLegacyPersonalClaim} removes one the first time
- * its queen ticks. The location-level {@code inhibited} flag and every reader of it are left in place: nothing creates
- * one any more, but an admin can still set it by command, and it costs nothing to keep honouring.
- * </p>
+ * The inhibitor's effect on a queen's place in the hive system. It no longer gives her a claim: applying it just severs
+ * her from her hive, as the first chain does (see {@link QueenCaptivity}). Old worlds may still hold a personal
+ * inhibited claim; {@link #tearDownLegacyPersonalClaim} removes it the first time its queen ticks.
  */
 public final class QueenInhibitionService {
 
     private QueenInhibitionService() {}
 
-    /**
-     * Called when the inhibitor is applied: sever her from any hive she belongs to. No claim is minted - a captive
-     * holds none. Idempotent.
-     */
+    /** Called when the inhibitor is applied: sever her from any hive. No claim is minted. Idempotent. */
     public static void onInhibited(ServerLevel level, Queen queen) {
-        // THE INHIBITOR DOES NOTHING TO AN IRRADIATED QUEEN. [stated] "not anymore - it most likely would get taken
-        // off by the hive, otherwise its just decorative." Her strain's territory belongs to the LOCATION rather than
-        // to her, so there is nothing of hers to sever.
+        // No effect on an irradiated queen: that strain's territory belongs to the location, not to her.
         if (com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(queen)) {
             return;
         }
@@ -47,14 +32,9 @@ public final class QueenInhibitionService {
     }
 
     /**
-     * Severs a queen from her existing hive - Oct 3: for the inhibitor AND for the first chain ([stated] "chaining
-     * should severe her like the inhibitor does"). Clears her founder link on any location she founded and drops her
-     * lineage + location faction memberships, leaving the old hive queenless-but-alive. Per design the severing never
-     * kills the old hive directly — it becomes a normal queenless hive ({@link QueenlessMaturationTask} crowns a
-     * successor) and only dies later if it independently hits the empty-membership + zero-reliable-population
-     * conditions that the per-tick {@link LineageDeathHandler} already enforces. Her variant faction membership is left
-     * intact so the fresh severed lineage can adopt her; removing her from lineage membership fires BLib's
-     * onMemberRemoved hook, which clears the location member maps for us.
+     * Severs a queen from her hive (inhibitor or first chain): clears her founder link and drops her lineage and
+     * location memberships. The old hive becomes a normal queenless hive ({@link QueenlessMaturationTask} crowns a
+     * successor) and only dies via {@link LineageDeathHandler}'s usual rules. Her variant faction membership stays.
      */
     public static void severFromHives(Queen queen) {
         if (!belongsToLineage(queen)) {
@@ -69,20 +49,15 @@ public final class QueenInhibitionService {
             if (faction == null || !(faction.data() instanceof LineageFactionData lineage)) {
                 continue;
             }
-            // Locations first (preserves the location-subset-lineage invariant), clearing founder links as we go.
+            // Locations first (keeps the location-subset-of-lineage invariant), clearing founder links as we go.
             for (var location : new ArrayList<>(lineage.locationsById().values())) {
                 if (queen.getUUID().equals(location.founderId())) {
-                    location.setFounderId(null); // null founder == queenless; the growth/economy tasks expect this
-                    // Record a PENDING rescue campaign on her original hive before the link is fully lost. It stays
-                    // pending (dispatches nothing) while she is still inside this hive's slab - there her kin claw at
-                    // her chains directly (QueenRescueManager). Once she is captive and OUTSIDE the slab she has been
-                    // kidnapped, and RescueCampaignTask arms it against the nearest player. It also blocks every
-                    // succession path, so her seat is held for her until it succeeds or is exhausted.
-                    // \u26a0 Oct 3 - NOT IN AN END-STYLE HIVE. [stated] End hives run no convoys, so RescueCampaignTask
-                    // skips
-                    // them outright - a campaign recorded there would never arm, never fail and never time out, and
-                    // would
-                    // hold the seat forever. In the End her kin rescue her in place or a summoned queen takes over.
+                    location.setFounderId(null); // Null founder means queenless; the growth and economy tasks expect
+                                                 // this.
+                    // Record a pending rescue campaign on her original hive. It stays dormant while she is inside the
+                    // hive's slab (kin claw at her chains directly) and arms once she is taken outside. It holds her
+                    // seat until it ends. Not in end-style hives, which run no convoys, so the campaign would never
+                    // resolve.
                     if (location.rescueCampaign() == null && !location.isEndStyleHive()) {
                         location.setRescueCampaign(
                             new com.alien.common.gameplay.hive.party.RescueCampaign(queen.getUUID())
@@ -105,18 +80,16 @@ public final class QueenInhibitionService {
     }
 
     /**
-     * Called when the inhibitor is removed. There is no claim to tear down any more; this only clears a personal claim
-     * left over from an old save. Her release grace is started by {@link QueenCaptivity#tick} when she stops being
-     * captive, so it covers every way the inhibitor can come off.
+     * Called when the inhibitor is removed: only clears a legacy personal claim. Her release grace is started by
+     * {@link QueenCaptivity#tick} when she stops being captive.
      */
     public static void onReleased(ServerLevel level, Queen queen) {
         tearDownLegacyPersonalClaim(level, queen);
     }
 
     /**
-     * Removes the personal one-chunk inhibited claim an old save may still hold for this queen: releases its chunks and
-     * unregisters it (the registry marks the lineage dirty itself). No-op when she has none, which is always the case
-     * for a queen inhibited after this change.
+     * Removes the personal one-chunk inhibited claim an old save may hold for this queen (releases its chunks and
+     * unregisters it). No-op when she has none.
      */
     public static void tearDownLegacyPersonalClaim(ServerLevel level, Queen queen) {
         var location = findInhibitedLocation(queen);

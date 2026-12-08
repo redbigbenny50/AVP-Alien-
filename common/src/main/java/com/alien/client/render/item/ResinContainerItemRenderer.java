@@ -6,17 +6,9 @@ import com.blib.api.client.render.v1.item.AzItemRendererConfig;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The inventory/hand model for the resin_container.
- * <p>
- * ⚠ WITHOUT ONE OF THESE THE ITEM IS INVISIBLE IN THE GUI. Its model is {@code builtin/entity}, which tells vanilla
- * "something else draws this" - the block gets a BlockEntityRenderer, but the ITEM form has no renderer at all unless
- * it is registered here. That is why the container had no icon.
- * </p>
- * <p>
- * ⚠ AzItemRenderer, NOT the geo-bone/template path: the template renderer replaces vanilla display handling with BLib's
- * own transform system, so every Blockbench value would have to be re-derived by hand. This leaves the display block
- * alone. Same choice as the anchor, inhibitor and tracker.
- * </p>
+ * The inventory/hand model for the resin container. Its item model is {@code builtin/entity}, so without this renderer
+ * the item is invisible. Uses AzItemRenderer (like the anchor, inhibitor and tracker) so the Blockbench display
+ * settings work as exported.
  */
 public class ResinContainerItemRenderer extends AzItemRenderer {
 

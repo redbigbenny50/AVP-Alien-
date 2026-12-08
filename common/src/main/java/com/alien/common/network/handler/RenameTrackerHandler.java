@@ -19,6 +19,12 @@ public final class RenameTrackerHandler {
         if (!(player instanceof ServerPlayer sp)) {
             return;
         }
+        // Only someone carrying a Tracking PDA: a modified client could send this without one, and the tracker list is
+        // shared
+        // by everyone on the server.
+        if (!TrackedQueensRequestHandler.carriesPda(sp)) {
+            return;
+        }
         String name = payload.newName().trim();
         if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) {
             return;

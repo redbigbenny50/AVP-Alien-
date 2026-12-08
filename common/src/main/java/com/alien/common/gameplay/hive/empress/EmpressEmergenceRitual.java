@@ -21,19 +21,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Per-queen empress promotion timer. {@link #start} marks a queen as emerging — she's set
- * {@code invulnerable + noAi + persistenceRequired} for
- * {@link com.alien.common.gameplay.hive.config.HiveConfig#empressMoltDurationTicks()} (default 30 seconds). At
- * completion, her queen entity is replaced with the matching variant {@link Empress} entity at her position; the
- * lineage's {@code empressId} is set; the empress is added to the lineage's BLib membership; and the
- * {@code pendingEmpressEmergence} flag is cleared.
- * <p>
- * State is in-memory only (per the {@link com.alien.common.gameplay.hive.lifecycle.QueenSettlementDetector} pattern). A
- * server restart aborts in-flight emergences cleanly — the queens stay queens (with their invulnerable/noAi flags reset
- * by the next start attempt or by save/load).
- * <p>
- * Phase 10 ships the timer + swap; the visual molt animation pipeline is parked for a polish pass and can hook into the
- * existing {@link com.alien.common.gameplay.entity.living.alien.MoltingManager}.
+ * Supervises a queen's molt into an empress. {@link #start} makes her invulnerable and persistent and starts a royal
+ * cocoon toward the matching {@link Empress} with the lineage's agreed empress id; the cocoon owns the timing
+ * ({@link com.alien.common.gameplay.hive.config.HiveConfig#empressMoltDurationTicks()} per stage, default 30 s). This
+ * class notices when she arrives and points the lineage and seat at her. State is in memory only; the cocoon persists,
+ * so {@link #tryMaterialize} adopts an empress that finished unsupervised after a reload.
  */
 public final class EmpressEmergenceRitual {
 
@@ -43,10 +35,8 @@ public final class EmpressEmergenceRitual {
     private static final Map<UUID, EmergenceState> states = new HashMap<>();
 
     /**
-     * Loaded ticks an elected seat has been waiting for its queen to resolve, keyed by lineage. A bounded wait, not an
-     * open one: waiting is right for the tick or two she takes to load in, but an unbounded wait would let a seat whose
-     * queen is simply GONE hold the crown forever - the lineage collecting every empress benefit behind an empress who
-     * can never be found and never killed.
+     * Loaded ticks an elected seat has waited for its queen to appear, keyed by lineage. Bounded, so a seat whose queen
+     * is gone can't hold the crown forever.
      */
     private static final Map<ResourceLocation, Integer> materializeWaits = new HashMap<>();
 
@@ -55,12 +45,8 @@ public final class EmpressEmergenceRitual {
     private EmpressEmergenceRitual() {}
 
     /**
-     * Clears the "my queen is evolving" flag on the hive the royal is standing in, if any.
-     * <p>
-     * ⚠ TAKES AN Entity, NOT A Queen. It used to run before the swap, when a queen was still there to ask. It now runs
-     * at the far end of the molt, by which point the only body left is the empress - standing in the same chunk, which
-     * is all this ever needed.
-     * </p>
+     * Clears the "my queen is evolving" flag on the hive the royal stands in. Takes an Entity because it runs after the
+     * swap, when only the empress is left, in the same chunk.
      */
     private static void clearEvolvingMarker(Entity royal) {
         var location = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE
@@ -76,13 +62,8 @@ public final class EmpressEmergenceRitual {
     }
 
     /**
-     * Abandon any in-flight molt for {@code lineageFactionId} and give the queen her body back.
-     * <p>
-     * {@link #start} sets {@code invulnerable + noAi + persistenceRequired}, and all three PERSIST to NBT while the
-     * timer driving them lives only in memory. Dropping the state without this leaves an unkillable, brainless queen
-     * standing in the hive permanently. She is restored rather than killed: a half-molted queen is still a working
-     * queen, and destroying a hive's royal as a side effect of an election changing its mind would be a far larger
-     * consequence than the election deserves.
+     * Abandons any in-flight molt for {@code lineageFactionId} and gives the queen her body back (invulnerable and
+     * no-AI cleared, cocoon cancelled). Restored rather than killed: a half-molted queen is still a working queen.
      */
     public static void cancelFor(MinecraftServer server, ResourceLocation lineageFactionId) {
         materializeWaits.remove(lineageFactionId);
@@ -97,7 +78,7 @@ public final class EmpressEmergenceRitual {
         }
     }
 
-    /** Undo the molt flags on the queen named by {@code state}, if she is still around to receive them. */
+    /** Undoes the molt flags on the queen named by {@code state}, if she is still around. */
     private static void restoreQueen(MinecraftServer server, EmergenceState state) {
         var serverLevel = server.getLevel(state.dimension());
         if (serverLevel == null) {
@@ -106,8 +87,7 @@ public final class EmpressEmergenceRitual {
         if (serverLevel.getEntity(state.queenId()) instanceof Queen queen) {
             queen.setInvulnerable(false);
             queen.setNoAi(false);
-            // Tear the molt down with her, or she stays wrapped in a royal cocoon that nothing is driving toward a
-            // destination any more.
+            // Cancel the cocoon too, or she stays wrapped up with nothing driving it.
             queen.getCocoonManager().cancel();
             Alien.LOGGER.info("Hive: empress molt cancelled - queen {} restored", state.queenId());
         }
@@ -129,12 +109,9 @@ public final class EmpressEmergenceRitual {
     }
 
     /**
-     * Give an already-ELECTED empress her body, if her seat is loaded and she is still eligible.
-     * <p>
-     * Called from the loaded tick of the elected seat. The election happened abstractly and possibly a very long time
-     * ago, so this both waits for the queen entity to tick in and re-checks she has not been captured or inhibited
-     * since. If she is gone or ineligible the seat is RELEASED along with {@code empressId}, and the next
-     * {@link EmpressEmergenceTask} scan elects somewhere else.
+     * Gives an already-elected empress her body if her seat is loaded and she is still eligible. Called from the seat's
+     * loaded tick; waits for the queen to tick in and re-checks capture. If she is gone or ineligible the seat and
+     * {@code empressId} are released, and the next {@link EmpressEmergenceTask} scan elects elsewhere.
      */
     public static void tryMaterialize(
         ServerLevel serverLevel,
@@ -148,27 +125,22 @@ public final class EmpressEmergenceRitual {
 
         var founderId = location.founderId();
         if (founderId != null && serverLevel.getEntity(founderId) == null) {
-            // ⚠ A LOADED CLAIM IS NOT A LOADED QUEEN. The loaded tick runs when ANY claimed chunk exists in memory,
-            // and border/lazy chunks hold no entities - so a seat at the edge of a forceloaded or spawn area never
-            // ticked her in, the wait ran out in 10 s, and the crown was released and re-elected every 10 s forever
-            // (seen live on the server). Only count the wait while her seat's chunk actually has entities loaded.
+            // A loaded claim is not a loaded queen: border chunks hold no entities. Only count the wait while her
+            // seat's chunk
+            // has entities loaded, or the crown would be released and re-elected forever.
             var seatChunk = net.minecraft.world.level.ChunkPos.asLong(location.centerPos());
             if (!serverLevel.areEntitiesLoaded(seatChunk)) {
                 materializeWaits.remove(lineageFactionId);
                 return;
             }
-            // Chunks are loaded but she has not ticked in yet. Waiting is correct - releasing immediately would
-            // thrash the election every time a player walked into the seat hive - but the wait is BOUNDED, so a seat
-            // whose queen is genuinely gone eventually surrenders the crown instead of holding it forever.
+            // Chunks loaded but she hasn't ticked in yet: wait, but only for a bounded time.
             var waited = materializeWaits.merge(lineageFactionId, 1, Integer::sum);
             if (waited < MAX_MATERIALIZE_WAIT_TICKS) {
                 return;
             }
         }
 
-        // ⚠⚠ SHE MAY ALREADY BE AN EMPRESS. The ritual's state map is in-memory only, but the COCOON is persisted -
-        // so a world reloaded mid-molt finishes the molt with nobody supervising it, and this used to find no queen
-        // at the seat and release the crown from under an empress who was standing right there.
+        // She may already be an empress: a world reloaded mid-molt finishes the persisted cocoon unsupervised.
         var alreadyCrowned = lineage.empressId() == null ? null : serverLevel.getEntity(lineage.empressId());
         if (alreadyCrowned instanceof Empress standing && standing.isAlive()) {
             materializeWaits.remove(lineageFactionId);
@@ -182,15 +154,9 @@ public final class EmpressEmergenceRitual {
             return;
         }
 
-        // ⚠⚠⚠ SHE MAY BE STILL INSIDE THE COCOON WITH NOBODY WATCHING, AND THAT USED TO END THE MOLT.
-        // The cocoon persists across a reload; the states map does not. So on the tick after a restart nothing
-        // answered isEmergingFor(), execution reached resolveSeatedQueen - which REQUIRES hasOvipositor() - and a
-        // queen who dismounted her sack to climb into the cocoon fails that test by definition. The crown was
-        // released and the seat benched for five minutes, out from under a molt that was still running and would
-        // shortly produce an empress carrying an id the lineage had just forgotten.
-        //
-        // * Re-register the supervision instead. The cocoon itself is the record of what she is becoming, and it
-        // carries the agreed id, so the ritual can pick the thread back up from the entity alone.
+        // She may still be inside the cocoon after a reload (the cocoon persists, the states map doesn't). Re-register
+        // the
+        // supervision from the cocoon, which carries the agreed id, instead of releasing the crown.
         var seatFounderId = location.founderId();
         var seated = seatFounderId == null ? null : serverLevel.getEntity(seatFounderId);
         if (seated instanceof Queen molting && molting.isAlive() && !molting.isRemoved()) {
@@ -201,8 +167,7 @@ public final class EmpressEmergenceRitual {
             if (cocoon.shouldRunCocoonAction() && forcedId != null && target != null && target.is(AlienEntityTypeTags.EMPRESSES)) {
                 materializeWaits.remove(lineageFactionId);
                 EmpressCandidatePicker.clearBench(location.id());
-                // Repair the crown if a previous pass already released it - the cocoon is the authority on which id
-                // is about to walk out of it.
+                // Repair the crown if a previous pass released it; the cocoon knows which id is about to walk out.
                 lineage.setEmpressId(forcedId);
                 states.put(
                     molting.getUUID(),
@@ -234,8 +199,7 @@ public final class EmpressEmergenceRitual {
             );
             lineage.setPendingEmpressSeatId(null);
             lineage.setEmpressId(null);
-            // Bench it. Without this the next scan re-elects the same seat immediately, because pickSeat only
-            // sees persisted data and cannot know she is inhibited, contained, or not yet founded.
+            // Bench the seat, or the next scan re-elects it at once: pickSeat only sees persisted data.
             EmpressCandidatePicker.benchSeat(location.id(), serverLevel.getGameTime());
             return;
         }
@@ -245,17 +209,14 @@ public final class EmpressEmergenceRitual {
         start(queen, lineageFactionId, serverLevel.getGameTime());
     }
 
-    /**
-     * Begin the molt for {@code queen}. Idempotent: a queen already in the map is left alone.
-     */
+    /** Begins the molt for {@code queen}. Idempotent: a queen already in the map is left alone. */
     public static void start(Queen queen, ResourceLocation lineageFactionId, long currentTick) {
         var uuid = queen.getUUID();
         if (states.containsKey(uuid)) {
             return;
         }
 
-        // She is already wrapped up in some other metamorphosis. prepare() would silently no-op and we would sit
-        // here supervising a molt that is heading somewhere else entirely.
+        // Already in some other metamorphosis; prepare() would silently no-op.
         if (queen.getCocoonManager().shouldRunCocoonAction()) {
             Alien.LOGGER.warn(
                 "Hive: empress emergence refused for queen {} - she is already mid-cocoon toward {}",
@@ -271,12 +232,11 @@ public final class EmpressEmergenceRitual {
             return;
         }
 
-        // !! THE ID IS AGREED BEFORE THE BODY EXISTS, and that is the whole reason this molt is special. The lineage
-        // elects an empress and publishes her id; every abstract effect keyed to it has been running ever since. The
-        // cocoon is told to give the emerging empress exactly that id rather than minting a fresh one.
-        //
-        // * If nothing has been published yet (the forced/evolve-in-place routes can arrive here first), mint one NOW
-        // and publish it, so there is still exactly one agreed id rather than a surprise at the far end.
+        // The id is agreed before the body exists: the lineage published the empress id at election, and the cocoon
+        // gives
+        // the emerging empress exactly that id. If none is published yet (forced/evolve-in-place routes), mint and
+        // publish
+        // one now.
         var electedId = lineage.empressId();
         if (electedId == null) {
             electedId = UUID.randomUUID();
@@ -285,22 +245,20 @@ public final class EmpressEmergenceRitual {
 
         var empressType = Empress.getType(queen.getVariant());
 
-        // Step 2 of his molt: she gets off her eggsack. Dismount only - the husk lingers where she left it and rots
-        // on Ovipositor.ABANDONED_LINGER_TICKS, which is why that was dropped to 45s: at 120s the dead sack was still
-        // lying in the clutch long after the empress had grown her own.
+        // She gets off her eggsack. The husk rots on Ovipositor.ABANDONED_LINGER_TICKS, and finish() clears it anyway.
         queen.getOvipositorManager().abandonOvipositor();
 
-        // ⚠ INVULNERABLE AND PERSISTENT, BUT **NOT** setNoAi(true). performCocoonTick() is a GOAP ACTION - under noAi
-        // the agent never ticks, so the cocoon would spawn and then hang there forever. The cocoon graph immobilises
-        // her itself (stopMovementAndTargeting every tick), so nothing is lost by dropping it.
+        // Invulnerable and persistent, but not setNoAi(true): performCocoonTick() is a GOAP action and wouldn't run
+        // under
+        // noAi. The cocoon graph immobilises her itself.
         queen.setInvulnerable(true);
         queen.setPersistenceRequired();
 
         var moltTicks = (int) Math.max(1L, HiveLocationRegistry.INSTANCE.config().empressMoltDurationTicks());
 
-        // [stated] "we want it to at least be as long as the praetorians" - so the same shape the praetorian -> queen
-        // promotion uses: the window spent as a QUEEN wrapping up, then the same window again spent as an EMPRESS in
-        // her own in-cocoon loop, then the emerge. Both royal transformations now read with the same weight.
+        // Same shape as the praetorian-to-queen promotion: the window as a queen wrapping up, the same again as an
+        // empress
+        // in her in-cocoon loop, then the emerge.
         queen.getCocoonManager().prepare(empressType, null, new CocooningConfig(moltTicks, moltTicks), electedId);
 
         states.put(
@@ -319,8 +277,8 @@ public final class EmpressEmergenceRitual {
     }
 
     /**
-     * Per-server-tick driver. Walks every emerging queen; aborts those whose entity is gone, fires completion when the
-     * molt timer elapses.
+     * Per-server-tick driver. Walks every emerging queen; drops those whose entity is gone and finishes those whose
+     * empress has arrived.
      */
     public static void tick(MinecraftServer server) {
         if (states.isEmpty()) {
@@ -345,12 +303,9 @@ public final class EmpressEmergenceRitual {
                 continue;
             }
 
-            // !! THIS IS NO LONGER A TIMER. The royal cocoon owns the schedule now - it wraps her up, swaps the
-            // entity at its own moment and runs the emerge. All this has to do is notice when the empress has
-            // arrived, which is trivial because her id was agreed before the molt began.
-            //
-            // ⚠ In the evolve-in-place route the agreed id IS the queen's own, so this lookup returns HER while she
-            // is still a queen. The instanceof is what tells the two apart, not the id.
+            // The cocoon owns the schedule; this just notices when the empress has arrived. In the evolve-in-place
+            // route the
+            // agreed id is the queen's own, so instanceof (not the id) tells them apart.
             if (serverLevel.getEntity(state.empressId()) instanceof Empress empress) {
                 iterator.remove();
                 finish(empress, state);
@@ -364,8 +319,7 @@ public final class EmpressEmergenceRitual {
                 continue;
             }
 
-            // Her cocoon ended without producing an empress - obstructed, cleared, or cancelled from elsewhere.
-            // Give it back rather than supervising a molt that is not happening.
+            // Her cocoon ended without producing an empress (obstructed, cleared or cancelled): give her back.
             if (!queen.getCocoonManager().shouldRunCocoonAction()) {
                 Alien.LOGGER.info(
                     "Hive: empress emergence aborted - queen {} left the cocoon without emerging",
@@ -376,8 +330,9 @@ public final class EmpressEmergenceRitual {
                 continue;
             }
 
-            // Bounded supervision. The cocoon retries on obstruction (TRANSITION_RETRY_TIME_IN_TICKS), so a queen
-            // wrapped up somewhere she cannot fit as an empress would otherwise hold the crown indefinitely.
+            // Bounded supervision: the cocoon retries on obstruction, so a queen that can't fit as an empress would
+            // otherwise
+            // hold the crown forever.
             var elapsed = serverLevel.getGameTime() - state.startedAtTick();
             if (elapsed > config.empressMoltDurationTicks() * 4L + 600L) {
                 Alien.LOGGER.warn(
@@ -393,26 +348,8 @@ public final class EmpressEmergenceRitual {
     }
 
     /**
-     * Bookkeeping only. The empress already exists - the cocoon built her, with her agreed id, carrying the queen's
-     * NBT. All that is left is to point the lineage and the seat at her.
-     */
-    /**
-     * Removes the queen's abandoned eggsack at the moment the empress steps out of the cocoon.
-     * <p>
-     * [stated] "the empress ourpaces the eggsack despawn" - she was emerging while the old sack was still lying there,
-     * which is the exact thing the 45s linger was chosen to avoid.
-     * </p>
-     * <p>
-     * !!! THE TIMING WAS NEVER GOING TO BE RELIABLE. The linger starts when the sack STOPS BEING CARRIED, and the molt
-     * is 61.5s against a 45s linger - so on paper it clears 16s early. It does not, which means the dismount is not
-     * landing when the ritual asks for it. Rather than tune two clocks into agreeing, this makes the outcome
-     * independent of both: whenever she emerges, the old clutch is gone. The linger still governs every OTHER way a
-     * sack is abandoned - a queen killed, roused, or unloaded.
-     * </p>
-     * <p>
-     * ⚠ ABANDONED SACKS ONLY, AND ONLY HERS. A sack still being carried belongs to a living royal and is never touched;
-     * the search is tight because she emerges exactly where the queen stood.
-     * </p>
+     * Removes the queen's abandoned eggsack when the empress steps out, rather than relying on the linger timer to beat
+     * the molt. Only abandoned sacks near her; a carried sack belongs to a living royal.
      */
     private static void clearTheOldClutch(Empress empress) {
         if (!(empress.level() instanceof ServerLevel serverLevel)) {
@@ -438,9 +375,8 @@ public final class EmpressEmergenceRitual {
             sack.discard();
         }
 
-        // ⭐ AND THE CAGE. She steps out exactly where it stands, so any royal cocoon still here is the one she came
-        // out of. Belt and braces with RoyalCocoon's own orphan check: that one is the safety net for every caste,
-        // this makes the empress path independent of the cage handover entirely.
+        // And the cage: any royal cocoon still here is the one she came out of. Backs up RoyalCocoon's own orphan
+        // check.
         for (
             var cage : serverLevel.getEntitiesOfClass(
                 com.alien.common.gameplay.entity.living.alien.royal_cocoon.RoyalCocoon.class,
@@ -458,8 +394,12 @@ public final class EmpressEmergenceRitual {
         }
     }
 
+    /**
+     * Bookkeeping only: the cocoon already built the empress with her agreed id and the queen's NBT. Points the lineage
+     * and seat at her.
+     */
     private static void finish(Empress empress, EmergenceState state) {
-        // Oct 10 - she arrives mortal and awake whatever the cocoon carried over (see GrowthManager's blacklist).
+        // She arrives mortal and awake whatever the cocoon carried over (see GrowthManager's blacklist).
         empress.setInvulnerable(false);
         empress.setNoAi(false);
 
@@ -475,8 +415,8 @@ public final class EmpressEmergenceRitual {
             return;
         }
 
-        // Carried over from the old complete(): the queen is gone from the world, so she must stop being a
-        // trackable queen, and the hive must stop advertising that its queen is mid-change.
+        // The queen is gone from the world: stop tracking her as a queen and clear the hive's "queen is changing"
+        // marker.
         if (empress.level() instanceof ServerLevel serverLevel) {
             TrackedQueenRegistry.markLostAndAnnounce(serverLevel, state.queenId(), TrackedQueenRegistry.REASON_EMPRESS);
         }
@@ -494,12 +434,8 @@ public final class EmpressEmergenceRitual {
     }
 
     /**
-     * Hands the lineage and the vacated seat over to {@code empress}.
-     * <p>
-     * ⚠ SEPARATE FROM {@link #finish} ON PURPOSE. The in-memory ritual state does not survive a server restart, but the
-     * COCOON does - so a world reloaded mid-molt will produce an empress with nobody supervising her. tryMaterialize
-     * calls this when it finds one, instead of releasing the crown as it used to.
-     * </p>
+     * Hands the lineage and the vacated seat over to {@code empress}. Separate from {@link #finish} so tryMaterialize
+     * can call it for an empress that finished unsupervised after a reload.
      */
     private static void adopt(LineageFactionData lineage, Empress empress, @Nullable UUID formerQueenId) {
         lineage.setEmpressId(empress.getUUID());
@@ -508,18 +444,16 @@ public final class EmpressEmergenceRitual {
         lineage.setPendingEmpressSeatId(null);
         materializeWaits.remove(lineage.factionId());
 
-        // Hand the seat's founder pointer to the empress. She IS that hive's royal now; leaving it on the queen we
-        // just replaced would leave the location naming an entity that no longer exists, which reads as "has a
-        // queen" to the growth and economy tasks and as a crownable seat to the next election.
+        // Hand the seat's founder pointer to the empress; leaving it on the replaced queen would name an entity that no
+        // longer exists, which reads as "has a queen" to growth and economy and as a crownable seat to the next
+        // election.
         for (var location : lineage.locationsById().values()) {
             var founder = location.founderId();
             var isFormerSeat = formerQueenId != null && formerQueenId.equals(founder);
 
             if (isFormerSeat || empress.getUUID().equals(founder)) {
                 location.setFounderId(empress.getUUID());
-                // ⚠ RECORD THE SEAT. A natural empress takes the throne of the hive she founded as a queen, and the
-                // occupancy checks in the succession and schism paths read this rather than scanning entities - so a
-                // naturally-emerged empress that never set it would leave her own hive looking vacant.
+                // Record the seat: succession and schism occupancy checks read this rather than scanning entities.
                 location.setSittingEmpressId(empress.getUUID());
             }
         }

@@ -9,9 +9,8 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Nov 10 - server -> client: switch the facehugger planted feet on or off for this client, from
- * {@code /avp plantedfeet on|off}. The legs are posed client-side, so the command tells the client. Consumed by
- * {@code AlienClientPacketListener#handlePlantedFeet}.
+ * Server to client: switch the facehugger planted feet on or off, from {@code /avp plantedfeet on|off}. The legs are
+ * posed client-side; consumed by {@code AlienClientPacketListener#handlePlantedFeet}.
  *
  * @param enabled true to switch them on
  */

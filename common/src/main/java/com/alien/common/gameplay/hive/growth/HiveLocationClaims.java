@@ -14,16 +14,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 
 /**
- * Atomic claim/release helpers for {@link HiveLocation}. Each call:
- * <ul>
- * <li>Updates the location's {@code claimedChunks} set and {@code chunkClaimTicks} map</li>
- * <li>Calls BLib's {@link com.blib.api.common.mod.v1.model.access.BLibTerritoryAccess} to register the claim under the
- * location faction id</li>
- * <li>Updates the {@link HiveLocationRegistry} {@code byChunk} index</li>
- * </ul>
- * <p>
- * Use these instead of direct {@code claimedChunks().add(...)} calls so the three sources of truth (location record,
- * BLib territory, in-memory chunk index) stay synchronized.
+ * Atomic claim/release helpers for {@link HiveLocation}. Each call updates the location's {@code claimedChunks} and
+ * {@code chunkClaimTicks}, BLib's territory claim ({@link com.blib.api.common.mod.v1.model.access.BLibTerritoryAccess})
+ * and the {@link HiveLocationRegistry} chunk index, so the three stay in sync. Use these instead of editing
+ * {@code claimedChunks()} directly.
  */
 public final class HiveLocationClaims {
 
@@ -40,9 +34,8 @@ public final class HiveLocationClaims {
             return false;
         }
 
-        // ⭐⭐ ADOPT ANY RUINED VENTS IN THIS CHUNK. A vent whose hive died goes DORMANT and stops ticking, which means
-        // it cannot notice a new hive by itself - so the new hive notices IT, here, exactly once per claim. Ruins left
-        // by an old hive come back to life when a new one grows over them.
+        // Adopt any ruined vents here: a dormant vent stops ticking and can't notice a new hive, so the hive wakes it
+        // on claim.
         reviveDormantVents(level, chunk);
 
         location.chunkClaimTicks().put(chunk, currentTick);
@@ -116,25 +109,15 @@ public final class HiveLocationClaims {
     }
 
     /**
-     * Releases any claimed chunk that no longer has a cardinally-adjacent path back to the location center. Returns the
-     * number of extra chunks released.
+     * Releases any claimed chunk with no cardinally-adjacent path back to the centre. Returns how many were released.
      * <p>
-     * STRUCTURE CHUNKS ARE EXEMPT. [stated] "when they start construction/carving it claims those chunks so the claims
-     * grow with the building" - a chunk holding a built piece is the hive itself, not abstract territory, and it is
-     * physically connected through the halls whatever the CLAIM graph momentarily looks like. Before this exemption,
-     * one mid-corridor release (a contested-chunk strip, an inhibition sever, a decay shave) broke the cardinal path
-     * and this pruner then amputated every claim beyond the break INCLUDING built rooms - the "rooms with no claims
-     * connecting them to the queen room" testers screenshotted. The chamber systems (jelly, eggs, vents) all key on
-     * claimed structure chunks, so an amputated room also silently stopped functioning.
+     * Structure chunks are exempt: a chunk with a built piece is the hive itself and is connected through its halls,
+     * and the chamber systems key on those claims. Without this, one mid-corridor release amputated every room beyond
+     * it.
      */
     public static int releaseDisconnectedClaims(ServerLevel level, HiveLocation location) {
-        // \u2b50 BUILD-FREE: NO CONTIGUITY PRUNE - [stated] "the prune doesnt need to be".
-        //
-        // \u26a0 Claims here are made by a xenomorph WALKING somewhere inside the territory box, so an isolated
-        // pocket is normal and temporary: a scout reaches a far corner before the chunks between it and the hive are
-        // filled in. Pruning it would release ground that is about to be reclaimed, churning the claim set and the
-        // BLib territory writes behind it for no gain. The radius box already bounds everything, which is the job
-        // contiguity was doing.
+        // Build-free: no contiguity prune. Claims come from xenomorphs walking anywhere in the territory box, so
+        // isolated pockets are normal and temporary; the radius box already bounds everything.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
             return 0;
         }
@@ -229,14 +212,9 @@ public final class HiveLocationClaims {
     }
 
     /**
-     * Claims every chunk that holds a built structure piece but has somehow lost its claim. The claim is created at
-     * piece placement (planner, router, founding, catch-up all claim on place), so under normal operation this finds
-     * nothing - it exists to HEAL: worlds where the old disconnection pruner amputated room claims get them back, and
-     * any future release path that touches a structure chunk is undone on the next scan. [stated] "build it into the
-     * structure itself instead of relying on surface party for the actual claims solely."
-     * <p>
-     * Skips chunks currently claimed by a DIFFERENT registered location (e.g. a hall conquered in a war) - healing must
-     * not re-ignite settled territory fights. Returns the number of chunks reclaimed.
+     * Claims every chunk that holds a built piece but has lost its claim. Normally finds nothing (pieces claim on
+     * placement); it heals worlds where room claims were lost. Skips chunks claimed by a different location (e.g. a
+     * hall won in a war). Returns the number of chunks reclaimed.
      */
     public static int reclaimStructureChunks(ServerLevel level, HiveLocation location, long currentTick) {
         var reclaimed = 0;
@@ -263,28 +241,9 @@ public final class HiveLocationClaims {
     }
 
     /**
-     * Total claimed-chunk count across every location of {@code lineage}. Used by claim attempts to enforce the
-     * per-lineage chunk cap.
-     */
-    /**
-     * Wakes any dormant (hiveless) resin vents in a chunk that has just been claimed.
-     * <p>
-     * ⚠ Only touches chunks that are ALREADY LOADED - a claim of an unloaded chunk leaves its ruins asleep, which is
-     * correct: they will simply stay scenery until something loads and re-claims them, and this must never force a
-     * chunk load.
-     * </p>
-     */
-    /**
-     * Wakes dormant vents across every loaded chunk this location owns.
-     * <p>
-     * ⚠ THE SAFETY NET, not the normal path. A vent normally revives the moment its chunk is claimed; this exists for
-     * the case where one went dormant WRONGLY - a startup race where the location registry was still loading when the
-     * block entity began ticking - on a hive that has finished claiming and would therefore never call claim() again.
-     * </p>
-     * <p>
-     * ⚠ Called on a slow interval from HiveLocationLoadedTickTask, and skips unloaded chunks, so a large hive costs a
-     * short walk of already-resident chunks and nothing else.
-     * </p>
+     * Wakes dormant vents across every loaded chunk this location owns. A safety net for a vent that went dormant
+     * wrongly (e.g. ticking before the location registry loaded) on a hive that will never claim that chunk again.
+     * Called on a slow interval from HiveLocationLoadedTickTask; skips unloaded chunks.
      */
     public static void reviveDormantVentsForLocation(ServerLevel level, HiveLocation location) {
         for (var chunk : location.claimedChunks()) {
@@ -292,6 +251,7 @@ public final class HiveLocationClaims {
         }
     }
 
+    /** Wakes dormant (hiveless) resin vents in a just-claimed chunk. Only loaded chunks: never forces a load. */
     private static void reviveDormantVents(ServerLevel level, ChunkPos chunk) {
         if (!level.hasChunk(chunk.x, chunk.z)) {
             return;
@@ -315,6 +275,7 @@ public final class HiveLocationClaims {
         }
     }
 
+    /** Total claimed chunks across every location of {@code lineage}, for the per-lineage chunk cap. */
     public static int totalChunksFor(LineageFactionData lineage) {
         var total = 0;
         for (var location : lineage.locationsById().values()) {

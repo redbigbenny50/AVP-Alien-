@@ -64,10 +64,8 @@ public class Ravager extends Xenomorph implements GOAPUser<Ravager>, com.alien.c
         .build();
 
     /**
-     * ⚠⚠ `requiresAnyArm`, NOT `requiresBothArms`. [stated] "if one arm is missing it will still play at 50% damage and
-     * wont play at all with no arms." `requiresBothArms` refused the swing the moment either arm went, so the 50% case
-     * could never happen - the gate ate the rule. The penalty lives in {@code RavagerClawAttackActions.doubleClaw}
-     * instead; this gate now only enforces the "no arms at all" half.
+     * {@code requiresAnyArm}, not {@code requiresBothArms}: with one arm missing it still swings at 50% damage (applied
+     * in {@code RavagerClawAttackActions.doubleClaw}); with no arms it can't swing at all.
      */
     public static final AttackType CLAW_DOUBLE = AttackType.builder("ravager_claw_double")
         .requiresAnyArm()
@@ -88,10 +86,7 @@ public class Ravager extends Xenomorph implements GOAPUser<Ravager>, com.alien.c
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
         .build();
 
-    /**
-     * Its prone attack. {@code requiresAnyArm} is rule 2 at the logic level - one arm is enough, and only losing BOTH
-     * disarms it, at which point it can no longer attack at all and should retreat.
-     */
+    /** Its prone attack. One arm is enough; losing both disarms it, and it can no longer attack and should retreat. */
     public static final AttackType CRAWL_ATTACK = AttackType.builder("ravager_crawl_attack")
         .crawlAttack()
         .requiresAnyArm()
@@ -139,9 +134,8 @@ public class Ravager extends Xenomorph implements GOAPUser<Ravager>, com.alien.c
     }
 
     /**
-     * Nov 13 - the attacks this caste's animator draws with a crawl clip when prone (RavagerAnimator: the bite as
-     * crawl.attack.bite), so the ones it may use while it holds a wall or ceiling. See Xenomorph.isAttackDrawnProne.
-     * Its crawl attack is a crawl attack by type and needs no entry here; its claws, tail and cleave are drawn
+     * The attacks this caste's animator draws with a crawl clip when prone (the bite), so the ones it may use on a wall
+     * or ceiling. See Xenomorph.isAttackDrawnProne. Its crawl attack needs no entry; claws, tail and cleave are drawn
      * standing.
      */
     @Override
@@ -164,11 +158,8 @@ public class Ravager extends Xenomorph implements GOAPUser<Ravager>, com.alien.c
     }
 
     private @Nullable AttackType selectAttack() {
-        // A CRAWLER NEVER FALLS THROUGH TO THE STANDING SET. Returning null when it has no usable crawl attack is
-        // the point: it must not stand up to swing, and having nothing left is what hands it to the retreat
-        // behaviour. The posture gate in AttackType.canUse would reject the standing attacks anyway; this makes
-        // the intent explicit at the selection site rather than relying on every branch below to be safe.
-        // Nov 9 - on a wall or ceiling counts as crawling: it swipes with its crawl attack from there too.
+        // A crawler (including one on a wall or ceiling) never falls through to the standing set. Returning null when
+        // it has no usable crawl attack hands it to the retreat behaviour instead of standing it up to swing.
         if (isProne()) {
             return canUseAttack(CRAWL_ATTACK) ? CRAWL_ATTACK : null;
         }

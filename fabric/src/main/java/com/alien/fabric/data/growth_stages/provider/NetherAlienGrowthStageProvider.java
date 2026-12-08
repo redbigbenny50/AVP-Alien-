@@ -110,10 +110,9 @@ public class NetherAlienGrowthStageProvider {
             new GrowthRequirement.MobEffectRequirement(AlienMobEffects.getMetamorphosisHolder(), 0)
         );
 
-        // Eggs are NO LONGER promoted by the Metamorphosis potion (splash or otherwise). Royalty is conferred by
-        // feeding RAW ROYAL JELLY directly to an ovomorph - see Ovomorph.mobInteract. Deleting the stage rather
-        // than un-gating it is deliberate: a requirement-less growth stage is treated as immediately matching, so
-        // an un-gated stage would turn every egg royal on its own.
+        // No egg-to-royal stage: royalty comes from feeding raw royal jelly to an ovomorph (Ovomorph.mobInteract). A
+        // stage
+        // with no requirements would match at once and turn every egg royal.
         biConsumer.accept(
             "nether_drone_to_nether_warrior",
             new GrowthStage(AlienEntityTypes.NETHER_DRONE.get(), AlienEntityTypes.NETHER_WARRIOR.get(), metamorphosis)
@@ -145,10 +144,8 @@ public class NetherAlienGrowthStageProvider {
             new GrowthRequirement.MobEffectRequirement(AlienMobEffects.getScourgeHolder(), 0)
         );
 
-        // The drone is the one caste with two scourge futures. ONE stage names both: carrier by default, razor claw
-        // if the molt is redirected by a second dose. This was two competing stages split by a Scourge II amplifier
-        // gate, which made a stronger potion permanently mandatory and left the default at the mercy of resource-scan
-        // order - see GrowthStage and ScourgeStatusEffect.
+        // The drone has two scourge futures in one stage: carrier by default, razor claw if a second dose redirects the
+        // molt. See GrowthStage and ScourgeStatusEffect.
         biConsumer.accept(
             "nether_drone_to_nether_carrier",
             new GrowthStage(

@@ -15,15 +15,9 @@ import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Block states for the xenomorph head blocks (standing and wall), plus the one block model per strain they point at.
- * <p>
- * The heads are drawn by their block entity renderer, so the block model is only ever used for PARTICLES: landing on
- * the head, breaking it, sprinting across it. Dec 3 - [stated] tester report "Burster head has untextured particle
- * effects when you fall on it from a high distance". These block states used to point at the head's ITEM model
- * ({@code builtin/entity}), which has no particle texture, so every particle was the purple and black missing texture.
- * Each head now points at a model holding only a particle texture - its strain's chitin block, as vanilla skulls use
- * soul sand - and the item model is left as it was.
- * </p>
+ * Block states for the xenomorph head blocks (standing and wall), plus one particle-only block model per strain. The
+ * heads are drawn by their block entity renderer, so the block model is only used for particles; it uses the strain's
+ * chitin block (as vanilla skulls use soul sand) so landing on or breaking a head doesn't show the missing texture.
  */
 public final class XenomorphHeadBlockStateProvider implements DataProvider {
 

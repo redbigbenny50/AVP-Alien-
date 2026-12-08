@@ -42,23 +42,14 @@ public class ResinWebBlock extends Block {
     }
 
     /**
-     * Cutting a captive loose is an act of WAR, and the hive notices.
-     * <p>
-     * The hive only accrues intrusion dwell against a player who is inside its claim AND has been recently hostile -
-     * and until now the only thing that counted as hostile was hitting a member. So a player could walk into a host
-     * chamber, cut the hive's larder loose, and walk out again, and the hive would never react. Stealing its food is a
-     * blow, and is stamped as one: enough of it and a retribution campaign comes for you.
-     * <p>
-     * This fires BEFORE the block is removed, which is the only moment the captive is still detectably webbed. The
-     * actual freeing happens in {@link #onRemove} a moment later - so an explosion or a piston still frees a captive,
-     * it just does not pin the blame on anyone.
+     * Cutting a captive loose counts as hostility toward the hive, so stealing from a host chamber can trigger
+     * retribution. Fires before the block is removed, the only moment the captive is still detectably webbed; the
+     * freeing itself happens in {@link #onRemove}, so explosions and pistons free captives without blaming anyone.
      */
     /**
-     * ⭐ Oct 6 - A WEB WITH NOTHING NEXT TO IT FALLS. This block had no support rule at all, so a web whose wall, floor,
-     * vent or neighbour web went away stayed hanging in the air for ever. Now, whenever a neighbour changes, a web with
-     * all six sides open goes too. Webs in a cluster hold each other up (a web next to a web is not alone); a cluster
-     * left floating by the hive's own building, which sends no neighbour updates, is cleared by the room upkeep sweep
-     * (HiveStructureUpkeep.sweepFloatingDecor).
+     * A web with all six sides open falls when a neighbour changes. Webs in a cluster support each other; clusters left
+     * floating by hive building (which sends no neighbour updates) are cleared by
+     * HiveStructureUpkeep.sweepFloatingDecor.
      */
     @Override
     protected @NotNull BlockState updateShape(
@@ -126,10 +117,8 @@ public class ResinWebBlock extends Block {
     }
 
     /**
-     * Cutting the webbing frees the captive inside it.
-     * <p>
-     * A host embedded in a chamber is {@code setNoAi(true)} and nothing anywhere used to turn that back on, so a webbed
-     * mob was frozen permanently and could not be rescued at all. Break the web and its AI comes back.
+     * Cutting the webbing frees the captive inside it: an embedded host is {@code setNoAi(true)}, and this turns its AI
+     * back on.
      */
     @Override
     protected void onRemove(
@@ -139,7 +128,7 @@ public class ResinWebBlock extends Block {
         @NotNull BlockState newState,
         boolean movedByPiston
     ) {
-        // Only when the web is actually GOING - not on a state swap of the same block.
+        // Only when the web is actually going, not on a state swap of the same block.
         if (!blockState.is(newState.getBlock()) && level instanceof ServerLevel serverLevel) {
             HostParking.releaseAt(serverLevel, blockPos);
         }

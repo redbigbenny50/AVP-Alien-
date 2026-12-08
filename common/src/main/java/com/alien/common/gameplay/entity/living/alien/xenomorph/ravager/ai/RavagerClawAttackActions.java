@@ -14,28 +14,16 @@ import java.util.List;
 
 public class RavagerClawAttackActions {
 
-    /**
-     * Floor chance for the double-claw strike to rip off an arm. Always applied if the target is smaller than the
-     * ravager — additional bonuses scale on top of this.
-     */
+    /** Base chance for the double-claw strike to rip off an arm; bonuses below add on top. */
     private static final float ARM_BASE_CHANCE = 0.40F;
 
-    /**
-     * Bonus added when the target is at zero health, scaled linearly by {@code 1 - currentHp / maxHp}. A near-dead
-     * target picks up the full bonus; a target at full health gets none of it.
-     */
+    /** Bonus scaled by {@code 1 - currentHp / maxHp}: a near-dead target gets all of it, a full-health one none. */
     private static final float ARM_LOW_HEALTH_BONUS = 0.40F;
 
-    /**
-     * Bonus added based on how much of the target's max health was consumed by this single strike, capped at 1×. A hit
-     * that dealt 100% of max health adds the full bonus; a glancing hit adds proportionally less.
-     */
+    /** Bonus scaled by the share of the target's max health this strike dealt, capped at 1x. */
     private static final float ARM_DAMAGE_BONUS = 0.20F;
 
-    /**
-     * Single-claw AOE strike. Decapitates any smaller-than-ravager target that the strike kills, leaving larger targets
-     * untouched (they still take normal damage).
-     */
+    /** Single-claw AOE strike. Beheads any smaller-than-ravager target it kills; larger targets just take damage. */
     public static void singleClaw(Ravager ravager) {
         var damageSource = ravager.damageSources().source(AlienDamageTypeKeys.RAVAGER_CLAW, ravager);
         var damage = (float) ravager.getAttributeValue(Attributes.ATTACK_DAMAGE);
@@ -57,19 +45,9 @@ public class RavagerClawAttackActions {
     }
 
     /**
-     * Double-claw AOE strike. On top of normal damage, rolls a per-target arm dismemberment chance whose probability
-     * scales with how close the target is to death and how heavy the strike was. The target does not have to die for
-     * the dismemberment to land.
-     */
-    /**
-     * ⭐⭐ HALF DAMAGE ON ONE MISSING ARM. [stated] "if one arm is missing it will still play at 50% damage and wont play
-     * at all with no arms."
-     * <p>
-     * ⚠ THE TWO HALVES OF THAT RULE LIVE IN DIFFERENT PLACES, and neither alone expresses it: the "not at all with no
-     * arms" half is `requiresAnyArm()` on the AttackType, which refuses the swing outright; the "50%" half is here,
-     * priced into the damage. This attack used to carry `requiresBothArms()`, which collapsed both halves into one and
-     * meant a one-armed ravager simply never used it.
-     * </p>
+     * Double-claw AOE strike. Each target smaller than the ravager also rolls to lose an arm, more likely as it nears
+     * death and the heavier the hit (it need not die). With one arm missing the strike deals half damage; with none,
+     * {@code requiresAnyArm()} on the AttackType refuses the swing.
      */
     public static void doubleClaw(Ravager ravager) {
         var damageSource = ravager.damageSources().source(AlienDamageTypeKeys.RAVAGER_CLAW, ravager);

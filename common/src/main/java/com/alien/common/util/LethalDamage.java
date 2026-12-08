@@ -1,24 +1,10 @@
 package com.alien.common.util;
 
 /**
- * A damage amount that kills anything, without breaking the entity that receives it.
- * <h2>🚨🚨 Why Float.MAX_VALUE must never be passed to hurt()</h2> Vanilla's damage pipeline MULTIPLIES and SUBTRACTS
- * the amount on its way through - armour absorption, magic absorption, then absorption hearts. Starting from
- * {@code Float.MAX_VALUE}, those steps reach {@code Infinity}, and {@code Infinity - Infinity} is {@code NaN}.
- * <h2>⚠⚠ NaN health does not die</h2> {@code LivingEntity.setHealth} clamps with {@code Mth.clamp}, which compares -
- * and EVERY comparison against NaN is false, so the clamp passes NaN through untouched. {@code isDeadOrDying()} then
- * tests {@code health <= 0}, which is also false for NaN. The result is an entity showing empty hearts that is alive
- * and cannot be killed.
- * <p>
- * Reported on a player hit by the ravager's execute: all health gone, no death. The same pattern was present in the
- * queen and empress finishing blows, the nuke kill sweeps and the generic self-kill path.
- * </p>
- * <h2>⭐ Why this value</h2> Armour caps at 80% reduction, so 10,000 still lands over 2,000 damage on a fully armoured,
- * fully enchanted target - lethal many times over - while every intermediate step stays a real, finite number.
- * <p>
- * ⚠ Use this for DAMAGE only. {@code Float.MAX_VALUE} is still correct for healing calls such as
- * {@code healLimbDamage}, which have no such pipeline.
- * </p>
+ * A damage amount that kills anything without breaking the entity. Never pass {@code Float.MAX_VALUE} to hurt(): armour
+ * and absorption math turns it into Infinity and then NaN, and NaN health passes both the clamp and
+ * {@code isDeadOrDying()}, leaving an unkillable entity. 10,000 still deals over 2,000 through 80% armour.
+ * {@code Float.MAX_VALUE} is fine for healing calls such as {@code healLimbDamage}.
  */
 public final class LethalDamage {
 

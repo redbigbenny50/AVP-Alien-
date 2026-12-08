@@ -13,13 +13,10 @@ import org.jetbrains.annotations.NotNull;
 
 /**
  * Drives the container's ribs: closed, opening, open, closing.
- * <h2>⚠⚠ EDGE-DETECTED, NOT POLLED</h2> The transitions are one-shots. Dispatching either every tick would restart it
- * on frame 0 forever and the ribs would quiver instead of swinging - the same trap the castes' jump clips have. This
- * tracks the previous open state and only acts when it flips, then holds the track for the clip's length so the resting
- * loop cannot cut it short.
- * <h2>⚠ FIRST OBSERVATION SETS THE RESTING POSE</h2> A container loaded from disk with someone already inside it must
- * NOT play the opening clip - nobody just opened it. The null check on {@code previousOpen} is what makes a chunk load
- * settle straight into the right loop.
+ * <p>
+ * The transitions are one-shots, so they fire only when the open state flips (re-dispatching restarts them at frame 0),
+ * then hold the track for the clip's length. The first observation just settles into the resting loop, so a container
+ * loaded with someone inside doesn't play the opening clip.
  */
 public class ResinContainerAnimator extends AzBlockAnimator<ResinContainerBlockEntity> {
 

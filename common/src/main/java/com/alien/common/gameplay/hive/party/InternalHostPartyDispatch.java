@@ -16,43 +16,17 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 
 /**
- * ⭐⭐ SOMETHING HOSTABLE WANDERED IN AND NOBODY CAME FOR IT.
- * <p>
- * [stated] "people are summoning villagers into the hive and they arent being grabbed for hosting or targeted oddly
- * which is fine. i think if a level 1 threat or no threat tier hostable mob wanders into the hive a internal host party
- * should be sent from any available drones. this is a seperate party from the surface host parties. and it can be as
- * small as 1 drone to the closest vent of the intruder."
- * </p>
- * <p>
- * ⚠ THIS IS NOT A TARGETING CHANGE, AND DELIBERATELY SO. {@code AlienPredicates.isTargetThreatAllowed} treats
- * THREAT_1_PASSIVE as "never hunted", which is exactly why a villager can stand in a corridor unmolested — and he
- * signed that off ("which is fine"). Loosening the tier would make every drone in the world chase villagers. So this is
- * a separate CAPTURE path that reads the same tags the facehuggers do, and leaves combat targeting untouched.
- * </p>
- * <h2>Why this reuses {@link HiveParty.HostHunt} instead of adding a party type</h2> {@code HiveParty} is a SEALED
- * interface, so a new variant means a new class, new NBT round-trip, a new lifecycle task and a new tick hook — for
- * behaviour that is identical once the party exists. {@code HostHuntDuty} already drags a captive to a host chamber and
- * {@code HostHuntPartyLifecycleTask} already resolves the party and teleports survivors home through the vents. **Only
- * the DISPATCH rules differ**, and those all live here:
- * <ul>
- * <li>no party cooldown — a wandering host is an opportunity, not a scheduled event;</li>
- * <li>no surface-vent requirement, and no {@code plantVentOnHostTier} — the intruder is already indoors, so
- * {@code findPartyVents} is the right pool and the nearest one wins;</li>
- * <li>a floor of ONE drone, per his "as small as 1 drone";</li>
- * <li>and the size is fixed rather than scaled by claims, because this answers a single intruder.</li>
- * </ul>
- * <p>
- * ⚠ ON "FREE": [stated] "free already home". Nothing is consumed either way — {@code drainComposition} WITHDRAWS from
- * the reserve pool and survivors are folded back in by {@code BroodBankTask}, so a party is only ever a temporary
- * availability cost. What "free" removes here is the gating: no cooldown, no claim-scaled budget, no surface
- * prerequisite. The drone still has to exist in reserves to be dispatched at all.
- * </p>
+ * Sends a small internal host party when a hostable, low-threat mob wanders into the hive (e.g. a summoned villager).
+ * Not a targeting change: tier-1 mobs stay unhunted by combat AI; this is a separate capture path using the same host
+ * tags as facehuggers. Reuses {@link HiveParty.HostHunt} because only dispatch differs: no cooldown, no surface-vent
+ * requirement (nearest party vent wins), a fixed size of one drone. Drones are withdrawn from reserves and banked back
+ * by {@code BroodBankTask}, so nothing is consumed.
  */
 public final class InternalHostPartyDispatch {
 
     /**
-     * ⭐ How far from a hive vent an intruder counts as "inside". Generous on purpose: the hive is a warren and the
-     * intruder is likely to be a corridor or two from the nearest mouth.
+     * How far from a hive vent an intruder counts as inside. Generous: it may be a corridor or two from the nearest
+     * vent.
      */
     private static final double INTRUDER_SEARCH_RADIUS_BLOCKS = 48.0D;
 
@@ -75,8 +49,8 @@ public final class InternalHostPartyDispatch {
             }
         }
 
-        // Nowhere to put it, no point fetching it. Same gate the surface hunt uses (Nov 13: HostLarder - a free spot
-        // that no carrier is already bringing a host to).
+        // Nowhere to put it, no point fetching it. Same gate as the surface hunt (HostLarder: a free spot no carrier is
+        // already bringing a host to).
         if (!HostLarder.hasRoomFor(level, location, null)) {
             return;
         }
@@ -91,7 +65,7 @@ public final class InternalHostPartyDispatch {
             return;
         }
 
-        // [stated] "to the closest vent of the intruder" - and they EMERGE from it rather than walking to it.
+        // Drones emerge from the vent closest to the intruder rather than walking to it.
         var spawnPos = nearestVent(vents, intruder.blockPosition());
         if (spawnPos == null) {
             return;
@@ -129,16 +103,9 @@ public final class InternalHostPartyDispatch {
     }
 
     /**
-     * The nearest hostable, low-threat mob standing in the hive's own structure.
-     * <p>
-     * ⚠ THE TAGS ARE THE AUTHORITY, NOT A HAND-WRITTEN LIST. {@code #avp_alien:hosts} already contains
-     * {@code #avp_alien:runner_hosts}, so testing the one tag covers both ladders and every cross-mod entry that has
-     * been added to them — including the marine dog, once its tag lands.
-     * </p>
-     * <p>
-     * ⚠ AND THE THREAT GATE IS INVERTED FROM EVERYWHERE ELSE IN THE MOD: this wants the mobs the hive does NOT consider
-     * dangerous. Anything in tier 2 or 3 is a fight, and a fight is the combat system's business, not a capture crew's.
-     * </p>
+     * The nearest hostable, low-threat mob standing in the hive's own structure. The tags decide
+     * ({@code #avp_alien:hosts} includes {@code #avp_alien:runner_hosts} and cross-mod entries). The threat gate is
+     * inverted from elsewhere: tier 2 and 3 are fights for the combat system, not a capture crew.
      */
     private static @Nullable LivingEntity findHostableIntruder(
         ServerLevel level,
@@ -152,10 +119,9 @@ public final class InternalHostPartyDispatch {
         var bestDistance = Double.MAX_VALUE;
 
         for (var candidate : level.getEntitiesOfClass(LivingEntity.class, box, InternalHostPartyDispatch::isHostable)) {
-            // Inside the BUILT hive, not merely inside the claim - a claim is enormous and a mob wandering the
-            // territory is not an intruder, it is scenery.
-            // ⚠ Oct 1: build-free has no built hive, so this test never passed there. Its interior is the claim within
-            // the band - the same rule InteriorSweepDuty.isInsideHive uses - and the withinSlab check below still runs.
+            // Inside the built hive, not merely the claim. Build-free has no built hive, so there the interior is the
+            // claim
+            // within the band (as InteriorSweepDuty.isInsideHive), and the withinSlab check below still runs.
             var candidateChunk = new ChunkPos(candidate.blockPosition());
             var inside = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()
                 ? location.claimedChunks().contains(candidateChunk)
@@ -238,7 +204,7 @@ public final class InternalHostPartyDispatch {
     private static int materialize(ServerLevel level, HiveParty.HostHunt party, BlockPos spawnPos) {
         var spawned = 0;
 
-        // Oct 23 - never emerge from a vent whose chunk is not loaded; the caller refunds the party on zero.
+        // Never emerge from a vent whose chunk is not loaded; the caller refunds the party on zero.
         if (!level.hasChunkAt(spawnPos)) {
             return 0;
         }
@@ -252,8 +218,7 @@ public final class InternalHostPartyDispatch {
                     continue;
                 }
 
-                // Emerge AT the vent. Unlike the surface hunt there is no need to find sky - this vent is indoors and
-                // the drone belongs on the other side of it.
+                // Emerge at the vent: it is indoors, so there is no need to find sky.
                 mob.moveTo(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D, level.random.nextFloat() * 360F, 0F);
                 com.alien.common.gameplay.hive.spawning.ReserveSpawnUtil
                     .finalizePrepaidSpawn(level, mob, spawnPos);
@@ -267,10 +232,9 @@ public final class InternalHostPartyDispatch {
                 spawnedOfType++;
             }
 
-            // ⚠⚠ Oct 5 audit - THE SPAWNED DRONE WAS NEVER TAKEN OFF THE COMPOSITION. Every other dispatcher decrements
-            // per spawn; this one did not, so when the party resolved it banked the live drone AND the untouched
-            // composition entry for it - one free drone for every internal host party. Taken off in one step after the
-            // loop, so the loop bound (read from the composition each pass) is not disturbed mid-iteration.
+            // Take the spawned drones off the composition, or the party banks both the live drone and its entry on
+            // resolve.
+            // Done once after the loop so the loop bound (read from the composition) isn't disturbed.
             if (spawnedOfType > 0) {
                 party.composition().add(type, -spawnedOfType);
             }

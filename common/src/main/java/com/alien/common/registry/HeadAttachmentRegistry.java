@@ -10,10 +10,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Server-side store of every {@link HeadAttachmentProfile} loaded from datapacks, keyed by the host entity type id.
- * Cleared and repopulated by {@code HeadAttachmentReloadListener} on every datapack (re)load; serialized whole into a
- * single {@link CompoundTag} for the join/reload sync payload. The client never reads this class' map directly — it
- * decodes the payload into its own render-side cache.
+ * Server-side store of every datapack {@link HeadAttachmentProfile}, keyed by host entity type id. Repopulated by
+ * {@code HeadAttachmentReloadListener} on each reload and sent whole to clients as one {@link CompoundTag}; the client
+ * decodes it into its own cache.
  */
 public class HeadAttachmentRegistry {
 

@@ -10,17 +10,14 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * Hive economy event hooks. The mixin into {@link net.minecraft.world.entity.LivingEntity#die} routes every entity
- * death here; we filter to xenomorph→non-xenomorph kills and credit the killer's home location.
+ * Hive economy death hook, called from a mixin on {@link net.minecraft.world.entity.LivingEntity#die}: credits the
+ * killer's home location when a xenomorph kills a non-xenomorph.
  */
 public final class HiveBiomassEvents {
 
     private HiveBiomassEvents() {}
 
-    /**
-     * Awards {@code config.loadedBiomassPerNonAlienKill()} biomass to the killer's home location when a xenomorph kills
-     * a non-xenomorph entity. No-op for any other kill scenario.
-     */
+    /** Awards {@code config.loadedBiomassPerNonAlienKill()} biomass to the killer's home location. */
     public static void onLivingEntityDeath(LivingEntity victim, Entity rawKiller) {
         if (victim.getType().is(AlienEntityTypeTags.XENOMORPHS)) {
             return;
@@ -43,7 +40,7 @@ public final class HiveBiomassEvents {
             return;
         }
 
-        // Oct 8: never lowers a pool banked while unloaded.
+        // Never lowers a pool banked while unloaded.
         BiomassIncome.addUpToCap(homeLocation, amount, BiomassIncome.biomassCap(homeLocation, config));
     }
 

@@ -14,19 +14,9 @@ import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
 import java.util.List;
 
 /**
- * What avp_alien adds to VANILLA chests, in one place for both loaders (Fabric adds the pools through its loot event,
- * NeoForge through its loot-load event).
- * <p>
- * [stated] Oct 24 - "add the music disc fragments for alien and pred to ancient city chests as well as dungeon chests
- * so vanilla sources have them." Until now the fragments only came from avp_human's chests, so a pack without avp_human
- * could never make the disc. Nine fragments make the disc:
- * </p>
- * <ul>
- * <li><b>Ancient city chests</b> - a {@value #ANCIENT_CITY_CHANCE} chance of 1-3 fragments per chest (rare, deep and
- * dangerous - like vanilla's own disc 5 fragments there).</li>
- * <li><b>Dungeon chests</b> - a {@value #DUNGEON_CHANCE} chance of 1-2.</li>
- * </ul>
- * A pool of its own, so the chest's normal loot is untouched - chests may hold any number of items.
+ * What avp_alien adds to vanilla chests, for both loaders: music disc fragments (nine make the disc), so a pack without
+ * avp_human can still get them. Ancient city chests: a {@value #ANCIENT_CITY_CHANCE} chance of 1-3 fragments; dungeon
+ * chests: a {@value #DUNGEON_CHANCE} chance of 1-2. Each is its own pool, so the chest's normal loot is untouched.
  */
 public final class AlienVanillaLoot {
 

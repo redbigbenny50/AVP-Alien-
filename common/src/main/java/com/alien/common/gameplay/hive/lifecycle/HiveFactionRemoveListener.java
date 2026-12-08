@@ -6,14 +6,9 @@ import com.alien.common.gameplay.hive.location.HiveLocationRegistry;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Defensive cleanup when BLib removes a lineage faction:
- * <ul>
- * <li>Drop any registry entries pointing at the dead lineage. The active lineage-removal path
- * ({@link LineageDeathHandler}) already does this, but defensive cleanup catches admin-removed factions, NBT-corruption
- * recoveries, and any removal path that bypasses the normal handler.</li>
- * </ul>
- * <p>
- * Wired from the mod entry point via {@code MOD.events().onFactionRemove().register(...)}.
+ * Defensive cleanup when BLib removes a lineage faction: drops registry entries pointing at it. LineageDeathHandler
+ * already does this normally; this catches admin removals, NBT-corruption recoveries and other paths. Wired via
+ * {@code MOD.events().onFactionRemove().register(...)}.
  */
 public final class HiveFactionRemoveListener {
 

@@ -9,17 +9,10 @@ import com.just.ai.goap.condition.expression.Expressions;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Actions for hibernation (Stages 3a + 3b).
- * <p>
- * {@link #HIBERNATE_HOLD} pins her asleep at the anchor while {@link HibernationSensors#IS_ASLEEP}. The hibernate pose
- * is driven client-side by {@code QueenAnimator} off the synced {@code isHibernating} flag (set by the phase manager),
- * not here — this perform runs server-side and AzCommand dispatch is client-only. Negative cost so the planner prefers
- * the hibernation behaviours over idle wander.
- * <p>
- * {@link #HIBERNATE_RETURN} (Stage 3b) walks her back to the anchor after a disturbance clears, while
- * {@link HibernationSensors#IS_RETURNING}. With no walkable route home it asks the phase manager to re-anchor where she
- * stands. Threats are handled by the phase manager flipping her back to the defend sub-state (which drops IS_RETURNING
- * and this action with it), so no combat-yield precondition is needed here.
+ * Hibernation actions. {@link #HIBERNATE_HOLD} keeps her still at the anchor while asleep; the pose is played
+ * client-side by {@code QueenAnimator} from the synced hibernating flag. {@link #HIBERNATE_RETURN} walks her back to
+ * the anchor after a disturbance, re-anchoring where she stands if there is no route. Threats are handled by the phase
+ * manager switching her to defend, which ends the return.
  */
 public final class HibernationActions {
 
@@ -39,8 +32,7 @@ public final class HibernationActions {
             actor.setDeltaMovement(Vec3.ZERO);
             actor.getNavigation().stop();
             actor.setTarget(null);
-            // Animation is driven client-side by QueenAnimator off the synced isHibernating flag — never dispatched
-            // here, since this perform runs on the server and AzCommand dispatch is client-only.
+            // The pose is driven client-side from the synced flag; animation dispatch is client-only.
             return Action.Signal.CONTINUE;
         })
         .build();
@@ -63,7 +55,7 @@ public final class HibernationActions {
             if (navigation.isDone()) {
                 var path = navigation.createPath(anchor.getX(), anchor.getY(), anchor.getZ(), 0);
                 if (path == null) {
-                    // No route home — re-anchor her where she stands and resume sleep there.
+                    // No route home: re-anchor where she stands and sleep there.
                     queen.getLifecyclePhaseManager().onReturnPathBlocked();
                     return Action.Signal.CONTINUE;
                 }

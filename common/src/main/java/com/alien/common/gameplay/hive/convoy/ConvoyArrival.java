@@ -17,13 +17,10 @@ import net.minecraft.world.entity.MobSpawnType;
 import java.util.List;
 
 /**
- * Detects when a convoy has reached its destination and applies the arrival effect.
- * <p>
- * For {@link Convoy.Reinforcement}: pours the entire {@code composition} into the destination location's
- * {@link com.alien.common.gameplay.hive.location.HiveLocationReserves}.
- * <p>
- * {@link #checkArrival} returns {@code true} when the arrival fires; the caller should remove the convoy from the
- * lineage's convoy list at that point.
+ * Detects when a convoy has reached its destination and applies the arrival: a reinforcement pours its composition into
+ * the destination's {@link com.alien.common.gameplay.hive.location.HiveLocationReserves} (founder queens are spawned),
+ * a migration delivers its composition and biomass, and a raid spawns a wave. {@link #checkArrival} returns
+ * {@code true} when the caller should remove the convoy from the lineage's list.
  */
 public final class ConvoyArrival {
 
@@ -75,13 +72,8 @@ public final class ConvoyArrival {
             return;
         }
 
-        // ⭐⭐⭐ THE FOUNDER QUEEN MUST BE SPAWNED, NOT BANKED - do this BEFORE the rest goes to reserves.
-        // A founder convoy is the ONE reinforcement that carries a queen. AbstractSpreadAttempt deliberately puts
-        // her in the COMPOSITION rather than draining her from reserves, because queens are unique identity
-        // entities that reserves cannot hold (see HiveIdentityReserveUnloadHandler: "never virtualize them").
-        // Pouring the whole composition in regardless undid exactly that: she arrived as a NUMBER in the reserve
-        // and never became an entity, so the daughter got a core claim and surface vents and then stopped dead -
-        // no queen, no laying, no growth, forever.
+        // Spawn the founder queen before the rest goes to reserves: queens are unique identity entities that reserves
+        // cannot hold, so banking her left the daughter hive with no queen forever.
         materializeFounderQueens(server, destinationLocation, reinforcement.composition());
 
         addCompositionToLocation(destinationLocation, reinforcement.composition());
@@ -110,15 +102,13 @@ public final class ConvoyArrival {
 
         addCompositionToLocation(destination, migration.composition());
 
-        // Add biomass payload (capped at biomass cap by the location's setter).
+        // Add the biomass payload (the location's setter caps it).
         if (migration.biomassPayload() > 0) {
             destination.setBiomass(destination.biomass() + migration.biomassPayload());
         }
 
-        // AN EMPRESS NEVER ARRIVES. The flag is still set at dispatch and still persisted, so in-flight convoys in
-        // older saves keep decoding, but there is deliberately nothing to do with it: when her seat is evacuated she
-        // is EXILED there rather than carried (see EmpressExileService), which replaced the respawn this used to
-        // promise. The old line claimed "Phase 10 work" and Phase 10 never came - it was superseded, not deferred.
+        // An empress never arrives: the flag is still set and persisted so older saves decode, but an evacuated empress
+        // is exiled instead (see EmpressExileService).
 
         Alien.LOGGER.info(
             "Migration {} arrived at location {} (lineage {}); composition + {} biomass payload delivered",
@@ -219,21 +209,10 @@ public final class ConvoyArrival {
     }
 
     /**
-     * Spawns any QUEENS-tagged member of an arriving composition as a REAL ENTITY and binds her to the destination,
-     * removing her from the composition so the pour that follows cannot bank her.
-     * <p>
-     * ⚠ ORDER MATTERS: this runs BEFORE {@code addCompositionToLocation}. Everything else in the convoy - drones,
-     * runners, the escort - is fungible and belongs in reserves exactly as before; only the royal is lifted out.
-     * </p>
-     * <p>
-     * ⚠ IF THE LOCATION ALREADY HAS A LIVING FOUNDER she is NOT overwritten - a second royal arriving at a hive that
-     * already has one joins as an ordinary member. Reassigning `founderId` would orphan the sitting queen from the hive
-     * she founded.
-     * </p>
-     * <p>
-     * ⚠ IF THE SPAWN FAILS the entry is LEFT IN the composition, so she still reaches the reserve rather than being
-     * silently destroyed. That is the old (broken) outcome, but it is strictly better than deleting her.
-     * </p>
+     * Spawns any QUEENS-tagged member of an arriving composition as a real entity bound to the destination, removing
+     * her from the composition before {@code addCompositionToLocation} runs. A living founder is never overwritten (a
+     * second royal joins as an ordinary member), and if the spawn fails she stays in the composition rather than being
+     * lost.
      */
     private static void materializeFounderQueens(
         MinecraftServer server,
@@ -251,10 +230,8 @@ public final class ConvoyArrival {
                 continue;
             }
 
-            // Oct 24 - a placeholder centre in open air (a paper-minted daughter from before the ground rule) is
-            // lowered
-            // onto the ground before she appears, so she is not dropped from the sky and her hive is not built there.
-            // Only while nothing has been built: a hive with structures keeps its centre.
+            // A placeholder centre in open air is lowered onto the ground before she appears, but only while nothing is
+            // built: a hive with structures keeps its centre.
             var groundCentre = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.loweredOrNull(
                 level,
                 destinationLocation.centerPos()
@@ -285,14 +262,8 @@ public final class ConvoyArrival {
                 continue;
             }
 
-            // ⚠⚠ MUST GO THROUGH add(), NOT getBackingMap(). That getter returns Collections.unmodifiableMap, so
-            // the put/remove this used to do threw UnsupportedOperationException and killed the server tick
-            // loop EVERY TIME A FOUNDER CONVOY ARRIVED. The comment that used to sit here claimed the map was
-            // directly editable; it never was.
-            //
-            // add() takes a negative count and clamps at zero, and getAvailableEntityTypes() already skips
-            // entries at zero - so decrementing is all that was ever needed, and dropping the key was
-            // pointless as well as impossible.
+            // Use add(), not getBackingMap(), which is unmodifiable and throws. add() clamps at zero and zero entries
+            // are skipped, so decrementing is enough.
             composition.add(entityType, -1);
 
             queen.setPersistenceRequired();
@@ -305,8 +276,8 @@ public final class ConvoyArrival {
 
             LocationMembership.join(destinationLocation, queen);
 
-            // \u2b50 Oct 3 - the location was minted on paper at a placeholder Y with no queen chamber. Tag her so
-            // DaughterHiveSiting gives her a real underground site and commissions the chamber - see that class.
+            // The location was minted at a placeholder Y with no queen chamber; tag her so DaughterHiveSiting picks a
+            // real underground site and commissions the chamber.
             queen.setPendingDaughterLocationId(destinationLocation.id().value().toString());
 
             Alien.LOGGER.info(

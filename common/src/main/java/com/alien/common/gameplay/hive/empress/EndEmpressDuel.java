@@ -13,22 +13,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * THE LEADERSHIP DUEL - end-style dimensions only. [stated] "its possible this way that two empress are made. in that
- * even if they are close they will try to fight eachother so only 1 lives. if they cant fight then the second empress
- * goes into exile." And: "the other aliens dont join in the fight they will observe but not interfere. this is a battle
- * for leadership and only the strongest survives."
- * <p>
- * MECHANICS. A periodic per-level sweep finds loaded, living, non-exiled empresses of the SAME VARIANT answering
- * DIFFERENT crowns. Two such rivals within engagement range are set on each other and flagged as DUELISTS - and while
- * the duel flag stands, no other xenomorph may target either of them (the entity base consults {@link #isDuelist}),
- * their mutual damage is excluded from the siege clock at the same choke point creative hits already are, and both
- * garrisons simply watch. Players are not bound by the ritual.
- * <p>
- * THE PATIENCE CLOCK. Rivals who share a dimension but cannot meet (separate islands, never loaded together) do not
- * stand off forever: once both have been known to this sweep for {@link #PATIENCE_TICKS} without the duel resolving,
- * the JUNIOR - the later crown, by {@link Empress#crownedAtGameTime()} - is exiled: she surrenders her lineage's crown
- * (the network reconcile collapses her influence) and becomes the remnant boss the exile system already stages. The
- * first crown is legitimate; the challenger who could not take it by force yields the field.
+ * The leadership duel, End-style dimensions only. Loaded, non-exiled empresses of the same strain under different
+ * crowns within {@code ENGAGE_RANGE} are set on each other and flagged as duelists: no other xenomorph may target them
+ * and their mutual damage doesn't count toward the siege clock. Players aren't bound by it. Rivals who can't meet for
+ * {@link #PATIENCE_TICKS} resolve by exiling the junior (later {@link Empress#crownedAtGameTime()}).
  */
 public final class EndEmpressDuel {
 
@@ -40,10 +28,10 @@ public final class EndEmpressDuel {
     /** Rivals within this range (blocks) are set on each other. */
     private static final double ENGAGE_RANGE = 128.0;
 
-    /** Real patience before the junior yields by exile: 10 minutes of game time with both crowns standing. */
+    /** Patience before the junior yields by exile: 10 minutes of game time with both crowns standing. */
     private static final long PATIENCE_TICKS = 10L * 60L * 20L;
 
-    /** Loaded duelists this sweep - transient; consulted by the entity base's targeting. */
+    /** Loaded duelists this sweep; transient, consulted by the entity base's targeting. */
     private static final java.util.Set<UUID> DUELISTS = new java.util.HashSet<>();
 
     /** First tick each rival PAIR (key: lower uuid + "|" + higher uuid) was seen unresolved. Transient. */

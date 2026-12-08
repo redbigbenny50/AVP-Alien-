@@ -8,10 +8,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Nov 1 - joining a world: the xenomorph head shields get their {@code blocking} item property now if they could not at
- * client init (on NeoForge the items are not registered until after mods are constructed - see
- * {@link AlienClient#registerShieldBlockingProperties}). Every item is registered by now, and nothing can be blocking
- * before a world exists. Does nothing once all shields have it.
+ * On joining a world, gives the xenomorph head shields their {@code blocking} item property if they couldn't get it at
+ * client init (on NeoForge items register after mods are constructed - see
+ * {@link AlienClient#registerShieldBlockingProperties}). Does nothing once all shields have it.
  */
 @Mixin(ClientLevel.class)
 public class MixinClientLevel_ShieldBlockingProperty {

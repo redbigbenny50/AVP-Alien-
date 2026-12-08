@@ -20,44 +20,18 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * ⭐⭐⭐ THE ONE PLACE THAT DECIDES WHETHER A QUEEN MAY TOUCH THE HIVE/FACTION SYSTEM. Oct 3.
- * <p>
- * [stated] "when capturing a queen she on a chain or with an inhibitor she can no longer make a claim using the faction
- * system. So she cant start a hive, create territory, try to carve anything." The goal is to "further seperate
- * captured, chained, and inhibited queens from hives and territory".
- * </p>
- * <h2>Captive</h2>
- * <p>
- * Any chain, or the inhibitor. A captive queen holds no claim of any kind (the inhibitor's personal one-chunk claim is
- * gone), joins nothing, founds nothing, carves and digs nothing. Capture SEVERS her from whatever hive she belonged to
- * - [stated] "chaining should severe her like the inhibitor does" - which leaves that hive queenless and records a
- * rescue campaign on it if she was its founder.
- * </p>
- * <h2>The release grace</h2>
- * <p>
- * [stated] "there should be a cooldown of 5 minutes between a chained queen that is freed or was inhibited or freshly
- * molted/spawned to get adopted or try to form a hive or dig. This will cover the gap of time for someone trying to
- * either recapture her, move her, or have a queen freshly appear in overlapping hive territory."
- * </p>
- * <p>
- * ⚠⚠ ONLY OUTSIDE A HIVE'S SLAB - [stated] "this is for outside of the hive slab. any new queens born or summoned in a
- * hive slab follow the same rules currently. this is for situations where someones lab might be above a natural hive
- * but outside of the slab." The slab is {@link HiveLocation#withinSlab}: the hive's floor-to-ceiling band in its
- * claimed chunks. The test is LIVE, not taken once: walk her down into the slab mid-grace and the ordinary rules take
- * her immediately.
- * </p>
- * <p>
- * ⭐ THE KIN-RESCUE GRACE IS DIFFERENT: [stated] "if she is being freed by the hive then she should rejoin it quicker
- * ... shorten it to 30seconds so its not a constant back and forth while actively fighting." That one applies
- * EVERYWHERE, slab included, because a kin rescue happens inside the slab by definition.
- * </p>
+ * The one place that decides whether a queen may touch the hive/faction system. A captive (any chain, or the inhibitor)
+ * holds no claim, joins nothing, founds nothing and digs nothing; capture severs her from her hive, leaving it
+ * queenless with a rescue campaign if she founded it. After release or arrival a queen gets a 5-minute grace before she
+ * may be adopted, found or dig, but only outside every hive's slab ({@link HiveLocation#withinSlab}, checked live). A
+ * queen freed by her own kin gets a 30-second grace that applies everywhere.
  */
 public final class QueenCaptivity {
 
-    /** [stated] "a cooldown of 5 minutes". */
+    /** Release/arrival grace: 5 minutes. */
     public static final int RELEASE_GRACE_TICKS = 5 * 60 * 20;
 
-    /** [stated] "shorten it to 30seconds" - when her own hive freed her. */
+    /** Grace when her own hive freed her: 30 seconds. */
     public static final int RESCUE_GRACE_TICKS = 30 * 20;
 
     /** Per strike a rescuer makes on a chain. Rescuers call this about once a second each. */
@@ -68,8 +42,7 @@ public final class QueenCaptivity {
     // ---- the states ----
 
     /**
-     * Chained (any number of chains), wearing the inhibitor, or held on a capture chain by a player. [stated] "When
-     * held it counts as 1 chain" - so a queen being walked on a hand chain is a captive in every rule here.
+     * Chained (any number), wearing the inhibitor, or held on a capture chain by a player (which counts as one chain).
      */
     public static boolean isCaptive(Queen queen) {
         return queen.isInhibited()
@@ -87,8 +60,8 @@ public final class QueenCaptivity {
     }
 
     /**
-     * Whether her grace is stopping her RIGHT NOW. The 5-minute release/arrival grace only bites outside every hive's
-     * slab; the 30-second kin-rescue grace bites everywhere.
+     * Whether her grace is stopping her right now. The 5-minute release/arrival grace only applies outside every hive's
+     * slab; the 30-second kin-rescue grace applies everywhere.
      */
     public static boolean isGraceBlocking(Queen queen) {
         if (!isGraceActive(queen)) {
@@ -101,8 +74,8 @@ public final class QueenCaptivity {
     }
 
     /**
-     * Captive or grace-blocked: her LOCATION/dig front-end and her carving stand still. A downed queen is not in this
-     * set on purpose - the incapacitation manager owns her and she is not trying to do anything.
+     * Captive or grace-blocked: her LOCATION/dig front-end and carving stand still. Downed is deliberately not
+     * included: the incapacitation manager owns her then.
      */
     public static boolean blocksFrontEnd(Queen queen) {
         return isCaptive(queen) || isGraceBlocking(queen);
@@ -121,9 +94,8 @@ public final class QueenCaptivity {
     }
 
     /**
-     * Whether {@code entity} may found a hive or a hive location. Asked by {@link HiveLocationFoundingService}, which
-     * every founding route funnels through - settlement, the royal-jelly block, forced settlement, rescue relocation.
-     * Gating the callers instead would miss the next route someone adds.
+     * Whether {@code entity} may found a hive or location. Asked by {@link HiveLocationFoundingService}, which every
+     * founding route goes through, so new routes are covered automatically.
      */
     public static boolean mayFound(Entity entity) {
         if (!(entity instanceof Queen queen)) {
@@ -143,7 +115,7 @@ public final class QueenCaptivity {
         return location;
     }
 
-    /** The live hive OF HER OWN STRAIN whose slab she stands in, or null - where her kin will come for her. */
+    /** The live hive of her own strain whose slab she stands in, or null - where her kin will come for her. */
     public static @Nullable HiveLocation kinSlabLocation(Queen queen) {
         var location = slabLocationAt(queen.level(), queen.blockPosition());
         if (location == null || !java.util.Objects.equals(location.lineageVariantOrNull(), queen.getVariant())) {
@@ -154,30 +126,23 @@ public final class QueenCaptivity {
 
     // ---- events ----
 
-    /** The first chain went on. Sever her from every hive, exactly as the inhibitor does. */
+    /** The first chain went on: sever her from every hive, as the inhibitor does. */
     public static void onCaptured(ServerLevel level, Queen queen) {
         QueenInhibitionService.severFromHives(queen);
     }
 
     /**
-     * A queen came into the world by a player's hand (egg, command, bucket, dispenser), or molted into a queen.
-     * <p>
-     * \u26a0 ONLY IF SHE ARRIVES OUTSIDE EVERY HIVE'S SLAB. [stated] "any new queens born or summoned in a hive slab
-     * follow the same rules currently." The grace is checked live, so stamping it on a queen born INSIDE a slab was not
-     * harmless: a hive-raised daughter would carry it out of her mother's slab and be stopped from founding her own
-     * hive for the rest of the five minutes. Born in a slab, she gets none at all - and neither does any queen that is
-     * a member of a hive location when she arrives (a hive-raised daughter molting outside the slab), any queen when
-     * build-free {@code queenFoundsWherePlaced} is on, or any queen in an End-style dimension.
-     * </p>
+     * A queen came into the world by a player's hand (egg, command, bucket, dispenser), or molted into a queen. She
+     * gets the arrival grace only outside every hive's slab, and never when she is already a hive-location member (a
+     * hive-raised daughter), when build-free {@code queenFoundsWherePlaced} is on, or in an End-style dimension.
      */
     public static void startArrivalGrace(Queen queen) {
         if (slabLocationAt(queen.level(), queen.blockPosition()) != null) {
             return;
         }
-        // \u2b50 NOT WHERE PLAYERS PLACE QUEENS ON PURPOSE. [stated] "i guess you can remove that 5 min wait thing in
-        // those situations": build-free with queenFoundsWherePlaced (a mapmaker puts her where the map wants her hive),
-        // and End-style dimensions (every End hive is player-brought). Only the ARRIVAL grace - a queen let out of
-        // captivity in either still gets the release grace.
+        // Not where players place queens on purpose: build-free with queenFoundsWherePlaced, and End-style dimensions.
+        // This
+        // is only the arrival grace; a queen released from captivity there still gets the release grace.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.queenFoundsWherePlaced()) {
             return;
         }
@@ -187,11 +152,7 @@ public final class QueenCaptivity {
         ) {
             return;
         }
-        // \u2b50 A HIVE-RAISED DAUGHTER NEVER GETS IT, wherever she molts. [stated] "nothing stops daughters from
-        // founding
-        // hives fully except for the daughter hive cap." A heavy promoted while out on the surface of her hive's claim
-        // is outside the slab but is still the hive's daughter. She carries her hive-location membership across the
-        // molt (it is what the lifecycle later reads to mark her raisedByHive), so that membership is the signal.
+        // A hive-raised daughter never gets it, wherever she molts. Her carried hive-location membership is the signal.
         for (var factionId : Alien.MOD.factions().getFactionIds(queen.getUUID())) {
             if (com.alien.common.gameplay.hive.id.HiveLocationIds.isHiveLocationId(factionId)) {
                 return;
@@ -213,11 +174,9 @@ public final class QueenCaptivity {
         if (queen.wasCaptive() && !captive) {
             var byKin = queen.consumeFreedByKin();
 
-            // Nov 10 - [tester] a queen let go INSIDE HER OWN HIVE, with her seat still held for her, went off to found
-            // a new hive and dug away from it instead of "getting back on the sac". Capture severs her and holds her
-            // seat (the pending rescue campaign); only a rescue by her kin ever put her back on it. Released by
-            // anyone where she stands in that hive's slab, she now takes her throne back at once - the same restore
-            // a kin rescue does - and no release grace is needed. Released anywhere else: unchanged.
+            // Released by anyone inside the slab of the hive still holding her seat, she takes her throne back at once
+            // (the same
+            // restore a kin rescue does) and needs no grace. Released anywhere else: unchanged.
             if (!byKin && tryRestoreToOriginalHive(queen, kinSlabLocation(queen))) {
                 queen.setWasCaptive(false);
                 return;
@@ -233,8 +192,9 @@ public final class QueenCaptivity {
         }
         queen.setWasCaptive(captive);
 
-        // Old worlds: an inhibited queen still owns the personal one-chunk claim, and a queen chained before this
-        // change was never severed. Once per load is enough - nothing re-creates either.
+        // Old worlds: an inhibited queen may still own the personal one-chunk claim, and a queen chained earlier was
+        // never
+        // severed. Once per load is enough.
         if (captive && !queen.isLegacyCaptivityChecked() && queen.tickCount % 20 == 0) {
             queen.setLegacyCaptivityChecked(true);
             QueenInhibitionService.tearDownLegacyPersonalClaim(level, queen);
@@ -250,9 +210,8 @@ public final class QueenCaptivity {
     public static final String SHACKLES_BROKEN_KEY = "message.avp_alien.capture_chain.shackles_broken";
 
     /**
-     * [stated] "it will have a message whenever she breaks a chain 'The queen breaks her shackles' so it will alert
-     * someone if she has actually broken one." Chat rather than the action bar so it is still there when they look.
-     * Only for chains SHE breaks (straining, attacking, an impossible rig on load) - not when her kin free her.
+     * Chat message "The queen breaks her shackles" when she breaks a chain herself (straining, attacking, an impossible
+     * rig on load), not when her kin free her. Chat rather than the action bar so it is still there later.
      */
     public static void announceShacklesBroken(Queen queen) {
         if (!(queen.level() instanceof ServerLevel level)) {
@@ -274,9 +233,8 @@ public final class QueenCaptivity {
     // ---- rescue ----
 
     /**
-     * \u2b50 [stated] "they should break the inhibitor if they reach her." A rescuer that has reached her tears the
-     * inhibitor off. It drops where she stands, recoverable, exactly as a player's pry-off does. Credits her kin, so
-     * she gets the 30-second grace rather than five minutes.
+     * A rescuer that has reached her tears the inhibitor off; it drops where she stands, as a player's pry-off does.
+     * Credited to her kin, so she gets the 30-second grace.
      */
     public static void tearOffInhibitor(LivingEntity rescuer, Queen queen) {
         if (!queen.isInhibited() || !(queen.level() instanceof ServerLevel level)) {
@@ -297,14 +255,9 @@ public final class QueenCaptivity {
     }
 
     /**
-     * ⭐ [stated] "the rescueers would be trying to break the chain not the anchors. so when they attack the anchor they
-     * are breaking it they are doing a roll against the chain ... an easier to hit target without it actually breaking
-     * the anchor so it can still be used for another attempt."
-     * <p>
-     * One strike: the rescuer swings at the anchor and rolls {@code chance} against the CHAIN on it. On success the
-     * chain comes off and the anchor stays standing, empty, for the captor's next attempt. Credits the freed queen to
-     * her kin, which is what earns her the short grace instead of the long one.
-     * </p>
+     * One rescue strike: the rescuer swings at the anchor and rolls {@code chance} against the chain on it. On success
+     * the chain comes off and the anchor stays for the captor's next attempt. Credits her kin, which earns the short
+     * grace.
      *
      * @return true if the chain broke
      */
@@ -338,9 +291,8 @@ public final class QueenCaptivity {
     }
 
     /**
-     * ⭐ [stated] "if she is being freed by the hive then she should rejoin it". If {@code here} is the hive she was
-     * taken from - its rescue campaign names her and nobody has taken her seat - she is put back on its throne as its
-     * founder and the campaign closes.
+     * If {@code here} is the hive she was taken from (its rescue campaign names her and her seat is still free), she is
+     * put back on its throne as founder and the campaign closes.
      *
      * @return true if she was restored
      */

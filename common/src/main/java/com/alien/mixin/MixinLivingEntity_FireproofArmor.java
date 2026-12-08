@@ -11,17 +11,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A full nether chitin set makes its wearer fireproof.
- * <p>
- * [stated] "i want to make sure that any of our armors like nether chitin and nether royal chitin make the wearer
- * fireproof." Both armour classes already TELL the player this in their tooltip
- * ({@code WHEN_FULL_ARMOR_SET_EQUIPPED -> EFFECT_FIRE_RESISTANCE}) but nothing delivered it: the promise rode on
- * {@code BLibItemTags.FIRE_RESISTANT_ARMORS}, which no BLib class reads and which 0.3.0-alpha.419 deprecated.
- * <p>
- * Damage is refused rather than a fire-resistance EFFECT being applied, because an effect would show a potion icon,
- * count against the effect list, and could be cleared by milk - none of which suits a property of the armour itself.
- * {@code DamageTypeTags.IS_FIRE} is vanilla's own definition and covers standing in fire, lava, magma blocks, hot
- * floors and fireballs alike, so the cover matches what a player would call "fireproof".
+ * A full nether chitin set makes its wearer fireproof, as both armour tooltips promise; the old
+ * {@code BLibItemTags.FIRE_RESISTANT_ARMORS} route is read by nothing. Fire damage ({@code DamageTypeTags.IS_FIRE}) is
+ * refused outright rather than applying a fire-resistance effect, which would show an icon and could be cleared by
+ * milk.
  */
 @Mixin(LivingEntity.class)
 public abstract class MixinLivingEntity_FireproofArmor {
@@ -37,12 +30,7 @@ public abstract class MixinLivingEntity_FireproofArmor {
         }
     }
 
-    /**
-     * Put the flames out as well as the damage.
-     * <p>
-     * Cancelling the damage alone leaves the wearer visibly ablaze forever - burning but never hurt, which reads as a
-     * bug rather than as protection. Clearing the timer each tick makes them look fireproof too.
-     */
+    /** Put the flames out as well, or the wearer stays visibly ablaze while never taking damage. */
     @Inject(at = @At("HEAD"), method = "tick")
     private void avp_alien$netherChitinSetSmothersFlames(CallbackInfo callbackInfo) {
         var self = LivingEntity.class.cast(this);

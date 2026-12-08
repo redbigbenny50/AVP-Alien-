@@ -10,9 +10,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Block entity for placed crusher heads — exists primarily so the block entity renderer has a hook to render the 3D
- * model on top of the otherwise-empty {@code builtin/entity} block model. Holds no persisted data; the variant comes
- * from the parent block class, and rotation/facing comes from the block state.
+ * Block entity for placed crusher heads, so the renderer can draw the 3D model. Holds no data: the variant comes from
+ * the block and the facing from the block state.
  */
 public class CrusherHeadBlockEntity extends BlockEntity {
 
@@ -20,11 +19,7 @@ public class CrusherHeadBlockEntity extends BlockEntity {
         super(AlienBlockEntityTypes.CRUSHER_HEAD.get(), pos, state);
     }
 
-    /**
-     * Returns the variant of the placed head — derived from the block class. Both the floor and wall blocks store the
-     * variant on the block instance itself, so this is just a type-dispatch on whichever block this entity is attached
-     * to.
-     */
+    /** The head's variant, read from the floor or wall block it belongs to. */
     public @Nullable CrusherHeadVariant variant() {
         var block = this.getBlockState().getBlock();
 

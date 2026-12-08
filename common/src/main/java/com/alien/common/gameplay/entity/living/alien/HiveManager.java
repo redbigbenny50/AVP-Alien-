@@ -25,32 +25,22 @@ import net.minecraft.world.level.ChunkPos;
 import org.joml.Vector3f;
 
 /**
- * Per-alien hive manager. Drives:
- * <ul>
- * <li>Variant-faction membership idempotency (event-driven via {@code Alien.finalizeSpawn} + the BLib
- * {@code onEntityLoad} listener — this class only exposes the entry point).</li>
- * <li>Queen settlement detection — every tick, drives {@link QueenSettlementDetector} for queens, runs
- * {@link SpreadZoneCheck}, and hands off to {@link HiveLocationFoundingService} on success.</li>
- * <li>Lineage shed timer — periodic chunk-presence refresh + shed eligibility check per
- * {@code HIVE_REDESIGN_05_RESERVES.md} § 5.</li>
- * </ul>
- * <p>
- * Persists {@code lastInsideLineageChunkTick}. The legacy per-faction hive id has been removed in Phase 12 — there is
- * no longer a single "this alien's hive id"; alien membership is tracked entirely through BLib's faction system with
- * the variant + lineage memberships.
+ * Per-alien hive manager: drives queen settlement ({@link QueenSettlementDetector}, {@link SpreadZoneCheck}, then
+ * {@link HiveLocationFoundingService}) and the lineage shed timer, and exposes the variant-faction join entry point.
+ * Persists {@code lastInsideLineageChunkTick}; hive membership itself lives entirely in BLib's faction system.
  */
 public class HiveManager implements NBTSerializable {
 
     private static final String LAST_INSIDE_LINEAGE_CHUNK_TICK_KEY = "LastInsideLineageChunkTick";
 
-    /** Sentinel meaning "never set" — initialized lazily to the current game time on first tick. */
+    /** Sentinel meaning "never set"; initialized lazily to the current game time on first tick. */
     private static final long UNSET_TIMESTAMP = 0L;
 
     private final com.alien.common.gameplay.entity.living.alien.Alien alien;
 
     /**
-     * Most recent game tick at which this alien was observed standing in any of its lineages' claimed chunks. Used by
-     * the shed timer in {@link #tryShedFromLineages(long)}. Persisted across restarts.
+     * Last game tick this alien stood in any of its lineages' claimed chunks, for the shed timer in
+     * {@link #tryShedFromLineages(long)}. Persisted.
      */
     private long lastInsideLineageChunkTick;
 
@@ -66,21 +56,19 @@ public class HiveManager implements NBTSerializable {
             return;
         }
 
-        // Nov 8 - an arena mob never settles to found a hive, and has no lineage to track (see ArenaMobs).
+        // An arena mob never settles to found a hive and has no lineage to track (see ArenaMobs).
         if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(alien)) {
             return;
         }
 
-        // Settlement detection: every tick. Cheap (Map lookup + counter increment) and gives responsive UX —
-        // the queen settles exactly SETTLEMENT_TICKS after she stops moving.
+        // Settlement detection runs every tick; it is cheap, and the queen settles exactly SETTLEMENT_TICKS after she
+        // stops.
         if (alien instanceof Queen queen) {
             tryQueenSettlement(queen, level.getGameTime());
         }
 
         if (alien.tickCount % (20 * 10) == 0) {
-            // Variant-faction join is event-driven (Alien.finalizeSpawn + onEntityLoad listener), not tick-driven.
-            // The lineage-presence refresh and shed check do still need to run periodically — they're observations
-            // of the alien's chunk position over time.
+            // Variant-faction join is event-driven; lineage presence and the shed check observe position over time.
             refreshLineageChunkPresence(level.getGameTime());
             tryShedFromLineages(level.getGameTime());
         }
@@ -92,48 +80,29 @@ public class HiveManager implements NBTSerializable {
      * {@link HiveLocationFoundingService} to mint a new lineage or location.
      */
     private void tryQueenSettlement(Queen queen, long currentGameTime) {
-        // Capture gate: a queen who is being chained, is fully bound, is inhibited, or is incapacitated is a captive -
-        // she must NOT found or raise a queen chamber. While restrained she only grows her chained eggsack (a separate
-        // containment/render state keyed off isContained(), untouched here). Capture states are independent of the
-        // lifecycle phase and can apply in any phase, and the front-end phase machine is off by default (so its own
-        // chained-queen freeze never runs) - hence the gate lives here on the settlement path. forget() also cancels
-        // any
-        // in-progress settlement timer so a queen captured mid-ritual doesn't instantly found the moment she's freed.
-        // Oct 3: also during her release/arrival grace outside a hive's slab - see QueenCaptivity.
+        // A captive queen (being chained, bound, inhibited or incapacitated), or one in her release grace outside a
+        // hive's slab, must not found. The gate lives here because capture applies in any lifecycle phase. forget()
+        // also cancels a running settlement timer so she doesn't found the moment she's freed.
         if (!com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.mayFound(queen)) {
             QueenSettlementDetector.forget(queen.getUUID());
             return;
         }
 
-        // Front-end life-cycle gate: a queen must finish developing -> location -> hibernation before she may settle.
-        // When the phase machine is disabled this is always true, so the legacy settlement path runs unchanged.
+        // She must finish developing, location and hibernation first. Always true when the phase machine is off.
         if (!queen.getLifecyclePhaseManager().isReadyToFound()) {
             return;
         }
 
-        // Already founded (a registered location names her as FOUNDER) - stop settling and drop her founding aura.
-        // Without this, a founder whose isReadyToFound() stays true perpetually re-banks settlement after founding,
-        // re-firing the ritual and trailing particles nonstop.
-        //
-        // FOUNDER-SHIP, not lineage membership: a hive-born daughter queen is a member of her mother's lineage from
-        // birth, and founding a NEW LOCATION inside that lineage is exactly her job - SpreadZoneCheck rule 2 and
-        // HiveLocationFoundingService.foundNewLocation exist for her. The old lineage-membership test made that whole
-        // expansion path unreachable: a lineage-member queen in FOUNDING_HANDOFF was forgotten every tick, stood at
-        // readyToFound=true forever, and never founded ("-1 biomass" - the no-hive sentinel - was the visible symptom).
+        // Already the founder of a registered location: stop settling and drop the founding aura, or she re-fires the
+        // ritual forever. Founder, not lineage membership: a hive-born daughter is a lineage member from birth, and
+        // founding a new location in that lineage is exactly her job.
         if (hasFoundedLocation(queen)) {
             QueenSettlementDetector.forget(queen.getUUID());
             return;
         }
 
-        // ⭐⭐ A QUEEN WHO WAS REFUSED IN PLACE STANDS DOWN - SHE DOES NOT RE-RUN THE RITUAL EVERY SETTLEMENT CYCLE.
-        //
-        // [stated, relayed] "i keep getting 'this hive still lives... the brood returns to its search.' every 5
-        // seconds in my freebuild hive and the queen is only making black particles and no eggsack." The halt below
-        // was set, but nothing on this path ever read it, so the timer banked, the refusal fired, the chat line went
-        // out and the black founding dust kept trailing her - indefinitely.
-        //
-        // ⚠ The ONE thing still worth checking while she waits is whether the hive she stands in has an empty throne
-        // she may take (build-free only) - so a hive that loses its queen mid-wait is picked up without a re-try.
+        // A queen refused in place stands down instead of re-running the ritual every cycle. While she waits, only
+        // check whether the hive she stands in has an empty throne she may take (build-free only).
         if (queen.getLifecyclePhaseManager().isHoldingHaltedFounding()) {
             QueenSettlementDetector.forget(queen.getUUID());
             if (queen.tickCount % HALTED_THRONE_CHECK_TICKS == 0) {
@@ -145,12 +114,8 @@ public class HiveManager implements NBTSerializable {
             return;
         }
 
-        // One queen per location. If she is standing in a location that already has a DIFFERENT living queen (a
-        // hand-summoned second queen, or a daughter/adopted queen lingering in the parent's core), she must not
-        // settle and found HERE. forget() every tick keeps her from banking a founding on the occupied claim; her
-        // idle wander then drifts her off it, and the moment she steps onto free ground the gate stops firing and
-        // she settles and founds her own daughter hive normally. No teleport - she simply can't found on an
-        // occupied spot. Keeps every countCaste(QUEENS) check across the codebase honest (exactly one per hive).
+        // One queen per location: in a location that already has a different living queen she must not settle. forget()
+        // every tick stops her banking a founding there; she wanders off and founds once she reaches free ground.
         if (standingInQueenOccupiedLocation(queen)) {
             QueenSettlementDetector.forget(queen.getUUID());
             return;
@@ -158,18 +123,16 @@ public class HiveManager implements NBTSerializable {
 
         var settlementPos = QueenSettlementDetector.observe(queen, currentGameTime);
         if (settlementPos == null) {
-            // Still counting down the out-of-combat settlement timer — trail purple "founding" particles so the act of
-            // settling is visible in-world. (The actual found() below is instant once the timer expires.)
+            // Still counting down the settlement timer: trail founding particles so it is visible. Founding itself is
+            // instant.
             if (QueenSettlementDetector.isSettling(queen.getUUID())) {
                 spawnFoundingParticles(queen);
             }
             return;
         }
 
-        // ⚠⚠ THE GROUND UNDER HER FEET, CHECKED AT LAST. The settle path founded wherever she stopped: nothing looked
-        // at liquid, nothing looked at footing, and the depth rule that would have caught an ocean surface is waived
-        // by queenFoundsWhereStanding and on flat worlds. [stated] "she shouldnt found on the waters surface but if
-        // she does found in an ocean have her go down until she is under the surface if possible."
+        // Check the ground last: she must not found on a water surface. In an ocean she goes down to the seabed if it
+        // can be reached.
         var resolvedPos = com.alien.common.gameplay.hive.lifecycle.SettlementSite.resolve(queen, settlementPos);
 
         if (resolvedPos == null) {
@@ -181,50 +144,24 @@ public class HiveManager implements NBTSerializable {
         }
 
         if (!resolvedPos.equals(settlementPos)) {
-            // She was on or over water: put her on the seabed she is about to found on, so she is not left treading
-            // water above her own hive. The pocket carve below dams and drains the rest.
+            // She was on or over water: put her on the seabed she founds on. The pocket carve below dams and drains the
+            // rest.
             queen.asMob().teleportTo(resolvedPos.getX() + 0.5, resolvedPos.getY(), resolvedPos.getZ() + 0.5);
         }
 
         var settlementPosResolved = resolvedPos;
         var result = SpreadZoneCheck.evaluate(queen, settlementPosResolved);
         if (result instanceof SpreadZoneResult.Blocked blocked) {
-            // ⭐⭐⭐ SAY WHY. THE REASON WAS BEING THROWN AWAY ON THE ONE LINE THAT NEEDED IT.
-            //
-            // ⚠⚠ THIS IS THE "QUEEN WON'T SETTLE" LOOP, and from the outside it is invisible: the log says she woke
-            // and is "handing off to founding", then says she is entering LOCATION again, and nothing in between
-            // explains the bounce. A live superflat log showed her cycling four times, drifting further from spawn
-            // each pass (z 664 -> 936 -> 1096, x -88 -> -360 -> -616) with no clue as to the cause.
-            //
-            // SpreadZoneResult.Blocked has carried a human-readable reason the whole time - foundFromResult even
-            // says "caller already knows why" - and nobody ever printed it. One line turns an inference problem into
-            // a read-the-log problem.
-            //
-            // ⚠ Logged once per BOUNCE, not per tick: this path runs only when she actually wakes and is refused, so
-            // it cannot become the sort of per-tick spam the irradiated-queen founding check had to be demoted for.
-            // ⭐⭐ TELL ANYONE WATCHING WHY SHE WALKED OFF.
-            //
-            // [stated] "someone trying to found a new one without waking/knowing an exsiting legacy hive is there
-            // knows why its moving or at least something is making it move."
-            //
-            // ⚠ ONLY for the sleeping-legacy case, and only to players close enough to have been watching her. Every
-            // other refusal reason is diagnostic noise a player cannot act on; this one is a puzzle they CAN solve -
-            // kill the old queen, wake her with a command, or inhibit her.
+            // Tell nearby players why she walked off when a sleeping legacy hive blocks her, since they can fix that
+            // (kill, wake or inhibit the old queen).
             if (
-                // ⭐⭐ AND THE OCCUPIED CASE, WHICH IS THE ONE PLAYERS ACTUALLY HIT.
-                //
-                // [stated] "Have a message when they try to found in an existing hive. Like this hive isnt dead."
-                //
-                // ⚠⚠ A PLAYER CANNOT SEE THAT A HIVE IS STILL ALIVE. One burned a hive down, killed everything
-                // inside, and reasonably concluded it was dead - but its surface parties and haulers were out in the
-                // field, came home, repaired the breaches and carried on. He then spawned a queen into that claim
-                // and she was culled as a rival-strain intruder, which from his side was "she died from literally
-                // nothing". Nothing in the world told him the hive was still there.
+                // And when the claim is a live hive: players can't see that a burned-out hive still has members in the
+                // field.
                 (com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.LEGACY_SLEEPER_REASON.equals(blocked.reason())
                     || blocked.reason().contains("already claimed by location"))
-                    // ⚠ ONCE, not every re-try: a halted queen has already told everyone nearby why she stopped.
+                    // Once, not every retry: a halted queen has already told everyone nearby.
                     && !queen.getLifecyclePhaseManager().isFoundingInPlaceHalted()
-                    // ⚠ And not at all when she is about to take this hive's empty throne instead - see below.
+                    // Not when she is about to take this hive's empty throne instead; see below.
                     && !wouldTakeVacantThrone(queen, settlementPosResolved)
                     && queen.level() instanceof net.minecraft.server.level.ServerLevel announceLevel
             ) {
@@ -239,11 +176,7 @@ public class HiveManager implements NBTSerializable {
                                 com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.LEGACY_SLEEPER_REASON
                                     .equals(blocked.reason())
                                         ? com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.LEGACY_SLEEPER_REASON
-                                        // ⚠ A DIFFERENT MESSAGE, because it is a different fact. "Old echoes" describes
-                                        // a
-                                        // sleeper; this hive is awake, fed and defended, and the player needs to know
-                                        // that specifically - it is the belief that it was dead that got his queen
-                                        // killed.
+                                        // A different message: this hive is awake and defended, not a sleeping echo.
                                         : "This hive still lives - the brood returns to its search"
                             )
                             .withStyle(net.minecraft.ChatFormatting.DARK_PURPLE),
@@ -258,21 +191,10 @@ public class HiveManager implements NBTSerializable {
                 settlementPosResolved,
                 blocked.reason()
             );
-            // The committed anchor is no longer foundable — a hive is too close, typically a neighbour that founded
-            // during her hibernation. Re-pick a fresh anchor away from current claims and run her back through
-            // LOCATION -> HIBERNATION rather than leaving her stuck on a stale spot forever.
-            // 🚨🚨 DO NOT RE-PICK WHEN SHE HAS NOWHERE ELSE TO GO. THIS WAS AN INFINITE LOOP.
-            //
-            // In build-free "founds where placed" mode enterLocation COMMITS TO HER CURRENT POSITION, so
-            // restartLocationPhase hands her straight back to the same refused spot - 128 rounds of it in one live
-            // log, about once a second. She never completes the handoff, so she never establishes and NEVER LAYS AN
-            // EGG. Reported as "ayo why my queen aint laying eggs".
-            //
-            // ⭐ Re-picking is right for an ordinary queen - she has a world to search. It is wrong when the mode has
-            // already decided the answer is "here": there is no second candidate, so the retry can only repeat.
-            // ⭐⭐ BUILD-FREE: IF THE HIVE SHE IS STANDING IN IS HER OWN STRAIN AND ITS THRONE IS EMPTY, SHE RULES IT.
-            // She cannot found on top of it, cannot dig elsewhere and cannot be a daughter in this mode, so without
-            // this the only outcome was the halt below - a queen standing in a queenless hive forever, no sack.
+            // The anchor is no longer foundable, usually because a neighbour founded during her hibernation. In
+            // build-free, first try the empty throne of a same-strain hive she stands in. If she founds where placed,
+            // halt instead of re-picking: re-picking returns her to the same spot forever and she never lays. Otherwise
+            // re-pick a fresh anchor.
             if (
                 com.alien.common.gameplay.hive.lifecycle.BuildFreeVacantThrone.tryTake(
                     queen,
@@ -291,25 +213,18 @@ public class HiveManager implements NBTSerializable {
             return;
         }
 
-        // ⚠ She got somewhere. Reset her surface-refusal patience so a LATER relocation - a migration, an eviction
-        // by an empress - searches properly again instead of inheriting a spent counter and surface-founding on its
-        // first refusal.
+        // She got somewhere: reset her surface-refusal count so a later relocation searches properly again.
         queen.clearSurfaceFoundingAttempts();
 
-        // ⚠ Dig her out BEFORE the hive exists. This is the same carve a dug hive gets on arrival at its anchor; the
-        // settle path never called it, which is why a queen could found sealed in terrain. It also seals liquid at
-        // the rim, so a seabed hive does not immediately re-flood.
+        // Dig her out before the hive exists, the same carve a dug hive gets at its anchor, so she can't found sealed
+        // in terrain. It also seals liquid at the rim so a seabed hive doesn't re-flood.
         com.alien.common.gameplay.entity.living.alien.xenomorph.queen.QueenLifecyclePhaseManager
             .clearArrivalPocket(queen, settlementPosResolved);
 
         var foundedId = HiveLocationFoundingService.foundFromResult(queen, settlementPosResolved, result);
 
-        // ⭐⭐ IF SHE WAS FED A JELLY BLOCK, THIS IS WHERE SHE BECOMES AN EMPRESS.
-        //
-        // ⚠⚠ THE HOOK MUST BE HERE, at the moment a hive actually exists. The forced path SENDS her digging and the
-        // location is not created until she arrives, so crowning her at the moment she was fed would have produced an
-        // empress standing on the surface beside a hive she had not dug yet - which is precisely the half-built shape
-        // this pass exists to remove.
+        // A queen fed a jelly block becomes an empress here, once a hive actually exists; crowning her when fed would
+        // leave an empress on the surface beside an undug hive.
         if (foundedId != null && queen.level() instanceof ServerLevel foundedLevel) {
             var foundedLocation = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE
                 .get(foundedId);
@@ -320,22 +235,15 @@ public class HiveManager implements NBTSerializable {
         }
     }
 
-    /**
-     * True once SHE has founded: some registered location's {@code founderId} is her UUID. This is the same test the
-     * inspect_queen debug command uses for its "location:" line. Faction membership is deliberately NOT the signal -
-     * every hive-born alien (daughter queens included) is a member of its birth hive's lineage and location factions,
-     * and a daughter queen must still be allowed to settle and found her own location. If her hive was destroyed and
-     * unregistered she may found again, which is the hive-loss/recovery arc working as designed.
-     */
-    /** How close a player must be to be told about the echo - she has to have been visible for it to make sense. */
+    /** How close a player must be to be told why she was refused. */
     private static final double LEGACY_ECHO_ANNOUNCE_RADIUS = 48.0;
 
     /** How often a halted queen glances at whether the hive she waits in has lost its queen. Five seconds. */
     private static final int HALTED_THRONE_CHECK_TICKS = 100;
 
     /**
-     * Cheap pre-check for the announcement only: would {@code BuildFreeVacantThrone} plausibly seat her here? Kept
-     * deliberately loose (empty seat + build-free) - a false "yes" merely skips one chat line.
+     * Loose pre-check for the announcement only: would {@code BuildFreeVacantThrone} plausibly seat her here? A false
+     * yes only skips one chat line.
      */
     private static boolean wouldTakeVacantThrone(Queen queen, net.minecraft.core.BlockPos pos) {
         if (!com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
@@ -345,6 +253,10 @@ public class HiveManager implements NBTSerializable {
         return here != null && here.founderId() == null;
     }
 
+    /**
+     * True once she has founded: some registered location's {@code founderId} is her UUID. Not faction membership,
+     * since daughter queens are members of their birth hive and must still found their own.
+     */
     private static boolean hasFoundedLocation(Queen queen) {
         var uuid = queen.getUUID();
         for (var location : HiveLocationRegistry.INSTANCE.all()) {
@@ -356,10 +268,8 @@ public class HiveManager implements NBTSerializable {
     }
 
     /**
-     * True if the location whose claim the queen currently stands in already has a live queen member that is NOT her.
-     * Membership-based (not proximity): a second queen summoned into a claim auto-joins it via finalizeSpawn, and an
-     * adopted/daughter queen is a member by construction, so both show up here. Excludes herself so a queen who has
-     * already joined a location she is about to found in never blocks herself.
+     * True if the location whose claim she stands in already has a live queen member other than her. Membership-based,
+     * so summoned and daughter queens both count.
      */
     private static boolean standingInQueenOccupiedLocation(Queen queen) {
         var here = HiveLocationRegistry.INSTANCE.getByChunk(
@@ -383,10 +293,7 @@ public class HiveManager implements NBTSerializable {
         return false;
     }
 
-    /**
-     * Near-black founding motes. Dust is recolourable (unlike the old fixed-purple spell swirl); tweak the RGB to
-     * taste.
-     */
+    /** Near-black founding motes. */
     private static final DustParticleOptions FOUNDING_DUST = new DustParticleOptions(new Vector3f(0.05F, 0.05F, 0.05F), 1.0F);
 
     /** Black dust aura while she is actively settling, throttled so it reads as a gentle aura rather than a fog. */
@@ -411,20 +318,10 @@ public class HiveManager implements NBTSerializable {
     }
 
     /**
-     * Idempotently adds this alien to its variant's BLib faction. Wired to two event hooks (per the design contract in
-     * {@code HIVE_REDESIGN_01_FACTIONS.md} § 1: <em>"Every alien of variant V joins variant V's faction the first time
-     * it loads on the server"</em>):
-     * <ul>
-     * <li>{@link com.alien.common.gameplay.entity.living.alien.Alien#finalizeSpawn} — fresh spawns (natural, spawn egg,
-     * command).</li>
-     * <li>BLib {@code onEntityLoad} listener in the mod entry point — chunk-load reads from disk.</li>
-     * </ul>
-     * <p>
-     * {@code addEntity} returns false when already a member, so duplicate calls between the two hooks are free.
-     * <p>
-     * The variant faction is sticky: a normal-variant alien that mutates to irradiated keeps its {@code variant/normal}
-     * membership. Lineage-tier eviction-on-mismatch is enforced by Phase 9's {@code LineageInvariantTask}; the variant
-     * tier never evicts.
+     * Idempotently adds this alien to its variant's BLib faction. Called from
+     * {@link com.alien.common.gameplay.entity.living.alien.Alien#finalizeSpawn} and BLib's {@code onEntityLoad}
+     * listener; duplicate calls are free. Variant membership is sticky: a mutated alien keeps its original variant
+     * faction.
      */
     public void ensureVariantFactionMembership() {
         var variant = alien.getVariant();
@@ -441,9 +338,8 @@ public class HiveManager implements NBTSerializable {
     }
 
     /**
-     * Ensures every alien gets a fresh shed-grace window the first time it ticks under hive — protects newly added
-     * lineage members from being shed immediately if their {@link #lastInsideLineageChunkTick} is still the sentinel
-     * value 0. After the first observation the timestamp is updated normally based on chunk presence.
+     * Updates {@link #lastInsideLineageChunkTick} from chunk presence. The first call also starts a fresh grace window,
+     * so a new lineage member isn't shed at once because the timestamp is still 0.
      */
     private void refreshLineageChunkPresence(long currentTick) {
         if (lastInsideLineageChunkTick == UNSET_TIMESTAMP) {
@@ -474,17 +370,12 @@ public class HiveManager implements NBTSerializable {
     }
 
     /**
-     * Per-lineage shed check. If this alien has stayed outside its lineage territory long enough, remove its live
-     * entity and return the unit to its owning hive location reserves.
-     * <p>
-     * Empresses and location leaders are exempt. Playable xenomorphs (parked future direction) will be exempt via a
-     * one-line {@code instanceof Player} check that's currently unreachable since {@link Alien} doesn't extend Player.
+     * Per-lineage shed check: an alien that stays outside its lineage territory too long is removed and returned to its
+     * hive location's reserves. Empresses, queens and location leaders are exempt.
      */
     public boolean tryShedFromLineages(long currentTick) {
-        // Royalty is never shed. Empresses and queens are the heart of a hive; culling a founding queen for standing
-        // outside her (often tiny, new) claimed footprint deletes the hive's only royal. Empresses were already exempt;
-        // queens must be too, otherwise a queen that hasn't yet settled into an ovipositor gets shed after the grace
-        // window and the lineage is left queenless.
+        // Royalty is never shed: a founding queen often stands outside her tiny new claim, and shedding her leaves the
+        // lineage queenless.
         if (
             alien.getType().is(AlienEntityTypeTags.EMPRESSES)
                 || alien.getType().is(AlienEntityTypeTags.QUEENS)
@@ -519,8 +410,7 @@ public class HiveManager implements NBTSerializable {
             return false;
         }
 
-        // Drop the alien from every location faction owned by this lineage first (preserving the
-        // location subset lineage invariant); idempotent for locations the alien wasn't a member of.
+        // Leave every location faction of this lineage first, keeping the location-subset invariant.
         for (var location : lineage.locationsById().values()) {
             var locationFaction = Alien.MOD.factions().get(location.id().value());
             if (locationFaction != null) {
@@ -528,8 +418,7 @@ public class HiveManager implements NBTSerializable {
             }
         }
 
-        // Remove from lineage membership (BLib will fire onMemberRemoved which clears
-        // loadedMembersByType for us via Phase 3's hook).
+        // Remove from lineage membership; BLib's onMemberRemoved clears loadedMembersByType.
         faction.membership().removeMember(FactionMember.entity(alien));
 
         // Despawn the entity entirely; the unit is now stored in the hive location reserves.
@@ -568,12 +457,9 @@ public class HiveManager implements NBTSerializable {
     }
 
     /**
-     * Returns this alien's lineage faction id, if any — its hive "signature" for same-hive equality checks (e.g.
-     * {@code AlienPredicates.areAliensSameHive}). Resolved via LOCATION membership first: a membership set is
-     * unordered, so if an alien ever holds two lineage memberships, returning the first-encountered lineage would make
-     * two genuine hivemates compare unequal and fail to recognize each other. A location membership names exactly one
-     * lineage unambiguously, so it wins; a bare lineage membership is only the fallback. Mirrors
-     * {@code AlienTerritoryWarSystem.lineageFor} so allegiance and same-hive checks always agree.
+     * This alien's lineage faction id, its hive signature for same-hive checks (e.g. {@code
+     * AlienPredicates.areAliensSameHive}). A location membership names one lineage unambiguously, so it wins over a
+     * bare lineage membership. Mirrors {@code AlienTerritoryWarSystem.lineageFor}.
      */
     public Option<ResourceLocation> signature() {
         ResourceLocation lineageFallback = null;

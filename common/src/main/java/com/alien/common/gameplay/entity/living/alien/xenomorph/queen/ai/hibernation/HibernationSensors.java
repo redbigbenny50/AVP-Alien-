@@ -10,10 +10,9 @@ import com.just.ai.goap.sensor.Sensor;
 import com.just.ai.goap.sensor.Sensors;
 
 /**
- * Sensors for hibernation (Stages 3a + 3b). HIBERNATION has three sub-states (see {@link HibernationActivity}): ASLEEP
- * (held, sleep clock running), DEFENDING (roused by damage, fighting, clock paused), and RETURNING (walking back to the
- * anchor once the threat clears). DEFENDING intentionally exposes no sensor — when neither flag is true her normal
- * combat/idle AI runs. Both flags are false whenever the front-end is disabled or she is not a queen in HIBERNATION.
+ * Sensors for hibernation. Of the three {@link HibernationActivity} sub-states, ASLEEP and RETURNING get a sensor;
+ * DEFENDING has none, so her normal combat/idle AI runs. Both are false when the lifecycle system is disabled or she is
+ * not a queen in HIBERNATION.
  */
 public final class HibernationSensors {
 

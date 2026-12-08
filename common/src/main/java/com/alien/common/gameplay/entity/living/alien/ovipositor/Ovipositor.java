@@ -17,13 +17,10 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
-/**
- * ⚠ IMPLEMENTS {@code DataUser} so it can carry a synced field of its own. The interface supplies a default container,
- * so this is a marker rather than work - but without it {@code DataAccessor} has nothing to bind to.
- */
+/** Implements {@code DataUser} so it can carry its own synced field; the interface supplies the default container. */
 public class Ovipositor extends Mob implements DataUser {
 
-    /** Nov 7 - [stated] a player's kill has a 5% chance to bring out Cameron (see CameronsFolly). */
+    /** A player's kill has a 5% chance to bring out Cameron (see CameronsFolly). */
     @Override
     public void die(@NotNull DamageSource damageSource) {
         super.die(damageSource);
@@ -37,34 +34,20 @@ public class Ovipositor extends Mob implements DataUser {
     }
 
     /**
-     * A static entity does no movement work at all.
-     * <p>
-     * 🚨 SAME WASTE AS THE OVOMORPH: this is a Mob that never moves, yet it ran the full vanilla pipeline every tick -
-     * travel -> move -> collide -> collideBoundingBox -> collectColliders -> BlockCollisions - for a delta of zero. A
-     * live server profile showed that collision chain as the heaviest branch under entity ticking.
-     * </p>
-     * <p>
-     * ⚠ ONLY WHEN GENUINELY AT REST - on the ground with no residual motion - so anything freshly spawned or falling
-     * still settles normally.
-     * </p>
+     * A static entity does no movement work: when at rest on the ground it skips vanilla's travel and collision
+     * pipeline, which profiled as the heaviest part of its tick. Anything spawning or falling still settles normally.
      */
     @Override
     public void travel(net.minecraft.world.phys.Vec3 travelVector) {
-        // ⭐ Oct 5 perf - WORN, IT DOES NOT TRAVEL. Riding its royal, the sack's position is set every tick by the
-        // royal's positionRider; vanilla still ran the whole travel step for it (friction, gravity, an entity
-        // collision query, the inside-blocks scan) only for the result to be overwritten. /blib perf measured that
-        // at ~26 us per tick for one sack - more than everything else it does.
+        // Worn, it doesn't travel: the royal's positionRider sets its position every tick, so the travel step is
+        // wasted.
         if (isPassenger()) {
             setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
             return;
         }
 
-        // 🚨🚨 onGround() IS ONLY UPDATED BY Entity.move(), WHICH THIS SKIP BYPASSES. Once settled, the flag
-        // froze true - so when the block underneath was later mined the entity never re-evaluated and simply
-        // HUNG IN THE AIR. Reported as eggs floating.
-        //
-        // ⭐ So the support is verified directly instead of trusted. One block read per tick against the entire
-        // collision sweep it replaces - still overwhelmingly the cheaper path, and now it cannot go stale.
+        // onGround() is only updated by Entity.move(), which this skip bypasses, so check the support directly or the
+        // sack hangs in the air when the block below is mined. One block read per tick.
         if (
             onGround()
                 && getDeltaMovement().lengthSqr() < RESTING_MOTION_EPSILON
@@ -79,10 +62,7 @@ public class Ovipositor extends Mob implements DataUser {
     }
 
     /**
-     * Whether the block underneath can actually hold this entity up.
-     * <p>
-     * ⚠ Checked every tick rather than cached: the whole point is to notice the moment the floor is removed.
-     * </p>
+     * Whether the block underneath can hold this entity up. Checked every tick so a removed floor is noticed at once.
      */
     private boolean hasSolidSupportBelow() {
         var below = blockPosition().below();
@@ -94,32 +74,16 @@ public class Ovipositor extends Mob implements DataUser {
     private static final double RESTING_MOTION_EPSILON = 1.0E-7D;
 
     /**
-     * ⭐⭐⭐ A CLICK ON THE EGGSACK IS A CLICK ON THE ROYAL WEARING IT.
-     * <p>
-     * ⚠⚠ THIS IS WHY PLAYERS "CONSTANTLY REPORT THEY CANT FEED THE QUEEN A ROYAL JELLY BLOCK". The ovipositor is 5.0 x
-     * 3.25 and rides her; her own hitbox is smaller, so THE SACK ENVELOPS HER. Aim at the queen and the ray hits the
-     * sack, which had no interaction handler at all - so the click did nothing and never reached the code that was
-     * working perfectly the whole time.
-     * </p>
-     * <p>
-     * ⚠ IT IS ALSO WHY THE REPORTS LOOKED INCONSISTENT: a queen WITHOUT her sack - newly founded, or just roused off it
-     * - accepts the block first try. The feature was only ever unreachable on a seated queen, which is exactly the
-     * queen anyone would want to promote.
-     * </p>
-     * <p>
-     * ⭐ Forwarding rather than duplicating: whatever the royal does with an item, the sack does too, now and for
-     * anything added later. Nothing about the jelly block is named here.
-     * </p>
+     * A click on the eggsack is a click on the royal wearing it. The sack's hitbox envelops her, so without this a
+     * seated queen couldn't be fed a royal jelly block. Forwards everything, so new item interactions work too.
      */
     @Override
     public @NotNull net.minecraft.world.InteractionResult mobInteract(
         @NotNull net.minecraft.world.entity.player.Player player,
         @NotNull net.minecraft.world.InteractionHand hand
     ) {
-        // ⚠ interact(), NOT mobInteract() - the latter is PROTECTED, so it cannot be called on another entity. And
-        // interact is the RIGHT door anyway: it is Mob's public, final entry point and runs the standard handling
-        // (name tag, lead) before dispatching to mobInteract, so the royal is treated exactly as if the player had
-        // clicked her directly.
+        // interact(), not mobInteract() (protected): interact is the public entry and runs the normal handling first,
+        // exactly as if the player had clicked her.
         if (getVehicle() instanceof Mob royal) {
             return royal.interact(player, hand);
         }
@@ -127,14 +91,8 @@ public class Ovipositor extends Mob implements DataUser {
     }
 
     /**
-     * The eggsack burns only if its royal does.
-     * <p>
-     * There is ONE ovipositor type for every strain - the sack takes its strain from the queen it rides, which is why
-     * the renderer resolves its texture off her too - so there is no nether entity type to tag and no variant of its
-     * own to read. Deferring to the royal is the only correct answer, and it is also the most general one: whatever
-     * makes her immune makes the organ growing out of her immune, now and for any strain added later.
-     * <p>
-     * Inherited by {@code EmpressOvipositor}, so the empress's sack is covered by the same rule.
+     * The eggsack burns only if its royal does. One ovipositor type serves every strain, so it defers to the royal.
+     * Inherited by {@code EmpressOvipositor}.
      */
     @Override
     public boolean fireImmune() {
@@ -149,12 +107,8 @@ public class Ovipositor extends Mob implements DataUser {
     }
 
     /**
-     * ⭐ The strain of the royal this sack grew out of, REMEMBERED rather than read live.
-     * <p>
-     * Refreshed every tick while it is being carried, so it is always current AND so a sack that predates this field
-     * learns its strain the first time it is seen riding. Once the queen is knocked off, the last value stands - and
-     * that is the whole point, because an abandoned sack lingers for two minutes as scenery with no vehicle to ask.
-     * </p>
+     * The strain of the royal this sack grew from, remembered rather than read live. Refreshed every tick while
+     * carried, so an abandoned sack still knows its strain while it lingers.
      */
     public final DataAccessor<Integer> royalVariantId;
 
@@ -164,56 +118,27 @@ public class Ovipositor extends Mob implements DataUser {
         this.royalVariantId = new DataAccessor<>(this, AlienDataSyncKeys.OVIPOSITOR_ROYAL_VARIANT_ID.get());
     }
 
-    /** The remembered strain, for the renderer. Never null - an unrecognised id reads as NORMAL. */
+    /** The remembered strain, for the renderer. Never null; an unknown id reads as NORMAL. */
     public AlienVariant getRoyalVariant() {
         return AlienVariant.getById(royalVariantId.get()).unwrapOr(AlienVariant.NORMAL);
     }
 
     /**
-     * How long an abandoned eggsack stays in the world before it rots away.
-     * <p>
-     * It used to vanish the instant the queen stood up, which read as the sack never having been real. Leaving it
-     * behind gives the scene an aftermath: the thing she was tending is still lying there, and it is what tells a
-     * player what happened here. It still yields nothing when it goes — this is scenery, not loot.
-     * <p>
-     * !! 120s -> 45s. [stated] Aug 24. THE DECIDING CASE IS THE EMPRESS MOLT, THE ONE TRANSFORMATION IN THE MOD WHERE
-     * THE MOLTING CREATURE OWNS AN EGGSACK. A queen dismounts, molts, and grows a NEW sack as an empress - so at 120s
-     * the dead husk was still lying in the clutch long after the new one appeared, two sacks overlapping in the throne
-     * room. 45s is long enough to still read as aftermath and short enough to clear before, or shortly after, she
-     * emerges.
-     * <p>
-     * ⚠ THIS IS BLANKET, NOT MOLT-ONLY. It also shortens the husk left by a queen who was KILLED or who UNLOADED, which
-     * is the common case. That is deliberate - a per-cause linger would put knowledge of why she left inside a sack
-     * that has no way to know it. The clock starts the tick it stops being carried, whatever the cause, and the log
-     * line below reads this constant so it always reports the real number.
+     * How long an abandoned eggsack stays as scenery before it rots away (it yields nothing). 45 seconds, short enough
+     * to clear before a queen molting into an empress grows her new sack. Applies whatever the cause; the clock starts
+     * the tick it stops being carried.
      */
     public static final int ABANDONED_LINGER_TICKS = 45 * 20;
 
     /**
-     * How far past the hitbox the eggsack is allowed to draw before the game may cull it.
-     * <p>
-     * [stated] "when i rotate a certain amount the eggsack vanishes on the empress kinda the same for queens ... any
-     * way we can have it not vanish until its actually out of view".
-     * </p>
-     * <p>
-     * !!! CULLING USES THE HITBOX, NOT THE MODEL. Minecraft decides whether to draw an entity by testing
-     * getBoundingBoxForCulling() against the view frustum, and that defaults to the COLLISION box - 6.5 x 3.7 for the
-     * empress sack, 5.0 x 3.25 for the queen's. The rendered sack sprawls well past both, so turning until the small
-     * box left the frustum made the whole model pop out while most of it was still on screen.
-     * </p>
-     * <p>
-     * ⚠ GENEROUS ON PURPOSE. An over-large culling box costs only the occasional draw of something just off screen; an
-     * under-sized one is a visible pop. There is no reason to tune this finely.
-     * </p>
+     * How far past the hitbox the eggsack may draw before it is culled. Culling uses the collision box, which is much
+     * smaller than the rendered sack. Generous on purpose: oversize costs little, undersize makes the model pop out.
      */
     private static final double CULLING_INFLATION_BLOCKS = 6.0D;
 
     /**
-     * A deliberately oversized box so the sack is only culled once it is genuinely out of view.
-     * <p>
-     * ⚠ CULLING ONLY. This does not change collision, pathing or hit detection - those all still use the real bounding
-     * box.
-     * </p>
+     * An oversized culling box so the sack is culled only once it is out of view. Culling only; collision and hit
+     * detection use the real box.
      */
     @Override
     public net.minecraft.world.phys.AABB getBoundingBoxForCulling() {
@@ -232,10 +157,10 @@ public class Ovipositor extends Mob implements DataUser {
         }
 
         if (hasValidRoyalVehicle()) {
-            // Still being carried, so any earlier abandonment is off - a rescued queen keeps the sack she had.
+            // Still carried, so cancel any abandonment: a rescued queen keeps her sack.
             abandonedAtGameTime = Long.MIN_VALUE;
 
-            // Remember her strain WHILE we can still ask. This is the only window in which the answer exists.
+            // Remember her strain while we can still ask.
             if (getVehicle() instanceof Alien royal) {
                 var variantId = royal.getVariant().getId();
 
@@ -248,12 +173,11 @@ public class Ovipositor extends Mob implements DataUser {
         }
 
         if (abandonedAtGameTime == Long.MIN_VALUE) {
-            // The moment it stops being carried, whatever the cause. Pairs with OvipositorManager.logEggsackRemoval:
-            // if THIS line appears without one of those, something dismounted it outside the manager entirely.
+            // Logs the moment it stops being carried. Pairs with OvipositorManager.logEggsackRemoval: this line without
+            // one means something dismounted it outside the manager.
             var vehicle = getVehicle();
-            // Nov 23 - how old it was and what it was sitting in. An eggsack that loses its royal in its first ticks
-            // was thrown off by something (vanilla dismounts a rider whose eyes are under water, for one), and without
-            // these three facts the six losses in the Nov 23 server log could not be told apart.
+            // Log its age and surroundings: a sack lost in its first ticks was thrown off (vanilla dismounts riders
+            // whose eyes are underwater, for one).
             var eye = net.minecraft.core.BlockPos.containing(getEyePosition());
             com.alien.Alien.LOGGER.info(
                 "Eggsack lost its royal at {} - starting the {}s linger. (vehicle={}, age={} ticks, chained={}, fluidAtEye={}, blockAtEye={})",
@@ -285,9 +209,7 @@ public class Ovipositor extends Mob implements DataUser {
 
     /**
      * The eggsack takes exactly what its royal's strain takes. One entity type serves every strain, so no entity tag
-     * can say "a nether queen's sac ignores cold" - the royal's variant is remembered here for the renderer already,
-     * and it answers this too. [stated] Sep 22: "ovipositor and royal cocoon ... also have strains so the immunity
-     * should match their strain."
+     * can express it; the remembered variant answers instead.
      */
     @Override
     public boolean isInvulnerableTo(@NotNull DamageSource damageSource) {
@@ -340,9 +262,8 @@ public class Ovipositor extends Mob implements DataUser {
     }
 
     /**
-     * True when this is a captive queen's chained eggsack (grown while inhibited + fully bound), false for a normal
-     * founding ovipositor. Lets {@code OvipositorManager} tell the two apart so a captured queen drops her founding
-     * eggsack and swaps to the chained one. Persisted so the distinction survives reload.
+     * True for a captive queen's chained eggsack (grown while inhibited and fully bound), false for a normal founding
+     * one. Lets {@code OvipositorManager} swap them. Saved.
      */
     private boolean chainedEggsack = false;
 

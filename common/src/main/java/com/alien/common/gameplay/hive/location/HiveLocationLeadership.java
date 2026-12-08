@@ -13,13 +13,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Per-location leader picker. Unlike the legacy {@code HiveLeadershipManager}, the candidate set is drawn from
- * xenomorphs <em>physically inside this location's claimed chunks</em> — the queen of location A no longer wins the
- * leader race in location B just because they share a lineage faction. See {@code HIVE_REDESIGN_07_LEADERSHIP.md} § 2.
- * <p>
- * The empress (rank 5 via {@link HiveLeaderDispositionUtil}) outranks a queen (rank 4) when both stand in the same
- * territory. If no xenomorph is present the location is dormant and {@link #getLeaderIdOrNull()} returns null —
- * {@code HIVE_REDESIGN_07_LEADERSHIP.md} § 3.
+ * Per-location leader picker. Candidates are xenomorphs inside this location's claimed chunks, so a queen of another
+ * location can't win here just by sharing a lineage. The empress (rank 5 via {@link HiveLeaderDispositionUtil})
+ * outranks a queen (rank 4). With no xenomorph present the location is dormant and {@link #getLeaderIdOrNull()} returns
+ * null.
  */
 public final class HiveLocationLeadership {
 

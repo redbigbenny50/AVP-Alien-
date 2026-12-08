@@ -17,26 +17,12 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 /**
- * Captured hive members ([stated] Oct 29: "make sure no capture method like cryo, nets or anything at all will keep a
- * xeno counted stopping a hive from dying when it isnt there").
- * <p>
- * A member counts toward its hive only while it is FREE. Captured means any of:
- * <ul>
- * <li>held on avp_alien's capture chain ({@code CaptureHoldManager});</li>
- * <li>on a vanilla lead;</li>
- * <li>on avp_human's titanium capture cord - read from the vanilla entity tag {@code avp_human.capture_cord} the cord
- * sets, so no avp_human code is needed here;</li>
- * <li>netted by avp_predator's net - asked through its public {@code PredatorNet.isNetted}, found by reflection once,
- * only when avp_predator is loaded;</li>
- * <li>carried by something that is not an alien (a cargo or host carry by another mod or a player).</li>
- * </ul>
- * Cryo needs nothing here: avp_human's cryotank DISCARDS the mob, and a discard removes it from every faction (BLib's
- * {@code removeEntityReferences} -> {@code removeMember}), so it leaves the count on its own.
- * <p>
- * The test is entity state, so it is asked once a second per loaded member by {@link #refresh} and cached per location;
- * {@code CastePopulation} subtracts the cached set, so the count itself (asked every tick by the boss bar) never looks
- * an entity up.
- * </p>
+ * Captured hive members: a member counts toward its hive only while free, so no capture method keeps a hive alive.
+ * Captured means held on a capture chain ({@code CaptureHoldManager}), on a lead, on avp_human's capture cord (the
+ * {@code avp_human.capture_cord} entity tag), netted by avp_predator ({@code PredatorNet.isNetted}, found by
+ * reflection), or carried by a non-alien. Cryo needs nothing: the cryotank discards the mob, which removes it from
+ * every faction. Checked once a second per loaded member by {@link #refresh} and cached per location for
+ * {@code CastePopulation}.
  */
 public final class HiveCaptives {
 
@@ -52,11 +38,9 @@ public final class HiveCaptives {
     private HiveCaptives() {}
 
     /**
-     * Nov 8 - an alien the hive must NEVER bank into its reserves (which removes it from the world), whatever else is
-     * true of it. [tester] a base praetorian hit with irradium froze solid at 10% health and "vanished": frozen, it had
-     * no target and was hurt only by radiation (no attacker), so stranded recovery read it as a lost member and banked
-     * it. Frozen, netted, leashed, held, corded, carried, or with its AI switched off: someone has it, or it simply
-     * cannot move - not a stray, and not a unit to recall. Every path that banks a live alien asks this first.
+     * An alien the hive must never bank into its reserves: frozen, netted, leashed, held, corded, carried, or with its
+     * AI off. Someone has it or it can't move, so it isn't a stray to recall. Every path that banks a live alien asks
+     * this.
      */
     public static boolean mustStayInWorld(@Nullable Entity entity) {
         if (entity == null) {

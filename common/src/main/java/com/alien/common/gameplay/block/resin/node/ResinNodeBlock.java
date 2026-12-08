@@ -38,10 +38,10 @@ public class ResinNodeBlock extends BaseEntityBlock {
     ) {
         super.onRemove(blockState, level, blockPos, blockState2, bl);
 
-        // Oct 24 - any fire, Burnt's included (ResinFire.RESIN_BURNERS).
+        // Any fire counts, Burnt's included (ResinFire.RESIN_BURNERS).
         if (com.alien.common.gameplay.block.resin.ResinFire.isFireAdjacent(level, blockPos)) {
             level.setBlock(blockPos, Blocks.BASALT.defaultBlockState(), 3);
-            // [stated] Oct 20 - the hive whose claim this is starts its burnt-resin repair cooldown.
+            // The hive that claims this spot starts its burnt-resin repair cooldown.
             com.alien.common.gameplay.hive.structure.HiveBurnCooldown.onConverted(level, blockPos);
         }
     }

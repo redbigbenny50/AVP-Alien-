@@ -115,18 +115,10 @@ public final class AlienLimbVisualsDataProvider extends LimbVisualsDataProvider 
     }
 
     /**
-     * Oct 9 - HOW HIGH A SEVERED TAIL'S ROOT SITS, so the tail RESTS ON THE GROUND. [stated] "when tails disconnect
-     * from the xeno they float above the ground" (screenshot: drone-sized tails lying half a block up).
-     * <p>
-     * The renderer moves the tail's root pivot (gTail1) to the limb's feet and then raises it by this much, in model
-     * blocks (the source mob's scale is applied first, so one value fits every size of a caste). The right value is the
-     * distance from that pivot down to the LOWEST point of the tail's geometry. The old numbers were guesses - 0.65 for
-     * a drone tail whose lowest point is only 0.13 below its pivot left it hovering 0.5 blocks up. These are measured
-     * from each caste's geo model (every cube of the gTail1 subtree, with its bone and cube rotations), plus 0.01 so
-     * the tail never sinks into the block below.
-     * <p>
-     * ⚠ The harbinger is left as it was: its rest-pose tail droops 3.7 blocks below the pivot, so "lowest point on the
-     * ground" would stand the tail up on its tip.
+     * How high a severed tail's root (gTail1) is raised above the limb's feet so it rests on the ground, in model
+     * blocks (the mob's scale applies first). Measured from each caste's geo as the distance down to the tail's lowest
+     * point, plus 0.01. The harbinger keeps its old value: its rest-pose tail droops 3.7 blocks and would stand on its
+     * tip.
      */
     private static double tailRenderYOffset(AlienXenomorphLimbGroups.Group group) {
         if (group.queen()) {

@@ -11,10 +11,8 @@ import net.minecraft.world.level.ChunkPos;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * GOAP state for anchor demolition: is there a capture anchor in our own hive worth tearing down.
- * <p>
- * Only the royal defenders get this package (praetorians and crushers). The queen never does - she is the thing the
- * anchors are used against and cannot free herself, which is the whole point of a capture setup.
+ * GOAP state for anchor demolition: is there a capture anchor in our own hive worth tearing down. Only the royal
+ * defenders (praetorians and crushers) get this; the queen can't free herself, which is the point of a capture.
  */
 public final class AnchorBreakSensors {
 
@@ -29,10 +27,8 @@ public final class AnchorBreakSensors {
     );
 
     /**
-     * The nearest loaded anchor inside this defender's own hive claim, or null.
-     * <p>
-     * Restricting to the claim is what keeps defenders home: an anchor a player set up out in the world is none of the
-     * hive's business, but one planted inside its territory is a threat to the queen and gets torn out.
+     * The nearest loaded anchor inside this defender's own hive claim, or null. Anchors out in the world are none of
+     * the hive's business; one planted in its territory threatens the queen.
      */
     @Nullable
     public static BlockPos findAnchor(Xenomorph xenomorph) {

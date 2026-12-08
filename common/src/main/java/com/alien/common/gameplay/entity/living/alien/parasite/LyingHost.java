@@ -7,21 +7,11 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Nov 14 - where the face is on a host that is lying down: asleep in a bed, or bound to an avp_predator sacrificial
- * altar (it lays its victims out through the vanilla sleeping pose). [stated] "placement of facehuggers on sacrificial
- * altar worshippers needs to be adjusted face huggers not on the face when they land".
- * <p>
- * A lying host's position is not its head. Its hitbox shrinks to the 0.2-block sleeping box, and its body is drawn on
- * its back from that point, so a hugger riding it the normal way (on top of the hitbox) and placed with the standing
- * head profile ended up at the victim's feet. The body layout below is read from vanilla's LivingEntityRenderer and
- * BLib's AzEntityModelRenderer, which agree:
- * <ul>
- * <li>in a bed, the body is drawn shifted (standing eye height - 0.1) toward the foot of the bed and turned by the
- * bed's direction;</li>
- * <li>with no bed (an altar), unshifted and turned by the body yaw;</li>
- * <li>a turn of {@code t} lays the head along (-cos t, 0, sin t), face up.</li>
- * </ul>
- * Used by the facehugger renderer (where it draws) and by MixinEntity_LyingHostRider (where its hitbox sits).
+ * Where the face is on a host lying down: asleep in a bed, or bound to an avp_predator sacrificial altar (which uses
+ * the vanilla sleeping pose). The hitbox shrinks to 0.2 blocks and the body is drawn on its back from that point, so
+ * the standing head profile would put a hugger at the feet. Layout follows vanilla's LivingEntityRenderer: in a bed the
+ * body shifts (eye height - 0.1) toward the foot and turns with the bed; with no bed it turns with body yaw. Used by
+ * the facehugger renderer and MixinEntity_LyingHostRider.
  */
 public final class LyingHost {
 

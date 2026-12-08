@@ -3,10 +3,8 @@ package com.alien.compatibility.avp_predator;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * SERVER-side view of avp_predator's net hold - the client-side {@link PredatorNetProxy} reads the synced overlay
- * state, which a server tick cannot use. Same shape as avp_human's {@code HumanPredatorNet}: every avp_predator type
- * lives in the nested class, which is never loaded unless the mod is present, so the outer class carries no reference
- * to it in bytecode.
+ * Server-side view of avp_predator's net hold (the client {@link PredatorNetProxy} reads synced overlay state). Every
+ * avp_predator type lives in the nested class, loaded only when the mod is present.
  */
 public final class PredatorNetServerProxy {
 

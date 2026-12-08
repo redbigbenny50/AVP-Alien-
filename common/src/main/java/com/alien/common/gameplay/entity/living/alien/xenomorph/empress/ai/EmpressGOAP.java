@@ -15,14 +15,10 @@ public class EmpressGOAP {
         .build();
 
     /**
-     * Founding walk-to-centre, the queen's own package (QueenGOAP.addFoundingMovePackage).
-     * <p>
-     * [stated] Oct 24 - "she doesnt center when making a hive when forced like the queen will". The goal, action and
-     * sensors are written for any Xenomorph and look her hive up by FOUNDER, so they serve an empress unchanged: while
-     * she is founding (her hive not yet reproductive) she walks to its centre and holds there. Normal graph only, never
-     * the ovipositor graph - once her sack forms she is reproductive and the package goes quiet anyway. The snap in
-     * EmpressOvipositorManager.seatAtFoundingCentre stays as the backstop, as the queen's does.
-     * </p>
+     * Founding walk-to-centre, the queen's own package (QueenGOAP.addFoundingMovePackage). It finds the hive by
+     * founder, so it works unchanged for an empress: while founding she walks to the centre and holds there. Normal
+     * graph only; once her sack forms she is reproductive and it goes quiet.
+     * EmpressOvipositorManager.seatAtFoundingCentre is the backstop.
      */
     public static Graph.Builder<Empress> addFoundingMovePackage(Graph.Builder<Empress> graphBuilder) {
         graphBuilder.addGoal(

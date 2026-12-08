@@ -56,8 +56,7 @@ public class RavagerAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, RavagerAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
-    // Was standing in with SWIM because the ravager model had no crawl clips. It has them now - crawl, crawlidle,
-    // crawlup, crawldown, crawlattack - so it uses its own.
+    // The ravager's own crawl clips.
     private static final AzCommand<Ravager> CRAWL = AzCommand.<Ravager>idempotent()
         .play(AzAlienAnimationUtil.BODY, RavagerAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
@@ -122,7 +121,7 @@ public class RavagerAnimationDispatcher {
         ARMATTACK.dispatchForEntity(ravager);
     }
 
-    /** ⚠ MIRRORED. Kept under the old NAME so no caller changes - the side is decided HERE, once per swing. */
+    /** Mirrored. Kept under the old name so no caller changes; the side is decided here, once per swing. */
     public void rightClawAttack(float speed) {
         var clip = MirroredAttackSide.useLeftArm(ravager)
             ? RavagerAnimationRefs.ATTACK_CLAW_LEFT_ANIMATION_NAME
@@ -163,7 +162,7 @@ public class RavagerAnimationDispatcher {
             .dispatchForEntity(ravager);
     }
 
-    /** ⚠ HOLD_ON_LAST_FRAME - the jump freezes on its final frame until the ground is regained. */
+    /** HOLD_ON_LAST_FRAME: the jump freezes on its final frame until the ground is regained. */
     public void jump() {
         AzCommand.<Ravager>replay()
             .play(

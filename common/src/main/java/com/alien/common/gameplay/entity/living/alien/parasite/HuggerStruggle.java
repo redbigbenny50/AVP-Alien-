@@ -16,45 +16,29 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Player counterplay to a facehugger on your face.
- * <p>
- * The clock is not generous and it is not ours: {@link ParasiteAttachmentManager} implants at <b>400 ticks (20s)</b> of
- * attachment. Everything here is sized to fit inside that window - a fresh struggle is ~30 mashes (about four and a
- * half seconds of hammering), and even a fully escalated one is 60 mashes (about nine seconds), leaving room to fumble.
- * <p>
- * Mechanically it is the twin of {@link HostStruggle} - same SPACE / LEFT-CLICK mash, same
- * {@link HostStruggle#MASH_COOLDOWN_TICKS} rate limit so autoclickers gain nothing, same server-owned boss bar - with
- * three differences:
- * <ul>
- * <li>The host is <b>immobile</b> while hugged (see {@code ParasiteAttachmentManager} for the server-side lock and
- * {@code MixinKeyboardInput_HuggerLock} for the client-side one). You cannot run; you can only fight.</li>
- * <li>It gets <b>harder every time</b>: {@link #MASHES_PER_ESCAPE} more mashes per previous escape, up to
- * {@link #MAX_MASHES}. That count decays over time - see {@link HuggerImmunity}.</li>
- * <li>Winning <b>costs a quarter of your hunger bar</b> (and all your saturation - otherwise a well-fed player pays
- * nothing they can see). Tearing it off is not free.</li>
- * </ul>
- * Win and the hugger is flung off, still fertile, and cannot come back for {@link HuggerImmunity#IMMUNITY_TICKS}. Lose
- * and the existing implant timer does what it was always going to do.
- * <p>
- * [Flag for teammate review: parasite/lifecycle interaction.]
+ * Mash to tear a facehugger off your face before {@link ParasiteAttachmentManager} implants (400 ticks). Works like
+ * {@link HostStruggle} (same keys, rate limit and boss bar), except the host can't move, each recent escape adds
+ * {@link #MASHES_PER_ESCAPE} mashes up to {@link #MAX_MASHES} (decaying, see {@link HuggerImmunity}), and winning costs
+ * a quarter of the hunger bar plus all saturation. A winner flings the hugger off, still fertile, and is immune for
+ * {@link HuggerImmunity#IMMUNITY_TICKS}.
  */
 public final class HuggerStruggle {
 
     private HuggerStruggle() {}
 
-    /** A first, unescalated struggle: ~30 mashes, roughly four and a half seconds of hammering. */
+    /** A first struggle: about 4.5 seconds of mashing. */
     private static final int BASE_MASHES = 30;
 
     /** Every previous escape adds this many mashes to the next struggle. */
     private static final int MASHES_PER_ESCAPE = 10;
 
-    /** Hard ceiling: ~9 seconds of mashing, comfortably inside the 20-second implant window. */
+    /** Cap: about 9 seconds of mashing, well inside the 20-second implant window. */
     private static final int MAX_MASHES = 60;
 
     /** Ticks of silence before the bar starts bleeding back down. */
     private static final int DECAY_GRACE_TICKS = 10;
 
-    /** Once decaying, a tick costs a quarter of what one mash gains - so the feel holds as the bar gets longer. */
+    /** Once decaying, each tick loses a quarter of one mash's gain. */
     private static final float DECAY_FRACTION_OF_A_MASH = 0.25F;
 
     /** A quarter of the twenty-point hunger bar. */
@@ -72,14 +56,14 @@ public final class HuggerStruggle {
         return null;
     }
 
-    /** True if a hugger is on this host's face right now. Safe on both sides - used by the client input lock too. */
+    /** True if a hugger is on this host's face. Safe on both sides; the client input lock uses it too. */
     public static boolean isBeingHugged(Player player) {
         return attachedParasite(player) != null;
     }
 
     /**
-     * Driven from the player's own tick (server side), alongside {@link HostStruggle#tickPlayer}. Starts, advances and
-     * tears down the struggle depending on whether a hugger is currently attached.
+     * Server-side, from the player's tick alongside {@link HostStruggle#tickPlayer}: starts, runs and ends the
+     * struggle.
      */
     public static void tickPlayer(Player player) {
         if (player.level().isClientSide || !(player instanceof ServerPlayer serverPlayer)) {
@@ -88,7 +72,7 @@ public final class HuggerStruggle {
 
         var parasite = attachedParasite(player);
 
-        // No hugger, or the fight is already lost (implanted): nothing left to struggle against.
+        // No hugger, or already implanted: nothing to struggle against.
         if (parasite == null || !parasite.isFertile.get() || AlienPredicates.hasEmbryo(player)) {
             end(serverPlayer);
             return;
@@ -121,7 +105,7 @@ public final class HuggerStruggle {
 
         var now = player.level().getGameTime();
         if (now - state.lastInputTick < HostStruggle.MASH_COOLDOWN_TICKS) {
-            return; // too soon - an autoclicker earns nothing here
+            return; // too soon
         }
 
         state.lastInputTick = now;
@@ -148,15 +132,13 @@ public final class HuggerStruggle {
         return state;
     }
 
-    /**
-     * The host filled the bar: the hugger is torn off and flung away, and the effort costs a quarter of the hunger bar.
-     */
+    /** The host filled the bar: the hugger is flung off and the host loses a quarter of the hunger bar. */
     private static void win(ServerPlayer player, Parasite parasite) {
         end(player);
 
         parasite.detach();
 
-        // Fling it off the face rather than letting it land on the player's toes and immediately re-touch.
+        // Fling it off so it doesn't land at the player's feet and re-attach.
         var look = player.getLookAngle();
         parasite.setDeltaMovement(look.x * 0.6, 0.4, look.z * 0.6);
         parasite.hasImpulse = true;
@@ -198,7 +180,7 @@ public final class HuggerStruggle {
 
         private final ServerBossEvent bar;
 
-        /** Bar fill per accepted mash. Baked in at the start of the struggle from the host's escalation. */
+        /** Bar fill per accepted mash, fixed at the start from the host's escalation. */
         private final float gain;
 
         private Parasite parasite;

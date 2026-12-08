@@ -7,21 +7,12 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * A HARD-HITTING HEADBUTT THAT STUNS.
+ * A hard-hitting headbutt that stuns.
  * <p>
- * [stated] "attack charge is basically a headbutt its a hard hitting attack that stuns a player for 15 seconds, it has
- * a 40s cool down before it can be used again."
- * </p>
- * <p>
- * ⚠ THE COOLDOWN IS NOT ENFORCED HERE - it is passed to {@code AttackType.cooldownInTicks}, which the existing
- * {@code AttackCooldownTracker} already honours per-entity through {@code XenomorphAttackConfig.selectRegular}. Rolling
- * a private timer would have duplicated a mechanism that works and would not have been consulted by the selector.
- * </p>
- * <p>
- * ⚠ THE STUN IS THE SAME EFFECT THE CRUSHER CHARGE USES ({@code AlienMobEffects.getStunnedHolder}), which zeroes
- * movement speed and, via {@code MixinLivingEntity_Stunned}, blocks AI. Fifteen seconds is a LONG time to hold a player
- * still - see the note in the readme.
- * </p>
+ * The cooldown is not enforced here: it goes on {@code AttackType.cooldownInTicks}, which {@code AttackCooldownTracker}
+ * already honours through {@code XenomorphAttackConfig.selectRegular}. The stun is the crusher charge's effect
+ * ({@code AlienMobEffects.getStunnedHolder}): zero movement speed, and AI blocked via
+ * {@code MixinLivingEntity_Stunned}.
  */
 public final class StunningChargeAttack {
 
@@ -57,8 +48,7 @@ public final class StunningChargeAttack {
 
         xenomorph.swing(InteractionHand.MAIN_HAND);
 
-        // ⚠ NO HIT, NO STUN. Blocked, immune or still in i-frames must not hand out a 15-second hold - otherwise a
-        // player who correctly raised a shield would be punished exactly as hard as one who did not.
+        // No hit, no stun: a blocked, immune or i-framed hit must not stun, or raising a shield would be pointless.
         if (!ScaledDamage.hurtScaled(xenomorph, target, damageFraction)) {
             return;
         }

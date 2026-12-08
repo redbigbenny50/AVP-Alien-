@@ -13,24 +13,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 /**
- * The empress refilling a dying hive's firewall fund from a healthy sibling's.
- * <p>
- * This is the one thing that breaks the closed-loop extermination condition. Normally a hive is severable: crowning a
- * successor spends the firewall fund, refilling it takes 7 MC days of stability, and sustained pressure pauses that
- * accrual - so kill the queen, kill her successor, keep the pressure on, and the hive can never crown again and withers
- * on its own.
- * <p>
- * <b>It is REALLOCATION, not immunity.</b> The donor's fund is spent doing it and the donor must now accrue its own
- * seven days again. Every rescue disarms another hive, so a player who notices which hive went quiet knows exactly
- * where her network just went thin. That is the heart of the design and the reason a transfer is worth more to the
- * player than a simple denial would be.
- * <p>
- * Bounded twice over: {@code empressRescuesPerHive} (2) means any one hive gets two extra lives and then is written
- * off, and {@code empressRescueBudget} is a NETWORK-WIDE cap keyed on her empressId - without it, besieging one hive to
- * its third death would be the only viable tactic, because she could rescue everywhere forever.
- * <p>
- * THE SECOND RESCUE INTO A HIVE REVEALS HER. Over-extending to save a lost cause is what surfaces her position - the
- * mechanic that saves her is the mechanic that exposes her.
+ * The empress refilling a dying hive's firewall fund from a healthy sibling's, so it can crown again. Reallocation, not
+ * immunity: the donor's fund is spent and must re-accrue. Bounded by {@code empressRescuesPerHive} per hive and a
+ * network-wide {@code empressRescueBudget}. The second rescue into a hive reveals her position.
  */
 public final class EmpressRescueService {
 
@@ -48,15 +33,13 @@ public final class EmpressRescueService {
         HiveConfig config
     ) {
         if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.forbidsApexEconomy(level)) {
-            return false; // END-STYLE: no rescue transfers - End banks are the player's hand-fed property
+            return false; // End-style: no rescue transfers - End banks are the player's hand-fed property
         }
         var empressId = lineage.empressId();
         if (empressId == null || location.isExiled()) {
             return false;
         }
-        // [stated] a hive lost in a war between two empires is a LOSS, not a candidate for rejuvenation. Refilling
-        // its fund from a sibling here would quietly undo the one thing the war is fought to achieve, and the end
-        // condition ("all members are dead") would never land while she kept crowning successors into the wreck.
+        // A hive lost in a war between two empires is a loss; refilling its fund would undo what the war achieved.
         if (com.alien.common.gameplay.hive.war.AlienTerritoryWarSystem.isExcludedFromQueenReplacement(location)) {
             Alien.LOGGER.info(
                 "Empress rescue refused for {} — {}; the hive is written off as a loss.",
@@ -66,7 +49,7 @@ public final class EmpressRescueService {
             return false;
         }
         if (location.empressRescuesReceived() >= config.empressRescuesPerHive()) {
-            // Third death. She writes it off; it dies like any other hive.
+            // Out of rescues for this hive. She writes it off; it dies like any other hive.
             return false;
         }
 
@@ -83,7 +66,7 @@ public final class EmpressRescueService {
             return false;
         }
 
-        // The transfer itself: the donor surrenders its refilled fund and starts its own seven days over.
+        // The transfer: the donor surrenders its refilled fund and starts accruing again.
         donor.setFirewallFundAvailable(false);
         donor.setFirewallStableAccruedTicks(0L);
         location.setFirewallFundAvailable(true);
@@ -111,12 +94,7 @@ public final class EmpressRescueService {
         return true;
     }
 
-    /**
-     * A sibling hive in her network with a refilled fund to give.
-     * <p>
-     * Never the hive being rescued, never a remnant, and never her own seat - stripping the seat's fund to save an
-     * outlying hive would be the empress disarming herself, which is not a trade she would make.
-     */
+    /** A sibling hive in her network with a refilled fund to give. Never the receiver, a remnant, or her own seat. */
     private static @Nullable HiveLocation findDonor(UUID empressId, HiveLocation receiver) {
         HiveLocation best = null;
 
@@ -153,10 +131,8 @@ public final class EmpressRescueService {
     }
 
     /**
-     * The self-reveal. Every player the hive holds a grudge against is told where the help is coming from.
-     * <p>
-     * She does not relocate afterwards - [stated] "the player earned finding her now she has to boost her defense and
-     * try to weather the storm." The flag is what her dig-in response reads.
+     * The self-reveal: every player the hive holds a grudge against is told where the help is coming from. She does not
+     * relocate; the flag drives her dig-in response.
      */
     private static void reveal(ServerLevel level, HiveLocation location, LineageFactionData lineage, UUID empressId) {
         if (lineage.empressRevealed()) {
@@ -180,8 +156,7 @@ public final class EmpressRescueService {
 
         Alien.LOGGER.info("Hive: empress {} REVEALED at {} by a second rescue of {}", empressId, pos, location.id());
 
-        // She does not run - she calls everything in. The levy is the same trade as the rescue above: she cannot
-        // create strength, only move it, so the network is left thinner for having defended her.
+        // She calls everything in: like the rescue, the levy only moves strength, leaving the network thinner.
         EmpressLastStand.fortify(level, seat, empressId);
     }
 

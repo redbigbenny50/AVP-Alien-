@@ -11,8 +11,8 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The tracking PDA — right-click to pull the current tracked-queen list from the server. For now the readout prints to
- * chat; an on-screen list is the follow-up slice. Reusable (never consumed).
+ * Tracking PDA: right-click to pull the current tracked-queen list from the server. Prints to chat for now. Never
+ * consumed.
  */
 public class TrackingPdaItem extends Item {
 

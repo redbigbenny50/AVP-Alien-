@@ -14,7 +14,7 @@ public class SpitAtTargetAction {
 
     private static final int WIND_UP_TICKS = 10;
 
-    /** Nov 13 - less than this far (squared, in blocks) in a tick, a spitter holding a wall or ceiling is still. */
+    /** Below this squared distance moved in a tick, a spitter holding a wall or ceiling counts as still. */
     private static final double SURFACE_STILL_SQUARED = 0.0004;
 
     private static final StateKey<Integer> KEY_WIND_UP_REMAINING = StateKey.sensed("spit_wind_up_remaining");
@@ -39,8 +39,8 @@ public class SpitAtTargetAction {
         var target = attackTargetOption.unwrap();
         var onSurface = spitter.isClimbingSurface();
 
-        // Nov 13 - holding a wall or ceiling the BODY IS LEFT AS IT IS ([stated] "dont have them change their
-        // orientation"): only the head turns, on the client, toward the target named here. See Spitter.aimFromSurface.
+        // On a wall or ceiling the body keeps its orientation; only the head turns, on the client, toward the target
+        // named here. See Spitter.aimFromSurface.
         if (onSurface) {
             spitter.aimFromSurface(target);
         } else {
@@ -54,9 +54,8 @@ public class SpitAtTargetAction {
             return Action.Signal.ABORT;
         }
 
-        // On a surface "still" is in every direction (a body still going up a wall has no sideways movement at all),
-        // and is judged by where the body actually was a tick ago: a body holding a wall is kept pressed to it, so its
-        // velocity is not always nothing while it is going nowhere.
+        // On a surface "still" means no movement in any direction, measured from last tick's position: a body pressed
+        // to a wall can have velocity while going nowhere.
         var isStationary = onSurface
             ? spitter.position().distanceToSqr(spitter.xo, spitter.yo, spitter.zo) < SURFACE_STILL_SQUARED
             : spitter.getDeltaMovement().horizontalDistanceSqr() < 0.001;

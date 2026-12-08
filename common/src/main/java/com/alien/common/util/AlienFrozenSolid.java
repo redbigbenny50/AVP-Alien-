@@ -8,17 +8,14 @@ import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Whether a creature is frozen solid by avp_human's Frozen Solid effect - read by registry id, so avp_alien needs no
- * dependency on avp_human. Without avp_human the effect simply does not exist and nothing is ever frozen.
- * <p>
- * [stated] Oct 19 - "frozen eggs cant open until thawed".
- * </p>
+ * Whether a creature is frozen solid (e.g. frozen eggs can't open until thawed). Looks up avp_human's Frozen Solid, or
+ * avp_predator's stand-in, by registry id, so there is no compile dependency; with neither installed nothing freezes.
  */
 public final class AlienFrozenSolid {
 
     private static final ResourceLocation FROZEN_SOLID = ResourceLocation.fromNamespaceAndPath("avp_human", "frozen_solid");
 
-    /** Nov 8 - avp_predator's stand-in Frozen Solid, used when avp_human is not installed. */
+    /** avp_predator's stand-in Frozen Solid, used when avp_human isn't installed. */
     private static final ResourceLocation STAND_IN_FROZEN_SOLID = ResourceLocation.fromNamespaceAndPath("avp_predator", "frozen_solid");
 
     private static @Nullable Holder<MobEffect> cached;

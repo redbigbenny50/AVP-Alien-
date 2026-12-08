@@ -32,8 +32,8 @@ public class GrowthStageRegistry {
     }
 
     /**
-     * A copy of every loaded growth stage - read by the recipe viewers in single player, so stages added by data packs
-     * show too. ⚠ May be called from the client thread while the server reloads; the caller handles a failed copy.
+     * A copy of every loaded growth stage, for the recipe viewers in single player. May be called from the client
+     * thread while the server reloads; the caller handles a failed copy.
      */
     public static List<GrowthStage> all() {
         return List.copyOf(GROWTH_STAGES);

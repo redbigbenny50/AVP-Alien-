@@ -10,22 +10,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Xeno vision: while the LOCAL player is under Metamorphosis, every living thing within {@value #XENO_VISION_RADIUS}
- * blocks is outlined through walls, exactly as a spectral arrow outlines its victim.
- * <p>
- * <b>Client only, and that is the whole point.</b> {@code Minecraft.shouldEntityAppearGlowing} is the single question
- * the renderer asks before drawing an outline, and it answers it by calling {@code Entity.isCurrentlyGlowing}. Saying
- * "yes" here means the outline exists in one player's eyes and nowhere else - no mob effect is applied, nothing is
- * synced, nothing is written to the world. Another player standing in the same room sees an ordinary dark cave, and a
- * player who wants the sense has to drink for it.
- * <p>
- * The earlier attempt applied vanilla {@code GLOWING} to every mob in range from the effect's tick. That worked, but
- * glowing is real server state: it lit those mobs up for EVERYONE, and it needed a constant re-application dance to
- * expire when something walked out of range. None of that exists now - range is simply re-tested every frame.
- * <p>
- * Invisibility is no defence, and that is inherited rather than built: when an entity is invisible AND glowing,
- * {@code LivingEntityRenderer} selects {@code RenderType.outline}, so it renders as an outline and nothing else. Hiding
- * from a creature that has no eyes was never going to work.
+ * Xeno vision: while the local player has Metamorphosis, every living thing within {@value #XENO_VISION_RADIUS} blocks
+ * is outlined through walls. Client only: answering {@code Entity.isCurrentlyGlowing} makes the outline exist for this
+ * player alone, with no effect applied and nothing synced; range is re-tested every frame. Invisible entities render as
+ * outlines only, since vanilla picks {@code RenderType.outline} for invisible glowing entities.
  */
 @Mixin(Entity.class)
 public abstract class MixinEntity_XenoVision {

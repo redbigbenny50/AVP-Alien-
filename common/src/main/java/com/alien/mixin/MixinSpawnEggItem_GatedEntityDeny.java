@@ -15,12 +15,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Tells a player holding a gated spawn egg why it does nothing. See {@link AlienModGates}.
- * <p>
- * The creative tabs already hide these eggs, so the only ways to be holding one are {@code /give} or a save made while
- * the sibling mod was installed. Cancelling at HEAD covers both use paths AND the branch of {@code useOn} that
- * retargets a spawner block, which would otherwise leave a spawner quietly trying - and failing - to produce a gated
- * mob forever.
+ * Tells a player holding a gated spawn egg why it does nothing; see {@link AlienModGates}. Cancelling at HEAD also
+ * stops {@code useOn} retargeting a spawner to a mob that can't spawn.
  */
 @Mixin(SpawnEggItem.class)
 public abstract class MixinSpawnEggItem_GatedEntityDeny {
@@ -45,7 +41,7 @@ public abstract class MixinSpawnEggItem_GatedEntityDeny {
         }
     }
 
-    /** True when this egg is gated. Messages the player once, server side, so the text is not sent twice. */
+    /** True when this egg is gated. Messages the player once, server side. */
     private boolean avp_alien$refuse(Level level, Player player, ItemStack stack) {
         var type = ((SpawnEggItem) (Object) this).getType(stack);
         if (type == null) {

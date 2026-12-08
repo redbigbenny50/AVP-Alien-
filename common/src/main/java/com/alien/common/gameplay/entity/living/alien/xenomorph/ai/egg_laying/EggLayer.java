@@ -8,11 +8,8 @@ import net.minecraft.world.phys.Vec3;
 
 public interface EggLayer {
 
-    // Do NOT declare vanilla LivingEntity/Entity methods (isAlive, level, getRandom, ...) on this
-    // interface. They are satisfied only by inheritance from the Minecraft entity, whose names are
-    // remapped in the production jar (e.g. isAlive -> method_5805), which leaves the interface method
-    // abstract at runtime -> AbstractMethodError. Reach them through asEntity() instead
-    // (e.g. asEntity().isAlive(), asEntity().level(), asEntity().getRandom()).
+    // Don't declare vanilla Entity methods (isAlive, level, getRandom...) here: they are remapped in production, so
+    // the interface method stays abstract and throws AbstractMethodError. Use asEntity() instead.
     Entity asEntity();
 
     AlienVariant getVariant();
@@ -30,10 +27,9 @@ public interface EggLayer {
     Vec3 getEggLayingPosition();
 
     /**
-     * Whether this layer is a pacified CAPTIVE breeder (an inhibited queen on her chained eggsack). Default false; only
-     * {@code Queen} overrides it. A captive breeder has no hauling drones, so her lay spot must be treated as a single
-     * occupied slot - she waits for the egg to be moved instead of stacking, and banks only a tiny reserve. (Safe as an
-     * interface method: isInhibited is NOT a remapped vanilla entity method, unlike isAlive/level/etc.)
+     * Whether this layer is a pacified captive breeder (an inhibited queen on her chained eggsack); only {@code Queen}
+     * overrides it. Her lay spot is a single slot: she waits for the egg to be moved instead of stacking. (Safe here:
+     * isInhibited isn't a remapped vanilla method.)
      */
     default boolean isInhibited() {
         return false;

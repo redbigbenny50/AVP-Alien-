@@ -6,27 +6,9 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import java.util.EnumSet;
 
 /**
- * ⭐⭐ STAND STILL AND CHANGE. The goal that makes juveniles grow up again.
- * <p>
- * {@code MoltingManager.canStartMolting()} holds a molt phase at its boundary until the alien is calm: not aggroed, not
- * moving, no active path, hive not tracking players. For an ADULT that is nearly always true within seconds. For a
- * JUVENILE it was very nearly never true - the Aug 11 work gave adolescents their own hunting and wandering AI, and
- * reparenting them onto {@code Xenomorph} switched on the {@code hasActiveBLibPath()} clause that had returned false
- * for them unconditionally beforehand. They never stood still, never advanced a phase, never fully matured, and
- * {@code GrowthManager} refuses to grow anything that has not fully matured. Hence [stated] "theres a bunch of adols
- * running around that seem to just not grow at all".
- * </p>
- * <p>
- * ⚠ THIS GOAL DOES NOT PERFORM THE MOLT - it only creates the conditions the molt was already waiting for. It stops the
- * navigation, and {@code MoltingManager.tick()} does the rest on its own. That keeps the calm-molt design intact rather
- * than carving an exception through it, and it gives the authored molt clips somewhere to actually play instead of
- * firing mid-sprint.
- * </p>
- * <p>
- * ⚠ IT DELIBERATELY DOES NOT OUTRANK COMBAT OR FLEEING. Registered BELOW the melee and avoid goals, so a juvenile being
- * chased still runs; it settles when nothing more urgent is happening. The bounded valve in {@code MoltingManager}
- * (MOLT_FORCE_TICKS) is what covers the case where calm never comes at all.
- * </p>
+ * Makes a juvenile stand still when a molt phase is due, so {@code MoltingManager.canStartMolting()} (which wants no
+ * movement, path or aggro) can pass. It only stops navigation; {@code MoltingManager.tick()} does the molt. Registered
+ * below melee and avoid goals so combat and fleeing still win; MOLT_FORCE_TICKS covers the rest.
  */
 public class SettleToMoltGoal extends Goal {
 
@@ -54,8 +36,7 @@ public class SettleToMoltGoal extends Goal {
 
     @Override
     public void tick() {
-        // Held every tick, not just on start: a re-plan elsewhere can hand the navigation a fresh path, and
-        // canStartMolting() reads the path, not the intent.
+        // Held every tick: a re-plan elsewhere can hand navigation a fresh path, and canStartMolting() reads the path.
         alien.getNavigation().stop();
         alien.setDeltaMovement(alien.getDeltaMovement().multiply(0.0D, 1.0D, 0.0D));
     }

@@ -28,10 +28,7 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
     /** Edge detection for the lunge one-shot - see runPassiveAnimations. */
     private boolean wasLunging;
 
-    /**
-     * ⭐⭐ THE JUMP DIAL. Ticks airborne before the jump clip plays - RAISE IT if bursters look like they are hopping
-     * over every stair and slab. Measured: a 1-2 tick flicker is a stumble, a 1-block ledge is about 3.
-     */
+    /** Ticks airborne before the jump clip plays. Raise it if bursters hop over every stair and slab. */
     private static final int AIRBORNE_TICKS_BEFORE_JUMP = 3;
 
     /** Blocks per tick of vertical motion below which the entity counts as ground-bound, not falling. */
@@ -42,13 +39,8 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
     private boolean jumpPlayed;
 
     /**
-     * ⚠⚠ EXPLICIT SELECTORS, NOT THE DEFAULT. The no-arg tracker hardcodes "molting" + "molt.enter"; naming them here
-     * means a future rename of either clip is a one-line change in the Refs instead of a SILENT bind-pose mid-molt (the
-     * ctor never mentions the names, so nothing would fail to compile).
-     * <p>
-     * ⭐ Enter-oriented with a real loop: molt.enter plays FORWARDS to cocoon and REVERSED to emerge, and molt.loop
-     * covers the destination hold in between. That is his design - there is deliberately no authored emerge.
-     * </p>
+     * Clip names passed explicitly: the no-arg tracker hardcodes "molting" and "molt.enter", and a renamed clip would
+     * silently bind-pose mid-molt. molt.enter plays forwards to cocoon and reversed to emerge; molt.loop holds between.
      */
     private final CocoonAnimationStateTracker<Burster> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         burster -> BursterAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
@@ -74,13 +66,12 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** Spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Burster> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.STANDARD);
-        // Nov 30 - procedural limbs, the drone's settings (hands and feet on walls and ceilings, and on the ground: it
-        // goes on all fours); weight 0 unless /avp
-        // plantedfeet is on.
+        // Procedural limbs (quadruped profile: walls, ceilings and all fours on the ground); weight 0 unless
+        // /avp plantedfeet is on.
         XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.QUADRUPED);
     }
 
@@ -90,7 +81,7 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
         XenomorphPlantedLimbs.update(context(), animatable, XenomorphPlantedLimbs.Profile.QUADRUPED, posedByClip);
 
@@ -106,15 +97,8 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
     private void runPassiveAnimations(Burster burster) {
         var dispatcher = burster.getAnimationDispatcher();
 
-        // ⭐⭐ THE LUNGE IS A ONE-SHOT AND MUST BE DISPATCHED ONCE, NOT EVERY TICK.
-        //
-        // ⚠⚠ LUNGE is an AzCommand.replay() - re-dispatching RESTARTS it from frame 0. Sending it on every tick of
-        // the lunge state pinned the body to the opening frame for the whole leap, so the mob slid along in a
-        // FROZEN POSE. [stated] "it seems to start but it just glides without moving its limbs." It also RETURNS,
-        // so the gait below never ran either - which is why walk and idle looked missing entirely while run and
-        // crawl (reached in other states) were fine.
-        //
-        // ⚠ Same trap as the jump clips: edge-detect the flip, then let the clip own the track for its length.
+        // The lunge clip is a replay command: dispatch it once on the rising edge. Re-sending it every tick restarts it
+        // from frame 0, freezing the pose for the whole leap.
         if (burster.isLunging.get()) {
             if (!wasLunging) {
                 dispatcher.lunge();
@@ -132,14 +116,13 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(burster, attackType);
 
-                // ⚠ POSTURE FIRST. A crawling burster must use its crawl clips or the body snaps upright for the
-                // swing; underwater it has a bite-only attack clip.
+                // Posture first: crawling uses the crawl clips or the body snaps upright; underwater has a bite-only
+                // clip.
                 if (burster.isUnderWater()) {
                     dispatcher.swimAttack();
                 } else if (burster.isProne()) {
-                    // Nov 9 - prone includes holding a wall or ceiling: the crawl clips play there too.
-                    // ⚠ Route by the CRAWL type now that both exist, not by the standing BITE - the server already
-                    // restricts a crawling caste to its crawl attacks.
+                    // Prone includes holding a wall or ceiling. Route by the crawl attack type; the server limits
+                    // crawlers to those.
                     if (attackType == Burster.CRAWL_BITE)
                         dispatcher.crawlBiteAttack(speed);
                     else
@@ -156,30 +139,22 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
             return;
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
+        // win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(burster)) {
             return;
         }
 
         var isCrawling = burster.getCrawlingManager().isCrawling();
 
-        // ⭐ AIRBORNE. A TIME floor, not a height one - the animator cannot know how far something INTENDS to fall.
-        // Stepping up a block never reaches here (maxUpStep keeps onGround true); walking off a ledge flicks it
-        // false for a tick or two, so the floor filters stumbles from real jumps. AIRBORNE_TICKS_BEFORE_JUMP is THE
-        // KNOB - raise it if bursters hop over every slab.
-        // ⚠⚠ VERTICAL MOTION IS REQUIRED, NOT JUST !onGround. A mob whose ground contact FLICKERS while it walks
-        // (a short caste on an uneven floor, resin ledges, a slab lip) would otherwise reach the airborne floor,
-        // dispatch the HOLD_ON_LAST_FRAME jump, and then be blocked from every gait clip below by the jumpPlayed
-        // guard - so it slides along with its pose frozen. That is precisely the "gliding, animation paused, still
-        // on all fours" the burster was doing. Nothing that is genuinely airborne has zero vertical velocity.
+        // Airborne is a time floor (AIRBORNE_TICKS_BEFORE_JUMP), and needs vertical motion too, not just !onGround:
+        // flickering ground contact would otherwise play the held jump clip and block every gait clip below.
         var verticallyAirborne = Math.abs(burster.getDeltaMovement().y) > AIRBORNE_VERTICAL_EPSILON;
 
         if (!burster.onGround() && verticallyAirborne && !burster.isUnderWater() && !isCrawling) {
             airborneTicks++;
 
-            // Fire ONCE, on the tick the count EQUALS the floor. Re-dispatching restarts the clip and would freeze
-            // it on its opening frames forever.
+            // Fire once, when the count equals the floor; re-dispatching restarts the clip.
             if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
                 dispatcher.jump();
                 jumpPlayed = true;
@@ -243,7 +218,7 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
 
         var animation = getAnimation(burster, animationName);
 
-        // ⚠ A missing clip must never NPE the render thread - see DroneAnimator.calculateAttackSpeed.
+        // A missing clip must never NPE the render thread.
         if (animation == null) {
             return 1.0f;
         }

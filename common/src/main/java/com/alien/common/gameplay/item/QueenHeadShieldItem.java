@@ -17,10 +17,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * The shield variant crafted from a {@link QueenHeadItem} + vanilla shield. Pure shield behavior — held to block, takes
- * durability damage on block, can be disabled by axes / explosions / shield-disabling attacks. Not wearable (no head
- * slot) and not placeable (no block form). Conversion is one-way: there's no recipe to revert this back into a wearable
- * {@link QueenHeadItem}.
+ * The shield crafted from a {@link QueenHeadItem} and a vanilla shield. Plain shield behaviour (blocks, takes
+ * durability, can be disabled by axes and the like); not wearable or placeable, and there is no recipe back to the
+ * wearable head.
  */
 public class QueenHeadShieldItem extends Item implements BLibShieldItem {
 
@@ -41,7 +40,7 @@ public class QueenHeadShieldItem extends Item implements BLibShieldItem {
 
     @Override
     public BlockResult onBlocked(LivingEntity user, ItemStack stack, DamageSource source, float damage) {
-        // Xenomorph shields resist acid spit for free with no damage applied.
+        // Xenomorph shields block acid spit without taking damage.
         if (source.is(AlienDamageTypeKeys.ACID_SPIT)) {
             grantSpitBlockAdvancement(user, source);
             return BlockResult.fullBlock();

@@ -31,7 +31,7 @@ public final class PraetorianLimbHitboxes {
 
     private static final float LIMB_DAMAGE_MULTIPLIER = 1.0F;
 
-    /* These are intentionally per-limb pools; all tail cubes share the one tail id and therefore one pool. */
+    /* Per-limb pools; all tail cubes share one tail id and so one pool. */
     private static final float ARM_DAMAGE_THRESHOLD = 45.0F;
 
     private static final float LEG_DAMAGE_THRESHOLD = 55.0F;
@@ -39,17 +39,16 @@ public final class PraetorianLimbHitboxes {
     private static final float TAIL_DAMAGE_THRESHOLD = 65.0F;
 
     /**
-     * A client renders an entity between two server ticks; a firearm raycast is processed on the server tick. Evaluate
-     * the authored pose at that tick's midpoint so a fast moving tail is where the player sees it, without trusting a
-     * client supplied timestamp or position.
+     * The client draws between server ticks while gun raycasts run on the tick, so the pose is evaluated half a tick
+     * ahead to put a fast tail where the player sees it, without trusting client data.
      */
     private static final double SERVER_RENDER_POSE_LEAD_TICKS = 0.5D;
 
     private static final Map<Praetorian, CachedVolumes> SERVER_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
-     * Oct 31 - the client's own cache. Entity equality is by network id, and in singleplayer a mob's client copy has
-     * the same id as the server one, so one shared map let each side read volumes the other side had worked out.
+     * The client's own cache. Entities compare by network id, which is the same on both sides in singleplayer, so a
+     * shared map would mix client and server volumes.
      */
     private static final Map<Praetorian, CachedVolumes> CLIENT_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -82,10 +81,7 @@ public final class PraetorianLimbHitboxes {
         }
     }
 
-    /**
-     * Client debug rendering uses the current fractional frame; firearm hit detection calls this with zero on the
-     * authoritative server tick. Both paths otherwise evaluate the same model asset and animation clock.
-     */
+    /** Client debug rendering passes the frame's partial tick; firearm hit detection passes zero on the server tick. */
     public static List<LimbHitboxVolume> volumes(Praetorian praetorian, double partialTick) {
         var animation = animationFor(praetorian, partialTick);
         return PROFILE.volumes(praetorian, animation.name(), animation.timeSeconds());
@@ -110,9 +106,8 @@ public final class PraetorianLimbHitboxes {
             var animation = attackType == Praetorian.BITE
                 ? PraetorianAnimationRefs.ATTACK_BITE_ANIMATION_NAME
                 : attackType == Praetorian.CLAW
-                    // ⚠ THE SIDE MUST MATCH WHAT THE DISPATCHER PICKED. This runs EVERY TICK of a swing while the
-                    // dispatcher is asked ONCE, so it resolves through the same seeded helper - otherwise the arm
-                    // hitboxes sit on the opposite arm from the one the player can see moving.
+                    // Resolve the side through the same seeded helper the dispatcher used, since this runs every tick
+                    // of the swing; otherwise the hitboxes sit on the other arm.
                     ? (MirroredAttackSide.useLeftArm(praetorian)
                         ? PraetorianAnimationRefs.ATTACK_CLAW_LEFT_ANIMATION_NAME
                         : PraetorianAnimationRefs.ATTACK_CLAW_RIGHT_ANIMATION_NAME)
@@ -138,9 +133,8 @@ public final class PraetorianLimbHitboxes {
 
         var animation = praetorian.isUnderWater()
             ? PraetorianAnimationRefs.SWIM_ANIMATION_NAME
-            // ⭐ Same crawl-pose match as StandardXenomorphLimbHitboxes - the moving gait and the crawl idle are
-            // different poses, and replaying the wrong one puts the limb volumes where the model is not.
-            // Nov 9 - a climber is drawn in the crawl pose too.
+            // Same crawl-pose match as StandardXenomorphLimbHitboxes: moving gait and crawl idle are different poses.
+            // A climber is drawn in the crawl pose too.
             : praetorian.isProne()
                 ? praetorian.isProneMoving()
                     ? PraetorianAnimationRefs.CRAWL_ANIMATION_NAME

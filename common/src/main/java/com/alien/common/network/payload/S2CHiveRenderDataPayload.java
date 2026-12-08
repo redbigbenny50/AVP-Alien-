@@ -10,15 +10,9 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Server → client: hive render data for the {@code /avp_alien debug hive render} wireframe overlay.
- * <p>
- * Carries, for every hive location near the receiving player, the data the client needs to draw the three-color
- * wireframe: the slab floor/ceiling Y, and the set of claimed chunk positions. Packed into a single {@link CompoundTag}
- * (see {@code HiveRenderData}) to avoid bespoke stream codecs for nested lists — mirrors how
- * {@link S2CHiveInspectionPayload} ships its snapshot as an opaque tag.
- * <p>
- * Sent on a slow timer (and once on toggle) by {@code HiveRenderDataDispatcher} while the player has the overlay
- * enabled; consumed by {@code ClientHiveRenderCache}.
+ * Server to client: data for the {@code /avp hive debug render} wireframe overlay (slab floor/ceiling Y and claimed
+ * chunks for each nearby hive), packed into one {@link CompoundTag} by {@code HiveRenderDataBuilder}. Sent by
+ * {@code HiveRenderToggleHandler} while the overlay is on; read by {@code ClientHiveRenderCache}.
  */
 public record S2CHiveRenderDataPayload(
     CompoundTag data

@@ -50,25 +50,14 @@ public class QueenRenderer extends AzEntityRenderer<Queen> {
     private static final ResourceLocation TRACKER_TEXTURE =
         AlienResources.entityTextureLocation("queen_tracker");
 
-    // ⚠ Oct 19 - BODY BONES RETURN NULL AGAIN. This file used to return the queen's own sheet for every body bone,
-    // because an older BLib only reset a bone's texture override when the provider returned non-null, so a null
-    // inherited the previous bone's (shackle) sheet. VERIFIED in BLib 0.3.11ac and 0.3.12: getOrRefreshRenderBuffer
-    // now calls setTextureOverride(texture) for EVERY bone, null included, and a null render type falls back to the
-    // pass's own buffer - so null is safe.
-    //
-    // It also had to change: overriding EVERY bone meant every overlay pass that re-renders the queen (avp_human's
-    // frost when she is frozen solid, avp_predator's net, the irradiated RadiationGlowLayer, the MoltLayer) drew her
-    // normal body sheet instead of its own texture. Tester: frozen solid (effect confirmed in game) but "no frosty
-    // texture", while every other caste frosted fine - the other castes override nothing. Only the bolted-on
-    // attachments keep a sheet of their own now.
+    // Body bones return null so overlay passes (frost, net, radiation glow, molt) draw their own texture on her;
+    // overriding every bone made them all draw the body sheet. Null is safe: BLib resets each bone's texture override,
+    // null included.
 
     /**
-     * Per-bone texture override: the human-made attachments bolted onto her are NOT part of the queen's own texture, so
-     * each draws from its own sheet. Every other bone returns null - the body is drawn with whatever the pass is
-     * drawing (her variant sheet in the main pass; frost, net or glow in an overlay pass).
-     * <p>
-     * Visibility is not decided here: {@code QueenAnimator} already hides these bones until their chain / device is
-     * actually attached. This only says what they are painted with when shown.
+     * Per-bone texture: the attachments bolted onto her (shackles, inhibitor, tracker) draw from their own sheets.
+     * Every other bone returns null and uses whatever the pass is drawing (her variant sheet, or frost, net or glow).
+     * Visibility is decided in {@link #shouldHideBone}.
      */
     private static ResourceLocation boneTexture(AzBone bone) {
         return switch (bone.getName()) {
@@ -80,12 +69,9 @@ public class QueenRenderer extends AzEntityRenderer<Queen> {
     }
 
     /**
-     * Per-bone RENDER TYPE override - the twin of {@link #boneTexture}. A texture override alone is not enough: BLib
-     * binds each bone's vertices to a render type, and without a matching type the attachment bones draw into the
-     * BODY's render type (bound to the body texture), so their own sheet is never sampled and they render blank even
-     * though QueenAnimator has un-hidden them. Each attachment gets a cutout render type keyed to its own sheet;
-     * everything else falls through (null) to the variant body render type. Mirrors the working
-     * JellyVatBlockEntityRenderer, which sets both providers.
+     * Per-bone render type, the twin of {@link #boneTexture}: without it the attachment bones draw into the body's
+     * render type and their own sheet is never sampled, so they render blank. Everything else falls through (null) to
+     * the body render type.
      */
     private static RenderType boneRenderType(AzBone bone) {
         return switch (bone.getName()) {
@@ -97,14 +83,9 @@ public class QueenRenderer extends AzEntityRenderer<Queen> {
     }
 
     /**
-     * Per-bone VISIBILITY, driven by capture state. This MUST live on the renderer config, not as setHidden() calls in
-     * the animator: BLib resets each bone's hidden flag every frame during its pipeline, so a hidden flag set in
-     * setCustomAnimations is wiped before the bone is drawn - which is why the shackles/inhibitor/ tracker never
-     * appeared. The visibility filter is the persistent hook BLib consults DURING rendering (the same mechanism the
-     * working JellyVatBlockEntityRenderer uses). Return true to hide.
-     * <p>
-     * Shackles reveal by chain count (1 -> left arm, 2 -> right arm, 3+ -> neck); the device bones show with their
-     * flag. Every non-attachment bone returns false (always shown).
+     * Per-bone visibility from capture state; returns true to hide. This must be the renderer's visibility filter, not
+     * setHidden() in the animator: BLib resets hidden flags every frame before drawing. Shackles reveal by chain count
+     * (1 left arm, 2 right arm, 3+ neck); inhibitor and tracker show with their flags.
      */
     private static boolean shouldHideBone(AzBone bone, Queen queen) {
         var chains = queen.bindChainCount.get();

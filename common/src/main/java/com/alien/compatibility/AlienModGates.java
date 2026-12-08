@@ -8,20 +8,9 @@ import net.minecraft.world.entity.EntityType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Which of this mod's entities need a SIBLING MOD present before they may exist in the world.
- * <p>
- * Two families are gated. Irradiated aliens are AVP: Human content - the strain only makes sense next to that mod's
- * radiation, nuked biome and hazard gear - and predaliens are AVP: Predator content, since a predalien is what a
- * facehugger makes of a yautja. Both families are nonetheless REGISTERED by this mod either way, which is deliberate:
- * pulling them out of the registry would strip the blocks and items straight out of existing saves and would break
- * every tag, loot table and model that names them. Registered-but-unspawnable costs nothing and destroys nothing.
- * <p>
- * The creative tabs already hide both families behind the same two checks. This class is about the paths a tab cannot
- * reach: {@code /summon}, a spawn egg that came from {@code /give} or an older install, a spawner block set to a gated
- * type, and any other caller that asks a level to add one.
- * <p>
- * Note that {@code irradiated_predalien} sits in BOTH tags, so it needs both mods - the first missing one is the one
- * reported, which is the right answer either way since installing it still leaves the other check to fail.
+ * Entities that need a sibling mod present to exist: irradiated aliens need AVP: Human, predaliens need AVP: Predator
+ * ({@code irradiated_predalien} needs both). They stay registered either way so saves, tags and loot tables don't
+ * break. Creative tabs already hide them; this covers {@code /summon}, old spawn eggs, spawners and other spawns.
  */
 public final class AlienModGates {
 
@@ -32,11 +21,8 @@ public final class AlienModGates {
     private AlienModGates() {}
 
     /**
-     * The display name of a sibling mod this entity type needs and which is not installed, or null when the entity is
-     * free to spawn.
-     * <p>
-     * The both-loaded fast path matters: this runs on every entity added to a server level, item drops and arrows
-     * included, so the common case must not reach a tag lookup at all.
+     * The display name of a missing sibling mod this entity needs, or null if it may spawn. Runs on every entity added
+     * to a server level, so the both-installed case returns before any tag lookup.
      */
     public static @Nullable String missingModFor(EntityType<?> type) {
         var humanLoaded = AVPHuman.MOD.isLoaded();
@@ -54,7 +40,7 @@ public final class AlienModGates {
         return null;
     }
 
-    /** Player-facing explanation. Deliberately names the missing mod rather than just failing quietly. */
+    /** Player-facing message naming the missing mod. */
     public static Component refusalMessage(EntityType<?> type, String missingMod) {
         return Component.empty()
             .append(type.getDescription())

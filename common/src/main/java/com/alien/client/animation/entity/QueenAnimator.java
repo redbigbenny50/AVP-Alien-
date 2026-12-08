@@ -52,12 +52,9 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
      */
     private Boolean previousCrawling;
 
-    /** Edge-detects the digging state so digdown/digup one-shots fire once on start/stop. */
     /**
-     * Ticks a dig one-shot still needs before anything else may dispatch. Both dig triptychs fire a short PLAY_ONCE
-     * clip on an edge and then, on the very NEXT tick, the following block dispatched a different animation - which
-     * replaced the one-shot after a single tick, so the plant and the pull-out were never actually seen. Holding
-     * dispatch for the clip's length lets each one play in full.
+     * Ticks a dig or posture one-shot still needs before anything else may dispatch. Without the hold, the next tick's
+     * dispatch replaced the one-shot after one tick and it was never seen.
      */
     private int digOneShotHoldTicks = 0;
 
@@ -77,19 +74,12 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
     private boolean previousIncapacitated = false;
 
     /**
-     * ⭐⭐ THE QUEEN IS THE ONLY CASTE THAT IS BOTH A MOLT DESTINATION AND A MOLT SOURCE.
+     * The queen is both a molt destination (from a praetorian or crusher) and a molt source (into an empress). The
+     * emerge-oriented two-selector form serves both: it plays the selected clip forwards when emerging and backwards
+     * when cocooning, so the empress clip plays reversed as she wraps up.
      * <p>
-     * She ARRIVES from a praetorian or a crusher and she LEAVES to become an empress. BOTH directions are served by the
-     * EMERGE-ORIENTED two-selector form, which is what makes that possible at all: it plays the selected clip FORWARDS
-     * when emerging and BACKWARDS when cocooning in. So the arrival clips play forwards as she hatches, and the empress
-     * clip plays reversed as she wraps up.
-     * </p>
-     * <p>
-     * ⚠⚠ DO NOT PASS AN ENTER SELECTOR HERE. [stated] "the molt.emerge.empress needs to be played in reverse like the
-     * other emerges that were entering molts to new forms." Supplying a third selector switches the tracker to "both
-     * halves authored" mode, where NOTHING is ever reversed - which is the opposite of what her empress transition
-     * wants. The reversal IS the mechanism here, not a fallback.
-     * </p>
+     * Don't pass an enter selector: a third selector switches the tracker to "both halves authored" mode, which never
+     * reverses anything.
      */
     private final CocoonAnimationStateTracker<Queen> cocoonAnimationStateTracker =
         new CocoonAnimationStateTracker<>(QueenAnimator::selectLoopAnimation, QueenAnimator::selectEmergeAnimation);
@@ -117,7 +107,7 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** BLib pose system: spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Queen> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.ROYAL);
@@ -129,7 +119,7 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
 
         if (posedByClip) {
@@ -147,10 +137,8 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
             eggSack.setHidden(true);
         }
 
-        // Shackle bones must keep tracking their world matrices so the ShackleAnchorLayer can publish live anchor
-        // points for the chain render. VISIBILITY (which of them to show) is NOT decided here - it lives on the
-        // renderer's bone-visibility filter, because BLib resets each bone's hidden flag every frame and would
-        // wipe a setHidden() set here before the bone is drawn.
+        // Shackle bones keep tracking their world matrices so ShackleAnchorLayer can publish chain anchors. Which ones
+        // show is decided by the renderer's bone-visibility filter: BLib resets each bone's hidden flag every frame.
         for (var shackleBone : new String[] { "gLeftArmShackle", "gRightArmShackle", "gNeckShackle" }) {
             var bone = bakedModel.getBoneOrNull(shackleBone);
             if (bone != null) {
@@ -160,12 +148,8 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
     }
 
     /**
-     * The in-cocoon loop, which depends on WHICH WAY she is moulting.
-     * <p>
-     * ⚠ SOURCE_COCOONING IS HER BECOMING AN EMPRESS - a different loop entirely from the two she plays while ARRIVING
-     * as a queen. Reading only {@code cocoonSourceForm} would have had her lying in a praetorian's cocoon pose for the
-     * whole empress transformation.
-     * </p>
+     * The in-cocoon loop, which depends on which way she is molting. SOURCE_COCOONING means becoming an empress, a
+     * different loop from the two she plays while arriving as a queen.
      */
     private static String selectLoopAnimation(Queen queen) {
         if (queen.cocoonState.get() == CocoonState.SOURCE_COCOONING) {
@@ -178,16 +162,9 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
     }
 
     /**
-     * The clip for whichever transformation she is in the middle of.
-     * <p>
-     * ⚠ THE TRACKER REVERSES WHATEVER THIS RETURNS WHEN SHE IS COCOONING IN, so the empress clip is selected here
-     * rather than through an enter selector - handing it over as an "enter" would make it play forwards and she would
-     * unwrap herself into a cocoon.
-     * </p>
-     * <p>
-     * SOURCE_COCOONING is her becoming an EMPRESS; anything else is her ARRIVING as a queen, from a crusher or a
-     * praetorian.
-     * </p>
+     * The clip for the transformation in progress. The tracker reverses this while she is cocooning in, which is why
+     * the empress clip is chosen here rather than through an enter selector. SOURCE_COCOONING is becoming an empress;
+     * anything else is arriving as a queen from a crusher or praetorian.
      */
     private static String selectEmergeAnimation(Queen queen) {
         if (queen.cocoonState.get() == CocoonState.SOURCE_COCOONING) {
@@ -202,13 +179,8 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
     private void runPassiveAnimations(Queen queen) {
         var dispatcher = queen.getAnimationDispatcher();
 
-        // 🚨 THE SCREAM OUTRANKS EVERYTHING - mirrors EmpressAnimator exactly. It is a scripted panic, and the stun it
-        // applies lasts as long as the clip, so nothing she was doing may animate over it.
-        //
-        // ⚠⚠ THE QUEEN HAD NO TRIGGER AT ALL. Her dispatcher has screamAttack(), her animation file has
-        // special.attack.scream, and her entity has a synced QUEEN_SCREAM_ID - but the animator never watched it, and
-        // Queen.tick never called QueenScreamDefense.tick either. Both halves were missing, so her scream existed only
-        // on paper.
+        // The scream outranks everything, as in EmpressAnimator: the stun it applies lasts as long as the clip, so
+        // nothing may animate over it.
         var screamId = queen.screamId.get();
 
         if (screamId != previousScreamId) {
@@ -221,20 +193,14 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
             }
         }
 
-        // ⚠ THE HOLD IS WHAT KEEPS THE CLIP AND THE SOUND IN STEP. SCREAM_DURATION_TICKS is the same value the stun
-        // uses, so the pose is held for exactly as long as she is screaming and nothing overrides it midway.
+        // SCREAM_DURATION_TICKS is the same value the stun uses, so the pose holds for exactly as long as she screams.
         if (screamHoldTicks > 0) {
             screamHoldTicks--;
             return;
         }
 
-        // Front-end Stage 3: while hibernating she holds the curled sleep pose, overriding idle/walk/run. Driven off
-        // the
-        // synced flag because the lifecycle phase is server-only state — animation dispatch must happen client-side.
-        // Incapacitated (involuntary defeat collapse) outranks everything, including hibernation: she did not
-        // choose this. Three-part machine driven off the synced flag - a one-shot DROP on the rising edge, the
-        // loop while she is down, and a one-shot RISE on the falling edge as she gets back up. Both one-shots
-        // hold on their last frame, so each hands off cleanly to whatever comes next.
+        // Incapacitated (defeat collapse) outranks everything below, hibernation included. Driven off the synced flag:
+        // a one-shot drop on the rising edge, the loop while down, a one-shot rise on the falling edge.
         boolean incapacitatedNow = queen.isIncapacitated();
         if (incapacitatedNow && !previousIncapacitated) {
             dispatcher.incapacitatedDrop();
@@ -251,9 +217,8 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
             return;
         }
 
-        // Straining against the chains. ONLY during the window where she is fully bound (4+ chains) but not yet
-        // subdued: an inhibited queen is pacified, and one riding her chained eggsack is a settled captive
-        // breeder. Neither strains. This is the fight she puts up in between.
+        // Straining against the chains only while fully bound (FULLY_BOUND_CHAINS+) but not yet inhibited or riding her
+        // chained eggsack; a subdued captive does not strain.
         if (
             queen.bindChainCount.get() >= QueenBindManager.FULLY_BOUND_CHAINS
                 && !queen.isInhibited()
@@ -275,9 +240,8 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
             return;
         }
 
-        // Vertical dig (Stage 2b clip-dig to anchor): digdown one-shot on start, digging loop while descending, digup
-        // one-shot on stop. Driven off the synced flag since the digging state is server-only. The one-shots fire on
-        // the rising/falling edge; the loop holds in between.
+        // Vertical dig: digdown one-shot on start, digging loop while descending, digup one-shot on stop. Driven off
+        // the synced flag because the digging state is server-only.
         boolean diggingNow = queen.isDiggingSynced.get();
         if (diggingNow && !previousDigging) {
             dispatcher.digDown();
@@ -296,9 +260,7 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
             return;
         }
 
-        // Founding stand-dig (construction economy step 6): she carves her own chamber. Same edge-driven triptych as
-        // the vertical dig, off its own synced flag - a one-shot plant on the rising edge, the stand-dig loop while
-        // the carve runs, a one-shot pull-out on the falling edge.
+        // Founding stand-dig, where she carves her own chamber: same edge-driven triptych off its own synced flag.
         boolean standDiggingNow = queen.standDiggingSynced.get();
         if (standDiggingNow && !previousStandDigging) {
             dispatcher.digStandStart();
@@ -317,10 +279,9 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
             return;
         }
 
-        // Crawl posture transitions - same edge-driven shape as the dig triptychs above, keyed off the synced
-        // crawl flag. The one-shot fires on the edge and holds the track for the clip's ticks; a leg-loss collapse
-        // plays the SAME drop clip at double speed with half the hold ([stated]). Placed above the attack block so
-        // a posture change visually pre-empts a swing; the server blocks NEW attacks for the same window.
+        // Crawl posture transitions, edge-driven like the dig triptychs. A leg-loss collapse plays the same drop clip
+        // at double speed with half the hold. Above the attack block so a posture change pre-empts a swing; the server
+        // blocks new attacks for the same window.
         boolean crawlingNow = queen.getCrawlingManager().isCrawling();
         if (previousCrawling == null) {
             previousCrawling = crawlingNow;
@@ -350,8 +311,8 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
                 if (animationName == null) {
                     previousAttackId = attackId;
                     return;
-                    // ⭐ POSTURE FIRST, as on every other caste: underwater she has one authored bite and the
-                    // standing limb clips would swing her through water she cannot brace against.
+                    // Posture first, as on every caste: underwater she has one bite clip, and the standing limb clips
+                    // would look wrong.
                 } else if (queen.isUnderWater()) {
                     dispatcher.swimAttack();
                 } else if (attackType == Queen.SWIPE_DOWN) {
@@ -375,8 +336,8 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
             return;
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle, then land or
+        // crawl.rise on touchdown). Attacks and lunges above still win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(queen)) {
             return;
         }
@@ -413,11 +374,8 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
 
         var animation = getAnimation(queen, animationName);
 
-        // ⚠⚠ A MISSING CLIP MUST NEVER NPE THE RENDER THREAD. getAnimation returns NULL for a clip the loader
-        // threw away - and GeckoLib discards an ENTIRE clip when one Molang expression fails to parse, so a
-        // single bad keyframe in the art turns this line into a client crash the moment that animation is
-        // selected. That is exactly what killed the game when a queen lost a leg: the forced crawl asked for
-        // crawl.attack.*, which had been discarded, and this dereferenced null.
+        // A missing clip must never NPE the render thread. getAnimation returns null for a clip the loader discarded,
+        // and one bad Molang expression discards the whole clip.
         if (animation == null) {
             return 1.0f;
         }
@@ -511,10 +469,8 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
     private static final Map<Queen, Boolean> CHAIN_SOUND_TOGGLE = Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
-     * Fires from the sound keyframe at tick 0 of bound_struggle, so it lands exactly on every loop restart - the two
-     * clips alternate as she keeps straining, and retiming the animation retimes the audio for free. Keyframes run
-     * client-side, so this plays a LOCAL sound: every client showing her runs the same animation and hears its own copy
-     * positioned at her.
+     * Fires from the sound keyframe at tick 0 of bound_struggle, so the two chain clips alternate on every loop
+     * restart. Keyframes run client-side, so this plays a local sound at her position on each client.
      */
     private static void onSoundKeyframe(AzSoundKeyframeEvent<Queen> event) {
         if (!CHAIN_STRUGGLE_KEYFRAME.equals(event.getKeyframeData().getSound())) {

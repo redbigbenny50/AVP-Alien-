@@ -19,8 +19,9 @@ public final class XenomorphAttackConfig {
     private final List<AttackType> triggered;
 
     private XenomorphAttackConfig(List<WeightedAttack> regulars, List<AttackType> triggered) {
-        this.regulars = Collections.unmodifiableList(regulars);
-        this.triggered = Collections.unmodifiableList(triggered);
+        // Copies, not views, so reusing a builder cannot change a config already built.
+        this.regulars = Collections.unmodifiableList(new java.util.ArrayList<>(regulars));
+        this.triggered = Collections.unmodifiableList(new java.util.ArrayList<>(triggered));
     }
 
     public List<WeightedAttack> regulars() {
@@ -36,17 +37,13 @@ public final class XenomorphAttackConfig {
     }
 
     /**
-     * Picks a weighted-random regular attack whose cooldown is ready and whose requirements are satisfied.
-     * <p>
-     * CRAWL PREFERENCE: while the xenomorph is crawling, if ANY usable-and-ready regular is a crawl attack, the pick is
-     * restricted to crawl attacks only. This gives a caste WITH crawl attacks the full posture rule ("a crawling
-     * xenomorph uses only crawl attacks") without touching the softened gate in AttackType.canUse - a caste with crawl
-     * clips fights properly from the ground, while one without any still falls through to its standing set exactly as
-     * before. The ravager is unaffected: its own selectAttack never reaches this method while crawling.
+     * Picks a weighted-random regular attack whose cooldown is ready and whose requirements are satisfied. While prone,
+     * if any usable crawl attack exists only crawl attacks are picked; a caste without any falls through to its
+     * standing set.
      */
     public @Nullable AttackType selectRegular(RandomSource random, AttackCooldownTracker cooldownTracker, Xenomorph xenomorph) {
         var restrictToCrawlAttacks = false;
-        // Nov 9 - on a wall or ceiling counts as crawling here too: a climber strikes with its crawl attacks.
+        // On a wall or ceiling counts as prone too: a climber strikes with its crawl attacks.
         if (xenomorph.isProne()) {
             for (var weighted : regulars) {
                 if (

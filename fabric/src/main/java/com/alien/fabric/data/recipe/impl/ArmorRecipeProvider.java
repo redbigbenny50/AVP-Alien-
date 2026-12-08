@@ -77,20 +77,9 @@ public class ArmorRecipeProvider {
     }
 
     /**
-     * Lead-lined irradiated chitin. Unlike every other family these are NOT the stock armor templates: each piece takes
-     * a single lead ingot, placed where the lining would sit against the wearer - the CENTRE of the grid for helmet,
-     * leggings and boots, and the TOP-MIDDLE for the chestplate (the collar of the piece). The lead is what makes the
-     * suit safe to wear: the irradiated armors are injected into AVPHuman's radiation_resistant_armors tag, so a full
-     * set grants radiation immunity on top of the usual chitin protection.
-     * <p>
-     * The lead is taken from the CONVENTION tag rather than avp_human's item directly, so the recipe needs no hard
-     * dependency and any mod's lead ingot works. Without a lead-providing mod the tag is empty and these simply cannot
-     * be crafted - which is correct, since the irradiated family is AVPHuman-gated content anyway.
-     * </p>
-     * <p>
-     * The PLATED upgrades deliberately take no second ingot: plating is added to the outside of a piece whose lining is
-     * already there.
-     * </p>
+     * Lead-lined irradiated chitin: each piece takes one lead ingot where the lining sits (grid centre for helmet,
+     * leggings and boots; top-middle for the chestplate). Lead comes from the convention tag, so there is no hard
+     * dependency; without a lead mod these can't be crafted. Plated upgrades take no second ingot.
      */
     private static void createIrradiatedChitinArmorSetRecipes(RecipeBuilder builder) {
         builder.shaped()

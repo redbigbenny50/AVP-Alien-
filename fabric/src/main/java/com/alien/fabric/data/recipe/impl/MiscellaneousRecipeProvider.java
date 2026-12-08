@@ -30,7 +30,7 @@ public class MiscellaneousRecipeProvider {
             .pattern("III")
             .into(1, AlienBlocks.ROYAL_JELLY_BLOCK);
 
-        // Field manual: a book plus a resin ball of ANY strain - the tag is what makes "any variant" work.
+        // Field manual: a book plus a resin ball of any strain (via the tag).
         builder.shapeless()
             .withCategory(RecipeCategory.TOOLS)
             .requires(1, Items.BOOK)
@@ -55,7 +55,7 @@ public class MiscellaneousRecipeProvider {
             .requires(1, AlienBlocks.SCOURGE_JELLY_BLOCK)
             .into(9, AlienItems.RAW_SCOURGE_JELLY);
 
-        // Storage both ways, same as the other jellies. [stated] "it is a storage block too like the others."
+        // Storage block both ways, like the other jellies.
         builder.shaped()
             .withCategory(RecipeCategory.MISC)
             .define('I', AlienItems.POISON_JELLY)
@@ -64,10 +64,8 @@ public class MiscellaneousRecipeProvider {
             .pattern("III")
             .into(1, AlienBlocks.POISON_JELLY_BLOCK);
 
-        // !! THE UNCRAFT NEEDS ITS OWN ID. A shapeless recipe is named after its OUTPUT, and poison jelly ALREADY
-        // owns "avp_alien:poison_jelly" - it is crafted from a poisonous potato and raw royal jelly further down this
-        // file. Datagen died on "Duplicate recipe avp_alien:poison_jelly". The other jelly blocks never hit this
-        // because they uncraft into RAW_* items that nothing else produces.
+        // The uncraft needs its own id: a shapeless recipe is named after its output, and "avp_alien:poison_jelly" is
+        // already taken by the poisonous potato recipe further down.
         builder.shapeless()
             .withCategory(RecipeCategory.MISC)
             .withCustomName(name -> name + "_from_block")
@@ -107,9 +105,8 @@ public class MiscellaneousRecipeProvider {
         // Capture chain: three vanilla chains stacked in a column.
         builder.shaped()
             .withCategory(RecipeCategory.TOOLS)
-            // Oct 22 - [stated] any chain: vanilla's, avp_human's five metals, or another mod's - through the shared
-            // c:chains tag (vanilla's chain is in it on both loaders). The result takes the TOP chain's metal - see
-            // MixinShapedRecipe_CaptureChainMetal.
+            // Any chain works through the shared c:chains tag (vanilla's is in it on both loaders); the result takes
+            // the top chain's metal (MixinShapedRecipe_CaptureChainMetal).
             .define(
                 'C',
                 net.minecraft.tags.TagKey.create(
@@ -131,10 +128,8 @@ public class MiscellaneousRecipeProvider {
             .pattern("BBB")
             .into(8, AlienItems.ANCHOR);
 
-        // Tracker + tracking PDA are HUMAN TECH - locked behind the human module like the rest of the
-        // AVPHuman-gated content ([stated] "lock the pda and tracker behind the human module like the other
-        // things that get unlocked when avp human is installed but hidden without it"). Same conditioned-builder
-        // mechanism as the irradiated recipes: emits fabric:load_conditions + neoforge:conditions on avp_human.
+        // Tracker and tracking PDA are human tech, gated on avp_human like other AVPHuman content: emits
+        // fabric:load_conditions and neoforge:conditions.
         var humanTech = builder.withCondition(AVPHumanFabric.IS_LOADED);
 
         // Tracker tag: redstone + amethyst shard + glowstone dust + iron ingot.
@@ -162,8 +157,7 @@ public class MiscellaneousRecipeProvider {
             .requires(9, AlienItems.ALIEN_MUSIC_DISC_1_FRAGMENT)
             .into(1, AlienItems.ALIEN_MUSIC_DISC_1);
 
-        // Head trophy + vanilla shield -> head shield. One-way conversion: crafting commits to combat utility.
-        // Nov 4 - trophy-only castes (burster, boiler) have no shield to craft.
+        // Head trophy + vanilla shield -> head shield, one way. Trophy-only castes (burster, boiler) have no shield.
         AlienXenomorphHeadItems.ALL.stream()
             .filter(AlienXenomorphHeadItems.Entry::hasShield)
             .forEach(

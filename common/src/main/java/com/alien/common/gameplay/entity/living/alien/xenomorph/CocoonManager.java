@@ -36,34 +36,18 @@ public class CocoonManager implements NBTSerializable {
 
     public static final String COCOON_ELAPSED_TICKS_TAG = "cocoonElapsedTicks";
 
-    /**
-     * Whether this molt has already been redirected once.
-     * <p>
-     * ⚠ PERSISTED, and it must be: a cocoon survives a reload, and without this a player could bank a redirect, relog,
-     * and redirect again - which is the toggle by a slower route.
-     * </p>
-     */
+    /** Whether this molt has already been redirected. Persisted, so relogging cannot bank a second redirect. */
     public static final String COCOON_REDIRECTED_TAG = "cocoonRedirected";
 
     public static final String COCOON_ROYAL_CAGE_TAG = "cocoonRoyalCageId";
 
-    /**
-     * The UUID the emerging form MUST be given, or absent for the ordinary case.
-     * <p>
-     * Persisted, because a molt survives a server restart and the identity has to survive with it.
-     * </p>
-     */
+    /** The UUID the emerging form must be given, or absent for the ordinary case. Persisted across restarts. */
     public static final String COCOON_FORCED_ID_TAG = "cocoonForcedNewEntityId";
 
     /**
-     * The blacklist used by the forced-id transition.
-     * <p>
-     * GrowthManager's list plus two of our own. The forced id itself must not ride across, or the emerged form would
-     * carry a stale instruction it can never act on. And the ovipositor creation cooldown must not ride across either:
-     * queen and empress store it under the SAME key, so without this an empress inherited whatever the queen had left
-     * on her clock and stood there sackless waiting it out - the exact opposite of "she makes her own ovipositor and
-     * sits there".
-     * </p>
+     * The blacklist used by the forced-id transition: GrowthManager's list plus the forced id itself (or the new form
+     * carries a stale instruction) and the ovipositor creation cooldown (queen and empress share the key, so an empress
+     * would otherwise inherit the queen's cooldown and sit sackless).
      */
     private static final java.util.Set<String> FORCED_TRANSITION_NBT_KEY_BLACKLIST = buildForcedTransitionBlacklist();
 
@@ -75,12 +59,8 @@ public class CocoonManager implements NBTSerializable {
     }
 
     /**
-     * ⚠ MUST BE >= THE LONGEST AUTHORED EMERGE CLIP, or the tail of the animation is cut off when the state ends.
-     * <p>
-     * Raised from 20 (1s) to 30 (1.5s) because the spitter's {@code molt.emerge} is exactly 1.5s and was losing its
-     * last ten ticks. Castes whose emerge is shorter simply hold on their last frame for the remainder, which is what
-     * they already did between the clip ending and the state ending.
-     * </p>
+     * Must be at least the longest authored emerge clip, or the animation's tail is cut off (the spitter's
+     * {@code molt.emerge} is 1.5s). Shorter emerges hold their last frame for the remainder.
      */
     private static final int EMERGE_TIME_IN_TICKS = 30;
 
@@ -103,29 +83,16 @@ public class CocoonManager implements NBTSerializable {
     private int elapsedTicks;
 
     /**
-     * The royal cage this molt is happening inside, if any. Only praetorian/crusher -> queen spawns one.
-     * <p>
-     * Held so the cage can be found by IDENTITY instead of by looking around, both to re-point its occupant at the
-     * entity swap and to consume it on emergence. See {@link RoyalCocoon#setOccupantId}.
-     * </p>
+     * The royal cocoon this molt is happening inside, if any (see {@code royalCocoonTypeFor}). Held so the cage is
+     * found by identity, both to re-point its occupant at the entity swap and to consume it on emergence. See
+     * {@link RoyalCocoon#setOccupantId}.
      */
     private @Nullable java.util.UUID royalCageId;
 
     /**
-     * When set, the emerging form is given THIS id instead of a fresh one.
-     * <p>
-     * !! WHY THIS EXISTS AT ALL. EntityTransitionUtil.DEFAULT_NBT_KEY_BLACKLIST contains "UUID", so every ordinary molt
-     * in the mod mints a brand new identity - which is fine, because nothing knew the new form was coming. The queen ->
-     * empress molt is the one exception: the lineage ELECTS an empress and publishes her id long before her body
-     * exists, and has been acting on that id ever since. If the molt minted a fresh one, every abstract effect keyed to
-     * the elected id would be orphaned, Alien.onEmpressDied among them.
-     * </p>
-     * <p>
-     * * Before this existed, the empress was built BY HAND in EmpressEmergenceRitual purely to force the id - and that
-     * hand-built path silently skipped everything the real pipeline does: no cocoon, no molt animation, no NBT carry,
-     * so genes and name tags were destroyed, and no yBodyRot copy, so she emerged facing the opposite way. Teaching the
-     * ONE pipeline about a forced id is cheaper than maintaining a second pipeline forever.
-     * </p>
+     * When set, the emerging form is given this id instead of a fresh one. Ordinary molts mint a new UUID (it is in
+     * EntityTransitionUtil.DEFAULT_NBT_KEY_BLACKLIST), but the lineage elects an empress and acts on her id before her
+     * body exists, so the queen -> empress molt must keep it or effects like Alien.onEmpressDied are orphaned.
      */
     private @Nullable java.util.UUID forcedNewEntityId;
 
@@ -193,11 +160,7 @@ public class CocoonManager implements NBTSerializable {
      * molt-ENTER phase - there is nothing left to redirect afterwards.
      */
     public boolean canRedirectTarget() {
-        // 🚨 ONE REDIRECT PER MOLT. [stated] "a third dose should do nothing it stops at razorclaw."
-        //
-        // ⚠ This used to toggle: dose one started the carrier molt, dose two redirected to razor claw, and dose
-        // THREE swapped it back to carrier - so the outcome depended on whether the player happened to stop on an
-        // odd or an even dose. The redirect is now one-way, and the second outcome is final.
+        // One redirect per molt: once redirected, the second outcome is final and further doses do nothing.
         if (redirected) {
             return false;
         }
@@ -207,10 +170,7 @@ public class CocoonManager implements NBTSerializable {
             && (getState() == CocoonState.PENDING || getState() == CocoonState.SOURCE_COCOONING);
     }
 
-    /**
-     * Points this molt at its alternate outcome and banks the old one as the new alternate, so a further dose inside
-     * the window simply toggles back. Extra outcomes beyond two are a later problem.
-     */
+    /** Points this molt at its alternate outcome. Allowed once per molt (see {@link #canRedirectTarget}). */
     public boolean redirectTarget() {
         if (!canRedirectTarget()) {
             return false;
@@ -255,10 +215,8 @@ public class CocoonManager implements NBTSerializable {
     }
 
     /**
-     * Abandon this molt. The cage is consumed, the state resets and the xenomorph goes back to its ordinary graph.
-     * <p>
-     * Used by the empress ritual when a supervised molt has to be given back. A no-op if nothing is running.
-     * </p>
+     * Abandon this molt: the cage is consumed, the state resets and the xenomorph returns to its ordinary graph. Used
+     * by the empress ritual when a supervised molt is given back. No-op if nothing is running.
      */
     public void cancel() {
         if (getState() == CocoonState.NONE) {
@@ -292,8 +250,8 @@ public class CocoonManager implements NBTSerializable {
         setState(CocoonState.SOURCE_COCOONING);
         incrementAnimationId();
 
-        // Praetorian/crusher -> queen transitions form inside a visible resin "royal cocoon". Other
-        // metamorphoses (e.g. chestburster -> adolescent) get no cocoon: royalCocoonTypeFor returns null.
+        // Royal molts (see royalCocoonTypeFor) form inside a visible resin royal cocoon; other metamorphoses get none
+        // (royalCocoonTypeFor returns null).
         EntityType<RoyalCocoon> cocoonType = royalCocoonTypeFor(this.targetType);
         if (cocoonType != null) {
             spawnRoyalCocoon(cocoonType);
@@ -337,16 +295,15 @@ public class CocoonManager implements NBTSerializable {
 
         if (transitionResult instanceof EntityTransitionUtil.EntityTransitionResult.Success<?> success) {
             var newEntity = success.newEntity();
-            // \u2b50 Oct 3 - [stated] a "freshly molted" queen gets the 5-minute grace before she may be adopted, found
-            // or dig - outside a hive's slab only; inside one the ordinary rules apply. Set BEFORE the auto-join below,
-            // which asks it. A hive-raised daughter molting in her mother's slab is unaffected.
-            // (Grace is applied after the membership transfer below - see there.)
 
             // Carry over hive faction membership across the new UUID, plus auto-join the parent location if the
             // new form is a xenomorph in territory (handles chestburster -> adolescent).
             FactionMembershipTransfer.apply(factionSnapshot, newEntity);
-            // AFTER the transfer, which is how startArrivalGrace tells a hive-raised daughter (never graced) from a
-            // lone royal; BEFORE the auto-join below, which asks it.
+            // After the transfer (startArrivalGrace uses it to tell a hive-raised daughter, never graced, from a lone
+            // royal);
+            // before the auto-join below, which asks it. A freshly molted queen outside a hive slab gets a 5-minute
+            // grace before
+            // she may be adopted, found or dig.
             if (newEntity instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen newQueen) {
                 com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.startArrivalGrace(newQueen);
             }
@@ -376,23 +333,10 @@ public class CocoonManager implements NBTSerializable {
     }
 
     /**
-     * The transition, done by hand so the emerging form can be given a pre-agreed UUID.
-     * <p>
-     * Identical in EFFECT to {@link EntityTransitionUtil#transitionInto} - same NBT carry, same rotation carry, same
-     * membership carry - but split apart so {@code setUUID} can land between "entity created" and "entity added". It
-     * cannot be done any other way: once an entity is in the level its id is its key, and {@code addFreshEntity}
-     * REFUSES an id that is already in the world.
-     * </p>
-     * <p>
-     * !! ORDER IS LOAD-BEARING. migrateEntityData must run while the old body is still readable; the old body must be
-     * discarded BEFORE the new one is added, because the forced id can legitimately BE the old body's own id (the
-     * evolve-in-place path elects the queen herself). Getting that backwards is what made thirty-seven jelly blocks
-     * disappear into a queen that never changed.
-     * </p>
-     * <p>
-     * * setUUID is safe AFTER migrateEntityData precisely because "UUID" is in the blacklist, so the NBT load never
-     * touches it.
-     * </p>
+     * The transition done by hand so the emerging form can take a pre-agreed UUID. Same effect as
+     * {@link EntityTransitionUtil#transitionInto}, but {@code setUUID} lands between creation and adding, since
+     * {@code addFreshEntity} refuses an id already in the world. Order matters: migrate data while the old body is
+     * readable, and discard it before adding the new one, because the forced id can be the old body's own id.
      */
     private boolean transitionToDestinationWithForcedId(java.util.UUID forcedId) {
         if (!(xenomorph.level() instanceof ServerLevel serverLevel)) {
@@ -421,19 +365,14 @@ public class CocoonManager implements NBTSerializable {
         EntityTransitionUtil.migrateEntityData(xenomorph, newXenomorph, FORCED_TRANSITION_NBT_KEY_BLACKLIST);
         newXenomorph.setUUID(forcedId);
 
-        // ⚠⚠ THE CARRIED UUID MUST NOT CARRY A LEGACY RECORD WITH IT.
-        //
-        // Keeping the id is the whole point of this path - the hive remembers who she was - but the legacy-recovery
-        // tables are keyed by UUID too. A praetorian whose id was ever recorded as a legacy queen handed that record
-        // to the QUEEN she becomes, and legacy-dormant means STANDS STILL AND DOES NOTHING: cocoon gone because the
-        // molt finished, nothing advancing her, and a relog dropping her back into the molt pose.
-        //
-        // [stated] Sep 28: "at promotion clear the legacy table because its not legacy at that point."
+        // The kept UUID must not keep a legacy record: legacy-recovery tables are keyed by UUID, and a legacy-dormant
+        // queen stands still and does nothing. At promotion she is no longer legacy, so clear it.
         LegacyHiveRecoveryData.getOrCreate(serverLevel.getServer())
             .ifSome(data -> data.forgetLegacyQueen(forcedId));
 
-        // migrateEntityData copies yBodyRot and yHeadRot but not their previous-tick counterparts. Left at 0 those
-        // make her visibly swing round from due south over the first rendered frame instead of simply being there.
+        // migrateEntityData copies yBodyRot/yHeadRot but not their previous-tick values; left at 0 she would visibly
+        // swing
+        // round on the first frame.
         newXenomorph.yRotO = newXenomorph.getYRot();
         newXenomorph.yBodyRotO = newXenomorph.yBodyRot;
         newXenomorph.yHeadRotO = newXenomorph.yHeadRot;
@@ -453,12 +392,9 @@ public class CocoonManager implements NBTSerializable {
             return false;
         }
 
-        // \u2b50 Oct 3 - [stated] a "freshly molted" queen gets the 5-minute grace before she may be adopted, found
-        // or dig - outside a hive's slab only; inside one the ordinary rules apply. Set BEFORE the auto-join below,
-        // which asks it. A hive-raised daughter molting in her mother's slab is unaffected.
         FactionMembershipTransfer.apply(factionSnapshot, newXenomorph);
-        // Molt grace AFTER the membership transfer (it marks a hive-raised daughter, who is never graced), BEFORE the
-        // auto-join (which asks it). See QueenCaptivity.startArrivalGrace.
+        // Molt grace after the membership transfer (it marks a hive-raised daughter, who is never graced), before the
+        // auto-join (which asks it). Applies outside a hive slab only. See QueenCaptivity.startArrivalGrace.
         if (newXenomorph instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen newQueen) {
             com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.startArrivalGrace(newQueen);
         }
@@ -512,8 +448,8 @@ public class CocoonManager implements NBTSerializable {
     }
 
     private void clear() {
-        // She has emerged (or the transition aborted): the cage is consumed and vanishes. Found by IDENTITY, so it
-        // can only ever remove THIS molt's cage; a no-op for non-royal metamorphoses, which never had one.
+        // She has emerged (or the transition aborted): consume this molt's own cage, found by identity. No-op for
+        // non-royal metamorphoses.
         discardRoyalCage();
         this.targetType = null;
         this.alternateType = null;
@@ -526,19 +462,9 @@ public class CocoonManager implements NBTSerializable {
     }
 
     /**
-     * ⭐⭐ WHO GETS A VISIBLE COCOON TO SIT IN. [stated] "royal adolescent to its molted forms, pred adolescent to
-     * predalien and queen to empress should all have the royal cocoon that they sit in", plus [stated] "also praetorian
-     * to harbinger as well".
-     * <p>
-     * ⚠⚠ THIS USED TO KEY ON THE TARGET TYPE ALONE, and it was a hardcoded list of three queen entities. That shape
-     * could not express his rule: a ROYAL ADOLESCENT gets a cocoon whatever it becomes, so the deciding fact is the
-     * SOURCE, not the destination. It now asks both.
-     * </p>
-     * <p>
-     * ⚠ THE COCOON'S STRAIN COMES FROM THE MOLTING XENOMORPH, NOT FROM THE TARGET TYPE. Keying it off the target meant
-     * every new destination needed three more branches here, which is exactly how the empress and the predalien got
-     * left out in the first place.
-     * </p>
+     * Which cocoon type, if any, a molt sits in. Royal adolescents, predalien adolescents and molts into a queen,
+     * empress, predalien or harbinger get one; chestbursters never do. The cocoon's strain comes from the molting
+     * xenomorph.
      */
     private @Nullable EntityType<RoyalCocoon> royalCocoonTypeFor(@Nullable EntityType<?> target) {
         if (!usesRoyalCocoon(target)) {
@@ -549,15 +475,14 @@ public class CocoonManager implements NBTSerializable {
             case NORMAL -> AlienEntityTypes.ROYAL_COCOON.get();
             case NETHER -> AlienEntityTypes.NETHER_ROYAL_COCOON.get();
             case ABERRANT -> AlienEntityTypes.ABERRANT_ROYAL_COCOON.get();
-            // ⭐ Was null until Aug 21 - an irradiated royal molted inside nothing at all. Now it has its own type
-            // and its own texture, exactly as the note here predicted.
             case IRRADIATED -> AlienEntityTypes.IRRADIATED_ROYAL_COCOON.get();
         };
     }
 
     private boolean usesRoyalCocoon(@Nullable EntityType<?> target) {
-        // [stated] Oct 19 - a chestburster's cocoon IS the cocoon (its own model under the cocoon texture). A predalien
-        // chestburster now molts straight to a predalien, which would otherwise match PREDALIENS below and get a cage.
+        // A chestburster's cocoon is its own model, not a cage. A predalien chestburster molts straight to a predalien
+        // and
+        // would otherwise match PREDALIENS below.
         if (xenomorph.getType().is(AlienEntityTypeTags.CHESTBURSTERS)) {
             return false;
         }
@@ -575,14 +500,11 @@ public class CocoonManager implements NBTSerializable {
             return false;
         }
 
-        // ⚠ TAGS, NOT A LIST OF ENTITY TYPES. The old hardcoded trio silently excluded every strain and every
-        // destination added later; a tag picks those up for free.
+        // Tags, not a list of entity types, so new strains and destinations are picked up automatically.
         return target.is(AlienEntityTypeTags.QUEENS)
             || target.is(AlienEntityTypeTags.EMPRESSES)
             || target.is(AlienEntityTypeTags.PREDALIENS)
-            // ⚠ HARBINGERS ARE **NOT** IN ROYAL_XENOMORPHS (that tag is praetorians + predaliens + queens), so
-            // this needs its own line - the praetorian→harbinger molt would otherwise be the one royal
-            // transformation still happening in the open.
+            // Harbingers need their own line, or praetorian -> harbinger would be the one royal molt in the open.
             || target.is(AlienEntityTypeTags.HARBINGERS);
     }
 
@@ -598,12 +520,8 @@ public class CocoonManager implements NBTSerializable {
         cocoon.setPersistenceRequired();
         cocoon.setOccupantId(xenomorph.getUUID());
 
-        // \u2b50\u2b50 SIZE IT TO WHOEVER CLIMBED IN. [stated] the cocoon around a pred or royal ADOLESCENT becoming a
-        // royal should be 60%; the one around an ADULT becoming a queen stays full size.
-        //
-        // \u26a0 THE COCOON'S OWN TYPE CANNOT ANSWER THIS. Every royal cocoon of a given strain is the same entity
-        // type whichever creature is inside it, so the distinction exists only here, at the moment it is created
-        // around a known occupant. Recording it now is the only chance to know.
+        // Adolescents becoming royals get a 60% cocoon; adults becoming queens keep full size. Every royal cocoon of a
+        // strain is the same entity type, so the size can only be recorded here, at creation.
         cocoon.setAdolescentSized(
             xenomorph instanceof com.alien.common.gameplay.entity.living.alien.adolescent.Adolescent
                 || xenomorph instanceof com.alien.common.gameplay.entity.living.alien.predalien_adolescent.PredalienAdolescent
@@ -612,14 +530,7 @@ public class CocoonManager implements NBTSerializable {
         this.royalCageId = cocoon.getUUID();
     }
 
-    /**
-     * Hands the cage over to the entity that just replaced this one, keeping both halves of the link straight.
-     * <p>
-     * ⚠ THIS IS WHY THE LINK CAN BE EXPLICIT AT ALL. The old comment claimed a stored link could not survive the source
-     * -> destination swap, so it searched by proximity instead. But the swap happens in exactly one place and both
-     * entities are in scope there, so the link only has to be re-pointed once.
-     * </p>
-     */
+    /** Hands the cage to the entity that just replaced this one, re-pointing both halves of the link. */
     private void handOverRoyalCage(Xenomorph newXenomorph) {
         if (royalCageId == null || !(xenomorph.level() instanceof ServerLevel serverLevel)) {
             return;
@@ -634,9 +545,8 @@ public class CocoonManager implements NBTSerializable {
     }
 
     /**
-     * ⚠ REPLACES A 4-BLOCK PROXIMITY SWEEP. That sweep discarded EVERY royal cage within four blocks of the emerging
-     * royal - so a queen finishing her molt beside another forming royal deleted that one's cage too, cancelling a
-     * metamorphosis nobody touched. The cage is this molt's own or it is not removed.
+     * Removes only this molt's own cage, by identity. A proximity sweep would also delete a neighbouring royal's cage
+     * and cancel its molt.
      */
     private void discardRoyalCage() {
         if (royalCageId == null || !(xenomorph.level() instanceof ServerLevel serverLevel)) {
@@ -663,8 +573,8 @@ public class CocoonManager implements NBTSerializable {
     @Override
     public void load(CompoundTag compoundTag) {
         if (compoundTag.contains(COCOON_STATE_TAG)) {
-            // Dec 6 - a name this version does not have leaves the state as it is; it used to throw, and an alien that
-            // throws while loading is deleted by the game.
+            // A state name this version doesn't have leaves the state as is; throwing here would make the game delete
+            // the alien.
             var savedState = compoundTag.getString(COCOON_STATE_TAG);
 
             for (var known : CocoonState.values()) {
@@ -675,7 +585,7 @@ public class CocoonManager implements NBTSerializable {
         }
 
         if (compoundTag.contains(COCOON_TARGET_TYPE_TAG)) {
-            // Dec 6 - an unknown or broken name leaves the type as it was, instead of a pig or a failed load.
+            // An unknown or broken name leaves the type as it was, instead of a pig or a failed load.
             var targetId = ResourceLocation.tryParse(compoundTag.getString(COCOON_TARGET_TYPE_TAG));
 
             if (targetId != null) {

@@ -13,37 +13,17 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * ⭐⭐⭐ CLUSTER CHUNKS — WHAT REPLACES ROOMS WHEN NOTHING IS BUILT.
- * <p>
- * [stated] "perhaps runners/drones can place a cluster of resin_tendrils in a chunk to make that the egg or vat cluster
- * ... then the egghaul and vat spawn knows where to place themselves?"
- * </p>
- * <p>
- * ⭐⭐ HIS IDEA WORKS BECAUSE THE EXISTING PLUMBING NEVER ASKED ABOUT ROOMS IN THE FIRST PLACE.
- * {@code HiveChamberSlots.slots()} scans a chunk for blocks in the {@code RESIN_TENDRILS} tag at the hive floor with
- * air above, and hands back spaced positions. It has no idea whether a chamber exists — the tag's own doc says "chamber
- * furniture (egg beds, jelly vats) only grows on these". A structure just happened to be what laid tendrils. So a
- * tendril disc supplies the same input by another route, and egg hauling and vat spawning need no changes at all.
- * </p>
- * <p>
- * ⚠ THE DISC IS CLAMPED TO ITS CHUNK. He asked for radius 6 (13 across), which is ~113 blocks and would spill into
- * neighbouring chunks — and then "one splotch = one cluster" stops being true, so the 6-eggs and 6-vats-per-cluster
- * counts stop meaning anything. Clamping keeps a cluster a chunk and the numbers honest.
- * </p>
+ * Cluster chunks replace rooms in build-free mode. {@code HiveChamberSlots.slots()} only looks for
+ * RESIN_TENDRILS-tagged floor with air above, so stamping a tendril disc in a chunk gives egg hauling and vat spawning
+ * their spots with no other changes. The disc is clamped to its chunk so one cluster stays one chunk and the
+ * per-cluster counts hold.
  */
 public final class BuildFreeClusters {
 
     /** Requested disc radius. Clamped by the chunk edge and the wall margin, so it is a ceiling not a promise. */
     private static final int DISC_RADIUS = 6;
 
-    /**
-     * Open blocks required above a cluster cell, counting the standing cell itself.
-     * <p>
-     * [stated] Oct 1: "for the clusters make it 3 blocks of air to accomodate tall aliens maybe even 4 blocks. some
-     * hosts are tall." ⇒ 4, and the same figure is used for build-free host spots. ⚠ Build-free only: a carved
-     * chamber's slots keep their own 2-block rule, because the templates were authored for it.
-     * </p>
-     */
+    /** Open blocks required above a cluster cell, counting the standing cell (tall hosts). Build-free only. */
     public static final int CLUSTER_HEADROOM = 4;
 
     /** How long a cluster's measured floor is trusted before it is looked up again (terrain can be dug). One minute. */
@@ -65,13 +45,9 @@ public final class BuildFreeClusters {
     private BuildFreeClusters() {}
 
     /**
-     * The chunks this hive uses as egg clusters, nearest first from {@code from}.
-     * <p>
-     * ⭐ DETERMINISTIC FROM THE LOCATION ID AND CENTRE, so every caller — the hauler picking a bed, the diagnostic
-     * counting free beds, a later vat pass — agrees on the same chunks without anything being stored. That matters
-     * because the two egg-haul call sites enumerate independently, and a disagreement between them is exactly the "25
-     * free beds and 0 spots on the failed list" livelock that bit the nursery once already.
-     * </p>
+     * The chunks this hive uses as egg clusters, nearest first from {@code from}. Deterministic from the location id
+     * and centre, so every caller (haulers, diagnostics, vat passes) agrees on the same chunks without storing
+     * anything.
      */
     public static List<ChunkPos> eggClusterChunks(HiveLocation location, ChunkPos from) {
         var config = HiveLocationRegistry.INSTANCE.config();
@@ -94,17 +70,9 @@ public final class BuildFreeClusters {
     }
 
     /**
-     * Stamps the tendril disc for a cluster chunk, if it is not already there.
-     * <p>
-     * ⚠ IDEMPOTENT AND CHEAP TO RE-RUN. It only writes cells that are not already this strain's tendril, so calling it
-     * every time a hauler visits costs a scan and nothing else. That is deliberate: there is no "has this cluster been
-     * built" flag to keep in sync, and therefore no way for such a flag to drift from the blocks on the ground.
-     * </p>
-     * <p>
-     * ⚠ STRAIN-CORRECT. {@code HiveChamberSlots} matches the RESIN_TENDRILS **tag**, not the normal-strain block — a
-     * nether hive laying normal tendrils would produce zero slots and stall exactly like the bug that once gave nether
-     * hives no egg beds at all.
-     * </p>
+     * Stamps the tendril disc for a cluster chunk if it isn't already there. Idempotent: it only writes cells that
+     * aren't already this strain's tendril, so no "built" flag can drift. Uses the strain's own tendril, since slots
+     * match the tag.
      */
     public static void stampCluster(ServerLevel level, HiveLocation location, ChunkPos chunk) {
         var entry = floorEntry(level, location, chunk);
@@ -113,14 +81,13 @@ public final class BuildFreeClusters {
         }
         var now = level.getGameTime();
         if (entry[2] != Long.MIN_VALUE && now - entry[2] < RESTAMP_INTERVAL_TICKS) {
-            return; // stamped a moment ago - every hauler visit used to re-scan the whole disc
+            return; // stamped a moment ago
         }
         entry[2] = now;
 
         var tendril = strainTendril(location);
-        // 🚨🚨 Oct 1: this used location.hiveFloorY() - in build-free the BOTTOM of the 48-block band, 24 blocks under
-        // the queen - and wrote tendrils there unconditionally. That replaced stone, ore or a mapmaker's lower floor
-        // with resin, and because a slot needs open space above, the cluster then held no eggs and grew no vats.
+        // The measured standing floor, not location.hiveFloorY(): in build-free that is the bottom of the band, and
+        // writing tendrils there replaced stone with resin that had no open space above.
         var floorY = (int) entry[0];
         var centerX = chunk.getMiddleBlockX();
         var centerZ = chunk.getMiddleBlockZ();
@@ -147,8 +114,7 @@ public final class BuildFreeClusters {
                 if (state.is(AlienBlockTags.RESIN_TENDRILS)) {
                     continue;
                 }
-                // ⚠ ONLY RE-SKIN EXPOSED GROUND. A solid, breakable, plain block with CLUSTER_HEADROOM open cells
-                // above it. Anything else - a wall, a pit, a chest, bedrock - is left exactly as it was.
+                // Only re-skin exposed ground: a solid, breakable, plain block with CLUSTER_HEADROOM open cells above.
                 if (
                     state.getCollisionShape(level, pos).isEmpty()
                         || !state.getFluidState().isEmpty()
@@ -213,11 +179,8 @@ public final class BuildFreeClusters {
     }
 
     /**
-     * Picks {@code count} chunks spread through the territory, deterministically.
-     * <p>
-     * ⚠ SKIPS THE CENTRE CHUNK — that is the queen's own ground, and her egg ring already lives there. A cluster
-     * stamped on top of her would put beds under the ovipositor's support points.
-     * </p>
+     * Picks {@code count} chunks spread through the territory, deterministically. Skips the centre: the queen's egg
+     * ring.
      */
     private static List<ChunkPos> clusterChunks(HiveLocation location, ChunkPos from, int count, long salt) {
         if (count <= 0) {
@@ -243,8 +206,7 @@ public final class BuildFreeClusters {
             return List.of();
         }
 
-        // Deterministic shuffle: order by a hash of the chunk and the salt, so the same hive always picks the same
-        // chunks, different cluster KINDS pick different ones, and nothing has to be stored or synchronised.
+        // Deterministic shuffle by a hash of chunk and salt: same hive, same chunks; different kinds, different chunks.
         var seed = location.id().value().hashCode() + salt;
         candidates.sort(Comparator.comparingLong(c -> mix(seed, c.x, c.z)));
 
@@ -254,18 +216,9 @@ public final class BuildFreeClusters {
     }
 
     /**
-     * Stamps a jelly cluster AND grows its vats.
-     * <p>
-     * \u26a0\u26a0 A TENDRIL DISC ALONE IS NOT A VAT CLUSTER. {@code HiveChamberSlots.vatSlots} finds SPOTS; the vats
-     * themselves are placed by {@code HiveRouter.growVatsIfJellyChamber} when a jelly chamber finishes building - and
-     * in this mode no chamber ever finishes. Without this the cluster would be a patch of floor that every fill and
-     * drain pass walks over and finds nothing on.
-     * </p>
-     * <p>
-     * \u2b50 {@code adoptHiveStrain()} is called explicitly for the same reason the router does it: block-entity
-     * registration order differs between loaders, so the vat wears the hive's shell the tick it grows rather than the
-     * next chunk load. It is idempotent.
-     * </p>
+     * Stamps a jelly cluster and grows its vats. In this mode no jelly chamber ever finishes, so
+     * {@code HiveRouter.growVatsIfJellyChamber} never runs. Calls {@code adoptHiveStrain()} so the vat wears the hive's
+     * shell at once (block-entity registration order differs between loaders).
      */
     public static void stampJellyCluster(ServerLevel level, HiveLocation location, ChunkPos chunk) {
         stampCluster(level, location, chunk);
@@ -287,13 +240,9 @@ public final class BuildFreeClusters {
     }
 
     /**
-     * The tendril block for this hive's strain.
-     * <p>
-     * \u26a0\u26a0 MUST BE THE STRAIN'S OWN BLOCK, not the normal one. {@code HiveChamberSlots} matches the
-     * RESIN_TENDRILS **tag**, and a nether hive laid with normal tendrils produced ZERO slots - no egg beds, no vat
-     * spots - which is precisely the bug that once left nether hives with nowhere to put anything. Same explicit
-     * per-strain switch {@code OvipositorManager.strainResinBone} uses, for the same reason.
-     * </p>
+     * The tendril block for this hive's strain. Must be the strain's own block: {@code HiveChamberSlots} matches the
+     * tag, and normal tendrils in a nether hive gave zero slots. Same switch as {@code
+     * OvipositorManager.strainResinBone}.
      */
     private static net.minecraft.world.level.block.Block strainTendril(HiveLocation location) {
         var type = AlienVariantTypes.getFor(location.lineageVariantOrNull());

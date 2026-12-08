@@ -22,7 +22,7 @@ public class SpitterAnimationRefs {
     // ## BIPED ATTACKS ##
     // ###############################
 
-    /** ⚠ MIRRORED PAIR - go through {@code SpitterAnimationDispatcher.clawAttack()}. */
+    /** Mirrored pair: go through {@code SpitterAnimationDispatcher.clawAttack()}. */
     public static final String ATTACK_CLAW_LEFT_ANIMATION_NAME = "attack.claw.left";
 
     public static final String ATTACK_CLAW_RIGHT_ANIMATION_NAME = "attack.claw.right";
@@ -37,21 +37,7 @@ public class SpitterAnimationRefs {
     // ###############################
     // ## QUAD ATTACKS ##
     // ###############################
-    //
-    // ⚠ THE SPITTER IS THE ONLY CASTE WITH TWO POSTURES, so it carries a SECOND full attack set for quadruped mode.
-    // The quad claw is mirrored too - the arm it has lost is the arm it has lost, whichever posture it is standing in.
-    //
-    // ⭐ WHICH CLIP IS WHICH POSTURE, [stated]:
-    // BIPED - idle, walk, jump, land, special.attack.spit, and the whole attack.* set
-    // QUAD - run, lunge, quad.idle, and the whole quad.attack.* set
-    //
-    // [stated] "if its walking and attacks an enemy close to it then it would use the normal arm attacks bite etc.
-    // if its running at an enemy or closeing the distance it would use run and the quad attacks. if its spitting and
-    // an enemy attacks it or gets close then it would use the normal attacks."
-    //
-    // The posture itself lives on the ENTITY as a synced flag (Spitter.isQuadPosture), not in the animator, because
-    // the SERVER replays the attack clip every tick to place limb hitboxes and has to agree with what the client is
-    // showing. See Spitter.updateQuadPosture for the rules and Spitter.beginAttack for why it freezes mid-swing.
+    // Two postures, two attack sets; the posture is a synced flag (Spitter.isQuadPosture), see updateQuadPosture.
 
     public static final String QUAD_ATTACK_CLAW_LEFT_ANIMATION_NAME = "quad.attack.claw.left";
 
@@ -62,18 +48,8 @@ public class SpitterAnimationRefs {
     public static final String QUAD_ATTACK_TAIL_ANIMATION_NAME = "quad.attack.tail";
 
     /**
-     * ⭐⭐ THE CLIP THAT MAKES QUAD A POSTURE RATHER THAN A MOMENT.
-     * <p>
-     * Without it, quad existed only for as long as {@code run} or {@code lunge} was playing - the instant a spitter
-     * stopped it had nothing to stand in but the BIPED {@code idle}, so it would rear up the moment it arrived and
-     * every melee swing after the first would be biped. With a quad idle the posture can be HELD, so a spitter that
-     * charges in stays down on all fours and keeps fighting from there.
-     * </p>
-     * <p>
-     * ⚠ THERE IS NO QUAD WALK AND NO TRANSITION CLIP. Walking is biped-only, which is what makes walking the natural
-     * trigger for standing back up; and the change of posture is covered by the track's 5-tick blend, not by an
-     * authored rise/drop the way {@code crawl.drop} / {@code crawl.rise} cover the crawl.
-     * </p>
+     * Lets quad be held as a posture, so a spitter that charges in stays on all fours. There is no quad walk and no
+     * transition clip: walking stands it back up, and the track's 5-tick blend covers the change.
      */
     public static final String QUAD_IDLE_ANIMATION_NAME = "quad.idle";
 
@@ -81,31 +57,22 @@ public class SpitterAnimationRefs {
     // ## CRAWL ##
     // ###############################
 
-    /** ⚠ MIRRORED PAIR, crawling. */
+    /** Mirrored pair, crawling. */
     public static final String CRAWL_ATTACK_LEFT_ANIMATION_NAME = "crawl.attack.left";
 
     public static final String CRAWL_ATTACK_RIGHT_ANIMATION_NAME = "crawl.attack.right";
 
-    /**
-     * ⚠ RENAMED. This used to be the one caste-specific oddity in the whole convention - the spitter shipped
-     * {@code crawl.bite} while every other caste used {@code crawl.attack.bite}. [stated] "also i renamed the
-     * crawl.bite to crawl.attack.bite", so the exception is gone and the constant name now matches its siblings.
-     */
+    /** Named like every other caste's crawl bite. */
     public static final String CRAWL_ATTACK_BITE_ANIMATION_NAME = "crawl.attack.bite";
 
     /**
-     * 🚨 Nov 13 - THE SPIT, FROM A WALL OR CEILING. [stated] "you might have the create a custom animation for the head
-     * while its holding onto the wall and ceiling".
-     * <p>
-     * Built from two clips already in the file, not drawn new: every bone of {@code crawl.idle} (the pose a climbing
-     * body is drawn in) for the first second and a half, with the neck, head, lips and jaws of
-     * {@code special.attack.spit} laid over it. Same length as the standing spit, so the same timing. The standing clip
-     * is a whole-body BIPED clip and would stand the spitter up off the wall for the length of the spit.
-     * </p>
+     * The spit from a wall or ceiling: {@code crawl.idle} on every bone with the neck, head, lips and jaws of {@code
+     * special.attack.spit} laid over it, same length as the standing spit. The standing clip is whole-body biped and
+     * would stand the spitter up off the wall.
      */
     public static final String CRAWL_ATTACK_SPIT_ANIMATION_NAME = "crawl.attack.spit";
 
-    /** Getting INTO a crawl. Blocking; a torn-off leg plays the SAME clip FASTER. */
+    /** Getting into a crawl. Blocking; a torn-off leg plays the same clip faster. */
     public static final String CRAWL_DROP_ANIMATION_NAME = "crawl.drop";
 
     public static final String CRAWL_RISE_ANIMATION_NAME = "crawl.rise";
@@ -116,12 +83,12 @@ public class SpitterAnimationRefs {
     // ## SWIM / AIRBORNE ##
     // ###############################
 
-    /** ⚠ MIRRORED PAIR - unlike the runner and prowler, the spitter DOES have left/right swim attacks. */
+    /** Mirrored pair: unlike the runner and prowler, the spitter has left/right swim attacks. */
     public static final String SWIM_ATTACK_LEFT_ANIMATION_NAME = "swim.attack.left";
 
     public static final String SWIM_ATTACK_RIGHT_ANIMATION_NAME = "swim.attack.right";
 
-    /** HOLDS on its last frame so one clip stretches to any time in the air. */
+    /** Holds on its last frame so one clip covers any time in the air. */
     public static final String JUMP_ANIMATION_NAME = "jump";
 
     public static final String LAND_ANIMATION_NAME = "land";
@@ -131,12 +98,8 @@ public class SpitterAnimationRefs {
     // ###############################
 
     /**
-     * ⚠ EMERGE ONLY - the spitter has NO {@code molt.enter}.
-     * <p>
-     * [stated] "this one has a molt emerge but no enter so it doesnt need to be reversed." So the tracker is built
-     * EMERGE-ORIENTED ({@code clipIsEnterOriented = false}), the queen's arrangement: the emerge clip is authored
-     * forwards and is never played in reverse. A spitter is only ever a molt DESTINATION.
-     * </p>
+     * Emerge only; there is no {@code molt.enter}. The tracker is emerge-oriented and never reverses it, since a
+     * spitter is only a molt destination.
      */
     public static final String MOLT_EMERGE_ANIMATION_NAME = "molt.emerge";
 }

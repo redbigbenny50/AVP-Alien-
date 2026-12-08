@@ -15,9 +15,7 @@ public class AlienPotions {
 
     private static final int ONE_MINUTE_IN_TICKS = 20 * 60;
 
-    // Blood Loss is NOT brewable and deliberately has no potion: it is a wound, inflicted by a razor claw's claws
-    // and by nothing else. Awkward + Chitin, and its redstone/glowstone tiers, are gone. The effect, its mixin and
-    // RazorClaw.doHurtTarget are untouched. Existing bottles in old worlds become "uncraftable potion" items.
+    // Blood Loss has no potion: it is a wound inflicted only by a razor claw.
 
     public static final BLibHolder<Potion> METAMORPHOSIS = REGISTRY.createHolder(
         "metamorphosis",
@@ -27,8 +25,7 @@ public class AlienPotions {
         )
     );
 
-    // Metamorphosis is deliberately untiered: the effect is an on/off growth accelerant, so longer or stronger
-    // variants would be meaningless. Existing long/strong bottles in old worlds become "uncraftable potion" items.
+    // Metamorphosis is untiered: the effect is an on/off growth accelerant.
 
     /**
      * Single-tier by design, like Metamorphosis. Instant effect: on a xenomorph it freezes growth (reversed only by
@@ -52,12 +49,8 @@ public class AlienPotions {
     );
 
     /**
-     * The irradiated strain bottled: a minute of immunity to radiation and a minute of handing it out.
-     * <p>
-     * Both halves are the same idea from opposite ends - Radiation Resistance pins your own exposure at zero while
-     * Glowing Talons doses everything you hit, so you walk through a hot zone untouched and leave everything in it
-     * sick. Unlike the other two alien potions this one is aimed squarely at the PLAYER; it has nothing to say to a
-     * xenomorph, which was already immune and already dosing on contact.
+     * The irradiated strain bottled: a minute of radiation immunity and a minute of Glowing Talons, which doses
+     * everything you hit. Aimed at players; xenomorphs are already immune.
      */
     public static final BLibHolder<Potion> IRRADIATION = REGISTRY.createHolder(
         "irradiation",
@@ -68,23 +61,12 @@ public class AlienPotions {
         )
     );
 
-    // Scourge is deliberately untiered, for the same reason Metamorphosis is: ScourgeStatusEffect carries no tick
-    // logic and reads no amplifier - it is a pure marker that a growth stage checks for, so ONE application is all
-    // that is ever needed to send an alien to its raid form. Longer and stronger bottles changed nothing and only
-    // widened the brewing tree. Existing long/strong bottles in old worlds become "uncraftable potion" items.
+    // Scourge is untiered: ScourgeStatusEffect is a marker that growth stages check, so one application is enough.
 
     /**
-     * The OUTPUTS here are BLibHolders, deliberately, and they must stay that way.
-     * <p>
-     * They cannot be unwrapped at this point: {@code initialize()} calls {@code REGISTRY.registerAll()} immediately
-     * before this, but that only QUEUES the potions for the loader's registry event - they are not in
-     * {@code BuiltInRegistries.POTION} yet, so {@code getBackingHolder()} binds, finds nothing, and returns NULL. A
-     * null output reaches {@code PotionBrewing.Builder.addMix}, which dereferences it, and the game crashes on world
-     * load. That was a real regression; do not "fix" this by unwrapping here again.
-     * <p>
-     * The wrapper must not survive into vanilla's brewing table either, because it breaks recipe networking - see
-     * {@code MixinPotionBrewing_UnwrapHolder}, which unwraps at {@code addMix} time, by which point every holder IS
-     * bound.
+     * Outputs stay BLibHolders: the potions are only queued at this point, not yet in {@code BuiltInRegistries.POTION},
+     * so unwrapping here returns null and crashes world load. {@code MixinPotionBrewing_UnwrapHolder} unwraps them at
+     * {@code addMix} time instead, since holders in vanilla's brewing table break recipe networking.
      */
     private static void registerBrewingRecipes() {
         var brewingRegistry = Alien.MOD.registries().createBrewingRegistry();
@@ -110,36 +92,29 @@ public class AlienPotions {
             SCOURGE
         );
 
+        // Awkward + Raw Irradiated Jelly -> Irradiation
         brewingRegistry.registerMix(
             Potions.AWKWARD,
             AlienItems.RAW_IRRADIATED_JELLY,
             IRRADIATION
         );
 
-        // Awkward + Nether Chitin -> Fire Resistance
-        // ONE INGREDIENT PER STRAIN: chitin. The resin balls used to brew the same potions as their chitin, giving
-        // each strain two interchangeable routes - but resin balls smelt into slime balls, and an item with two uses
-        // should not also be the cheaper half of a brewing pair. Brewing is chitin's job now; the resin ball keeps
-        // the furnace.
-        //
-        // Plain chitin is ARMOUR PLATING, so it brews the only defensive potion vanilla has. Turtle Master's
-        // slowness is not a drawback bolted on for balance here - it is the point: raw chitin makes you hard to hurt
-        // and hard to move, which is exactly what wearing a xenomorph's shell should feel like.
-        //
-        // It also closes a gap: nether and aberrant chitin both brewed something and the base strain brewed nothing at
-        // all, which left plain chitin with no use anywhere once the blood loss potions were removed.
+        // Awkward + Chitin -> Turtle Master. Brewing is chitin's job (resin balls only smelt); plain chitin is armour
+        // plating, so it brews the defensive potion.
         brewingRegistry.registerMix(
             Potions.AWKWARD,
             AlienItems.CHITIN,
             Potions.TURTLE_MASTER
         );
 
+        // Turtle Master + Chitin -> Long Turtle Master
         brewingRegistry.registerMix(
             Potions.TURTLE_MASTER,
             AlienItems.CHITIN,
             Potions.LONG_TURTLE_MASTER
         );
 
+        // Awkward + Nether Chitin -> Fire Resistance
         brewingRegistry.registerMix(
             Potions.AWKWARD,
             AlienItems.NETHER_CHITIN,
@@ -153,25 +128,22 @@ public class AlienPotions {
             Potions.LONG_FIRE_RESISTANCE
         );
 
-        // Awkward + Nether Resin Ball -> Fire Resistance
-        // Fire Resistance + Nether Resin Ball -> Long Fire Resistance
-        // Awkward + Aberrant Chitin -> Weakness
-        // The irradiated strain carries a 1.2x stat multiplier, so its chitin brews the OFFENSIVE line where the
-        // others brew utility or defence: nether resists fire, aberrant saps strength, plain chitin turtles up, and
-        // this one hits harder. Strength is vanilla's only straight offensive buff - Harming is a thrown weapon rather
-        // than something you drink, and it has no LONG form to extend into.
+        // Awkward + Irradiated Chitin -> Strength. The irradiated strain brews the offensive line where the others brew
+        // utility or defence.
         brewingRegistry.registerMix(
             Potions.AWKWARD,
             AlienItems.IRRADIATED_CHITIN,
             Potions.STRENGTH
         );
 
+        // Strength + Irradiated Chitin -> Long Strength
         brewingRegistry.registerMix(
             Potions.STRENGTH,
             AlienItems.IRRADIATED_CHITIN,
             Potions.LONG_STRENGTH
         );
 
+        // Awkward + Aberrant Chitin -> Weakness
         brewingRegistry.registerMix(
             Potions.AWKWARD,
             AlienItems.ABERRANT_CHITIN,
@@ -184,9 +156,6 @@ public class AlienPotions {
             AlienItems.ABERRANT_CHITIN,
             Potions.LONG_WEAKNESS
         );
-
-        // Awkward + Aberrant Resin Ball -> Weakness
-        // Weakness + Aberrant Resin Ball -> Long Weakness
     }
 
     public static void initialize() {

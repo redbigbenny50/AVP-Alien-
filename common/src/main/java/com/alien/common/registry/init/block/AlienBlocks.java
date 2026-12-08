@@ -31,13 +31,8 @@ public class AlienBlocks {
     public static final BLibRegistry<Block> REGISTRY = Alien.MOD.registries().create(BuiltInRegistries.BLOCK);
 
     /**
-     * ⭐⭐ THE RESIN CONTAINERS, one per strain. [stated] "made from resin and chitin of its strain type... acid proof
-     * and explosion proof."
-     * <p>
-     * ⚠ THE IMMUNITIES ARE PROPERTIES AND TAGS, NOT CODE. `explosionResistance` above vanilla obsidian covers the nuke
-     * ([stated] "yes"), and acid is a tag membership - see AlienBlockTags.ACID_IMMUNE and its strain variants, which
-     * the acid system already consults. Neither needed a line in the block class.
-     * </p>
+     * Resin containers, one per strain: acid- and explosion-proof through properties and tags (blast resistance, and
+     * AlienBlockTags.ACID_IMMUNE and its strain variants), not code.
      */
     public static final BLibHolder<Block> RESIN_CONTAINER = create(
         "resin_container",
@@ -60,8 +55,8 @@ public class AlienBlocks {
     );
 
     /**
-     * ⚠ 1200 BLAST RESISTANCE puts it above obsidian (1200) territory deliberately: [stated] the nuke must not take
-     * one. ⚠ noOcclusion because the ribs open outward and would otherwise cull the faces behind them.
+     * 1200 blast resistance (obsidian level) so a nuke doesn't take one. noOcclusion because the ribs open outward and
+     * would cull the faces behind them.
      */
     private static BlockBehaviour.Properties resinContainerProperties(BlockPropertyBuilder strain) {
         return strain.build()
@@ -80,13 +75,7 @@ public class AlienBlocks {
         () -> new JellyBlock(AlienBlockProperties.JELLY.build().speedFactor(0.4F).jumpFactor(0.5F))
     );
 
-    /**
-     * Storage for poison jelly, and the survival lever on where a queen founds.
-     * <p>
-     * [stated] "people were asking for a poison jelly block for storage and this gives it a use." Mechanically an
-     * ordinary jelly block - the founding behaviour lives on the ITEM's use-on-entity path, not here.
-     * </p>
-     */
+    /** Storage for poison jelly. An ordinary jelly block; the queen-founding use lives on the item. */
     public static final BLibHolder<Block> POISON_JELLY_BLOCK = create(
         "poison_jelly_block",
         () -> new JellyBlock(AlienBlockProperties.JELLY.build().speedFactor(0.4F).jumpFactor(0.5F))
@@ -189,9 +178,7 @@ public class AlienBlocks {
     );
 
     /**
-     * Block properties shared by all queen-head variants — strength values mirror vanilla skull blocks (1.0F to break
-     * by hand in ~1.5s, no resistance, instrument NONE), and {@code noOcclusion} since the BE renderer paints a
-     * non-cube shape that doesn't fill the full 1x1x1 voxel.
+     * Anchor block properties: metal, strength 3.5, no occlusion (the block-entity renderer draws a non-cube shape).
      */
     private static BlockBehaviour.Properties anchorProperties() {
         return BlockBehaviour.Properties.of()
@@ -210,9 +197,8 @@ public class AlienBlocks {
     }
 
     /**
-     * Block properties shared by all crusher-head variants. Same shape as {@link #queenHeadProperties()} — skull-like
-     * strength, bone-block sound, no occlusion. Kept as a separate helper so the two head families can diverge later
-     * without disturbing each other (e.g. if the crusher head should weigh more or sound different).
+     * Crusher-head properties. Same as {@link #queenHeadProperties()} (skull-like strength, bone sound, no occlusion),
+     * kept separate so the two head families can diverge.
      */
     private static BlockBehaviour.Properties crusherHeadProperties() {
         return BlockBehaviour.Properties.of()

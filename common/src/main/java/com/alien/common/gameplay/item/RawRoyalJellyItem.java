@@ -11,15 +11,9 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The queen's tonic. Eating it is a genuine boost - Speed II, Jump Boost II and Regeneration II for thirty seconds -
- * and in the fiction that is exactly the trap: it works, so people keep taking it. Living on the stuff is what makes
- * you sick, so the toll is the shared window in {@link JellyConsumption}, not the first dose.
- * <p>
- * Right-clicking an ovomorph with this still promotes the egg to its royal form. Entity interaction resolves before
- * item use, so the two behaviours cannot collide.
- * <p>
- * {@code alwaysEdible} is required rather than cosmetic: the jelly COSTS hunger instead of restoring it, and vanilla
- * refuses to let a player eat ordinary food on a full bar.
+ * The queen's tonic: Speed II, Jump Boost II and Regeneration II for thirty seconds. The toll is the shared sickness
+ * window in {@link JellyConsumption}. Right-clicking an ovomorph with it still promotes the egg (entity interaction
+ * runs first). {@code alwaysEdible} is required because the jelly costs hunger instead of restoring it.
  */
 public class RawRoyalJellyItem extends Item {
 

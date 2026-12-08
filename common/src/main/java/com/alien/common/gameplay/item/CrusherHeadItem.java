@@ -8,13 +8,9 @@ import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Wearable + placeable trophy variant of the crusher head. Extends {@link StandingAndWallBlockItem} so vanilla's
- * standing-vs-wall placement logic picks the floor or wall block based on which face the player clicks (rejecting
- * up-facing surfaces by passing {@link Direction#DOWN} as the disallowed face — heads can't sit on ceilings).
- * <p>
- * Implements {@link Equipable} for the head armor slot — drag onto the helmet slot in the inventory to wear it.
- * Right-click in the world places the block; right-click in the air does nothing (no shield use, since this trophy
- * variant doesn't implement {@code BLibShieldItem}).
+ * Wearable, placeable crusher head trophy. {@link StandingAndWallBlockItem} picks the floor or wall block from the
+ * clicked face (passing {@link Direction#DOWN} as the disallowed face, so no ceilings); {@link Equipable} lets it go in
+ * the helmet slot. Not a shield; that is {@code CrusherHeadShieldItem}.
  */
 public class CrusherHeadItem extends StandingAndWallBlockItem implements Equipable {
 

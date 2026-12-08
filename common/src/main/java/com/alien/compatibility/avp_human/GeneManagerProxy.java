@@ -28,12 +28,9 @@ public sealed interface GeneManagerProxy {
     }
 
     /**
-     * ⚠ TEMPORARY DIAGNOSTIC — remove once the ovomorph royal-promotion gene report is settled.
-     * <p>
-     * Returns "active=N dormant=M" for logging, or "avp_human-absent" when the proxy is EMPTY. Reads
-     * {@code GeneMap.getBackingMap()} on both maps, which is the same storage {@code GeneContainer.transfer} moves, so
-     * a before/after pair around a transfer says exactly whether the copy happened.
-     * </p>
+     * Temporary diagnostic for the ovomorph royal-promotion gene report; remove once settled. Returns "active=N
+     * dormant=M", or "avp_human-absent" for the empty proxy, read from the same storage {@code GeneContainer.transfer}
+     * moves.
      */
     default String describeGeneCounts() {
         return switch (this) {

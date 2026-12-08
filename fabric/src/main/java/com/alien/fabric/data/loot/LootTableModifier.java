@@ -19,7 +19,7 @@ public class LootTableModifier {
             addColdOceanRuinsSherdLoot(key, builder);
             addWarmOceanRuinsSherdLoot(key, builder);
 
-            // Oct 24 - the music disc fragments in ancient city and dungeon chests (AlienVanillaLoot, both loaders).
+            // Music disc fragments in ancient city and dungeon chests (AlienVanillaLoot, both loaders).
             for (var pool : com.alien.common.data.loot.AlienVanillaLoot.extraPools(key)) {
                 builder.withPool(pool);
             }

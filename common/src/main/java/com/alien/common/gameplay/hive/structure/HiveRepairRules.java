@@ -16,32 +16,15 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * When a hive may repair ([stated] Oct 29):
- * <ul>
- * <li><b>5-minute timer.</b> A breach waits {@link #WAIT_TICKS} before any repair. Blocks broken close together share
- * ONE timer - "close" is the same chunk OR within {@link #GROUP_RANGE} blocks ([stated] "both") - and it runs from the
- * group's FIRST break: later breaks join it, they don't restart it.</li>
- * <li><b>A worker on the spot.</b> No more instant replacing: a drone or runner must be within 4 blocks of the hole
- * (the crews in {@link HiveBreachRepair}).</li>
- * <li><b>Fighting.</b> Workers not in combat are sent; while the hive is fighting in its claim, a breach with a player
- * in its chunk waits.</li>
- * <li><b>Unloaded.</b> A hive that unloaded and comes back repairs everything pending at once, no timer, no drone -
- * "the player has left". Detected as a gap in the loaded tick; the instant window then lasts long enough for the upkeep
- * cursor to look at every piece once.</li>
- * </ul>
- * Timers are not saved: a server restart is an unload, and the hive comes back repaired.
- * <p>
- * 🚨 Nov 24 BUG FIX - [stated] "the hive still seems to repair broken blocks instantly instead of doing the cooldown
- * ... a player keeps complaining its repairing it as soon as they break it with no aliens around." The instant window
- * opens when the hive comes back from unloaded and lasts until upkeep has looked at every piece once - about five
- * seconds per piece, so several MINUTES on a big hive. It applied to every hole in that time, including the ones the
- * player who had just walked up was making. So a player arriving at a hive and digging in saw every block come straight
- * back. Now only damage from BEFORE the hive came back is instant. A block broken after that (seen by the break hook,
- * {@link #noteBroken}) always waits the 5 minutes and needs a drone or runner, as [stated] Oct 29.
+ * When a hive may repair: a breach waits {@link #WAIT_TICKS}, with breaks in the same chunk or within
+ * {@link #GROUP_RANGE} blocks sharing one timer from the group's first break; a drone or runner must be within 4 blocks
+ * ({@link HiveBreachRepair}); a breach with a player in its chunk waits while the hive fights in its claim. A hive
+ * coming back from unloaded repairs damage from before it returned at once; blocks broken after that
+ * ({@link #noteBroken}) always wait. Timers aren't saved, so a restart counts as an unload.
  */
 public final class HiveRepairRules {
 
-    /** [stated] 5 minutes. */
+    /** 5 minutes. */
     public static final long WAIT_TICKS = 5L * 60L * 20L;
 
     public static final double GROUP_RANGE = 8.0D;
@@ -51,9 +34,10 @@ public final class HiveRepairRules {
     /** A gap this long in the loaded tick means the hive was unloaded in between. */
     private static final long UNLOAD_GAP_TICKS = 200L;
 
+    /** Extra time on the instant window after the upkeep cursor has covered every piece. */
     private static final long INSTANT_MARGIN_TICKS = 400L;
 
-    /** HiveLocation.UPKEEP_INTERVAL_TICKS (private there): the upkeep cursor looks at one piece this often. */
+    /** Mirrors HiveLocation.UPKEEP_INTERVAL_TICKS (private there): the upkeep cursor checks one piece this often. */
     private static final long UPKEEP_INTERVAL_TICKS = 100L;
 
     private static final class Group {
@@ -92,10 +76,10 @@ public final class HiveRepairRules {
 
     private static final Map<HiveLocation, Long> INSTANT_UNTIL = new WeakHashMap<>();
 
-    /** Nov 24 - the tick each hive last came back from unloaded (the start of its instant window). */
+    /** The tick each hive last came back from unloaded (the start of its instant window). */
     private static final Map<HiveLocation, Long> RELOADED_AT = new WeakHashMap<>();
 
-    /** Nov 24 - when each broken hive block was broken, from the break hook. Bounded per hive. */
+    /** When each broken hive block was broken, from the break hook. Bounded per hive. */
     private static final Map<HiveLocation, Map<BlockPos, Long>> BROKEN_AT = new WeakHashMap<>();
 
     private static final int MAX_BROKEN_TRACKED = 8192;
@@ -132,12 +116,12 @@ public final class HiveRepairRules {
         return Math.max(0L, WAIT_TICKS - (now - groupStart(location, cells, now)));
     }
 
-    /** Nov 24 - the break hook (MixinBlockBehaviour_HiveBreachFlag): this hive block was just broken. */
+    /** Called from the break hook (MixinBlockBehaviour_HiveBreachFlag): this hive block was just broken. */
     public static synchronized void noteBroken(HiveLocation location, BlockPos cell, long now) {
         var broken = BROKEN_AT.computeIfAbsent(location, key -> new java.util.HashMap<>());
 
         if (broken.size() >= MAX_BROKEN_TRACKED) {
-            // Old entries go first: anything broken over four timers ago has long since been repaired or given up on.
+            // Drop old entries first: anything broken over four timers ago has been repaired or given up on.
             broken.values().removeIf(at -> now - at > WAIT_TICKS * 4L);
 
             if (broken.size() >= MAX_BROKEN_TRACKED) {
@@ -182,8 +166,8 @@ public final class HiveRepairRules {
     }
 
     /**
-     * {@return true if these cells may be put back on the spot} - inside the instant window AND none of them was broken
-     * after the hive came back. ⚠ A group mixing an old hole with a fresh one waits, like a fresh one.
+     * {@return true if these cells may be put back on the spot}: inside the instant window and none broken after the
+     * hive came back. A group mixing an old hole with a fresh one waits.
      */
     public static synchronized boolean isInstant(HiveLocation location, Collection<BlockPos> cells, long now) {
         var until = INSTANT_UNTIL.get(location);
@@ -209,18 +193,15 @@ public final class HiveRepairRules {
     }
 
     /**
-     * Nov 26 - whether hive repair is OFF here: the hiveRepair game rule is off, or the (session-only) hive config has
-     * maintenance turned off. Every repair entry point checks this first.
+     * Whether hive repair is off here: the hiveRepair game rule is off, or the hive config turns maintenance off. Every
+     * repair entry point checks this first.
      */
     public static boolean repairsOff(ServerLevel level) {
         return com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.config().noMaintenance()
             || !level.getGameRules().getBoolean(com.alien.common.registry.init.AlienGameRules.HIVE_REPAIR);
     }
 
-    /**
-     * Any loaded member standing in the claim with a live target that is also in the claim (same test as the burn
-     * cooldown).
-     */
+    /** Any loaded member in the claim with a live target also in the claim (same test as the burn cooldown). */
     public static boolean isFightingInClaim(ServerLevel level, HiveLocation location) {
         var claim = location.claimedChunks();
         for (var members : location.loadedMembersByType().values()) {

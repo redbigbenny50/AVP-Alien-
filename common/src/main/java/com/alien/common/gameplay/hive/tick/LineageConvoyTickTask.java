@@ -35,29 +35,15 @@ import java.util.HashSet;
 import java.util.UUID;
 
 /**
- * Per-server-tick driver for in-flight convoys. Walks every loaded lineage's convoy list, advances each convoy's
- * position via {@link ConvoyTravel#tick}, and removes any that have arrived (firing their type-specific arrival effect
- * via {@link ConvoyArrival#checkArrival}).
- * <p>
- * Convoys are sparse — a busy lineage might have a handful active at any moment — so this is cheap. Travel is a single
- * Vec3 lerp per convoy.
- * <p>
- * See {@code HIVE_REDESIGN_12_PERFORMANCE.md} § 1.
+ * Per-server-tick driver for in-flight convoys: advances each convoy via {@link ConvoyTravel#tick} and removes those
+ * that arrive, firing their arrival effect via {@link ConvoyArrival#checkArrival}. Convoys are sparse, so this is
+ * cheap.
  */
 public final class LineageConvoyTickTask {
 
     /**
-     * Reused across ticks instead of allocating a fresh list every time.
-     * <p>
-     * ⚠⚠ THIS RUNS EVERY TICK AND THE LIST GROWS WITH THE WORLD. Every hive location and every lineage is a faction, so
-     * a long-running pack accumulates thousands of ids - and this method copied ALL of them into a new ArrayList TWICE
-     * per tick (once here, once in grantDualVariantRaidAdvancements) before discovering that most lineages have no
-     * convoys at all. Pure allocation churn, proportional to how long the world has been played.
-     * </p>
-     * <p>
-     * ⚠ A COPY IS STILL NEEDED - the loop body can dispatch convoys and kill lineages, which mutates the registry
-     * getAllIds() is a view of. Reusing the buffer keeps that safety without the garbage.
-     * </p>
+     * Reused scratch list for the faction-id snapshot, to avoid copying thousands of ids into a new list every tick. A
+     * copy is still needed: the loop can dispatch convoys and kill lineages, mutating the registry.
      */
     private static final java.util.List<net.minecraft.resources.ResourceLocation> SCAN_SCRATCH =
         new java.util.ArrayList<>();
@@ -384,8 +370,7 @@ public final class LineageConvoyTickTask {
     }
 
     private static void grantDualVariantRaidAdvancements(MinecraftServer server) {
-        // ⚠ NOTHING TO GRANT WITH NOBODY ONLINE, and this ran every tick regardless - a full faction-list copy plus a
-        // HashMap and a HashSet, thrown away immediately, on an empty server as much as a busy one.
+        // Nothing to grant with nobody online.
         if (server.getPlayerList().getPlayers().isEmpty()) {
             return;
         }
@@ -582,43 +567,21 @@ public final class LineageConvoyTickTask {
                 : ReturnHomeReason.NONE;
         }
 
-        // ⭐⭐ SPENT. Nothing left in the bank AND nothing left on the field - the raid did its job (or died
-        // doing it) and there is nothing to send. Until this existed a raid had EXACTLY TWO ways to end: the target
-        // was killed, or the target went creative. A raid whose attackers were all simply defeated hung forever and
-        // kept its members banked inside itself, which is why the source hive could not staff its own carve sites.
-        //
-        // Reachable now because selectRaidWave no longer refuses to build a wave it cannot fill perfectly, so the
-        // composition genuinely drains to zero instead of stalling with the wrong castes left in it.
+        // Spent: nothing left in the bank and nothing on the field, so the raid is over (its attackers were defeated).
         if (raid.composition().getCount() <= 0 && raid.materializedMembers().isEmpty()) {
             return ReturnHomeReason.RAID_SPENT;
         }
 
-        // 🚨🚨 THE WAVES RAN OUT AND NOBODY NOTICED. ConvoyMaterialization clamps the wave index with
-        // Math.min(nextWaveIndex(), waveCount() - 1), so once a raid passes its LAST wave the index sticks there and
-        // it throws that same wave again, and again, for as long as any members remain in the composition.
-        //
-        // ⚠⚠ REPORTED AS "are raids meant to repeat wave 5 over and over" and "the raids never end". RAID_SPENT only
-        // fires when the bank reaches ZERO, and a raid that keeps re-throwing its final wave can sit well short of
-        // that for a very long time - especially a large one, which has the most members and therefore repeats the
-        // longest.
-        //
-        // ⭐ A raid is a CAMPAIGN OF N WAVES. Once the last one has been sent and cleared, it is over regardless of
-        // what is left in the bank - the leftovers go home to the hive, which is exactly where they are needed.
+        // All waves sent and cleared: the raid is a campaign of N waves, so it ends here and the leftovers go home.
+        // (Wave materialization clamps the index, so it would otherwise repeat the last wave.)
         if (raid.nextWaveIndex() >= raid.waveCount() && raid.materializedMembers().isEmpty()) {
             return ReturnHomeReason.RAID_WAVES_EXHAUSTED;
         }
 
         var player = server.getPlayerList().getPlayer(raid.targetPlayerId());
         if (player == null) {
-            // ⭐ [stated] "i would say they wait and then if no relog in a day or two in mc."
-            //
-            // THE RAID WAITS FOR A LOGGED-OUT TARGET, then gives up. The clock starts at the first tick they are
-            // seen absent, not at dispatch, so a player who is present the whole time is hunted indefinitely - the
-            // expiry is about abandonment, not about a time limit on the campaign.
-            //
-            // ⚠ config.raidExpiryTicks ALREADY EXISTED (30 real minutes = 1.5 MC days, squarely in his "day or
-            // two" range) and was being thrown away: RaidDispatch passes Long.MAX_VALUE for expiresAtTick and
-            // NOTHING has ever read that field. This is the knob finally being connected.
+            // A logged-out target: the raid waits config.raidExpiryTicks from when they were first seen absent, then
+            // gives up. A target who stays online is hunted indefinitely.
             if (raid.targetOfflineSinceTick() < 0L) {
                 raid.setTargetOfflineSinceTick(currentTick);
                 return ReturnHomeReason.NONE;

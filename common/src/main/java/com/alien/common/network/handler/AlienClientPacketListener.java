@@ -17,9 +17,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * Client-side packet handlers for AVP-Alien. Mirrors the {@code BLibClientListener} pattern: handler methods are
- * invoked off the network thread (BLib's network registry takes care of scheduling onto the main client thread before
- * calling these), so handlers can touch client-only state directly.
+ * Client-side packet handlers for avp_alien, following {@code BLibClientListener}: BLib schedules them onto the client
+ * thread, so they can touch client-only state directly.
  */
 public final class AlienClientPacketListener {
 
@@ -31,19 +30,15 @@ public final class AlienClientPacketListener {
     }
 
     /**
-     * ⭐ The server has sent the live config - open the screen on it.
-     * <p>
-     * ⚠ THE SCREEN IS OPENED BY THE REPLY, NOT BY THE COMMAND. The command runs server-side and cannot open a client
-     * screen; asking for the values and opening when they arrive is what stops the screen existing for a moment with
-     * nothing in it, showing defaults it would then overwrite.
-     * </p>
+     * The server sent the live config: open the screen on it. The command runs server-side and can't open a client
+     * screen, and opening on the reply means the screen never shows defaults first.
      */
     public static void handleHiveConfigSnapshot(
         com.alien.common.network.payload.S2CHiveConfigSnapshotPayload payload,
         Player player
     ) {
-        // ⚠ MUST stay a plain static call. Constructing the screen here forces Screen to load during verification
-        // of THIS class, which kills mod init in any SERVER environment - including runDatagen.
+        // Must stay a plain static call: constructing the screen here would load Screen while verifying this class,
+        // which breaks mod init in any server environment (including runDatagen).
         com.alien.client.screen.HiveConfigScreen.open(payload.data());
     }
 
@@ -72,7 +67,7 @@ public final class AlienClientPacketListener {
         com.alien.client.animation.AzAlienTailPhysics.setEnabled(payload.enabled());
     }
 
-    /** Nov 10 - {@code /avp plantedfeet on|off}: switch the facehugger planted feet on this client. */
+    /** {@code /avp plantedfeet on|off}: switch planted feet (facehuggers and xenomorph limbs) on this client. */
     public static void handlePlantedFeet(com.alien.common.network.payload.S2CPlantedFeetPayload payload, Player player) {
         com.alien.client.animation.FacehuggerPlantedFeet.setEnabled(payload.enabled());
     }
@@ -86,7 +81,6 @@ public final class AlienClientPacketListener {
         } else if (ClientTrackerAlerts.consumeOpen()) {
             TrackingPdaScreen.open(rows);
         }
-        // Otherwise this is a background refresh reply that arrived while no PDA is open (e.g. just after ESC); ignore
-        // it.
+        // Otherwise this is a background refresh that arrived while no PDA is open (e.g. just after ESC); ignore it.
     }
 }

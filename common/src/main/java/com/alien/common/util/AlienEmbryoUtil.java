@@ -32,9 +32,8 @@ import java.util.concurrent.TimeUnit;
 public class AlienEmbryoUtil {
 
     /**
-     * Gestation length: when {@code embryoGrowthTimeInTicks} passes this, the chest-bursting phase begins. Public so
-     * the Metamorphosis effect can slam the clock here (burst now) and the Growth Suppression effect can rewind
-     * relative to it (five days out).
+     * Gestation length: once {@code embryoGrowthTimeInTicks} passes this, the chest-bursting phase begins. Public so
+     * the Metamorphosis and Growth Suppression effects can set the clock relative to it.
      */
     // TODO: Use data pack values here.
     public static final int BURST_TIME_IN_TICKS = (int) (TimeUnit.MINUTES.toSeconds(5) * 20);
@@ -61,9 +60,8 @@ public class AlienEmbryoUtil {
     }
 
     /**
-     * A host carrying an embryo who takes AVPHuman radiation marks that embryo for life: it will emerge destined for
-     * BOILER, and it will emerge even if the rads kill its host first. The mark is one-way - curing the host later does
-     * not un-mutate what is already growing. Soft dependency: no avp_human, no marking.
+     * A host carrying an embryo who takes AVP: Human radiation marks it for life: it emerges destined for boiler, even
+     * if the rads kill the host first. Curing the host doesn't undo it. Soft dependency: no avp_human, no marking.
      */
     private static void markIrradiatedEmbryo(LivingEntity hostEntity, Host host) {
         if (host.isEmbryoIrradiated()) {
@@ -85,8 +83,8 @@ public class AlienEmbryoUtil {
 
         host.incrementEmbryoGrowthTimeInTicks();
 
-        // Rapid Gestation gene (from the line the facehugger carried in): embryo time * (1 - gene), so the clock runs
-        // 1 / (1 - gene) times as fast - half the time at the cap. Fractions roll as a chance so no state is needed.
+        // Rapid Gestation gene: embryo time * (1 - gene), capped at 0.9. Fractions roll as a chance, so no state is
+        // needed.
         var gestation = Math.min(com.alien.compatibility.avp_human.AlienGeneEffects.rapidGestation(host), 0.9);
         if (gestation > 0) {
             var extra = 1.0 / (1.0 - gestation) - 1.0;
@@ -203,29 +201,27 @@ public class AlienEmbryoUtil {
         }
 
         if (embryo instanceof Alien hostBornAlien) {
-            // Born of a host, not simulated out of a reserve bank. The flag is NBT-persisted and rides every growth
-            // transition, so the eventual ADULT still knows - which is what feeds the brood bank (hosts are real
-            // gains the hive earned, banked separately, uncapped, and drawn on before the main reserves).
+            // Host-born, not spawned from a reserve bank. The flag saves and rides every growth step, so the adult
+            // still feeds the brood bank.
             hostBornAlien.setHostBorn(true);
         }
 
         if (embryo instanceof Alien witheredCandidate && host.isEmbryoWithered()) {
-            // The death sentence marked this embryo: it emerges withered - the player played god and made a demon.
+            // The death sentence marked this embryo: it emerges withered.
             witheredCandidate.setWithered(true);
         }
 
         if (embryo instanceof Alien irradiatedCandidate && host.isEmbryoIrradiated()) {
-            // Cooked in an irradiated womb: this one grows into a BOILER instead of the drone or runner its host
-            // would otherwise have produced. The mark rides every growth step to the adolescent -> adult transition.
+            // Cooked in an irradiated host: it grows into a boiler instead of a drone or runner. The mark rides every
+            // growth step.
             irradiatedCandidate.setBoilerDestined(true);
         }
 
         if (embryo instanceof Alien alien) {
             if (AVPHuman.MOD.isLoaded()) {
                 if (host.getOrCreateParasiteGeneContainer() instanceof GeneContainerProxy.Wrapper(var geneContainer)) {
-                    // [stated] Oct 27 - the burster takes 50% of its host's stats, 75% from a royal facehugger; the
-                    // facehugger's own line passes in full. The host's integrity carries over as it is, but the
-                    // facehugging itself adds no integrity cost (only a syringe injection does).
+                    // A burster takes 50% of its host's stats, 75% from a royal facehugger; the facehugger's own line
+                    // passes in full. Facehugging adds no integrity cost (only a syringe injection does).
                     var hostShare = alien.getType().is(AlienEntityTypeTags.ROYAL_ALIENS)
                         ? EmbryoUtil.HOST_SHARE_ROYAL
                         : EmbryoUtil.HOST_SHARE_NORMAL;
@@ -251,11 +247,9 @@ public class AlienEmbryoUtil {
         embryo.setXRot(hostEntity.getXRot());
 
         if (embryo instanceof LivingEntity livingEmbryo) {
-            // TODO: The genes are assigned once here, but if they're removed they don't appear on the embryo again.
-            // Whatever the host was carrying when it burst becomes part of what came out, permanently. That is
-            // deliberate - EXCEPT for the host's own lifecycle state, which describes the pregnancy rather than the
-            // child and turns pathological at an endless duration. Jelly sickness alone left the newborn in a
-            // permanent wither-damage stall: never dying, bleeding acid forever.
+            // TODO: genes are assigned once here; if removed they don't reappear on the embryo. The host's effects pass
+            // to the newborn, except its own lifecycle state (e.g. jelly sickness), which describes the pregnancy and
+            // would leave the newborn stalled forever.
             for (var effect : hostEntity.getActiveEffects()) {
                 if (effect.getEffect().is(AlienMobEffectTags.NOT_INHERITED_BY_EMBRYO)) {
                     continue;

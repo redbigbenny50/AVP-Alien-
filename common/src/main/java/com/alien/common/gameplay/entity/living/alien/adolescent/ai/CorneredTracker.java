@@ -7,32 +7,23 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * ⭐⭐ "CAN NO LONGER ESCAPE". [stated] the child runs "unless they can no longer escape inwhich they would turn to
- * fight" — and [stated] the test is the FLEE PATH BEING BLOCKED, chosen over the cheaper "has been hit N times" because
- * a fast pursuer landing hits across open ground is not cornering anything; it is just faster.
- * <p>
- * THE TEST: ask for a retreat position away from the threat, exactly the way {@code AvoidEntityGoal} does, and see
- * whether the navigator can produce a path to one. No position, or no path, means there is nowhere left to run.
- * </p>
- * <p>
- * ⚠ IT ONLY ASKS ONCE EVERY {@link #CHECK_INTERVAL_TICKS} TICKS, and only while something is actually hurting it. A
- * path query is not free and this would otherwise run every tick on every juvenile in every hive. The answer is then
- * LATCHED for {@link #CORNERED_MEMORY_TICKS} so a child that turns and fights does not flip back to fleeing the instant
- * it steps into a momentarily open tile mid-swing.
- * </p>
+ * Tells whether a fleeing juvenile is cornered: it asks for a retreat position the way {@code AvoidEntityGoal} does and
+ * checks the navigator can path there. Only checked every {@link #CHECK_INTERVAL_TICKS} ticks while something is
+ * hurting it, and a "cornered" answer is latched for {@link #CORNERED_MEMORY_TICKS} ticks so it doesn't flip back
+ * mid-fight.
  */
 public final class CorneredTracker {
 
-    /** ⭐ How often the flee path is re-tested. Lower = more responsive, more path queries. */
+    /** How often the flee path is re-tested. Lower = more responsive, more path queries. */
     public static final int CHECK_INTERVAL_TICKS = 20;
 
-    /** ⭐ How long a "cornered" answer sticks. Stops it oscillating between fleeing and fighting mid-fight. */
+    /** How long a "cornered" answer sticks, so it doesn't oscillate between fleeing and fighting. */
     public static final int CORNERED_MEMORY_TICKS = 60;
 
     /** How recently it must have been hurt for the question to be worth asking at all. */
     private static final int THREATENED_MEMORY_TICKS = 100;
 
-    /** Matches AvoidEntityGoal's own retreat search so "can I flee" is asked the same way fleeing is done. */
+    /** Matches AvoidEntityGoal's retreat search, so "can I flee" is asked the way fleeing is done. */
     private static final int FLEE_HORIZONTAL_RANGE = 16;
 
     private static final int FLEE_VERTICAL_RANGE = 7;
@@ -73,10 +64,7 @@ public final class CorneredTracker {
         return mob.tickCount < corneredUntilTick;
     }
 
-    /**
-     * Whatever is currently hurting it - and it has to be RECENT, or a wound taken minutes ago in another fight would
-     * keep the child permanently "threatened" and permanently testing paths.
-     */
+    /** Whatever is hurting it now; must be recent, or an old wound would keep it testing paths forever. */
     public static @Nullable LivingEntity threatOf(PathfinderMob mob) {
         var attacker = mob.getLastHurtByMob();
 
@@ -99,8 +87,8 @@ public final class CorneredTracker {
             return false;
         }
 
-        // ⚠ A position it can SEE is not a position it can REACH. Walled into a corridor end, getPosAway happily
-        // returns a tile on the far side of the wall; only asking the navigator for an actual path settles it.
+        // A visible position isn't a reachable one (getPosAway can return a tile behind a wall); only a real path
+        // counts.
         var path = mob.getNavigation().createPath(away.x, away.y, away.z, 0);
 
         return path != null && path.canReach();

@@ -14,12 +14,11 @@ public class AlienTransitionUtil {
         var level = alien.level();
 
         if (level.isClientSide) {
-            // Can't create entities client-side, so return.
+            // Entities can't be created client-side.
             return AlienTransitionResult.ClientSide.INSTANCE;
         }
 
         if (alien.getVariant() == alienVariant) {
-            // The alien is already the given variant, so return.
             return AlienTransitionResult.AlreadyDesiredVariant.INSTANCE;
         }
 
@@ -27,13 +26,11 @@ public class AlienTransitionUtil {
         var variantType = (EntityType<T>) alien.getTypeForVariant(alienVariant);
 
         if (variantType == null) {
-            // The alien has no corresponding type for the given variant, nothing we can do here, so return.
             return AlienTransitionResult.NoTypeForVariant.INSTANCE;
         }
 
-        // Snapshot hive faction membership before transitionInto discards the old entity (UUID is in the default
-        // blacklist). The Phase 9 invariant task will evict variant mismatches afterward if they don't fit the
-        // lineage's variant — but for self-variant transitions this preserves location-tier membership correctly.
+        // Snapshot hive faction membership before transitionInto discards the old entity, and re-apply it to the new
+        // one; the lineage invariant task evicts any resulting variant mismatch.
         var factionSnapshot = FactionMembershipTransfer.snapshot(alien);
 
         var result = EntityTransitionUtil.transitionInto(alien, variantType);

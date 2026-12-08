@@ -24,19 +24,13 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The predalien chestburster.
- * <p>
- * ⭐ A {@link Xenomorph} NOW, exactly as the ordinary {@code Chestburster} became one - [stated] Oct 19 the chestburster
- * cocoon ("these animations also apply to the royal chest burster an the predalien chestburster") runs on the molt
- * pipeline ({@code CocoonManager}), which only a xenomorph has. As a plain {@link Alien} it changed into its adolescent
- * in a single tick with no cocoon at all. Same config, goals and juvenile GOAP as the chestburster; the growth NBT it
- * used to write itself is the inherited manager's, saved and loaded by Xenomorph under the same keys, so existing ones
- * keep their progress.
- * </p>
+ * The predalien chestburster. A {@link Xenomorph}, like the ordinary {@code Chestburster}, because the chestburster
+ * cocoon runs on the molt pipeline ({@code CocoonManager}) that only xenomorphs have. Same config, goals and juvenile
+ * GOAP as the chestburster; growth is saved by the inherited manager under the same NBT keys.
  */
 public class PredalienChestburster extends Xenomorph implements GOAPUser<PredalienChestburster>, ChestbursterCocoon.Holder {
 
-    /** As the chestburster's: [stated] chestbursters "arent very good at" swimming "and avoid the water". */
+    /** As the chestburster's: chestbursters swim poorly and avoid water. */
     private static final XenomorphConfig CONFIG = XenomorphConfig
         .builder(
             XenomorphPathConfig.SMALL_DOOR.withWaterAffinity(XenomorphPathConfig.WaterAffinity.AVOID),
@@ -100,7 +94,7 @@ public class PredalienChestburster extends Xenomorph implements GOAPUser<Predali
     @Override
     public void tick() {
         super.tick();
-        // growthManager.tick() is NOT called here - Xenomorph.tick already ticks the inherited one.
+        // growthManager.tick() is not called here: Xenomorph.tick already ticks the inherited one.
         cocoonClock.tick();
     }
 

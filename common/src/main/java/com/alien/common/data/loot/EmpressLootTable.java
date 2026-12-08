@@ -48,12 +48,8 @@ public class EmpressLootTable {
     }
 
     /**
-     * Her trophy head, ALWAYS, exactly one, no looting scaling.
-     * <p>
-     * Every other trophy head in the mod comes from DISMEMBERMENT - a HEAD limb entity has to drop and then be
-     * right-clicked (see {@code AlienLimbDrops}), so whether you get one is a matter of how she happened to come apart.
-     * An empress is the endgame kill and should never leave you empty-handed, so hers is guaranteed on the loot table
-     * instead. Looting is deliberately not applied: a second head is not a better trophy.
+     * Her trophy head: always exactly one, no looting scaling. Other heads come from dismemberment (see
+     * {@code AlienLimbDrops}); the empress is the endgame kill, so hers is guaranteed here.
      */
     private static LootPool.Builder headTrophyPool(AlienVariantType alienVariantType) {
         var head = empressHead(alienVariantType);
@@ -67,7 +63,7 @@ public class EmpressLootTable {
             );
     }
 
-    /** Resolved off her ENTITY TYPE rather than by building an item path, so a rename cannot silently break it. */
+    /** Resolved from her entity type rather than an item path, so a rename cannot silently break it. */
     private static Item empressHead(AlienVariantType alienVariantType) {
         var empressType = Empress.getType(alienVariantType.variant());
 

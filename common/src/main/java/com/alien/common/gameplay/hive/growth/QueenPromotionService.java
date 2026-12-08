@@ -17,32 +17,20 @@ import net.minecraft.world.entity.EntityType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Raises one of the hive's heavies into a founding queen, in the world, where you can watch it happen and interrupt it.
- * <p>
- * A hive that has outgrown itself does not find a queen lying in its stores - it MAKES one. It picks a praetorian (a
- * crusher only if it has no praetorian to spare), pays royal jelly, and puts it into a royal cocoon. Thirty seconds
- * later a queen steps out and goes looking for somewhere to dig. Twice per hive, ever.
- * <p>
- * Almost none of this is new machinery. {@link com.alien.common.gameplay.entity.living.alien.xenomorph.CocoonManager}
- * already runs caste molts end to end - it spawns the matching ROYAL COCOON when the target is a queen, plays both molt
- * animations, performs the transition, and carries hive faction membership across the new UUID. Growth stages have been
- * driving it this whole time. All this adds is a second reason to start one.
- * <p>
- * IRRADIATED has no royal cocoon (that strain's queens do not molt), so the visible promotion does not apply to it and
- * an irradiated lineage falls through to the abstract spread instead.
- * <p>
- * This is the LOADED half of hive spread. When nobody is watching, {@link AbstractSpreadAttempt} does the same
- * accounting without the theatre. Both charge the same jelly, both burn the same lifetime allowance, and this one
- * stamps the shared spread cooldown so the two can never both fire for one daughter.
+ * Raises one of the hive's heavies into a founding queen, in the world, where players can see and interrupt it. Picks a
+ * praetorian (a crusher only if none is spare), pays royal jelly and starts a royal cocoon via
+ * {@link com.alien.common.gameplay.entity.living.alien.xenomorph.CocoonManager}; a queen steps out and goes looking for
+ * somewhere to dig. Twice per hive, ever. Irradiated has no royal cocoon and falls through to the abstract spread. This
+ * is the loaded half of hive spread; {@link AbstractSpreadAttempt} is the unloaded half. Both charge the same jelly and
+ * allowance and share one spread cooldown, so they can't both fire for one daughter.
  */
 public final class QueenPromotionService {
 
     private QueenPromotionService() {}
 
     /**
-     * ⭐ THE DIAL, [stated] "7 day cool down between daughter queen partys". Seven Minecraft days = 168,000 ticks, about
-     * 2h20m of real time - far longer than the shared {@code lineageSpreadCooldownTicks} (30 real minutes), and
-     * deliberately so: this is the pacing between a hive's TWO lifetime daughters, not a bookkeeping guard.
+     * Seven Minecraft days (168,000 ticks) between a hive's two lifetime daughters. Separate from, and far longer than,
+     * the shared {@code lineageSpreadCooldownTicks} (30 minutes) bookkeeping guard.
      */
     private static final long DAUGHTER_COOLDOWN_TICKS = 7L * 24_000L;
 
@@ -70,12 +58,8 @@ public final class QueenPromotionService {
         if (lineage.empressId() != null && lineage.activeLocationCount() >= config.maxLocationsUnderEmpress()) {
             return false;
         }
-        // ⭐ DRAW ON THE VATS BEFORE ASKING THE BANK, [stated] "vat draw for daughter queens" - the tester's hive had
-        // vats "mostly full" while this gate refused for months. JellyVatDisplay.coverShortfall pulls the difference
-        // out of loaded royal chambers (vaults drained first) and into the bank, and it is what HiveBalanceTask and
-        // QueenlessMaturationTask have always done for their own spends. This was the ONE spend site that never asked.
-        // ⚠ It refuses outright for an IRRADIATED location by his earlier ruling ("the hive doesnt consume the vats"),
-        // which is harmless here since an irradiated hive has no queen line at all.
+        // Draw on loaded royal vats before asking the bank, as other spend sites do. JellyVatDisplay.coverShortfall
+        // refuses for irradiated hives, which have no queen line anyway.
         JellyVatDisplay.coverShortfall(level, location, config.queenPromotionJellyCost());
 
         if (location.royalJelly() < config.queenPromotionJellyCost()) {
@@ -84,14 +68,13 @@ public final class QueenPromotionService {
         if (CastePopulation.totalTrackedPopulation(location) < config.minimumPopulationForHiveSpread()) {
             return false;
         }
-        // Shares AbstractSpreadAttempt's cooldown deliberately - one hive, one spread clock, whichever half runs it.
+        // Shares AbstractSpreadAttempt's cooldown on purpose: one hive, one spread clock, whichever half runs it.
         var lastSpread = location.lastAbstractSpreadTick();
         if (lastSpread > 0L && currentTick < lastSpread + config.lineageSpreadCooldownTicks()) {
             return false;
         }
-        // ⭐ AND THE SEVEN-DAY GATE BETWEEN A HIVE'S TWO DAUGHTERS, [stated] "7 day cool down between daughter queen
-        // partys". BOTH clocks are kept: the shared one above is bookkeeping (it stops the abstract and visible halves
-        // double-counting one daughter, and it is minutes), this one is the design pacing, and it is DAYS.
+        // And the seven-day gate between a hive's two daughters. Both clocks are kept: the shared one stops
+        // double-counting, this one is the design pacing.
         var lastDaughter = location.lastDaughterFoundedTick();
         if (lastDaughter > 0L && currentTick < lastDaughter + DAUGHTER_COOLDOWN_TICKS) {
             return false;
@@ -113,9 +96,8 @@ public final class QueenPromotionService {
         location.setRoyalJelly(location.royalJelly() - config.queenPromotionJellyCost());
         location.setDaughterHivesFounded(location.daughterHivesFounded() + 1);
         location.setLastAbstractSpreadTick(currentTick);
-        // Stamped where the SLOT is spent, not where the queen finishes: the cost commits when the molt starts (see
-        // daughterHivesFounded, same rule), so a queen killed en route still costs her mother both the slot and the
-        // wait.
+        // Stamped when the slot is spent, not when the queen arrives: the cost commits when the molt starts, so a queen
+        // killed en route still costs both the slot and the wait.
         location.setLastDaughterFoundedTick(currentTick);
 
         Alien.LOGGER.info(
@@ -133,11 +115,8 @@ public final class QueenPromotionService {
     }
 
     /**
-     * A loaded, idle heavy belonging to this hive. PRAETORIAN FIRST - a crusher is only taken when there is no
-     * praetorian to give, since the praetorian is the more replaceable of the two at the caste caps.
-     * <p>
-     * Anything already mid-molt is skipped: {@code prepare} would no-op on it anyway, and we would have charged the
-     * jelly for a promotion that never started.
+     * A loaded, idle heavy belonging to this hive. Praetorian first; a crusher only when there is no praetorian to
+     * give. Anything already mid-molt is skipped, or jelly would be charged for a promotion that never starts.
      */
     private static @Nullable Xenomorph pickPromotable(
         ServerLevel level,

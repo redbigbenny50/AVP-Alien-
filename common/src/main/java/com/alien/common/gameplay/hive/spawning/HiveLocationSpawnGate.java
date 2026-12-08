@@ -10,25 +10,15 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Replaces the legacy {@code HiveSpaceManager} as the spawn-gating layer for the new system. Combines two checks:
- * <ol>
- * <li><b>Containment</b> — the position is inside one of the location's claimed chunks.</li>
- * <li><b>Reserves</b> — the location has at least one of the requested entity type in its local reserves.</li>
- * </ol>
- * <p>
- * Caste-distance restrictions were removed because they conflicted with surface spawning expectations — castes can now
- * spawn anywhere within the location's claimed chunks subject only to reserves and vanilla monster rules.
- * <p>
- * Returns the matching {@link HiveLocation} on success so callers can decrement reserves on the actual spawn.
+ * Spawn gating for hive locations: a position must be inside one of a location's claimed chunks, and the location must
+ * hold the requested type in its local reserves. No caste-distance limits. Returns the matching {@link HiveLocation} so
+ * the caller can debit reserves on the actual spawn.
  */
 public final class HiveLocationSpawnGate {
 
     private HiveLocationSpawnGate() {}
 
-    /**
-     * Full spawn-rule check. Returns the location that would accept this spawn, or null if no location applies.
-     */
-    /** How far BELOW the terrain surface a hive spawn must be. Keeps the brood underground, not on the lawn. */
+    /** How far below the terrain surface a hive spawn must be, so the brood stays underground. */
     private static final int SURFACE_CLEARANCE = 2;
 
     public static @Nullable HiveLocation findSpawnableLocation(
@@ -41,21 +31,13 @@ public final class HiveLocationSpawnGate {
             return null;
         }
 
-        // Slab clamp for the natural/resin spawn path. locationContaining is intentionally NOT clamped (it is shared
-        // with egg-laying, resin spread, and despawn-into-reserves routing, which must still work throughout the
-        // claimed column). The vertical restriction belongs here, on the spawn-specific entry point only.
+        // Slab clamp for the natural/resin spawn path only; locationContaining is shared with egg laying, resin spread
+        // and despawn routing, which must work through the whole claimed column.
         if (!location.withinSlab(pos.getY())) {
             return null;
         }
-        // ...and never at or above the terrain surface.
-        //
-        // SLAB_HEIGHT is a FIXED 16 blocks above the hive floor, so a shallow hive (floor only a few blocks down,
-        // as on a custom world with a low surface) has the top of its band poking out ABOVE GROUND - and the hive
-        // was spawning its workers standing on the grass in daylight. A hive spawns its brood INSIDE itself;
-        // anything on the surface should have WALKED there or been DISPATCHED there as a party.
-        //
-        // Tested against the terrain height, not just canSeeSky: under a tree canopy or an overhang the sky is
-        // blocked while the spot is still very much outdoors.
+        // ...and never at or near the terrain surface: the slab is a fixed 16 blocks, so a shallow hive's band can poke
+        // above ground. Uses the terrain height rather than canSeeSky, which misses spots under trees or overhangs.
         var surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ());
         if (pos.getY() >= surfaceY - SURFACE_CLEARANCE) {
             return null;
@@ -69,8 +51,8 @@ public final class HiveLocationSpawnGate {
     }
 
     /**
-     * Lightweight containment check used by "is in a hive" predicates (egg laying, resin spread, despawn-into-reserves
-     * routing). No reserves check — just "does some location own this chunk."
+     * Lightweight containment check for "is in a hive" predicates (egg laying, resin spread, despawn routing): no
+     * reserves check, just which location owns the chunk.
      */
     public static @Nullable HiveLocation locationContaining(LevelAccessor level, BlockPos pos) {
         if (!(level instanceof Level concreteLevel)) {

@@ -16,17 +16,15 @@ import java.util.ArrayList;
 import java.util.UUID;
 
 /**
- * Dispatch for {@link HiveParty.AttackParty} — retribution against a player who breached this hive location's claim and
- * lingered while fighting (the territorial-intrusion model in {@code AttackCampaign}). Vent-dependent like
- * {@link BiomassHuntingPartyDispatch}. Fires the campaign's scheduled waves: wave 1 one MC day after the intrusion,
- * wave 2 one cooldown period after wave 1. Wave sequencing lives on the per-player {@code AttackCampaign} in
- * {@code HiveLocation#attackCampaigns}.
+ * Dispatch for {@link HiveParty.AttackParty}: retribution against a player who fought inside this hive's claim (see
+ * {@code AttackCampaign}). Needs a vent like {@link BiomassHuntingPartyDispatch}. Wave 1 fires
+ * {@code attackPartyWave1DelayTicks} after the intrusion, wave 2 one {@code attackPartyCooldownTicks} later.
  */
 public final class AttackPartyDispatch {
 
     private AttackPartyDispatch() {}
 
-    /** Never closer than this - the party should arrive, not appear mid-swing. */
+    /** Never closer than this; the party should arrive, not appear mid-swing. */
     private static final int MIN_AMBUSH_CHUNKS = 2;
 
     /** Beyond this the walk is long enough that the player has moved on anyway. */
@@ -45,23 +43,20 @@ public final class AttackPartyDispatch {
         }
         var campaign = location.attackCampaigns().get(target);
 
-        // A vent is the REQUIREMENT, not the destination. The hive still needs a door onto the world - surface or
-        // frontier - to send anyone through, but the party is hunting a specific player and materializes out near
-        // THEM rather than trudging from the doorstep.
+        // A vent is required (the hive needs a door onto the world), but the party materializes near the target player
+        // rather than at the vent.
         if (PartyVentUtil.findPartyVents(serverLevel, location).isEmpty()) {
             return;
         }
 
-        // Needed up front now: the party materializes near the QUARRY, so no player means no ambush point and no
-        // party. It is reused further down to hand every member its intruder target.
+        // No player means no ambush point and no party; also used below to give every member its target.
         var targetPlayer = serverLevel.getPlayerByUUID(target);
         if (targetPlayer == null) {
             return;
         }
 
-        // A target currently in creative or spectator gets a POSTPONEMENT, exactly like having no legal ambush
-        // spot: nothing is spent and the wave stays due, so switching modes delays the reckoning but never voids
-        // it. Ambushing an untouchable player would burn the wave's members on a fight that cannot happen.
+        // A creative or spectator target postpones the wave like having no ambush spot: nothing is spent and the wave
+        // stays due.
         if (targetPlayer.isCreative() || targetPlayer.isSpectator()) {
             return;
         }
@@ -71,7 +66,7 @@ public final class AttackPartyDispatch {
             return;
         }
 
-        // Size scales with claims but is CAPPED - unbounded scaling put ~20 members on a large hive.
+        // Scales with claims but is capped by attackPartyMaxSize.
         var attackCap = com.alien.common.gameplay.hive.empress.EmpressCaps.scale(location, config.attackPartyMaxSize());
         var desiredSize = Math.min(
             attackCap,
@@ -105,7 +100,7 @@ public final class AttackPartyDispatch {
 
         announce(serverLevel, location, targetPlayer, spawnPos, campaign.wavesSent());
 
-        // Advance the campaign's wave counter — wave 1 (a day after intrusion) or wave 2 (a cooldown after wave 1).
+        // Advance the campaign's wave counter.
         campaign.recordWaveSent(currentTick);
 
         if (targetPlayer != null) {
@@ -128,19 +123,8 @@ public final class AttackPartyDispatch {
     }
 
     /**
-     * First player whose retribution campaign has a wave due right now: campaign active (intruded, not yet cleared),
-     * the scheduled delay for its next wave has elapsed (wave 1 = 1 MC day after intrusion; wave 2 = one cooldown
-     * period after wave 1), fewer than 2 waves sent, and no AttackParty already out against them.
-     */
-    /**
-     * The moment the party lands: a scream, and a sentence telling the player why.
-     * <p>
-     * The second wave says something different - a declaration the first time, an unfinished sentence the second. It is
-     * deliberately shorter and flatter: she has already explained herself.
-     * <p>
-     * The scream is played at the AMBUSH POINT rather than at the player, so it carries direction - the first thing
-     * they learn is which way it came from. Volume is raised well past default because the party materializes a couple
-     * of chunks out; at normal volume the warning would arrive after the party did.
+     * The moment the party lands: a scream and a line telling the player why (shorter on the second wave). The scream
+     * plays at the ambush point so it carries direction, and loudly, since the party appears a couple of chunks out.
      */
     private static void announce(
         ServerLevel level,
@@ -160,8 +144,7 @@ public final class AttackPartyDispatch {
             1.0F
         );
 
-        // Read BEFORE recordWaveSent, so 0 means this is the first wave landing and 1 means the second.
-        // [stated] Oct 19 - spoken for the hive's ruler: an empress-seat hive says "An empress ..." (RoyalText).
+        // Read before recordWaveSent: 0 is the first wave, 1 the second. Worded for the hive's ruler (RoyalText).
         var line = com.alien.common.util.RoyalText.forHive(
             wavesAlreadySent == 0
                 ? "A queen has determined you're a threat to her rule..."
@@ -176,24 +159,9 @@ public final class AttackPartyDispatch {
     }
 
     /**
-     * Somewhere to come out of the dark, near the quarry but not in their living room.
-     * <h2>The rules, and what each is actually for</h2>
-     * <ul>
-     * <li><b>Not lit.</b> Block light 8+ is refused, the same ceiling vent planting uses. This is the base guard: a
-     * player's home is lit, so this keeps parties out of it without needing to know what a base looks like. An unlit
-     * base is the player's own problem, exactly as it is with vanilla mobs.</li>
-     * <li><b>Open to the world.</b> {@code isOpenToWorld} is the party system's dimension-aware {@code canSeeSky} -
-     * literal sky in normal worlds, standing room under the ceiling in Nether-likes. This is the DARK BOX guard: a mob
-     * grinder is a roofed room, and so is a basement, so both fail here even though both are pitch dark. It is also
-     * what keeps parties on the surface rather than materializing in a cave.</li>
-     * <li><b>Not on top of them.</b> A minimum distance, so the party arrives as something approaching rather than
-     * something already in your face.</li>
-     * </ul>
-     * <p>
-     * Returning nothing is NOT a failure - it is a postponement. Nothing is spent getting here and the campaign's wave
-     * is still due, so the next pass tries again. A player who never leaves a lit, roofed base delays the attack
-     * indefinitely; they never cancel it. Only the hive dying does that. Searched in rings outward from the player,
-     * nearest legal spot wins, so the party comes from as close as the terrain honestly allows.
+     * A place for the party to appear near the target, but not in their base: block light under 8, open to the world
+     * ({@code isOpenToWorld}, which rules out roofed rooms and caves), and at least a minimum distance away. Searched
+     * in rings outward, nearest legal spot first. Null is a postponement, not a failure; the wave stays due.
      */
     private static @Nullable BlockPos findAmbushPos(ServerLevel level, net.minecraft.world.entity.player.Player target) {
         var profile = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.get(level);
@@ -253,6 +221,10 @@ public final class AttackPartyDispatch {
         return com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isOpenToWorld(level, profile, pos);
     }
 
+    /**
+     * The most hostile player whose campaign has a wave due: campaign active, fewer than 2 waves sent, the wave's delay
+     * elapsed, and no AttackParty already out against them.
+     */
     private static UUID pickTarget(HiveLocation location, HiveConfig config, long currentTick) {
         UUID worst = null;
         var worstScore = Long.MIN_VALUE;
@@ -283,7 +255,7 @@ public final class AttackPartyDispatch {
                 continue;
             }
 
-            // Eligible. Keep the WORST of them rather than the first one found - see hostilityScore.
+            // Eligible. Keep the worst of them, not the first found; see hostilityScore.
             var score = hostilityScore(location, playerId, campaign, currentTick);
             if (score > worstScore) {
                 worstScore = score;
@@ -295,15 +267,9 @@ public final class AttackPartyDispatch {
     }
 
     /**
-     * How much of a problem this player is, so a hive that can only field one party sends it after the right person.
-     * <p>
-     * Two ingredients. DWELL is how long they have spent inside while fighting - the direct measure of how much trouble
-     * they have been. FAMILIARITY is how long ago the territory first saw them at all, from the visit ledger: a face
-     * the hive has known for weeks is a standing threat, while someone who turned up an hour ago is a nuisance. A
-     * constant intruder therefore outranks a passer-by even when the passer-by is currently doing more damage.
-     * <p>
-     * Familiarity is weighted at a quarter so it colours the decision without overwhelming it - a player actively
-     * tearing the place apart should still be answered first.
+     * How much of a problem this player is, so a hive with one party sends it after the right person. Combines dwell
+     * (time spent inside while fighting) with familiarity (how long ago the visit ledger first saw them), weighted at a
+     * quarter so active damage still comes first.
      */
     private static long hostilityScore(HiveLocation location, UUID playerId, AttackCampaign campaign, long currentTick) {
         var firstSeen = location.territoryVisits().get(playerId);
@@ -373,13 +339,14 @@ public final class AttackPartyDispatch {
                 if (entity == null) {
                     continue;
                 }
-                // The vent is a BEACON for its chunk, not a doorway. Surface anywhere standable in that chunk so it
-                // no longer matters that the vent itself is buried: members used to materialise INSIDE SOLID
-                // GROUND at the vent's own Y and could never path a single step.
+                // The vent marks a chunk, not a doorway: surface anywhere standable in that chunk so members never
+                // materialize
+                // inside solid ground.
                 var emergePos = PartyVentUtil.surfaceEmergeSpot(level, spawnPos);
                 if (emergePos == null) {
-                    // Nowhere dry to surface (an ocean vent). Do NOT fall back to the vent block - that buries
-                    // them again. Skip: the member stays in the composition and is refunded at resolution.
+                    // Nowhere dry to surface (an ocean vent). Don't fall back to the vent block; skip, and the member
+                    // stays in the
+                    // composition to be refunded at resolution.
                     entity.discard();
                     continue;
                 }

@@ -17,9 +17,9 @@ import net.minecraft.world.entity.EntityType;
 import java.util.List;
 
 /**
- * Xenomorph species gene data (team-reviewed donor table, Oct 25/26). Every xeno shares the base set by strain, and
- * each caste adds its specialty. Values are derived from avp_human's gene caps via {@link GeneTier}. Facehuggers,
- * chestbursters and eggs carry the base set too. [stated] Oct 28 - queens and empresses are donors: Fertility (Prime).
+ * Xenomorph species gene data: every xeno shares a base set by strain and each caste adds its specialty, with values
+ * derived from avp_human's gene caps via {@link GeneTier}. Facehuggers, chestbursters and eggs carry the base set;
+ * queens and empresses also donate Fertility (Prime).
  */
 public class GeneBonusDataSubProvider extends GeneBonusDataProvider {
 
@@ -139,8 +139,8 @@ public class GeneBonusDataSubProvider extends GeneBonusDataProvider {
     }
 
     /**
-     * Raises a gene a broader file already gives this mob up to {@code target}: files that match the same mob are
-     * SUMMED, so the narrower file only carries the difference.
+     * Raises a gene a broader file already gives this mob up to {@code target}: files matching the same mob are summed,
+     * so the narrower file carries only the difference.
      */
     private static Tuple2<Gene, Double> topUp(Gene gene, GeneTier target, GeneTier alreadyGiven) {
         return new Tuple2<>(gene, target.speciesValue(gene) - alreadyGiven.speciesValue(gene));

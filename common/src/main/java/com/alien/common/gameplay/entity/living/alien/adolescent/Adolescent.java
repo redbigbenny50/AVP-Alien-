@@ -37,35 +37,16 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * ⭐⭐ THE ADOLESCENT IS A XENOMORPH. It used to extend {@link Alien} directly, and that one word was quietly
- * load-bearing: {@code GrowthManager} routes a growth into the COCOON pipeline only for xenomorphs, so an adolescent
- * simply popped into its adult form with no molt at all. Its own authored molt clips never played, and neither did the
- * emerge clip on whatever it became - the spitter's {@code molt.emerge} was unreachable art.
- * <p>
- * [stated] "cant we just make the adolesent use xenomorph instead of alien? its supposed to change into them".
- * </p>
- * <p>
- * ⚠ WHAT THIS DELIBERATELY DOES <em>NOT</em> BUY. It is still a coward: no attack config, so
- * {@code runAttackAnimations} returns immediately, and its goals are unchanged ({@link AvoidEntityGoal} plus a stroll).
- * It is also kept OUT of the {@code avp_alien:xenomorphs} entity tag, which is what most hive logic actually filters
- * on, and {@link #setTarget} refuses hive-assigned targets outright - see there.
- * </p>
- * <p>
- * ⏭ NOT BUILT YET, [stated]: "its only meant to attack small passive mobs for food or defend itself if it cant escape."
- * Both need an attack config and their own sensors, and neither exists. When they are built they must go through this
- * entity's OWN goals, not through the hive assigning it a target.
- * </p>
+ * The adolescent extends {@link Xenomorph} so {@code GrowthManager} routes its growth through the cocoon pipeline and
+ * its molt clips play. It is still a coward: it stays out of the {@code avp_alien:xenomorphs} tag that most hive logic
+ * filters on, and {@link #setTarget} only admits prey and whatever has it cornered.
  */
 public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
 
     private static final Graph<Adolescent> GOAP_GRAPH = JuvenileGOAP.buildGraph();
 
     /**
-     * ⭐ THE CHILD'S TWO ATTACKS. Small, slow and short - it is not a caste, it is a thing that eats chickens.
-     * <p>
-     * ⚠ THE LIMB REQUIREMENTS ARE REAL. A juvenile with its head torn off cannot bite and one with no arms cannot
-     * swipe; with neither it cannot attack at all, which is the correct answer rather than a bug.
-     * </p>
+     * The juvenile's two small attacks. Limb requirements are real: no head means no bite, no arms means no swipe.
      */
     public static final AttackType BITE = AttackType.builder("adolescent_bite")
         .requiresHead()
@@ -80,14 +61,9 @@ public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
         .build();
 
     /**
-     * ⚠ HAVING AN ATTACK CONFIG DOES NOT MAKE IT A COMBATANT. The config only says what a swing LOOKS like; whether a
-     * swing ever happens is decided by {@link #setTarget}, which admits prey and a cornered child's attacker and
-     * nothing else. The hive still cannot point one at anything.
-     * <p>
-     * Crawling is off: at 0.7 x 0.7 it already fits anywhere a crawl would help, it has no limb definitions registered
-     * so it can never lose a leg, and its animator has no crawl branch - so an enabled crawl would shrink the hitbox
-     * with nothing to show for it.
-     * </p>
+     * An attack config only says what a swing looks like; {@link #setTarget} decides whether one happens. Crawling is
+     * off: at 0.7 x 0.7 it fits anywhere already, it has no limb definitions to lose a leg, and its animator has no
+     * crawl branch.
      */
     private static final XenomorphConfig CONFIG = XenomorphConfig
         .builder(XenomorphPathConfig.SMALL_DOOR, alienVariant -> getType(alienVariant, false))
@@ -129,10 +105,8 @@ public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
 
         this.animationDispatcher = new AdolescentAnimationDispatcher(this);
 
-        // ⚠⚠ THE INHERITED GrowthManager, NOT A SECOND ONE. Xenomorph already builds, ticks, saves and loads one
-        // (with growOverTime FALSE, because adult castes molt on triggers rather than on a clock). Keeping the old
-        // private field here would have run growth TWICE PER TICK and written its NBT twice - adolescents would
-        // have matured at double speed. Only the flag differs, so only the flag is set.
+        // Use the GrowthManager Xenomorph already builds, ticks and saves; a second one would grow it twice per tick.
+        // Adult castes molt on triggers, so only the grow-over-time flag differs.
         getGrowthManager().setGrowOverTime(true);
     }
 
@@ -143,9 +117,8 @@ public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
 
     @Override
     protected void registerGoals() {
-        // ⚠ PRIORITY ORDER IS THE BEHAVIOUR. The melee goal sits ABOVE the avoid goal, so once a target exists - and
-        // one only exists if it is prey or the thing that cornered it - fighting outranks fleeing. Below it, avoid
-        // still runs against everything else, which is the coward default.
+        // Priority order is the behaviour: melee sits above avoid, so once a target exists (prey or a cornering
+        // attacker) fighting beats fleeing. Avoid still runs against everything else.
         goalSelector.addGoal(2, new JuvenileMeleeGoal(this, 1.1D));
         this.goalSelector.addGoal(
             3,
@@ -157,8 +130,8 @@ public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
                 1.2,
                 entity -> entity instanceof Alien alien
                     ? AlienPredicates.areAliensEnemies(this, alien)
-                    // ⚠ Prey is EXCLUDED from the flee list, or the child would run from the chicken it is chasing:
-                    // the avoid goal and the hunt goal would fight over the same entity every tick.
+                    // Prey is excluded from the flee list, or the avoid and hunt goals would fight over the same entity
+                    // every tick.
                     : !BLibEntityPredicates.isInvulnerable(entity) && !JuvenilePrey.isPrey(entity)
             )
         );
@@ -168,7 +141,7 @@ public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
 
     @Override
     public void tick() {
-        // ⚠ NO growthManager.tick() HERE - Xenomorph.tick already ticks the inherited one.
+        // No growthManager.tick() here: Xenomorph.tick already ticks it.
         super.tick();
         // Eat a spent egg / spent facehugger lying next to us to skip a molt phase (and clear the litter).
         com.alien.common.gameplay.entity.living.alien.MoltFeeding.tickFeeding(this);
@@ -180,19 +153,8 @@ public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
     }
 
     /**
-     * ⭐⭐ THE ONLY TWO TARGETS A CHILD MAY HAVE, and everything else is still refused at the door.
-     * <p>
-     * [stated] "coward so not targets assigned to it ... its only meant to attack small passive mobs for food or defend
-     * itself if it cant escape." Those are the two openings, and they are checked HERE rather than trusted to the goals
-     * because roughly a dozen hive systems call {@code setTarget} directly - convoy materialisation, war offensives,
-     * the dormant-queen purge, cry-for-help retargeting, attack parties, the End enderman sweep. A goal cannot stop
-     * those; this can, and it cannot go stale when a thirteenth is added.
-     * </p>
-     * <p>
-     * ⚠ SELF-DEFENCE IS NARROWER THAN "SOMETHING HURT ME". It must be the thing that hurt it AND the child must be
-     * cornered - [stated] "unless they can no longer escape inwhich they would turn to fight". A juvenile being chased
-     * across open ground keeps running and is never handed its pursuer as a target.
-     * </p>
+     * Admits only prey and the attacker of a cornered juvenile. Checked here rather than in the goals because many hive
+     * systems call {@code setTarget} directly. A juvenile chased across open ground keeps running.
      */
     @Override
     public void setTarget(@Nullable LivingEntity livingEntity) {
@@ -212,12 +174,8 @@ public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
     }
 
     /**
-     * Keeps the cornered latch current, and lets the child turn on whatever has it trapped.
-     * <p>
-     * ⚠ THE RETALIATION IS SET HERE, NOT IN A TARGET GOAL. {@code setTarget} refuses a threat unless the tracker
-     * already says cornered, so the order matters: tick the tracker first, then offer the attacker. Doing it inside a
-     * goal would race the same check and silently do nothing.
-     * </p>
+     * Keeps the cornered latch current and lets the juvenile turn on whatever has it trapped. The tracker must tick
+     * before the attacker is offered, because {@link #setTarget} refuses a threat until the tracker says cornered.
      */
     private void updateSelfDefence() {
         if (!corneredTracker.tick(this)) {
@@ -232,17 +190,8 @@ public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
     }
 
     /**
-     * ⭐⭐ A KILL IS A MEAL. [stated] "if the adol eats anything it jumps ahead its growth time."
-     * <p>
-     * This is the payoff for the whole hunting behaviour: a juvenile that works its way through the chickens grows up
-     * measurably sooner than one that stands in a corridor. The size of the jump is a fraction of the stage rather than
-     * a flat number of ticks - see {@code GrowthManager.feedOnMeal}.
-     * </p>
-     * <p>
-     * ⚠ NOT RESTRICTED TO PREY, DELIBERATELY. A cornered child that kills the thing attacking it has still got a corpse
-     * in front of it, and refusing to feed it there would punish the one fight it is allowed to have. What it CANNOT do
-     * is go looking for that fight - {@code setTarget} still admits only prey and whatever has it trapped.
-     * </p>
+     * A kill is a meal and skips part of the growth stage ({@code GrowthManager.feedOnMeal}). Not limited to prey: a
+     * cornered juvenile that kills its attacker still gets to eat.
      */
     @Override
     public boolean killedEntity(@NotNull ServerLevel level, @NotNull LivingEntity killed) {
@@ -299,13 +248,8 @@ public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
     }
 
     /**
-     * ⭐ THE JUVENILE IS A GOAP AGENT — see {@link JuvenileGOAP} for why this is load-bearing rather than cosmetic.
-     * <p>
-     * {@code getActiveGOAPGraph} is the inherited swap every adult caste uses: it hands back {@code CocoonGOAP.GRAPH}
-     * while {@code cocoonManager.shouldRunCocoonAction()} is true, and the juvenile's own graph otherwise. Without an
-     * agent on this entity that swap had nothing to run, so a prepared cocoon sat in PENDING forever and the juvenile
-     * froze mid-molt.
-     * </p>
+     * The juvenile is a GOAP agent so the inherited {@code getActiveGOAPGraph} swap to {@code CocoonGOAP.GRAPH} has
+     * something to run; without it a prepared cocoon sat pending forever. See {@link JuvenileGOAP}.
      */
     @Override
     public Agent.Builder<Adolescent> blib$applyGOAPAgentProperties(Agent.Builder<Adolescent> agentBuilder) {

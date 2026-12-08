@@ -115,27 +115,17 @@ public record RaidWaveProfile(List<Wave> waves) {
     }
 
     /**
-     * A 3-wave code fallback for rescue raids (queen captured). Same shorter shape as {@link #revengeFallback} — a
-     * focused strike to free the queen — so rescue works without a datapack profile present.
+     * A 3-wave code fallback for rescue raids (queen captured). Same shorter shape as {@link #revengeFallback} - a
+     * focused strike to free the queen - so rescue works without a datapack profile present.
      */
     public static RaidWaveProfile rescueFallback() {
         return revengeFallback();
     }
 
     /**
-     * A 3-wave code fallback for revenge raids (queen killed) — a shorter, sharper strike than the full 5-wave raid.
-     * Mirrors {@link #fallback}'s shape so revenge works without a datapack profile present, matching how the normal
-     * raid profile provides a built-in default.
-     */
-    /**
-     * Revenge and recovery: the hive comes for you with its STANDING ARMY, not its raid tier.
-     * <p>
-     * Three waves, six bodies each. No scourge castes and no harbinger - those belong to a planned raid, which the hive
-     * must build up to. Revenge is what it can field RIGHT NOW, with what it has: warriors, prowlers, spitters, and the
-     * queen's guard (praetorians and crushers) turned outward for once. A hive that has just lost its queen is not
-     * staging a campaign; it is lashing out.
-     * <p>
-     * Tag pools, so this one profile serves every strain - a nether hive sends nether warriors.
+     * Revenge and recovery (queen killed): the hive comes with its standing army, not its raid tier. Three waves of
+     * six: warriors, prowlers, spitters and the royal guard; no scourge castes or harbinger. Tag pools, so one profile
+     * serves every strain. Works without a datapack profile.
      */
     public static RaidWaveProfile revengeFallback() {
         return new RaidWaveProfile(
@@ -148,15 +138,9 @@ public record RaidWaveProfile(List<Wave> waves) {
     }
 
     /**
-     * Revenge under an EMPRESS: the same three waves, but the scourge tier is allowed to ride along.
-     * <p>
-     * [stated] "when the revenge parties go out for a killed queen under an empress influence scourge xenos can be
-     * members of those parties except for the harbinger. So its another boost to lethality." The harbinger is excluded
-     * because it is the hive's only scourge-jelly factory and the raid key itself - spending it on a revenge party
-     * would disable the very capability that lets her keep raiding.
-     * <p>
-     * Scourge pools are deliberately narrow (weight 1, cap 2) against the line troops' 4s and 3s: killing a queen under
-     * an empress should mean meeting something you have not met before, not a wave made entirely of it.
+     * Revenge under an empress: the same three waves, but the scourge tier may ride along, minus the harbinger (the
+     * hive's scourge-jelly factory and raid key). Scourge pools are narrow (weight 1, cap 2) so they stay a surprise,
+     * not the wave.
      */
     public static RaidWaveProfile revengeEmpressFallback() {
         return new RaidWaveProfile(
@@ -179,8 +163,8 @@ public record RaidWaveProfile(List<Wave> waves) {
                 PoolEntry.tagPool(AlienEntityTypeTags.SPITTERS, 3, REVENGE_WAVE_SIZE),
                 PoolEntry.tagPool(AlienEntityTypeTags.PRAETORIANS, 1, 2),
                 PoolEntry.tagPool(AlienEntityTypeTags.CRUSHERS, 1, 2),
-                // The scourge tier, minus HARBINGERS. Listed caste by caste rather than via the SCOURGE_ALIENS
-                // tag precisely so the harbinger cannot be swept in by a future edit to that tag.
+                // The scourge tier minus harbingers, listed caste by caste so a future edit to SCOURGE_ALIENS can't
+                // sweep one in.
                 PoolEntry.tagPool(AlienEntityTypeTags.RAVAGERS, 1, 2),
                 PoolEntry.tagPool(AlienEntityTypeTags.RAZOR_CLAWS, 1, 2),
                 PoolEntry.tagPool(AlienEntityTypeTags.CARRIERS, 1, 1),

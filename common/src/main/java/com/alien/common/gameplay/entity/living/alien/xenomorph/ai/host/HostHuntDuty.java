@@ -6,13 +6,9 @@ import com.alien.common.gameplay.hive.party.HiveParty;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * "Am I a drone that was sent out to fetch a host?"
- * <p>
- * Host hunting is strictly a party job. A xenomorph that is not a member of an active {@link HiveParty.HostHunt} never
- * targets a host for capture, so the hive's ordinary workers do not wander off dragging cows home.
- * <p>
- * A xenomorph that is ALREADY carrying a host always counts as on duty, even if its party has since resolved - it must
- * be allowed to finish the delivery rather than stand there holding a villager forever.
+ * Whether a xenomorph is a drone sent out to fetch a host. Only members of an active {@link HiveParty.HostHunt} target
+ * hosts for capture, so ordinary workers don't wander off dragging cows home. A xenomorph already carrying a host
+ * always counts as on duty, even after its party resolves, so it can finish the delivery.
  */
 public final class HostHuntDuty {
 

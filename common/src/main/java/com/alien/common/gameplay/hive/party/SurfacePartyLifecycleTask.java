@@ -15,37 +15,17 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 
 /**
- * Per-tick (piggybacking {@code HiveLocationLoadedTickTask}'s 20-tick cadence) resolution for
- * {@link HiveParty.SurfaceSpawn} parties on a location:
- * <ul>
- * <li>While active at night — periodically re-evaluates {@link HiveParty.EconomyBias} against the source hive's current
- * biomass (dynamic, not locked in at dispatch), and while {@code EXPAND}, attempts to claim the chunk a live member
- * currently occupies (subject to the same frontier-adjacency, territory-radius, and biomass-cost gates every other
- * claim path already respects).</li>
- * <li>On the day transition — surviving members refund to the source hive's reserves, a vent+resin drop is rolled (10%
- * by default, capped against near-surface vents in that chunk only), and the party is removed.</li>
- * </ul>
+ * Resolves {@link HiveParty.SurfaceSpawn} parties on {@code HiveLocationLoadedTickTask}'s 20-tick cadence. At night it
+ * re-evaluates the {@link HiveParty.EconomyBias} against current biomass and, while {@code EXPAND}, claims the chunk a
+ * member stands in (same gates as every claim path). At day the survivors refund to reserves, a resin patch is left, a
+ * vent drop is rolled (35% by default; the hive's first surface vent is guaranteed) and the party is removed.
  */
 public final class SurfacePartyLifecycleTask {
 
     /**
-     * Update flags for bulk hive placement: clients only, NO neighbour updates.
-     * <p>
-     * 🚨🚨 NEIGHBOUR UPDATES ARE WHAT KILLED A DEDICATED SERVER. Flag 3 includes UPDATE_NEIGHBORS, so every block the
-     * hive carved or stamped told its neighbours to re-evaluate - and vanilla blocks respond by SCHEDULING A TICK:
-     * leaves check decay, sand checks support, water checks flow. A hive spreading through terrain therefore queued a
-     * scheduled tick per disturbed neighbour, and a crash report showed block_ticks: 498,053 pending with the server
-     * stuck in LevelTicks.sortContainersToTick.
-     * </p>
-     * <p>
-     * ⭐ This is what VANILLA STRUCTURE GENERATION uses for the same reason. The hive is placing terrain in bulk, not
-     * operating a redstone contraption - it does not need the cascade.
-     * </p>
-     * <p>
-     * ⚠ TRADE-OFF, AND IT IS THE ONE WE WANT: water and lava no longer flow into freshly carved space and sand no
-     * longer falls into it. Interactive single placements - jelly vats, spawners, harvest capture - keep flag 3 and are
-     * untouched.
-     * </p>
+     * Block flags for bulk hive placement: update clients, no neighbour updates. Neighbour updates make vanilla blocks
+     * schedule ticks (leaf decay, sand, water), and a spreading hive once queued hundreds of thousands of them. Vanilla
+     * structure generation does the same. Trade-off: fluids no longer flow into fresh carving and sand doesn't fall.
      */
     private static final int BULK_HIVE_BLOCK_FLAGS = net.minecraft.world.level.block.Block.UPDATE_CLIENTS;
 
@@ -64,8 +44,7 @@ public final class SurfacePartyLifecycleTask {
         }
 
         var currentTick = serverLevel.getGameTime();
-        // Hive-rhythm day (synthetic in fixed-time dimensions like the Nether, or dawn would never come and
-        // parties would never resolve).
+        // Hive-rhythm day (synthetic in fixed-time dimensions like the Nether, or parties would never resolve).
         var isDay = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isHiveDay(serverLevel);
 
         var iterator = location.parties().iterator();
@@ -174,11 +153,8 @@ public final class SurfacePartyLifecycleTask {
     }
 
     /**
-     * Whether a chunk within {@code gap} (Manhattan) of this one already holds a surface vent.
-     * <p>
-     * ⚠ Scans the location's own vent records rather than the world, so it costs nothing in block lookups and cannot
-     * disagree with the count the cap uses.
-     * </p>
+     * Whether a chunk within {@code gap} (Manhattan) of this one already holds a surface vent. Reads the location's own
+     * vent records, so no block lookups and no disagreement with the cap's count.
      */
     private static boolean hasSurfaceVentWithinGap(HiveLocation location, ChunkPos candidate, int gap) {
         if (gap <= 0) {
@@ -214,7 +190,7 @@ public final class SurfacePartyLifecycleTask {
         HiveParty.SurfaceSpawn party,
         HiveConfig config
     ) {
-        // Oct 5 audit: one shared return - see PartyReturn. Surface members were never moved home, so no vent.
+        // One shared return; see PartyReturn. Surface members were never moved home, so no vent.
         var lastKnownPos = PartyReturn.returnHome(serverLevel, location, party, null);
         var lastKnownChunk = lastKnownPos == null ? null : new ChunkPos(lastKnownPos);
 
@@ -233,21 +209,17 @@ public final class SurfacePartyLifecycleTask {
         ChunkPos chunk,
         BlockPos anchor
     ) {
-        // Count the SURFACE vents actually recorded in this chunk. This used to re-derive "near the surface" from the
-        // heightmap, which also counted interior and frontier vents that happened to sit high in their own column.
+        // Count the surface vents recorded in this chunk (a heightmap test also caught high interior and frontier
+        // vents).
         var surfaceVentCount = 0;
         for (var pos : location.ventManager().getVentsWithinChunk(chunk)) {
             if (location.ventManager().isKind(pos, com.alien.common.gameplay.hive.vent.VentKind.SURFACE)) {
                 surfaceVentCount++;
             }
         }
-        // 🚨 THE CHECKERBOARD GAP. The per-chunk cap below limits how many vents share ONE chunk; this limits which
-        // chunks may hold any at all, so surface vents never form a solid carpet.
-        //
-        // ⚠⚠ MANHATTAN, NOT CHEBYSHEV, AND THAT IS THE WHOLE POINT. A checkerboard means vented chunks touch at the
-        // CORNERS but never edge to edge: a diagonal neighbour is Manhattan distance 2 and allowed, an orthogonal one
-        // is distance 1 and refused. Chebyshev would refuse the diagonals too and give a much sparser grid than
-        // intended.
+        // Checkerboard gap: the per-chunk cap limits vents in one chunk; this limits which chunks may hold any.
+        // Manhattan, so vented chunks may touch at corners (distance 2) but not edges (distance 1); Chebyshev would
+        // forbid diagonals too.
         if (hasSurfaceVentWithinGap(location, chunk, config.surfacePartyVentChunkGap())) {
             Alien.LOGGER.info(
                 "Hive: surface party made NO vent at {} for {} - an adjacent chunk already has one (gap {}).",
@@ -278,11 +250,8 @@ public final class SurfacePartyLifecycleTask {
             );
             return;
         }
-        // PRIORITY STRUCTURE VENT (100% - skips the drop roll): a profile-tagged structure within reach of the
-        // party (Nether: bastion remnants - the piglin larder) gets a GUARANTEED vent so host parties gain a
-        // permanent door into it. One vent per structure: skipped while any SURFACE vent already sits inside the
-        // structure's bounds, so the guarantee never stacks. Deliberately ignores the per-claim vent cap - the
-        // structure chunk is its own claim, and the one-per-structure guard is the real limiter.
+        // Priority structure vent (100%, no roll): a profile-tagged structure near the party (Nether: bastion remnants)
+        // gets a guaranteed vent as a door for host parties. One per structure, and it ignores the per-claim vent cap.
         var dimensionProfile = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.get(serverLevel);
         if (
             dimensionProfile.priorityVentStructures() != null
@@ -291,23 +260,14 @@ public final class SurfacePartyLifecycleTask {
             return;
         }
 
-        // ⭐⭐ THE HIVE'S **FIRST** SURFACE VENT IS GUARANTEED - IT DOES NOT ROLL.
-        //
-        // ⚠⚠ THIS WAS A HARD BLOCK ON HOST HUNTS, NOT A SLOW TRICKLE. In the overworld the surface party is the
-        // ONLY source of a SURFACE vent: CreateVentAction hardcodes FRONTIER outside ceiled dimensions ("a dug
-        // vent is an outpost in the rock by definition there"), and host hunts are the one party type that
-        // requires SURFACE specifically. So a hive with no surface vent cannot hunt hosts AT ALL - which is why
-        // his host chambers stayed empty indefinitely while every other party ran fine on FRONTIER vents.
-        //
-        // His log is the evidence: "made NO vent - lost the 35% drop roll" over and over, one successful drop in
-        // an entire session. At 35%, gated behind an occasional one-at-a-time party AND a per-claim cap, a hive
-        // can plausibly go hours with zero. The roll is fine for the SECOND vent onward - it is a spread-rate
-        // dial - but the first one is the difference between a working hive and a broken one.
+        // The hive's first surface vent is guaranteed. In the overworld only surface parties make surface vents, and
+        // host hunts require one, so a hive without it could never hunt hosts. The roll applies from the second vent
+        // on.
         var hasAnySurfaceVent = !location.ventManager()
             .ventsOfKind(com.alien.common.gameplay.hive.vent.VentKind.SURFACE)
             .isEmpty();
 
-        // Roll LAST: burning the chance and THEN bailing on a bad spot wasted the drop entirely.
+        // Roll last, so a bad spot doesn't waste the chance.
         if (hasAnySurfaceVent && serverLevel.random.nextDouble() >= config.surfacePartyVentDropChance()) {
             Alien.LOGGER.info(
                 "Hive: surface party made NO vent at {} for {} - lost the {}% drop roll.",
@@ -320,8 +280,7 @@ public final class SurfacePartyLifecycleTask {
 
         var variantType = AlienVariantTypes.getFor(variant);
 
-        // Search the whole chunk for a placeable surface column, not just the exact centre block: on a hillside
-        // (or under a tree / in water) the centre column is rarely sturdy, so the drop silently aborted.
+        // Search the whole chunk for a placeable surface column: the centre is often a hillside, a tree or water.
         var ventPos = findSurfaceVentSpot(serverLevel, chunk, anchor, location.lineageVariantOrNull());
         if (ventPos == null) {
             Alien.LOGGER.info(
@@ -332,8 +291,8 @@ public final class SurfacePartyLifecycleTask {
             return;
         }
 
-        // Same geometry as every other vent now: it sits on the surface of the ground, webbed on every side touching
-        // air, with resin creeping over the rock around it. The old ring-of-resin collar is gone.
+        // Same geometry as every other vent: on the ground surface, webbed on every side touching air, resin creeping
+        // round.
         com.alien.common.gameplay.hive.vent.VentPlacement.place(
             serverLevel,
             ventPos,
@@ -346,21 +305,15 @@ public final class SurfacePartyLifecycleTask {
     }
 
     /**
-     * How far, in Y, a vent column may sit from where the party actually stood. A surface vent is a DOORWAY between the
-     * hive and the world; a party member reached the anchor on foot, so a vent within a few blocks of that Y is
-     * reachable too. A column whose surface is far above (an ice spire, a cliff the party skirted the base of) is
-     * rejected: the aliens could get to the anchor but never climb to the vent, and every host-carry would strand at
-     * its foot. Generous enough to allow a normal hillside step-up.
+     * How far in Y a vent column may sit from where the party stood. A surface vent is a doorway, so it must be
+     * reachable on foot from the anchor; a spire or cliff top would strand every host-carry at its foot.
      */
     private static final int MAX_VENT_Y_DROP = 5;
 
     /**
-     * Player base protection (vanilla-style spawn rules for the scout party and the hive's doorways). Neither the
-     * runner scout party ({@code SurfacePartyDispatch}) nor a surface vent may appear where BLOCK light exceeds this
-     * (torches, lanterns, glowstone - deliberately not sky light, or daylight would forbid all surface activity
-     * everywhere), nor within {@link #VENT_PROTECTED_PLAYER_RADIUS} blocks of a player. Since every later surface party
-     * (host, biomass, attack, defense) emerges through surface vents, lighting an area to 8+ keeps the scouts, the
-     * hive's doors, and therefore its parties out of it permanently.
+     * Player base protection: neither the scout party ({@code SurfacePartyDispatch}) nor a surface vent may appear
+     * where block light exceeds this (sky light doesn't count), or within {@link #VENT_PROTECTED_PLAYER_RADIUS} blocks
+     * of a player. All later surface parties come out of surface vents, so block light 8+ keeps them away for good.
      */
     static final int MAX_VENT_BLOCK_LIGHT = 7;
 
@@ -370,11 +323,9 @@ public final class SurfacePartyLifecycleTask {
     private static final int PRIORITY_STRUCTURE_SEARCH_RADIUS_CHUNKS = 3;
 
     /**
-     * The 100% structure vent: searches the ring around the party's wrap-up chunk for a piece of a profile-tagged
-     * structure (probing several Y levels per column - bastions are tall), refuses if any SURFACE vent already sits
-     * inside that structure's bounds, and otherwise plants a guaranteed vent on a legal spot inside the structure chunk
-     * (all normal vent rules - shelf surface, base protection, lava safety for non-fireproof strains - still apply).
-     * Returns true only when a vent was actually placed.
+     * The 100% structure vent: searches around the wrap-up chunk for a profile-tagged structure (probing several Y
+     * levels; bastions are tall), skips it if a surface vent already sits inside its bounds, and otherwise plants a
+     * vent there under the normal vent rules. Returns true only when a vent was placed.
      */
     private static boolean tryPlacePriorityStructureVent(
         ServerLevel serverLevel,
@@ -416,8 +367,8 @@ public final class SurfacePartyLifecycleTask {
                         continue;
                     }
 
-                    // One door per larder: any existing SURFACE vent inside the structure's bounds means it is
-                    // already served - fall through to the ordinary drop roll instead.
+                    // One door per larder: an existing surface vent inside the bounds means it is served; fall through
+                    // to the normal roll.
                     var bounds = hit.getBoundingBox();
                     for (var vent : location.ventManager().ventsOfKind(com.alien.common.gameplay.hive.vent.VentKind.SURFACE)) {
                         if (bounds.isInside(vent)) {
@@ -466,12 +417,11 @@ public final class SurfacePartyLifecycleTask {
     }
 
     /**
-     * A sturdy, open surface column near where the party actually stood. Rings outward from the ANCHOR (a live member's
-     * position), not the chunk centre, and rejects any column more than {@link #MAX_VENT_Y_DROP} off the anchor's Y so
-     * the vent can never land atop an unreachable spire.
+     * A sturdy, open surface column near where the party stood: rings out from the anchor (a live member's position)
+     * and rejects columns more than {@link #MAX_VENT_Y_DROP} off its Y.
      */
     static @org.jetbrains.annotations.Nullable BlockPos findSurfaceVentSpot(
-        // package: host-hunt self-vent reuses this
+        // package-private: the host-hunt self-vent reuses this
         ServerLevel serverLevel,
         ChunkPos chunk,
         @org.jetbrains.annotations.Nullable BlockPos anchor,
@@ -498,26 +448,25 @@ public final class SurfacePartyLifecycleTask {
                     if (y == com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.NO_SURFACE) {
                         continue;
                     }
-                    // Reject a column whose surface is far off the anchor's Y - a spire top or a deep pit the party
-                    // could reach but not climb between. Skipped when there is no anchor (legacy callers).
+                    // Reject a column far off the anchor's Y. Skipped when there is no anchor (legacy callers).
                     if (anchor != null && Math.abs(y - anchor.getY()) > MAX_VENT_Y_DROP) {
                         continue;
                     }
                     var candidate = new BlockPos(x, y, z);
-                    // Base protection: lit-up ground (block light 8+) and ground within 32 blocks of a player
-                    // never receives a vent - see MAX_VENT_BLOCK_LIGHT.
+                    // Base protection: block light 8+ or within 32 blocks of a player never gets a vent; see
+                    // MAX_VENT_BLOCK_LIGHT.
                     if (serverLevel.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, candidate) > MAX_VENT_BLOCK_LIGHT) {
                         continue;
                     }
-                    // Creative-aware: vanilla's hasNearbyAlivePlayer keeps creative players, so an admin standing
-                    // near a scout stopped it planting the vent it was sent out to plant.
+                    // Creative-aware: vanilla's hasNearbyAlivePlayer counts creative players, so an admin nearby
+                    // blocked the vent.
                     if (
                         com.alien.common.util.AlienPredicates
                             .hasNearbyRealPlayer(serverLevel, x + 0.5, y, z + 0.5, VENT_PROTECTED_PLAYER_RADIUS)
                     ) {
                         continue;
                     }
-                    // Lava safety: a non-fireproof strain's DOORWAY never opens beside lava.
+                    // Lava safety: a non-fireproof strain's doorway never opens beside lava.
                     if (
                         lavaSafety && !com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isLavaSafe(serverLevel, candidate, 2)
                     ) {
@@ -528,9 +477,8 @@ public final class SurfacePartyLifecycleTask {
                         continue;
                     }
                     var state = serverLevel.getBlockState(candidate);
-                    // Surface parties RESIN the ground they claim, so the next party finds that ground covered in
-                    // the hive's own resin. Treating resin as an obstruction meant a resined hillside could never
-                    // host a vent again - the party spread resin every time and dropped a vent never.
+                    // Our own resin is not an obstruction: parties resin the ground they visit, so treating it as one
+                    // would block every later vent there.
                     if (
                         !state.isAir()
                             && !state.canBeReplaced()
@@ -551,10 +499,9 @@ public final class SurfacePartyLifecycleTask {
     private static final int RESIN_PATCH_ATTEMPTS = 28; // scatter attempts (~half land on valid ground)
 
     /**
-     * Every surface party leaves its mark: a scattered patch of variant resin across the surface around where it
-     * roamed, with a RESIN NODE at the heart - the node is the living spreader (sculk-style), so activity around the
-     * site (fighting, movement, death) keeps the infestation creeping outward long after the party is gone. Runs on
-     * every wrap-up, independent of the vent roll; repeated parties in an area thicken the patch.
+     * Every surface party leaves a scattered patch of its strain's resin around where it roamed, with a resin node at
+     * the centre that keeps spreading (sculk-style) after the party is gone. Runs on every wrap-up; repeat parties
+     * thicken it.
      */
     private static void dropSurfaceResinPatch(ServerLevel serverLevel, HiveLocation location, ChunkPos chunk) {
         var variant = location.lineageVariantOrNull();
@@ -566,8 +513,8 @@ public final class SurfacePartyLifecycleTask {
         var profile = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.get(serverLevel);
         var lavaSafety = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.needsLavaSafety(profile, variant);
 
-        // The node at the heart of the patch (skipped if something already occupies the spot - repeated parties
-        // in the same chunk just thicken the resin around the existing node).
+        // The node at the centre (skipped if the spot is taken; repeat parties thicken the resin around the existing
+        // node).
         var centerY = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.surfaceY(
             serverLevel,
             profile,

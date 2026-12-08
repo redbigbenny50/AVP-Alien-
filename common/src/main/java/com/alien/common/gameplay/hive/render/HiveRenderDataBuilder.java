@@ -8,17 +8,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 
 /**
- * Builds the {@link CompoundTag} payload for the hive render overlay: every hive location near a player, with its slab
- * floor/ceiling and the full set of claimed chunk positions. Server-side only.
- * <p>
- * Tag shape:
- *
- * <pre>
- * { "hives": [ { "fy":int, "cy":int, "chunks":[long,long,...] }, ... ] }
- * </pre>
- *
- * Chunk positions are stored as packed longs ({@link ChunkPos#toLong()}). The bleed-zone band is derived on the client
- * from the slab Y's (floor-4 .. ceiling+4), so it is not sent separately.
+ * Builds the hive render overlay payload (server side): every hive location near a player, with its slab floor and
+ * ceiling and its claimed chunks as packed longs ({@link ChunkPos#toLong()}). Shape:
+ * {@code { "hives": [ { "fy":int, "cy":int, "chunks":[long,...] } ] }}. The bleed-zone band is derived on the client.
  */
 public final class HiveRenderDataBuilder {
 
@@ -83,7 +75,7 @@ public final class HiveRenderDataBuilder {
         return entry;
     }
 
-    /** Convenience for the client side: unpack a chunk long back into a ChunkPos. */
+    /** Unpacks a chunk long back into a ChunkPos (client side). */
     public static ChunkPos unpackChunk(long packed) {
         return new ChunkPos(packed);
     }

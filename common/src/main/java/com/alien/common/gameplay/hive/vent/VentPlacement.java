@@ -10,18 +10,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 
 /**
- * How a vent gets built. There is exactly one way now, and drilling is not it.
- * <p>
- * <b>The old model:</b> a xenomorph rayed horizontally into a wall, carved a three-deep tunnel of resin web with resin
- * walls around it, and left the vent block buried at depth three - INSIDE the wall. That is why nothing could ever path
- * to a vent, why {@code emergencePosNear} had to go hunting for a standable cell nearby, and why a carrier would stand
- * outside a hill forever trying to walk to a vent that was inside it.
- * <p>
- * <b>The new model:</b> the vent sits in an OPEN cell resting against a solid face - a floor, a wall, or a ceiling, it
- * does not matter which. Every side of it that touches air is filled with resin web (which xenomorphs walk through as
- * though it were not there, so the vent stays passable while reading as sealed), and resin spreads over the surrounding
- * rock the way it spreads over ground. Nothing is bored through; the wall stays solid. Ducting between vents is a
- * teleport, so a vent has never actually needed to be a hole.
+ * How a vent gets built: in an open cell resting against a solid face (floor, wall or ceiling), with resin web on every
+ * side that touches air and resin spread over the rock around it. Nothing is bored into the wall; ducting is a
+ * teleport, so the vent never needs to be a hole, and it stays reachable on foot.
  */
 public final class VentPlacement {
 
@@ -31,22 +22,8 @@ public final class VentPlacement {
     private static final int RESIN_RADIUS = 2;
 
     /**
-     * Build a vent at {@code ventPos} and stamp it with its role.
-     *
-     * @param ventPos  an OPEN cell that rests against at least one solid face - see {@link #restsOnSolidFace}
-     * @param location the hive location that owns this vent; the vent is registered in its {@code ventManager()} here
-     *                 so the party system can see it immediately. Registration used to rely solely on the block-entity
-     *                 bind tick, which left surface-party and frontier vents stamped on the block entity but ABSENT
-     *                 from the manager - so a real surface vent sat on open ground while host hunts reported "no
-     *                 near-surface vent". Placing and registering together makes that impossible to forget.
-     */
-    /**
-     * Does this position sit inside a DIFFERENT live hive's claim?
-     * <p>
-     * ⚠ "Different" is the whole test. A hive placing vents throughout its own territory is ordinary business; only a
-     * vent opened in ground another hive holds is an invasion. Compared by location id rather than by lineage, so a
-     * daughter tunnelling into her mother's hive still counts - they are separate holdings even when allied.
-     * </p>
+     * Does this position sit inside a different live hive's claim? Compared by location id, not lineage, so a daughter
+     * venting into her mother's hive still counts.
      */
     public static boolean isInsideForeignTerritory(Level level, BlockPos pos, HiveLocation placer) {
         var occupant = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE
@@ -54,6 +31,13 @@ public final class VentPlacement {
         return occupant != null && occupant.isAlive() && !occupant.id().equals(placer.id());
     }
 
+    /**
+     * Builds a vent at {@code ventPos}, stamps its role and registers it with the owning hive at once, so the party
+     * system sees it immediately rather than after a block-entity bind tick.
+     *
+     * @param ventPos  an open cell resting against at least one solid face; see {@link #restsOnSolidFace}
+     * @param location the hive location that owns this vent
+     */
     public static void place(Level level, BlockPos ventPos, AlienVariantType variant, VentKind kind, HiveLocation location) {
         var resin = variant.resin().get();
         var resinWeb = variant.resinWeb().get();
@@ -61,34 +45,21 @@ public final class VentPlacement {
 
         level.setBlock(ventPos, resinVent.defaultBlockState(), Block.UPDATE_ALL);
 
-        // Record what this vent is for, so nothing downstream ever has to infer it from geometry.
-        // ⭐⭐⭐ A VENT DUG INTO SOMEBODY ELSE'S TERRITORY IS AN INVADER'S DOOR, WHOEVER PLACED IT AND WHY.
-        //
-        // ⚠⚠ THIS WAS DECLARED AND NEVER WIRED. VentKind.INVADER existed, classifyUntagged correctly refused to
-        // infer it, and isPartyDoor() accepted it - but NOTHING EVER ASSIGNED IT. Every party dispatch placed
-        // SURFACE, so an assault vent inside a rival hive was indistinguishable from that hive's own emergence
-        // point, which is exactly the failure the kind was created to prevent.
-        //
-        // ⭐ DONE AT THE CHOKE POINT, not at the call sites. Every vent in the mod is placed through here, so war
-        // offensives, party dispatches into contested ground and anything written later all get it without having
-        // to remember. Patching the four current callers would have left the fifth broken.
-        //
-        // ⚠ It only fires when the ground belongs to a DIFFERENT live location - a hive venting inside its own
-        // claim is doing something completely ordinary.
+        // A vent dug into another live hive's claim is an invader's door, whoever placed it. Decided here because every
+        // vent is placed through this method; venting inside its own claim is ordinary.
         var effectiveKind = isInsideForeignTerritory(level, ventPos, location) ? VentKind.INVADER : kind;
 
         if (level.getBlockEntity(ventPos) instanceof ResinVentBlockEntity vent) {
             vent.setKind(effectiveKind);
             vent.markKindCurrent();
-            // Bind to the owning hive at birth, so a surface vent on unclaimed frontier ground keeps its owner
-            // across reloads instead of relying on getByChunk (which only knows claimed chunks).
+            // Bind to the owning hive at birth, so a vent on unclaimed frontier ground keeps its owner across reloads
+            // (getByChunk only knows claimed chunks).
             if (location != null) {
                 vent.setBoundLocation(location.id());
             }
         }
 
-        // Register with the owning hive's vent manager NOW, not on a later block-entity bind tick. This is the
-        // single source of truth the party system queries (findSurfaceVents / findPartyVents).
+        // Register now; the vent manager is what the party system queries (findSurfaceVents / findPartyVents).
         if (location != null) {
             location.ventManager().addVent(ventPos.immutable(), effectiveKind);
         }
@@ -119,11 +90,9 @@ public final class VentPlacement {
     }
 
     /**
-     * ⭐ Oct 6 - [stated] "why are xenomorphs making vents in the hive? they should not be". True if {@code pos} lies in
-     * a chunk holding one of this hive's built pieces, inside the hive's slab - the room/tunnel volume. A vent there is
-     * debris to the room upkeep (it is not part of the template), so the next repair cleared it and left its webbing
-     * floating. Same test the xenos' own vent-digging (CreateVentAction.isInsideBuiltStructure) has always used; the
-     * hive's emergency and relocation vents now use it too.
+     * True if {@code pos} is in a chunk holding one of this hive's built pieces, inside its slab. Vents don't belong
+     * there: room upkeep clears them as debris and leaves their webbing floating. Same test as
+     * CreateVentAction.isInsideBuiltStructure.
      */
     public static boolean isInsideBuiltStructure(HiveLocation location, BlockPos pos) {
         return location != null

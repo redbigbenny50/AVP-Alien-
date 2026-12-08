@@ -42,15 +42,7 @@ public class Predalien extends Xenomorph implements GOAPUser<Predalien> {
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
         .build();
 
-    /**
-     * ⭐ [stated] "the predalien is supposed to be stronger... a predaliens is medium damage with a 6-7 block knock
-     * back".
-     * <p>
-     * **THE DIALS.** 0.8 of its own base 15 = ~12 - a HARDER absolute hit than the praetorian's ~5.4 twice over, which
-     * is the "stronger" he asked for, while still reading as medium against its own 15-damage claw. 0.7 blocks/tick
-     * lands around 6-7 blocks.
-     * </p>
-     */
+    /** Backhand: 0.8 of its 15 base damage (about 12), with 0.7 knockback for a throw of around 6-7 blocks. */
     private static final float BACKHAND_DAMAGE_FRACTION = 0.8F;
 
     private static final double BACKHAND_KNOCKBACK_STRENGTH = 0.7;
@@ -63,13 +55,8 @@ public class Predalien extends Xenomorph implements GOAPUser<Predalien> {
     );
 
     /**
-     * ⭐ THE CRAWL SET. [stated] "the same as arm/claw attacks but maybe a bit weaker because of the posture." 80%
-     * damage, same mirrored art, same limb requirement.
-     * <p>
-     * ⭐ IT NOW HAS A CRAWL BITE - his re-export added `crawl.attack.bite`, so a prone bite plays its own clip but it is
-     * also load-bearing: lose both arms while crawling and it has NOTHING, because the config's crawl preference will
-     * not fall back to the standing set.
-     * </p>
+     * Crawl attacks at 80% damage, same mirrored art and limb rules. The crawl bite matters: with both arms gone and no
+     * bite it would have no attack, since the crawl preference never falls back to the standing set.
      */
     private static final float CRAWL_DAMAGE_FRACTION = 0.8F;
 
@@ -80,7 +67,7 @@ public class Predalien extends Xenomorph implements GOAPUser<Predalien> {
         18
     );
 
-    /** ⚠ HEAD, NOT ARM - so a crawling predalien that has also lost both arms still has a bite. */
+    /** Head, not arm, so a crawling predalien with both arms gone still has a bite. */
     public static final AttackType CRAWL_BITE = CrawlAttack.create(
         "predalien_crawl_bite",
         CRAWL_DAMAGE_FRACTION,

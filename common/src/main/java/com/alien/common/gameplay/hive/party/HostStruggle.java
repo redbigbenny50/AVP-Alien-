@@ -18,44 +18,26 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Player counterplay to being carried off: the struggle bar.
- * <p>
- * Mobs do not resist a capture - being grabbed immobilizes them. Players do. Once a drone has a player on its back
- * (only possible at or below {@link HostCaptureRules#PLAYER_GRAB_HEALTH_FRACTION} of max health), a boss bar appears
- * and the player mashes <b>SPACE</b> or <b>LEFT-CLICK</b> to fill it:
- * <ul>
- * <li>Each accepted input needs {@link #MASH_COOLDOWN_TICKS} of cooldown, so an autoclicker gains nothing over a human
- * hammering the key - the cooldown caps everyone at the same input rate.</li>
- * <li>The bar {@link #DECAY_PER_TICK decays} once the player stops mashing (after a short grace), so it has to be
- * filled in one sustained effort - roughly ten seconds of solid mashing.</li>
- * <li>As it fills, the carrier <b>slows down</b>: -10% at a quarter, -20% at a half, -40% at three quarters. A player
- * who is losing the race can still buy enough time for the drone to be killed off them.</li>
- * <li>Full bar = free. {@link HostGrabImmunity#breakCapture} drops the player, grants 60s grab-immunity (other
- * xenomorphs still attack to kill - the hive just stops trying to take them alive) and stuns the carrier for 60s.</li>
- * </ul>
- * The bar is a plain {@link ServerBossEvent} shown to the struggling player alone - the server owns the whole mechanic
- * and no client state has to be synced. The client only sends {@code C2SHostStruggleMashPayload}; it can tell it is
- * grabbed simply by observing that its vehicle is an {@link Alien}.
- * <p>
- * The tick is driven from {@code MixinPlayer_HostCapture} (the player's own tick), NOT from the carrier's, so the bar
- * is still torn down correctly when the carrier dies, unloads, or is otherwise never ticked again.
- * <p>
- * [Flag for teammate review: capture/lifecycle interaction.]
+ * The struggle bar: a carried player mashes jump or attack to break free; a server-side boss bar for that player only.
+ * Inputs are rate-limited ({@link #MASH_COOLDOWN_TICKS}) and the bar decays after a pause, so it takes about ten
+ * seconds of steady mashing. The carrier slows as it fills (-10%, -20%, -40%). A full bar calls
+ * {@link HostGrabImmunity#breakCapture}: the player drops, gets 60s grab-immunity, and the carrier is stunned. Ticked
+ * from the player ({@code MixinPlayer_HostCapture}), so it tears down even if the carrier stops ticking.
  */
 public final class HostStruggle {
 
     private HostStruggle() {}
 
-    /** Minimum ticks between two accepted mashes. Caps autoclickers at a human's rate. */
+    /** Minimum ticks between accepted mashes, so an autoclicker gains nothing. */
     public static final int MASH_COOLDOWN_TICKS = 3;
 
-    /** Bar fill per accepted mash: ~60 mashes to fill, which is ~10 seconds of solid hammering. */
+    /** Bar fill per accepted mash: 60 mashes to fill, about 10 seconds of steady hammering. */
     private static final float MASH_GAIN = 1.0F / 60.0F;
 
     /** Ticks of silence before the bar starts bleeding back down. */
     private static final int DECAY_GRACE_TICKS = 10;
 
-    /** Decay per tick once the grace has lapsed: a full bar empties in 20 seconds of not mashing. */
+    /** Decay per tick once the grace lapses: a full bar empties in 20 seconds. */
     private static final float DECAY_PER_TICK = 1.0F / 400.0F;
 
     private static final ResourceLocation STRUGGLE_SPEED_MODIFIER = AlienResources.location("host_struggle_speed");
@@ -68,8 +50,7 @@ public final class HostStruggle {
     }
 
     /**
-     * Driven from the player's own tick (server side). Starts, advances and tears down the struggle depending on
-     * whether the player is currently on a carrier's back.
+     * Driven from the player's own tick (server side): starts, advances and ends the struggle as the player is carried.
      */
     public static void tickPlayer(Player player) {
         if (player.level().isClientSide || !(player instanceof ServerPlayer serverPlayer)) {
@@ -112,7 +93,7 @@ public final class HostStruggle {
 
         var now = player.level().getGameTime();
         if (now - state.lastInputTick < MASH_COOLDOWN_TICKS) {
-            return; // too soon - an autoclicker earns nothing here
+            return; // Too soon: an autoclicker earns nothing.
         }
 
         state.lastInputTick = now;
@@ -132,14 +113,13 @@ public final class HostStruggle {
         state.lastInputTick = player.level().getGameTime();
         STRUGGLES.put(player, state);
 
-        // Logged so "no bar appeared" is answerable from the log: if this line is absent the mixin never ran, and
-        // if it is present the bar was opened server-side and the problem is elsewhere.
+        // Logged so "no bar appeared" can be answered from the log.
         com.alien.Alien.LOGGER.info("Opened the struggle bar for {} - grabbed by a carrier.", player.getName().getString());
 
         return state;
     }
 
-    /** The player filled the bar: they tear free, the drone is left stunned and helpless. */
+    /** The player filled the bar: they tear free and the drone is stunned. */
     private static void win(ServerPlayer player, Alien carrier) {
         HostGrabImmunity.breakCapture(carrier, player);
         end(player);
@@ -162,7 +142,7 @@ public final class HostStruggle {
         );
     }
 
-    /** Tear down a struggle for any reason: won, rescued, killed, dismounted, logged out. */
+    /** Ends a struggle for any reason: won, rescued, killed, dismounted, logged out. */
     public static void end(ServerPlayer player) {
         var state = STRUGGLES.remove(player);
         if (state == null) {
@@ -172,7 +152,7 @@ public final class HostStruggle {
         clearSlowdown(state.carrier);
     }
 
-    /** Carrier speed scales down as the bar fills: 90% at a quarter, 80% at a half, 60% at three quarters. */
+    /** Carrier speed scales down as the bar fills: 90% at a quarter, 80% at half, 60% at three quarters. */
     private static void applySlowdown(Alien carrier, float fill) {
         var attribute = carrier.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attribute == null) {

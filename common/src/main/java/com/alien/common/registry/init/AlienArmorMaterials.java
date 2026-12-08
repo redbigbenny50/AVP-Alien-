@@ -22,7 +22,7 @@ public class AlienArmorMaterials {
 
     private static final BLibRegistry<ArmorMaterial> REGISTRY = Alien.MOD.registries().create(BuiltInRegistries.ARMOR_MATERIAL);
 
-    // Should be slightly stronger than iron.
+    // Iron's defense, plus one on chestplate and boots.
     public static final BLibHolder<ArmorMaterial> ABERRANT_CHITIN = create(
         "aberrant_chitin",
         relativeDefense(
@@ -40,7 +40,7 @@ public class AlienArmorMaterials {
         false
     );
 
-    // Should be slightly stronger than iron.
+    // Iron's defense, plus one on chestplate and boots.
     public static final BLibHolder<ArmorMaterial> CHITIN = create(
         "chitin",
         relativeDefense(
@@ -58,7 +58,7 @@ public class AlienArmorMaterials {
         false
     );
 
-    // Should be slightly stronger than iron.
+    // Iron's defense, plus one on chestplate and boots.
     public static final BLibHolder<ArmorMaterial> IRRADIATED_CHITIN = create(
         "irradiated_chitin",
         relativeDefense(

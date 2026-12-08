@@ -11,7 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 import static com.alien.compatibility.blib_engine.client.inspector.HiveInspectorRender.metric;
 
 /**
- * Inspector section for AVP {@code avp_alien:location} factions — one panel block per selected hive location showing
+ * Inspector section for AVP {@code avp_alien:location} factions: one panel block per selected hive location showing
  * biomass, royal/scourge jelly, caste populations, claimed chunks, reserves, leadership, and vigilance state. Reads
  * fields out of the {@link HiveInspectionSnapshot} CompoundTag pushed by the server.
  */

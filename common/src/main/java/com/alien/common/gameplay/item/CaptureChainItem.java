@@ -21,13 +21,9 @@ import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The capture chain — a heavy-duty restraint used to chain a mob to a capture {@link AnchorBlock}.
- * <p>
- * Right-click a mob to take hold of it: it is registered with {@link CaptureHoldManager}, which reels it toward you and
- * restricts its distance. Right-click the same mob again to let it go. This is deliberately <em>not</em> a vanilla
- * leash — there is no rope to render through the vanilla pipeline. Binding a held mob to an anchor consumes one capture
- * chain; sneak-right-clicking the anchor releases the mob and drops the capture chain back as an item (lead-style).
- * Merely grabbing/letting go of a mob does not consume anything.
+ * The capture chain: right-click a mob to hold it ({@link CaptureHoldManager} reels it in and limits its distance),
+ * again to let go. Binding a held mob to a capture {@link AnchorBlock} uses one chain; sneak-right-clicking the anchor
+ * releases the mob and drops the chain back, like a lead. Not a vanilla leash.
  */
 public class CaptureChainItem extends Item {
 
@@ -46,9 +42,8 @@ public class CaptureChainItem extends Item {
         @NotNull LivingEntity target,
         @NotNull InteractionHand hand
     ) {
-        // Fallback path for mobs whose own right-click does not consume the interaction. Mobs that would otherwise
-        // swallow it first (e.g. villager trading) are handled earlier by the loader interaction events, which call
-        // the same CaptureChainInteraction logic before the mob's interact runs.
+        // Fallback for mobs whose own right-click doesn't consume the interaction; mobs that would swallow it (e.g.
+        // villager trading) are handled earlier by the loader interaction events with the same logic.
         InteractionResult result = CaptureChainInteraction.tryHold(player, target, hand);
         if (result != InteractionResult.PASS) {
             return result;
@@ -75,7 +70,7 @@ public class CaptureChainItem extends Item {
         // Sneak: release any existing chain. The physical chain frees and drops back as an item (lead-style).
         if (player.isShiftKeyDown()) {
             if (anchor.hasChain()) {
-                // Oct 22 - it comes back as the metal it went on as.
+                // It comes back as the metal it went on as.
                 var anchorMetal = anchor.getChainMetal();
                 anchor.release("player " + player.getGameProfile().getName() + " took the chain off with a capture chain in hand");
                 Block.popResource(serverLevel, pos, com.alien.common.gameplay.capture.CaptureChainMetal.stack(anchorMetal));
@@ -92,11 +87,8 @@ public class CaptureChainItem extends Item {
         // Hand the mob the player is currently holding over to the anchor.
         Mob held = CaptureHoldManager.heldBy(serverLevel, player);
         if (held != null) {
-            // \u2b50 Oct 3 - [stated] "if you try to place a chain on an anchor thats detected as farther than 24 from
-            // the
-            // center it will say anchor too far. if youre adding additional after shes caught same rule cant be further
-            // than 24 from the established center." Refused BEFORE bind(): the anchor must never think it holds a
-            // queen whose bind manager turned the chain away. She stays in the player's hand to try another anchor.
+            // A queen's anchor must be within 24 blocks of the established centre. Refused before bind(), so the anchor
+            // never thinks it holds a queen the bind manager turned away; she stays in the player's hand.
             if (held instanceof Queen queen) {
                 var binds = queen.getBindManager();
                 if (!binds.hasRoomForChain() || !binds.canAttachFrom(pos)) {
@@ -110,7 +102,7 @@ public class CaptureChainItem extends Item {
                     return InteractionResult.FAIL;
                 }
             }
-            // Oct 22 - the chain that goes onto the anchor is the one in hand, so the anchor takes its metal.
+            // The anchor takes the metal of the chain in hand.
             anchor.bind(held, com.alien.common.gameplay.capture.CaptureChainMetal.of(context.getItemInHand()));
             CaptureHoldManager.release(held);
             if (!player.getAbilities().instabuild) {

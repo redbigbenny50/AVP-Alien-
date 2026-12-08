@@ -10,19 +10,9 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The queen's eggsack: two models (loose and chained) and a texture per strain for each.
- * <p>
- * This used to hand the config a constant texture lambda, so every queen of every strain rendered the plain sheet - a
- * nether queen's eggsack looked like a normal one, and so did an aberrant's, chained or not. Only the MODEL ever
- * swapped. The strain now resolves the same way it does on the empress, off the queen this ovipositor is riding.
- * <p>
- * The CHAINED form is a model swap only. It shares the strain sheet with the loose form - a captive queen's eggsack is
- * the same organ in a different pose - and the restraints themselves are drawn by {@link EggsackRestraintsLayer} off
- * its own texture, so there is nothing strain-specific left for a chained sheet to carry.
- * <p>
- * IRRADIATED IS DELIBERATELY ABSENT and falls through to the base sheet: that strain cannot reproduce, so an irradiated
- * queen never grows one of these and there is nothing to draw. The fallback exists so that if one ever does appear it
- * is the wrong colour rather than a magenta checkerboard.
+ * The queen's eggsack: a loose and a chained model, textured by the strain of the queen it rides. The chained form is a
+ * model swap only; the restraints are drawn by {@link EggsackRestraintsLayer}. Irradiated has no sheet and falls
+ * through to the base one, since that strain cannot reproduce.
  */
 public class OvipositorRenderer extends AzEntityRenderer<Ovipositor> {
 
@@ -57,13 +47,8 @@ public class OvipositorRenderer extends AzEntityRenderer<Ovipositor> {
     }
 
     /**
-     * The strain of the queen underneath it - an eggsack has no variant of its own to read.
-     * <p>
-     * ⚠ FALLS BACK TO THE REMEMBERED STRAIN, NOT TO THE PLAIN SHEET. An abandoned sack lingers for two minutes with no
-     * vehicle; asking the vehicle and defaulting on null is what turned an aberrant hive's eggsack black the instant
-     * its queen was knocked off it. The ovipositor records her strain every tick while carried, so the last value is
-     * still right once she is gone.
-     * </p>
+     * The strain of the queen underneath. Falls back to the strain the ovipositor last recorded, not the plain sheet,
+     * because an abandoned sack lingers for 45 seconds with no vehicle.
      */
     private static ResourceLocation textureFor(Ovipositor ovipositor) {
         var variant = ovipositor.getVehicle() instanceof Queen queen

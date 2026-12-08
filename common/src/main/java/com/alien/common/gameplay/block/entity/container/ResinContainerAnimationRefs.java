@@ -3,19 +3,15 @@ package com.alien.common.gameplay.block.entity.container;
 import com.blib.api.client.animation.v1.track.AzTrackHandle;
 
 /**
- * The container's four clips.
- * <p>
- * ⚠ A TWO-STATE MACHINE WITH TWO TRANSITIONS, not four independent animations: {@code closed} and {@code open} are the
- * resting loops, {@code opening} and {@code closing} are the one-shots between them. Both transitions hold their last
- * frame, so a lid caught mid-swing by a chunk unload settles on the pose it was heading for rather than snapping.
- * </p>
+ * The container's four clips: {@code closed} and {@code open} are resting loops, {@code opening} and {@code closing}
+ * the one-shots between them. Both transitions hold their last frame, so a lid caught mid-swing by a chunk unload
+ * settles on its target pose.
  */
 public final class ResinContainerAnimationRefs {
 
     /**
-     * ⚠ ITS OWN TRACK HANDLE. {@code AzAlienAnimationUtil.BODY} is declared as {@code AzTrackHandle<Alien>} - it is
-     * typed to the ENTITY hierarchy and will not accept a block entity, so the container declares its own rather than
-     * loosening a type that fifteen animators depend on.
+     * Its own track handle: {@code AzAlienAnimationUtil.BODY} is typed {@code AzTrackHandle<Alien>} and will not accept
+     * a block entity.
      */
     public static final AzTrackHandle<ResinContainerBlockEntity> BODY = AzTrackHandle.declare("body");
 

@@ -11,38 +11,20 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * What poison jelly does to anything that was never going to become a xenomorph. The hive brews it to hold its own
- * young back; in a body with no growth to suppress, it is simply venom.
- * <p>
- * Rank III on all three counts, self-contained rather than stacking three vanilla effects on the victim's HUD:
- * <ul>
- * <li><b>Harming III</b> the moment it lands - vanilla's {@code 6 << amplifier}, so <b>24</b> damage.</li>
- * <li><b>Poison III</b> for the duration - vanilla's interval is {@code 25 >> amplifier}, so a point of damage every
- * six ticks, and like vanilla poison it will not land the killing blow.</li>
- * <li><b>Slowness III</b> for the duration - vanilla's {@code -0.15} per rank, so a 45% cut to movement speed, applied
- * through the attribute system so it cleans itself up when the effect ends.</li>
- * </ul>
- * Drinking it is as stupid as drinking a Harming potion. Throwing it is the point: anything that survives the opening
- * burst spends the minute pinned near death, slowed, and easy to finish.
- * <p>
- * The opening burst is vanilla's own {@code HARM}, which means it obeys vanilla's rule of HEALING the undead. A zombie
- * was never a host, so the hive's venom failing on it is arguably right - but it is a one-line change to uniform magic
- * damage if that reads wrong in play.
+ * What poison jelly does to anything that was never going to become a xenomorph. One self-contained effect instead of
+ * three vanilla ones: an opening Harming I burst (vanilla HARM, so it heals the undead), then Poison III that won't
+ * land the killing blow and Slowness III (45%) applied as an attribute modifier for the duration.
  */
 public class HivesBaneStatusEffect extends MobEffect {
 
     private static final int VENOM_GREEN_COLOR = 0x3F6B1E;
 
-    /** Rank III across the board: vanilla amplifier 2. */
+    /** Rank III for poison and slowness: vanilla amplifier 2. */
     public static final int RANK = 2;
 
     /**
-     * The opening burst is rank I, NOT rank III like the poison and slowness beside it.
-     * <p>
-     * Rank III harming is {@code 6 << 2} = 24 damage, more than a player's entire health bar, so drinking this was a
-     * guaranteed death rather than a bad decision. Rank I is 6 - exactly a vanilla Potion of Harming, which is what it
-     * was always described as. Survivable at full health, lethal if you were already hurt, and still a real opening
-     * blow when the bottle is thrown at something.
+     * The opening burst is rank I (6 damage, a vanilla Potion of Harming), not rank III: 24 damage would kill a full
+     * health player outright.
      */
     private static final int OPENING_BURST_RANK = 0;
 
@@ -68,8 +50,8 @@ public class HivesBaneStatusEffect extends MobEffect {
             return;
         }
 
-        // Vanilla HARM, so this is a Potion of Harming in every respect - including that it HEALS the undead, which
-        // reads right for a venom brewed to ruin living tissue. It is instantaneous, so it costs no second HUD icon.
+        // Vanilla HARM, so it is a Potion of Harming in every respect, including healing the undead. Instant, so no HUD
+        // icon.
         livingEntity.addEffect(new MobEffectInstance(MobEffects.HARM, 1, OPENING_BURST_RANK));
     }
 

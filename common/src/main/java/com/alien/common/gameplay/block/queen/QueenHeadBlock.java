@@ -22,13 +22,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Floor-placed queen head. Holds a {@link BlockStateProperties#ROTATION_16} state so the head can spin to match the
- * player's facing on placement (16 yaw segments — same precision as vanilla skulls). Rendered via a block-entity
- * renderer that reuses the existing queen-head item geo, so this block defines no visible cube model itself; the
- * blockstate JSON points at the empty {@code builtin/entity} parent.
- * <p>
- * The collision shape is the half-cube vanilla skulls use ({@code Block.box(4, 0, 4, 12, 8, 12)}) — small enough to
- * walk past, big enough that a placed head doesn't pass through the floor visually.
+ * Floor-placed queen head with a {@link BlockStateProperties#ROTATION_16} rotation like vanilla skulls. Drawn by a
+ * block-entity renderer using the queen-head item geo; collision is the skull half-cube.
  */
 public class QueenHeadBlock extends BaseEntityBlock {
 
@@ -52,9 +47,7 @@ public class QueenHeadBlock extends BaseEntityBlock {
 
     @Override
     protected @NotNull MapCodec<? extends BaseEntityBlock> codec() {
-        // Codec is only used for command/structure-block serialization; queen heads aren't expected to
-        // round-trip through those paths in normal gameplay, so the simplest stub that returns this block
-        // is sufficient. Override with a real codec later if needed for save migrations.
+        // Only used for command/structure-block serialization, which queen heads don't go through.
         return simpleCodec(properties -> new QueenHeadBlock(variant, properties));
     }
 

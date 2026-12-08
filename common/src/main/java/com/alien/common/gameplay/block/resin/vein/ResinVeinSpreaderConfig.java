@@ -34,16 +34,15 @@ class ResinVeinSpreaderConfig extends MultifaceSpreader.DefaultSpreaderConfig {
             return false;
         }
 
-        // I don't normally leave commented-out code, but reverse-engineering this vein spreading was such a PITA
-        // that I don't really want to forget how to do this later on.
+        // Kept for reference: finding the destination's support block.
         // var destinationSupportBlockPos = destinationPos.relative(direction);
         // var destinationSupportBlockState = blockGetter.getBlockState(destinationSupportBlockPos);
 
-        // If the destination block state is replaceable for this variant (ex. enemy variant resin veins)...
+        // Spread if the destination is replaceable for this variant (e.g. enemy resin veins)...
         var canDestinationBlockStateBeReplaced = destinationBlockState.is(alienVariantType.resinReplaceableTag())
-            // OR the state is air (in which case it's free real-estate)
+            // ...or air...
             || destinationBlockState.isAir()
-            // OR the state is a matching resin vein variant (allows same-space spreading, veins occupy multiple faces).
+            // ...or a vein of the same variant (veins occupy several faces of one block).
             || (destinationBlockState.is(alienVariantType.resinVein().get()));
 
         if (!canDestinationBlockStateBeReplaced) {

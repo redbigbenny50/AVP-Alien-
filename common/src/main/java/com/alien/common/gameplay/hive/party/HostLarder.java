@@ -13,32 +13,11 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * How much room a hive has left for hosts: its free host-chamber spots, less the hosts already on a carrier's back and
- * on their way in.
- * <p>
- * 🚨 Nov 13 - A HUNT TOOK MORE HOSTS THAN THE HIVE COULD HOLD. [tester log latest-54 + screenshot] "Drones with
- * captured villagers were stuck near the surface vent." A host chamber has {@link HostChamberSlots#HOSTS_PER_CHAMBER}
- * spots. The log shows a party of four deliver eight hosts in forty seconds - six donkeys and two villagers, to eight
- * different spots - and then nothing more, while the drones went on grabbing villagers from the village beside the
- * vent. A carrier that reaches the vent with no free spot keeps hold of its host and stands there ({@code
- * HostCaptureTask.deliverToHostChamber} returns without doing anything), with no log line to say why.
- * </p>
- * <p>
- * The rule was already written down - "Only if a chamber spot is free. Otherwise a drone grabs a cow and stands holding
- * it forever" ({@code InteriorSweepDuty}) - and was checked when a hunt is SENT and when a drone sweeps the hive's
- * corridors, but never while a hunt is OUT. A hunt runs for five minutes and each member takes host after host, so "one
- * spot was free when we left" says nothing about the ninth host.
- * </p>
- * <p>
- * Every place that asks "is there room" now asks here, so they cannot disagree: the capture sensor and the grab itself,
- * the corridor sweep, both dispatches, the delivery at the vent, and the hunt's own end. Room is counted per host, not
- * as yes or no: a free spot another carrier is already walking a host toward is not free.
- * </p>
- * <p>
- * ⭐ PERF. Counting free spots reads 1024 blocks per host chamber and asks for the entities at each spot, so the count
- * is kept for {@link #FREE_COUNT_TTL_TICKS} per hive and thrown away the moment a host is webbed in. Nothing asks
- * unless a host is being hunted, carried or swept up. Server thread only, like {@link HostClaims}.
- * </p>
+ * How much room a hive has left for hosts: free host-chamber spots minus hosts already being carried in. Every "is
+ * there room" check asks here (capture sensor, grab, corridor sweep, dispatches, vent delivery, hunt end) so they can't
+ * disagree, and it is checked while a hunt is out too, or drones end up stuck at the vent holding hosts. Counting reads
+ * every block of each host chamber, so the count is cached for {@link #FREE_COUNT_TTL_TICKS} per hive and dropped when
+ * a host is webbed in. Server thread only, like {@link HostClaims}.
  */
 public final class HostLarder {
 
@@ -57,18 +36,9 @@ public final class HostLarder {
     private static final Map<Alien, HiveLocationId> IN_TRANSIT = new WeakHashMap<>();
 
     /**
-     * {@return the hive this drone hands a host to} {@code DeliverHostAction} delivers by this answer and every "is
-     * there room" check asks it, so the room that is checked is the room that is used.
-     * <p>
-     * A member of a party brings its host to the hive that SENT the party. Anyone else (a drone sweeping its own
-     * corridors, a carrier whose hunt has ended) goes by the nearest hive, as delivery always did.
-     * </p>
-     * <p>
-     * ⚠ Nov 13 - delivery used to be "the nearest hive" for everyone. Next to its own surface vent that is the same
-     * hive; but a hunter that followed a villager toward another hive's ground would have carried it to THAT hive's
-     * vent and webbed it into that hive's chamber - a rival's, in a border war - or, if the nearer location was a
-     * daughter site with nothing built, stood holding it with no chamber to count.
-     * </p>
+     * {@return the hive this drone hands a host to} {@code DeliverHostAction} delivers here and every room check asks
+     * it, so the room checked is the room used. A party member delivers to the hive that sent the party (not a nearer
+     * rival or empty daughter site); anyone else goes to the nearest hive.
      *
      * @param carrier the drone
      */
@@ -107,16 +77,15 @@ public final class HostLarder {
 
         var free = HostChamberSlots.freeSpotCount(level, location);
         FREE_COUNT.put(location.id(), new long[] { now, free });
-        // Hives that are gone (or belong to a world that was left) drop out, so the map cannot grow for ever.
+        // Drop hives that are gone (or from a world that was left) so the map can't grow forever.
         FREE_COUNT.entrySet().removeIf(entry -> now < entry.getValue()[0] || now - entry.getValue()[0] >= FREE_COUNT_TTL_TICKS * 30);
 
         return free;
     }
 
     /**
-     * {@return how many host spots this hive has free, counted now} For the one decision that should not rest on a
-     * count up to a second old: a carrier about to go and wait somewhere else for a spot. Costs a full count - not for
-     * anything that asks every tick.
+     * {@return how many host spots this hive has free, counted now} For a carrier deciding to wait elsewhere, which
+     * shouldn't rest on a cached count. Costs a full count, so not for anything that asks every tick.
      *
      * @param level    the hive's level
      * @param location the hive
@@ -155,8 +124,7 @@ public final class HostLarder {
     }
 
     /**
-     * {@return whether this hive can take one more host} A free spot that is not already spoken for by a carrier on its
-     * way in.
+     * {@return whether this hive can take one more host} A free spot not already spoken for by a carrier on its way in.
      *
      * @param level    the hive's level
      * @param location the hive
@@ -169,8 +137,8 @@ public final class HostLarder {
     }
 
     /**
-     * Records that this drone has a host on its back for this hive. Called when it grabs one and again on every tick of
-     * the delivery, so a carrier loaded from disk mid-haul is counted too.
+     * Records that this drone has a host on its back for this hive. Called on the grab and every delivery tick, so a
+     * carrier loaded from disk mid-haul is counted too.
      *
      * @param carrier  the drone
      * @param location the hive the host is going to

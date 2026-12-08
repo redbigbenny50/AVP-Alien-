@@ -14,8 +14,8 @@ import java.util.Collections;
 import java.util.Deque;
 
 /**
- * Bounded slow-path scheduler for hive locations. Instead of sweeping every location in one large scan, this keeps a
- * shuffled round-robin queue of living locations across all lineages and samples a configured number each server tick.
+ * Bounded slow-path scheduler for hive locations: a shuffled round-robin queue of living locations across all lineages,
+ * sampling a configured number each server tick.
  */
 public final class HiveLocationSlowTickTask {
 
@@ -75,7 +75,7 @@ public final class HiveLocationSlowTickTask {
             return;
         }
 
-        // Inhibited (severed contained-breeder) locations expand and accrue nothing while unloaded either.
+        // Inhibited (severed captive-breeder) locations expand and accrue nothing while unloaded.
         if (location.isInhibited()) {
             return;
         }
@@ -83,9 +83,8 @@ public final class HiveLocationSlowTickTask {
         var currentTick = level != null ? level.getGameTime() : server.overworld().getGameTime();
         if (level != null) {
             CatchUpEngine.catchUpUnloadedTo(level, location, lineage, currentTick);
-            // Oct 8 - FIX: unloaded income and passive claims were never marked for saving. BLib only writes faction
-            // data marked dirty, and the loaded tick (which marks every tick) does not run here - so with the whole
-            // lineage unloaded, this progress was dropped at the next save.
+            // Mark the lineage dirty: BLib only saves faction data marked dirty, and the loaded tick that normally
+            // marks it doesn't run here.
             lineage.markDirty();
         }
 

@@ -15,49 +15,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Keeps a finished hive piece matching the shape it was built as.
- * <p>
- * A stamped piece is only correct at the instant it is placed. Afterwards the world edits it: a neighbouring carve
- * opens a lava pocket that floods a chamber, gravel falls into a hallway, terrain shifts, or a player walls off a
- * corridor. Nothing put any of it back, so a hive slowly degraded and - worst of all - passages that the routing layer
- * still believed were open became impassable. Egg haulers then read perfectly good nursery beds as unreachable.
- * <p>
- * The pass re-stamps one built piece at a time. The stamp is idempotent (see {@link HiveStructurePlacer#placeWorld}):
- * it rewrites the authored structure blocks, writes AIR back into the piece's air cells - which is what removes
- * intruding blocks and reopens blocked passages - and drains liquids.
- * <p>
- * <b>Exemptions.</b> A blind re-stamp would also erase what the hive itself put inside those air cells, so anything on
- * the hive's own allowlist is snapshotted before the stamp and restored after:
- * <ul>
- * <li>Jelly vats - placed into chamber slots after the stamp, and they carry contents worth preserving.</li>
- * <li>Resin veins and webs - the aliens grow these into open space; they occupy air cells by design.</li>
- * <li>Capture anchors - a player restraint, deliberately left standing. Clearing them here would quietly undo a capture
- * setup on a timer; whether an anchor survives inside a hive is for the aliens to settle by attacking it, not for
- * masonry upkeep to decide.</li>
- * </ul>
- * Everything else in an air cell is treated as debris and cleared, player-placed blocks included: that is deliberate,
- * so a player cannot permanently seal a hive passage.
+ * Keeps a finished hive piece matching the shape it was built as, so flooding, fallen gravel or player walls don't
+ * leave passages the router still thinks are open. Re-stamps one piece at a time
+ * ({@link HiveStructurePlacer#placeWorld} is idempotent, writes air back into air cells and drains liquids). Jelly
+ * vats, resin veins and webs, resin containers and capture anchors are snapshotted and restored; anything else in an
+ * air cell is cleared, player blocks included, so passages can't be sealed permanently.
  */
 public final class HiveStructureUpkeep {
 
     /**
-     * Update flags for bulk hive placement: clients only, NO neighbour updates.
-     * <p>
-     * 🚨🚨 NEIGHBOUR UPDATES ARE WHAT KILLED A DEDICATED SERVER. Flag 3 includes UPDATE_NEIGHBORS, so every block the
-     * hive carved or stamped told its neighbours to re-evaluate - and vanilla blocks respond by SCHEDULING A TICK:
-     * leaves check decay, sand checks support, water checks flow. A hive spreading through terrain therefore queued a
-     * scheduled tick per disturbed neighbour, and a crash report showed block_ticks: 498,053 pending with the server
-     * stuck in LevelTicks.sortContainersToTick.
-     * </p>
-     * <p>
-     * ⭐ This is what VANILLA STRUCTURE GENERATION uses for the same reason. The hive is placing terrain in bulk, not
-     * operating a redstone contraption - it does not need the cascade.
-     * </p>
-     * <p>
-     * ⚠ TRADE-OFF, AND IT IS THE ONE WE WANT: water and lava no longer flow into freshly carved space and sand no
-     * longer falls into it. Interactive single placements - jelly vats, spawners, harvest capture - keep flag 3 and are
-     * untouched.
-     * </p>
+     * Update flags for bulk hive placement: clients only, no neighbour updates, as vanilla structure generation does.
+     * Neighbour updates made every disturbed block schedule a tick and once left a server with ~500k pending block
+     * ticks. Trade-off: fluids no longer flow and sand no longer falls into freshly carved space.
      */
     private static final int BULK_HIVE_BLOCK_FLAGS = net.minecraft.world.level.block.Block.UPDATE_CLIENTS;
 
@@ -71,20 +40,13 @@ public final class HiveStructureUpkeep {
     ) {}
 
     /**
-     * Re-stamps one finished piece. No-op when the piece is unknown, its chunks aren't loaded, or the placement can't
-     * be resolved - upkeep is best-effort and must never be the reason a tick throws.
+     * Checks one finished piece for damage and files a repair job. No-op when the piece is unknown, its chunks aren't
+     * loaded, or the placement can't be resolved; upkeep must never be the reason a tick throws.
      */
     public static void tickPiece(ServerLevel level, HiveLocation location, ChunkPos originChunk, HiveLocation.BuiltPlacement placement) {
-        // NO MAINTENANCE: the hive leaves its structure exactly as it finds it.
-        //
-        // Guarded at the very TOP of both entry points, not inside the repair crew: this is the DETECTOR, so
-        // nothing is scanned, no breach recorded, no job filed and no drone drafted. Stopping it further down would
-        // still cost the scan every beat and still pull workers off their jobs.
-        //
-        // WARNING: this turns off BOTH halves - re-stamping damaged hive blocks AND clearing whatever is found in
-        // an authored air cell. The second half is what normally stops a player sealing a passage permanently, so
-        // with this on a corridor CAN be walled off for good. That is the trade the setting exists to make.
-        // Nov 26 - and the hiveRepair game rule (HiveRepairRules.repairsOff), which persists with the world.
+        // hiveRepair off (HiveRepairRules.repairsOff): checked at the top of both entry points, so nothing is scanned
+        // and no crew is drafted. This also stops clearing authored air cells, so a player can wall a corridor off for
+        // good.
         if (HiveRepairRules.repairsOff(level)) {
             return;
         }
@@ -110,17 +72,13 @@ public final class HiveStructureUpkeep {
             }
         }
 
-        // CHECK BEFORE REPAIRING. Re-stamping blindly every beat would rewrite an entire piece - thousands of
-        // setBlock calls, each with the lighting and client-sync cost that implies - to fix nothing at all,
-        // several times a minute, per hive. Resolving the placement is pure (no world access) and the authored
-        // air cells come straight from the template palette, so the steady-state cost of upkeep is a read-only
-        // scan of just those cells and NO writes whatsoever. The expensive path runs only when something has
-        // actually got into the piece.
+        // Check before repairing: the steady-state cost is a read-only scan of the authored air cells, with no writes.
+        // Resolving the placement is pure.
         var resolved = HiveStructurePlacer.resolvePlacement(level, location, match);
         if (resolved == null) {
             return;
         }
-        // Oct 6 - clear floating growth on the same beat (see sweepFloatingDecor).
+        // Clear floating growth on the same beat (see sweepFloatingDecor).
         sweepFloatingDecor(level, resolved);
         if (HiveBreachRepair.hasJob(location, originChunk)) {
             return; // crew already dispatched - the detector's work is done until they finish
@@ -128,9 +86,8 @@ public final class HiveStructureUpkeep {
         if (HiveBreachRepair.isCoolingDown(level, location, originChunk)) {
             return; // just repaired - see HiveBreachRepair.REPAIR_COOLDOWN_TICKS
         }
-        // Damage is no longer healed on the spot: the pass COLLECTS the wounded cells and files a repair job, and
-        // drones travel there and visibly work before the re-stamp runs ([stated] "sends a drone or drones to the
-        // site to do the dig animation as if they are fixing the breach"). See HiveBreachRepair.
+        // Damage is not healed on the spot: wounded cells become a repair job, and drones go and work the site before
+        // the re-stamp runs. See HiveBreachRepair.
         var breachCells = collectBreachCells(level, location, originChunk, resolved);
         if (breachCells.isEmpty()) {
             return;
@@ -139,31 +96,15 @@ public final class HiveStructureUpkeep {
     }
 
     /**
-     * The actual masonry, invoked by {@link HiveBreachRepair} once a crew has finished working the wound. Same
-     * reconstruction and snapshot-stamp-restore dance the instant path used.
-     */
-    /**
-     * Puts back hive blocks that were broken outside any structure piece - corridors, shafts, patched walls.
-     * <p>
-     * ⭐⭐ THE CHEAPEST REPAIR THERE IS. Every cell here came from an actual break, which recorded the exact position and
-     * the exact state, so this is a map walk and a setBlock - no scanning, no template diff, no volume search. Its cost
-     * is proportional to blocks broken, not to hive size, so a large hive with no damage costs one emptiness check per
-     * pass.
-     * </p>
-     * <p>
-     * ⚠ RESTORES ONLY INTO AIR OR FLUID. A cell a player has since filled with their own block is dropped rather than
-     * overwritten - the hive reclaims its own damage, it does not bulldoze someone's repair or their doorway.
-     * </p>
-     * <p>
-     * ⚠ Suppressed and client-only-updated, like every other hive placement: putting resin back must not itself
-     * register as a breach, and neighbour updates on hive blocks are what once filled a server's tick queue.
-     * </p>
+     * Puts back hive blocks broken outside any structure piece (corridors, shafts, patched walls). Every cell came from
+     * a recorded break, so cost scales with damage, not hive size. Breaks are handed to HiveBreachRepair as jobs, and
+     * restored only into air or fluid, so a player's later block is never overwritten.
      */
     public static void repairLooseCells(ServerLevel level, HiveLocation location, int budget) {
         var cells = location.flaggedBreachCells();
 
-        // Nov 26 - hiveRepair off: nothing broken is put back, and what was broken while it is off is forgotten, so
-        // turning it on again later does not refill every hole made in the meantime.
+        // hiveRepair off: nothing is put back, and breaks made meanwhile are forgotten so they aren't all refilled
+        // later.
         if (HiveRepairRules.repairsOff(level)) {
             cells.clear();
             HiveBreachRepair.standDown(level, location);
@@ -174,19 +115,17 @@ public final class HiveStructureUpkeep {
             return;
         }
 
-        // [stated] Oct 29: no more instant replacing. Broken cells are handed to HiveBreachRepair as loose jobs
-        // (grouped
-        // by chunk / 8 blocks, one 5-minute timer per group); a drone or runner within 4 blocks puts them back, and a
-        // hive that unloaded and comes back puts them back at once. budget now caps how many a finished crew restores
-        // per beat, so a big hole still seals visibly rather than snapping shut.
+        // No instant replacing: broken cells become loose jobs in HiveBreachRepair (grouped by chunk / 8 blocks, one
+        // 5-minute timer per group). A nearby drone or runner puts them back, or a returning unloaded hive does at
+        // once; budget caps how many a finished crew restores per beat.
         HiveBreachRepair.noteLooseCells(location, cells.keySet());
         HiveBreachRepair.tickLoose(level, location, budget);
     }
 
     /**
-     * Puts these broken cells back (a crew finished, or the hive came back from unloading). The same rules the instant
-     * path used: only into air or fluid, veins and webs dropped, suppressed so the hive does not flag its own repair.
-     * Returns the cells done; a cell not yet loaded stays flagged for later.
+     * Puts these broken cells back (a crew finished, or the hive came back from unloading): only into air or fluid,
+     * veins and webs dropped, suppressed so the hive doesn't flag its own repair. Returns the cells done; unloaded
+     * cells stay flagged.
      */
     public static java.util.List<BlockPos> restoreCells(
         ServerLevel level,
@@ -215,7 +154,7 @@ public final class HiveStructureUpkeep {
             }
             var current = level.getBlockState(pos);
             if (!current.isAir() && current.getFluidState().isEmpty()) {
-                continue; // Someone filled it. Their block, their business.
+                continue; // Someone filled it; leave their block.
             }
             HiveBuildSuppression.without(() -> {
                 level.setBlock(pos, state, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
@@ -225,10 +164,12 @@ public final class HiveStructureUpkeep {
         return done;
     }
 
+    /**
+     * The actual masonry, run by {@link HiveBreachRepair} once a crew has finished: snapshot, stamp, restore.
+     */
     public static boolean restamp(ServerLevel level, HiveLocation location, ChunkPos originChunk, HiveLocation.BuiltPlacement placement) {
-        // 🚨🚨 THE HIVE MUST NOT FLAG ITSELF. Re-stamping replaces blocks, and any resin that goes to air during the
-        // stamp fires the breach hook - so a repair created the next breach and the crew looped forever on one
-        // chunk. See HiveBuildSuppression.
+        // The hive must not flag itself: resin going to air during the stamp would fire the breach hook and loop the
+        // crew. See HiveBuildSuppression.
         return HiveBuildSuppression.without(() -> restampUnsuppressed(level, location, originChunk, placement));
     }
 
@@ -238,15 +179,9 @@ public final class HiveStructureUpkeep {
         ChunkPos originChunk,
         HiveLocation.BuiltPlacement placement
     ) {
-        // NO MAINTENANCE: the hive leaves its structure exactly as it finds it.
-        //
-        // Guarded at the very TOP of both entry points, not inside the repair crew: this is the DETECTOR, so
-        // nothing is scanned, no breach recorded, no job filed and no drone drafted. Stopping it further down would
-        // still cost the scan every beat and still pull workers off their jobs.
-        //
-        // WARNING: this turns off BOTH halves - re-stamping damaged hive blocks AND clearing whatever is found in
-        // an authored air cell. The second half is what normally stops a player sealing a passage permanently, so
-        // with this on a corridor CAN be walled off for good. That is the trade the setting exists to make.
+        // hiveRepair off (HiveRepairRules.repairsOff): checked at the top of both entry points, so nothing is scanned
+        // and no crew is drafted. This also stops clearing authored air cells, so a player can wall a corridor off for
+        // good.
         if (HiveRepairRules.repairsOff(level)) {
             return false;
         }
@@ -260,18 +195,8 @@ public final class HiveStructureUpkeep {
             return false;
         }
 
-        // ⭐⭐ A CONVERTED HIVE REPAIRS ITSELF IN ITS OWN COLOURS. [stated] "irradiated werent repairing their hive or
-        // overwriting the former strain with their own".
-        // <p>
-        // BuiltPlacement.pieceId is FROZEN AT BUILD TIME, so a hive built normal and later nuked into irradiated was
-        // re-stamping the NORMAL piece on every repair - forever. It was repairing perfectly well; it was repairing
-        // itself back to the strain it used to be, which reads as "not overwriting the former strain". NukeConversion
-        // retints existing blocks once at detonation, but nothing kept new masonry honest afterwards.
-        // </p>
-        // <p>
-        // ⚠ FALL BACK TO THE STORED ID, never fail. If a strain has no mirror of this piece the registry lookup misses
-        // and we stamp what was actually built - a wrong-coloured room beats a hole in the wall.
-        // </p>
+        // A converted hive repairs itself in its own strain: BuiltPlacement.pieceId is frozen at build time, so look up
+        // the current strain's mirror of the piece. Fall back to the stored id if there is none.
         var variant = location.lineageVariantOrNull();
         if (!HivePieceCatalog.belongsToStrain(pieceId, variant)) {
             var restrained = HivePieceCatalog.forStrain(pieceId, variant);
@@ -296,8 +221,7 @@ public final class HiveStructureUpkeep {
             return false;
         }
         restore(level, preserved);
-        // Oct 6 - a re-stamp can take away what restored growth hung from (an intruding block, a vent in an air cell):
-        // clear whatever the restore left floating before the cells are judged.
+        // A re-stamp can remove what restored growth hung from; clear whatever was left floating before judging cells.
         var restamped = HiveStructurePlacer.resolvePlacement(level, location, match);
         if (restamped != null) {
             sweepFloatingDecor(level, restamped);
@@ -307,29 +231,10 @@ public final class HiveStructureUpkeep {
     }
 
     /**
-     * ⚠⚠ THE PHANTOM-HOLE VALVE. Anything the stamp could not fix is never reported again.
-     * <p>
-     * A saved structure OMITS its {@code structure_void} cells - {@code fillFromWorld} is told to ignore them - so a
-     * template does NOT author every cell inside its own bounding box. {@code hallway_straight_1x1} authors 1116 of
-     * 4096. The carve digs the whole slab, so every unauthored cell is genuinely AIR in the world, and
-     * {@link #collectBreachCells} used to read each one as a missing wall: job filed, crew works, re-stamp places
-     * NOTHING there (the template has nothing to place), cell is still air, re-detected. Forever. Measured across the
-     * 80 piece NBTs the worst offenders are hallway_royal_2x1_a (420 such cells), chamber_host_2x2 (112),
-     * chamber_raid_2x2 (70) and hallway_tee_1x1 (2) - which is exactly the set a mature hive keeps re-repairing.
-     * </p>
-     * <p>
-     * The template's authored-cell set is not reachable through public API ({@code StructureTemplate.palettes} is
-     * private and {@code filterBlocks} only answers per-block), so rather than guess at it this asks the world: run the
-     * detector again the instant the stamp finishes. A cell the masonry just rewrote and STILL reports as damaged
-     * cannot be fixed by masonry, so it is retired. That covers structure_void, {@code minecraft:jigsaw} cells (their
-     * {@code final_state} is air, so an authored jigsaw is air in the world too) and any future authoring quirk,
-     * without needing to enumerate any of them.
-     * </p>
-     * <p>
-     * ⚠ IT MUST RUN IMMEDIATELY, IN THE SAME TICK. Fluid flow is SCHEDULED, so water that will seep back into a
-     * genuinely breached room has not moved yet - a real leak reads as fixed here and is correctly NOT retired. Only
-     * cells that are broken the very instant the stamp lands are phantoms.
-     * </p>
+     * Retires cells the stamp can't fix, so they are never reported again. Templates omit structure_void (and jigsaw
+     * cells end as air), so the carve leaves unauthored air the detector reads as missing wall. Re-running the detector
+     * right after the stamp, in the same tick, catches exactly those; a real leak's fluid hasn't flowed back yet, so it
+     * isn't retired.
      */
     private static void markUnfixableCells(ServerLevel level, HiveLocation location, ChunkPos originChunk, PieceMatch match) {
         var resolved = HiveStructurePlacer.resolvePlacement(level, location, match);
@@ -346,28 +251,10 @@ public final class HiveStructureUpkeep {
     private static final int MAX_BREACH_CELLS = 8;
 
     /**
-     * Every damaged cell the hive can see, two kinds: INTRUSIONS (something solid or liquid in an authored air cell -
-     * the original detector) and HOLES (an authored SOLID on the interior boundary that is now GONE). Broken walls and
-     * floors were invisible before: the old scan only read the air cells, so a removed block never registered and
-     * player damage stood forever. The boundary is derived from the air cells - each neighbor of an authored air cell
-     * that is not itself authored air is treated as an authored solid (wall, floor, ceiling). Neighbors on the
-     * template's outermost shell are skipped, so doorway mouths that run to the edge (where structure_void margins
-     * begin) can never read as false damage.
-     * <p>
-     * ⚠⚠ THAT BOUNDARY DERIVATION IS AN APPROXIMATION AND IT OVER-REPORTS - see {@link #markUnfixableCells}. Cells the
-     * template never authored at all look identical to authored solids from this side, so the retired set is what keeps
-     * the over-report from becoming a permanent repair loop.
-     * </p>
-     * <p>
-     * ⚠⚠ A WATERLOGGED WALL IS STILL A WALL. The hole test used to be {@code isAir() || !getFluidState().isEmpty()},
-     * and a waterlogged block reports a fluid state while being perfectly present - so in a flooded hive every
-     * waterloggable authored solid touching a room read as a missing wall. These pieces are full of them:
-     * chamber_host_2x2 has 1313 resin webs against its air cells, queen_chamber_3x3 has 963 webs plus 126 stairs,
-     * hallway_straight_1x1 has 96 ribbed stairs. The stamp writes the dry state, water flows back, the next scan sees
-     * it again - the same endless re-stamp the flooded-doorway bug produced one system over. The test is now the same
-     * one {@code HiveRouter.isDoorwayOpen} settled on: <b>can a xenomorph pass through the cell</b>. A liquid BLOCK is
-     * replaceable and counts as missing; a waterlogged solid is not and does not.
-     * </p>
+     * Every damaged cell: intrusions (solid or liquid in an authored air cell) and holes (a boundary solid next to an
+     * air cell that is gone). The boundary is derived from the air cells and over-reports, which
+     * {@link #markUnfixableCells} covers; the outermost shell is skipped. A hole means a xenomorph could pass through,
+     * so a waterlogged wall still counts as present.
      */
     private static List<BlockPos> collectBreachCells(
         ServerLevel level,
@@ -455,8 +342,7 @@ public final class HiveStructureUpkeep {
             if (!level.getBlockState(entry.pos()).isAir()) {
                 continue;
             }
-            // ⭐ Oct 6 - A VEIN COMES BACK ONLY ON FACES THAT STILL HAVE A WALL. The snapshot is taken before the stamp
-            // and the stamp can remove what a vein grew on; restoring it verbatim is one way veins ended up in midair.
+            // A vein comes back only on faces that still have a wall; the stamp may have removed what it grew on.
             var restoredState = entry.state();
             if (restoredState.getBlock() instanceof net.minecraft.world.level.block.MultifaceBlock) {
                 restoredState = supportedVeinStateOrNull(level, entry.pos(), restoredState);
@@ -476,11 +362,6 @@ public final class HiveStructureUpkeep {
         }
     }
 
-    /**
-     * The allowlist: blocks the upkeep pass must not clear. Mostly the hive's own (tag-driven for resin, so every
-     * variant is covered and new resin blocks inherit the exemption for free), plus the capture anchor, which is left
-     * for the aliens to settle rather than being tidied away by masonry.
-     */
     /**
      * {@code state} (a vein) with every face that no longer has something to cling to switched off, or null when none
      * is left - the same {@code canAttachTo} test vanilla's multiface blocks use when they are placed.
@@ -502,8 +383,7 @@ public final class HiveStructureUpkeep {
 
             var supportPos = pos.relative(direction);
 
-            // ⚠ Review pass: never read a block in an unloaded chunk - ServerLevel.getBlockState would LOAD it
-            // synchronously. A wall we cannot see is assumed to still be there.
+            // Never read a block in an unloaded chunk (that would load it); a wall we can't see is assumed present.
             if (!level.isLoaded(supportPos)) {
                 anyFace = true;
                 continue;
@@ -523,27 +403,10 @@ public final class HiveStructureUpkeep {
     private static final int MAX_WEB_CLUSTER = 256;
 
     /**
-     * ⭐⭐ Oct 6 - CLEARS FLOATING HIVE GROWTH INSIDE A BUILT PIECE. [stated] "floating clusters of veins and web ...
-     * almost like they were ... making a vent in midair", in the raid ("spawner") room and others; [stated] "some of
-     * those veins were infact not touching the floor".
-     * <p>
-     * Only the piece's AUTHORED AIR CELLS are looked at - the open space of the room - so nothing the template itself
-     * built is ever touched (all 90 templates were checked: every authored vein faces an authored wall and every
-     * authored web cluster is anchored; no authored web stands alone). In that open space:
-     * </p>
-     * <ul>
-     * <li>A VEIN keeps only the faces that still have something to cling to, and goes when none are left. The hive's
-     * own carving and stamping send no neighbour updates (that is what once filled a server's tick queue), so a vein
-     * whose wall the hive removed was never told.</li>
-     * <li>A WEB CLUSTER stays only if it is part of something: it touches a vent, it touches a web the room was built
-     * with, or it is holding a captive. Otherwise it is the ring a vent left behind when the vent itself was cleared
-     * from the room - the clumps standing on room floors in his screenshots - and it goes.</li>
-     * </ul>
-     * <p>
-     * Runs on the upkeep beat for one piece at a time and only reads open cells, so the cost is a block read per open
-     * cell plus a few reads per piece of growth found. Removals are suppressed (never flagged as damage) and send no
-     * neighbour updates, like every other hive edit.
-     * </p>
+     * Clears floating hive growth inside a built piece, looking only at its authored air cells. A vein keeps only faces
+     * that still have support (hive edits send no neighbour updates, so it was never told). A web cluster stays only if
+     * it touches a vent, an authored web, or holds a captive; otherwise it is a cleared vent's leftover ring. Removals
+     * are suppressed and send no updates.
      */
     static void sweepFloatingDecor(ServerLevel level, HiveStructurePlacer.ResolvedPlacement resolved) {
         var airCells = resolved.template().filterBlocks(resolved.placeAt(), resolved.settings(), Blocks.AIR);
@@ -577,7 +440,7 @@ public final class HiveStructureUpkeep {
                 var supported = supportedVeinStateOrNull(level, pos, state);
 
                 if (supported != state) {
-                    // ⚠ Review pass: a waterlogged vein leaves its water behind, not a dry hole in a flooded room.
+                    // A waterlogged vein leaves its water behind, not a dry hole in a flooded room.
                     var waterlogged = state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
                         && state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED);
                     var replacement = supported != null
@@ -620,8 +483,7 @@ public final class HiveStructureUpkeep {
                 for (var direction : net.minecraft.core.Direction.values()) {
                     var neighbour = pos.relative(direction);
 
-                    // ⚠ Review pass: a neighbour in an unloaded chunk is never read (that would load it); the cluster
-                    // is treated as anchored - leaving a web is always the safe mistake.
+                    // A neighbour in an unloaded chunk is never read; treat the cluster as anchored.
                     if (!level.isLoaded(neighbour)) {
                         anchored = true;
                         continue;
@@ -666,21 +528,18 @@ public final class HiveStructureUpkeep {
         }
     }
 
+    /**
+     * The allowlist the upkeep pass must not clear: the hive's own blocks (resin by tag), resin containers and the
+     * capture anchor. Also exempts them from the breach detector's intrusion test.
+     */
     private static boolean isPreserved(BlockState state) {
         if (state.isAir()) {
             return false;
         }
         return state.is(AlienBlocks.JELLY_VAT.get())
             || state.is(AlienBlocks.ANCHOR.get())
-            // ⭐⭐ RESIN CONTAINERS SURVIVE A RE-STAMP - the second half of "they lose their contents". A re-stamp lays
-            // the template back over the whole piece, so anything not on this list is gone; the harvest chamber's
-            // containers sit in a router-placed piece, so ANY breach repair there wiped the room's containers and the
-            // hive's whole salvage haul. snapshotHiveBlocks already captures saveWithFullMetadata for what it
-            // preserves, so listing them restores their CONTENTS too, not just the block.
-            // ⚠ ALL FOUR STRAIN VARIANTS - no block tag covers them, and a converted hive holds whichever strain it
-            // was built in; missing one would silently wipe that strain's containers only.
-            // ⚠ This predicate ALSO gates the breach detector's INTRUSION test, correctly: a container in an authored
-            // air cell is something the hive placed on purpose, not damage to repair.
+            // Resin containers survive a re-stamp with their contents (snapshotHiveBlocks saves full metadata). All
+            // four strains are listed since no tag covers them.
             || state.is(AlienBlocks.RESIN_CONTAINER.get())
             || state.is(AlienBlocks.NETHER_RESIN_CONTAINER.get())
             || state.is(AlienBlocks.ABERRANT_RESIN_CONTAINER.get())

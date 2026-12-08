@@ -23,9 +23,8 @@ public class PanicReleaseSensors {
     );
 
     /**
-     * ⭐ Oct 1 - OPTED INTO {@code Sensors.every(10)}. A count of hosts around the carrier is a slow-changing fact,
-     * nothing waits on it as an action effect, and no path is built from it; holding it half a second only delays a
-     * panic by that much. Follows {@code blibGoapSensingOptimizations}.
+     * Sampled every 10 ticks ({@code Sensors.every(10)}): the host count around the carrier changes slowly, nothing
+     * waits on it as an action effect, and half a second only delays a panic slightly.
      */
     public static final Sensor.Mono<Carrier, Boolean> IS_SURROUNDED_BY_HOSTS = Sensors.every(
         10,
@@ -50,8 +49,8 @@ public class PanicReleaseSensors {
     }
 
     /**
-     * ⚠ SHOULD_PANIC_RELEASE also needs this answer and must stay a LIVE sensor (it triggers the release itself, so a
-     * held "true" could release twice), so the entity query is memoised here instead and both sensors share it.
+     * SHOULD_PANIC_RELEASE needs this too and must stay a live sensor (it triggers the release, so a held "true" could
+     * release twice), so the entity query is memoised here and both share it.
      */
     private static boolean isSurroundedByHosts(Carrier carrier) {
         return SURROUNDED.get(carrier, carrier.level(), () -> scanSurroundedByHosts(carrier));

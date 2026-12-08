@@ -347,20 +347,9 @@ public class BlockModelProvider extends FabricModelProvider {
     }
 
     /**
-     * Emits a cube blockstate randomised across ALL SIXTEEN orientations - every combination of x and y rotation -
-     * rather than vanilla's four.
-     * <p>
-     * [stated] "aberrant resin, nether resin, and irradiated resin ... should have the same rotations as the normal
-     * resin." Normal resin is hand-authored in resources with 16 variants precisely because vanilla cannot express
-     * this: {@code BlockModelGenerators.createRotatedVariantBlock} only ever varies y, so the three strain resins were
-     * generating 4 variants and tiling far more obviously than the normal strain beside them.
-     * <p>
-     * Generated rather than hand-authored on purpose. A manual copy in resources would collide with the datagen output
-     * on the same resource path - the same duplicate-root problem that had 120 files disagreeing - because the model
-     * and the blockstate come out of one vanilla call and cannot be split apart.
-     * <p>
-     * The block item model is unaffected: vanilla emits {@code {"parent": <block model>}} for BlockItems at the end of
-     * its own run, not from this call.
+     * Emits a cube blockstate randomised across all sixteen x/y rotations, rather than vanilla's four y-only variants,
+     * so the strain resins tile like the hand-authored normal resin. Generated, not hand-authored: a copy in resources
+     * would collide with the datagen output on the same path. The block item model is unaffected.
      */
     private void createFullyRotatedVariantBlock(BlockModelGenerators generators, Block block) {
         var model = TexturedModel.CUBE.create(block, generators.modelOutput);
@@ -387,13 +376,9 @@ public class BlockModelProvider extends FabricModelProvider {
     }
 
     /**
-     * Emits a vent blockstate covering BOTH values of {@code dormant}.
-     * <p>
-     * 🚨 createTrivialCube CANNOT BE USED HERE ANY MORE. It writes a single {@code ""} variant, which is only valid for
-     * a block with NO properties - Minecraft looks up "dormant=false" for each state and would report a missing model
-     * for every vent. The dormant state exists so a hiveless vent can stop ticking; it does not change how the block
-     * LOOKS, so both values map to the same cube.
-     * </p>
+     * Emits a vent blockstate covering both values of {@code dormant}. createTrivialCube writes a single {@code ""}
+     * variant, which is only valid for a block with no properties. Dormancy only stops a hiveless vent ticking, so both
+     * values share one cube.
      */
     private void createVent(BlockModelGenerators generators, Block vent) {
         var model = TexturedModel.CUBE.create(vent, generators.modelOutput);

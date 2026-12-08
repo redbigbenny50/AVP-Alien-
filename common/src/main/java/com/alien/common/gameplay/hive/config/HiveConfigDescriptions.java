@@ -6,29 +6,17 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * ⭐⭐ PLAIN-LANGUAGE DESCRIPTIONS FOR CONFIG FIELDS.
- * <p>
- * [stated] "can we put a short message that says what each choice does so normal people know what to change it to."
- * </p>
- * <p>
- * ⚠⚠ JSON HAS NO COMMENTS, which is why these live here rather than in the file itself. Sibling {@code _comment} keys
- * would double the file's length and put explanatory text in the same namespace as real settings, where a typo silently
- * becomes an "unknown field". Instead these are written to a companion reference file next to the config and printed by
- * {@code /avp hive config get}, so the explanation is always beside the value without ever being parsed.
- * </p>
- * <p>
- * ⚠ NOT EVERY FIELD IS COVERED, AND THAT IS DELIBERATE. There are ~150, and a wrong or vague description is worse than
- * none - it invites someone to change a value on a false understanding. Covered: the whole structureless block (which
- * is what a mapmaker actually edits), and the general fields most likely to be reached for. Anything missing falls back
- * to its humanised name, which is honest about telling you nothing.
- * </p>
+ * Plain-language descriptions for hive config fields, written to the companion reference file and printed by
+ * {@code /avp hive config get} (JSON has no comments). Deliberately not every field: a vague description is worse than
+ * none, so it covers the build-free block and the commonly tuned fields; anything else falls back to its humanised
+ * name.
  */
 public final class HiveConfigDescriptions {
 
     private static final Map<String, String> DESCRIPTIONS = new LinkedHashMap<>();
 
     static {
-        // ---------- Structureless Mode ----------
+        // ---------- Build-free (structureless) mode ----------
         put(
             "buildFreeModeEnabled",
             "THE MASTER SWITCH FOR STRUCTURELESS MODE - every other setting in this section does nothing while this is false. Hives claim, spread resin, lay eggs and fight, but never dig or build. For adventure "
@@ -140,7 +128,7 @@ public final class HiveConfigDescriptions {
             "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How long a retreating worker tries to reach a vent before hiding where it stands."
         );
 
-        // ---------- General fields people actually reach for ----------
+        // ---------- Commonly tuned general fields ----------
         put(
             "populationPerChunk",
             "How much population each claimed chunk supports. Raises or lowers the ceiling on every hive in the "

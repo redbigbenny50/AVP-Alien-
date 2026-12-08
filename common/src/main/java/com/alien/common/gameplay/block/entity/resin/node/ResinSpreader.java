@@ -64,14 +64,12 @@ public class ResinSpreader implements NBTSerializable {
 
     private void addCursor(ChargeCursor chargeCursor) {
         if (cursors.size() < CURSOR_LIMIT) {
-            // If we can add more cursors, then do so.
             cursors.add(chargeCursor);
         }
     }
 
     public void updateCursors(LevelAccessor levelAccessor, BlockPos nodePos, RandomSource randomSource) {
         if (this.cursors.isEmpty()) {
-            // No cursors to update, so return.
             return;
         }
 
@@ -82,7 +80,6 @@ public class ResinSpreader implements NBTSerializable {
         var cursorsByPos = new HashMap<BlockPos, ChargeCursor>();
 
         for (var cursor : cursors) {
-            // Update the cursor.
             cursor.update(levelAccessor, nodePos, randomSource, this);
 
             if (cursor.charge > 0) {
@@ -99,17 +96,14 @@ public class ResinSpreader implements NBTSerializable {
                         && cachedCursor.getSpreadCost() == null
                         && cursor.charge + cachedCursor.charge <= MAX_CHARGE
                 ) {
-                    // The current cursor is overlapping in position with the cached cursor, and their combined charge
-                    // is under the maximum. We can safely combine them into a single cursor at the given position.
+                    // Overlapping cursors whose combined charge is under the maximum merge into one.
                     cachedCursor.mergeWith(cursor);
                 } else {
                     // The current cursor could not be combined with the cached cursor, so retain it.
                     retainedCursors.add(cursor);
 
                     if (cursor.charge < cachedCursor.charge) {
-                        // The current cursor's charge is less than the cached cursor's charge. The point of the map
-                        // is to combine cursors with low charge where possible, so we want to store the current
-                        // cursor since it has a weaker charge here.
+                        // Keep the weaker cursor in the map: the map exists to merge low-charge cursors.
                         cursorsByPos.put(cursorPos, cursor);
                     }
                 }

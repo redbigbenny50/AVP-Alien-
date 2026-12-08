@@ -33,16 +33,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * One queen's bloodline. Lives in a single dimension; owns one or more {@link HiveLocation}s and can eventually have an
- * empress.
- * <p>
- * Per {@code HIVE_REDESIGN_12_PERFORMANCE.md} § 3, this class also carries its location records as nested NBT — they're
- * persisted with the lineage shard, not separately.
- * <p>
- * Phase 1 ships the data shape only. Member-tracking, the empress, and convoys all attach in later phases (referenced
- * fields are present but inert for now).
- * <p>
- * See {@code HIVE_REDESIGN_01_FACTIONS.md} § 2.
+ * One queen's bloodline. Lives in a single dimension, owns one or more {@link HiveLocation}s and may have an empress.
+ * Its location records are saved as nested NBT inside the lineage shard.
  */
 public class LineageFactionData extends FactionData {
 
@@ -100,9 +92,7 @@ public class LineageFactionData extends FactionData {
 
     private AlienVariant variant;
 
-    /**
-     * Own BLib faction id. Set right after the faction is minted so onMemberAdded reactive guards can evict mismatches.
-     */
+    /** Own BLib faction id. Set right after the faction is minted so onMemberAdded guards can evict mismatches. */
     private @Nullable ResourceLocation factionId;
 
     private @Nullable ResourceLocation parentVariantFactionId;
@@ -120,42 +110,16 @@ public class LineageFactionData extends FactionData {
     private @Nullable UUID empressId;
 
     /**
-     * ⭐⭐⭐ EVERY OTHER EMPRESS IN THIS LINEAGE, OLDEST FIRST. {@link #empressId} REMAINS THE SOVEREIGN.
-     * <p>
-     * [stated] "yes the oldest is soverign when there is two and if something happens the second oldest takes over."
-     * </p>
-     * <p>
-     * ⚠⚠ THE SOVEREIGN IS DELIBERATELY STILL A SINGLE FIELD. {@code empressId()} has FORTY-EIGHT readers across the mod
-     * and every one of them is asking the same question — "who rules this lineage" — whose answer is still one UUID.
-     * Turning it into a collection would have touched all forty-eight and broken the invariant they rely on. A list
-     * BESIDE it means nothing outside this class needs to know a second empress can exist.
-     * </p>
-     * <p>
-     * ⚠ CROWNING TIME IS STORED, NOT DERIVED. "Oldest" cannot be read off the entity — she may be unloaded, or in
-     * another dimension — so without a persisted stamp the succession order would be arbitrary after a reload, which is
-     * exactly the kind of bug that only shows up in someone else's world a week later.
-     * </p>
+     * Every other empress in this lineage, oldest first; {@link #empressId} stays the sovereign. The oldest rules and
+     * the next oldest takes over. Kept beside the single sovereign field so its many readers don't change, and crowning
+     * time is stored because "oldest" can't be read off a possibly unloaded entity.
      */
     private final java.util.List<Pretender> pretenders = new java.util.ArrayList<>();
 
     /**
-     * ⭐⭐⭐ A BREAKAWAY LINEAGE'S HEAD START. Game time until which it cannot be absorbed and buys members without paying
-     * biomass.
-     * <p>
-     * [stated] "give a grace period because she will need to raise her troops and populate the hive ... the grace
-     * period should be a time of 3 minecraft days but member production has no biomass cost just a jelly cost."
-     * </p>
-     * <p>
-     * ⚠⚠ THE FREE PRODUCTION IS THE LOAD-BEARING HALF, NOT THE IMMUNITY. A schism founds ONE hive beside an empire of
-     * eight, and the absorption roll weighs network size and banked strength - her defence floors at ten percent.
-     * Protecting her without letting her BUILD would only postpone the same loss by three days; the player who spawned
-     * her would still see nothing happen. [stated] "a hive with a grace period has a period of member growth to make
-     * the war possible."
-     * </p>
-     * <p>
-     * ⚠ JELLY IS STILL CHARGED, so she cannot conjure an army from nothing - she spends what she has, faster. Same
-     * shape as the irradiated and forced-empress carve waivers: waive the DEBT, never the TIME.
-     * </p>
+     * A breakaway lineage's head start: game time until which it cannot be absorbed and buys members without paying
+     * biomass (jelly is still charged). The free production matters more than the immunity: a lone schism hive needs to
+     * grow before a war with its parent is possible.
      */
     private long schismGraceUntilTick;
 
@@ -170,29 +134,21 @@ public class LineageFactionData extends FactionData {
     private boolean pendingEmpressEmergence;
 
     /**
-     * The location whose seated queen has been ELECTED empress but has not physically molted yet.
-     * <p>
-     * Emergence is decided abstractly, the same way growth and claims are: the seat is chosen from persisted location
-     * data with nothing loaded, {@code empressId} is assigned immediately, and the lineage starts behaving as an
-     * empress lineage right away. This field is what remembers WHERE the body still has to appear. Non-null means
-     * "elected, not yet materialized"; it is cleared the moment she molts, and also cleared if the seat dies or loses
-     * its queen first (which releases {@code empressId} so a new seat can be elected).
+     * The location whose seated queen has been elected empress but has not molted yet. Election is abstract (empressId
+     * is set at once); this remembers where the body still has to appear. Cleared when she molts, or when the seat dies
+     * or loses its queen (which also releases {@code empressId}).
      */
     private @Nullable HiveLocationId pendingEmpressSeatId;
 
     /**
-     * Game tick before which this lineage may not crown another empress. Set when an empress DIES; 0 = no cooldown.
-     * <p>
-     * Without it, killing her only starts the race for her successor - the lineage still holds 4+ hives, so the very
-     * next scan elects again and the players get nothing for the kill.
+     * Game tick before which this lineage may not crown another empress; set when an empress dies, 0 = none. Without it
+     * the next scan would elect a successor at once and the kill would mean nothing.
      */
     private long empressCooldownUntilTick;
 
     /**
-     * Her position has been given away by a second rescue into the same hive. One-way for this empress.
-     * <p>
-     * She does not relocate afterwards - the player earned the coordinates. This flag is what her dig-in response
-     * reads, and it stops the reveal message repeating on every subsequent transfer.
+     * Her position has been given away by a second rescue into the same hive. One-way; she does not relocate
+     * afterwards, and the reveal message is not repeated.
      */
     private boolean empressRevealed;
 
@@ -205,13 +161,12 @@ public class LineageFactionData extends FactionData {
     /** Insertion-ordered so the "oldest location" tiebreak is stable across restarts. */
     private final Map<HiveLocationId, HiveLocation> locationsById;
 
-    /** In-flight convoys belonging to this lineage. Persisted via {@link ConvoyCodec}. Wired in Phase 8. */
+    /** In-flight convoys belonging to this lineage. Persisted via {@link ConvoyCodec}. */
     private final List<Convoy> convoys;
 
     /**
-     * Player-kill attribution table for Phase 8b raid dispatch. Each entry is the list of game-tick timestamps when
-     * that player killed members of this lineage. {@link #recordKillByPlayer} prunes timestamps older than the raid
-     * aggro window on each insertion.
+     * Player-kill attribution for raid dispatch: game-tick timestamps of each player's kills of this lineage's members.
+     * {@link #recordKillByPlayer} prunes entries older than the raid aggro window.
      */
     private final Map<UUID, List<Long>> killAttributionByPlayer;
 
@@ -247,10 +202,8 @@ public class LineageFactionData extends FactionData {
 
     @Override
     public void onMemberAdded(FactionMember member, Entity entity) {
-        // Reactive variant guard: lineage factions accept only members of their own variant. Reject mismatches
-        // immediately by removing them. (Proactive guards in LocationMembership.join and
-        // FactionMembershipTransfer.apply catch the common paths; this is defense-in-depth for direct addEntity calls
-        // from queenless maturation, debug commands, etc.)
+        // Reactive variant guard: lineage factions accept only their own variant. LocationMembership.join and
+        // FactionMembershipTransfer.apply catch the common paths; this covers direct addEntity calls.
         if (!FactionVariantPolicy.variantMatches(entity, variant) && factionId != null) {
             Alien.LOGGER.warn(
                 "Hive: evicting variant-mismatched member {} (type={}) from lineage {} (variant={})",
@@ -266,9 +219,8 @@ public class LineageFactionData extends FactionData {
             return;
         }
 
-        // The entity is, by virtue of being passed here, currently loaded, so route it
-        // into the per-location loadedMembersByType immediately — BLib does not fire
-        // onMemberLoaded for entities that were already loaded when added.
+        // The entity is loaded (it was passed here), so route it into loadedMembersByType now: BLib does not fire
+        // onMemberLoaded for entities already loaded when added.
         registerLoadedMember(entity);
         markDirty();
     }
@@ -291,8 +243,8 @@ public class LineageFactionData extends FactionData {
 
     @Override
     public void onMemberUnloaded(Entity entity) {
-        // Be defensive: an entity may have crossed a chunk boundary into a sister location's
-        // territory between load and unload. Sweep every owned location to remove the UUID.
+        // The entity may have crossed into a sister location's territory since loading; remove it from every owned
+        // location.
         for (var location : locationsById.values()) {
             removeLoadedMember(location, entity.getType(), entity.getUUID());
         }
@@ -327,8 +279,7 @@ public class LineageFactionData extends FactionData {
             return null;
         }
 
-        // Cross-lineage same-variant chunk overlaps are possible per HIVE_REDESIGN_03_LOCATIONS § 3.
-        // Only route the entity to a location we actually own.
+        // Cross-lineage same-variant chunk overlaps are possible; only route to a location we actually own.
         return locationsById.containsKey(hit.id()) ? hit : null;
     }
 
@@ -401,7 +352,7 @@ public class LineageFactionData extends FactionData {
         markDirty();
     }
 
-    /** Returns the next location number and advances the counter. Monotonic — dead locations don't release numbers. */
+    /** Returns the next location number and advances the counter. Monotonic - dead locations don't release numbers. */
     public long allocateLocationNumber() {
         var n = nextLocationNumber++;
         markDirty();
@@ -444,9 +395,8 @@ public class LineageFactionData extends FactionData {
     }
 
     /**
-     * ⭐ Records which lineage this one broke away from, and when. [stated] "i would say theres a period of rememberance
-     * where they are nuetral to allow the daughter to leave and found" - without the parent link there is nothing to be
-     * neutral TOWARD, since every separated daughter otherwise reads as an unrelated rival lineage.
+     * Records which lineage this one broke away from, and when. The remembrance period (neutral while the daughter
+     * leaves and founds) needs the parent link, or every breakaway reads as an unrelated rival.
      */
     public void setParentLineage(@Nullable ResourceLocation parentLineageId, long separationTick) {
         this.parentLineageId = parentLineageId;
@@ -464,10 +414,8 @@ public class LineageFactionData extends FactionData {
     }
 
     /**
-     * Records an empress who is NOT the sovereign - situation 6, and any rival crowned while one already reigns.
-     * <p>
-     * ⚠ If the lineage has no sovereign she simply becomes it: a pretender with nobody to yield to is the ruler.
-     * </p>
+     * Records an empress who is not the sovereign (situation 6, or any rival crowned while one reigns). With no
+     * sovereign she simply becomes it.
      */
     public void addPretender(UUID id, long crownedAtGameTime) {
         if (id.equals(empressId)) {
@@ -509,16 +457,8 @@ public class LineageFactionData extends FactionData {
     }
 
     /**
-     * ⭐⭐ PROMOTES THE OLDEST PRETENDER INTO THE THRONE. Call when the sovereign dies.
-     * <p>
-     * [stated] "if something happens the second oldest takes over." The list is kept sorted by crowning time, so the
-     * next in line is simply the first entry.
-     * </p>
-     * <p>
-     * ⚠ RETURNS FALSE WHEN THERE IS NOBODY, which must leave the ordinary queenless path to run. A lineage whose only
-     * empress dies with no rival is exactly the case the crowning cooldown exists for, and skipping it would hand the
-     * players nothing for the fight.
-     * </p>
+     * Promotes the oldest pretender to sovereign; call when the sovereign dies. Returns false when there is nobody, so
+     * the ordinary queenless path (and the crowning cooldown) still runs.
      */
     public boolean promoteNextEmpress() {
         if (pretenders.isEmpty()) {
@@ -557,26 +497,15 @@ public class LineageFactionData extends FactionData {
     }
 
     /**
-     * Locations that still COUNT as hives of this lineage - everything except exiled empress remnants.
-     * <p>
-     * A remnant is alive and fightable but the empire has written it off, so it must not satisfy the emergence
-     * threshold, occupy a slot against the spread caps, or make a lone lineage look like it has a sister to evacuate
-     * to. Use this anywhere a count drives a DECISION; raw locationsById() is still right for display.
+     * Locations that still count as hives of this lineage: alive and not exiled empress remnants. Use this anywhere a
+     * count drives a decision; raw locationsById() is still right for display.
      */
     public int activeLocationCount() {
         var count = 0;
         for (var location : locationsById().values()) {
-            // !!! isAlive() WAS MISSING AND ONLY isExiled() WAS ASKED. A location keeps its entry in the map after it
-            // has been marked dead, so a hive that decayed, lost its queen, or never finished founding still counted
-            // as a hive of this lineage.
-            //
-            // [stated] "dead hives should not count towards making an empress. so if a location or hive dies before
-            // an empress is naturally made it should be removed from the counting towards making her."
-            //
-            // WARNING: THIS IS THE FOUR-HIVE EMPRESS GATE, AND THAT IS HOW AN EMPRESS ARRIVED AT TWO. Reported as
-            // "Got an empress from just 2 daughter queens" - two live hives plus leftovers reached the threshold.
-            // The same count also gates spread caps, migration, reinforcement, war projection and the schism, and
-            // counting corpses is wrong in every one of them, so the guard goes here rather than at the gate.
+            // isAlive() matters: dead locations keep their map entry, and counting them let an empress arrive with only
+            // two live
+            // hives. The same count gates spread caps, migration, reinforcement, war projection and the schism.
             if (location.isAlive() && !location.isExiled()) {
                 count++;
             }
@@ -727,8 +656,8 @@ public class LineageFactionData extends FactionData {
             }
         }
 
-        // \u26a0 Order is REBUILT FROM THE STORED STAMPS, not trusted from list order, so a hand-edited or
-        // partially-written save still yields a correct succession rather than a silently wrong one.
+        // Order is rebuilt from the stored stamps, not list order, so an edited or partial save still gives the right
+        // succession.
         pretenders.clear();
         var pretenderList = tag.getList(NBT_PRETENDERS, net.minecraft.nbt.Tag.TAG_COMPOUND);
         for (var index = 0; index < pretenderList.size(); index++) {

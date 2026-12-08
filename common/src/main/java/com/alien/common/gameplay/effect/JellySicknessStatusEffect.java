@@ -6,10 +6,9 @@ import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The Growth Suppression potion's toll, in four tiers (amplifiers 0-3 shown as I-IV). Tiers I-III behave like poison -
- * quickening magic damage that cannot kill. Tier IV is wither-grade: it damages like the withering and CAN kill. The
- * durations are deliberately brief (see {@code GrowthSuppressionStatusEffect}) - the real threat is the hidden toxicity
- * ratchet on the host, not the tick damage itself.
+ * The Growth Suppression potion's toll, in four tiers (amplifiers 0-3). Tiers I-III are poison-like magic damage that
+ * cannot kill; tier IV is wither damage and can. Durations are short on purpose (see
+ * {@code GrowthSuppressionStatusEffect}): the real threat is the host's hidden toxicity ratchet.
  */
 public class JellySicknessStatusEffect extends MobEffect {
 
@@ -31,10 +30,10 @@ public class JellySicknessStatusEffect extends MobEffect {
     @Override
     public boolean applyEffectTick(@NotNull LivingEntity livingEntity, int amplifier) {
         if (amplifier >= 3) {
-            // Tier IV: wither-grade - this one can kill.
+            // Tier IV: wither damage, can kill.
             livingEntity.hurt(livingEntity.damageSources().wither(), 1.0F);
         } else if (livingEntity.getHealth() > 1.0F) {
-            // Tiers I-III: poison-like - leaves the victim at half a heart, never finishes them.
+            // Tiers I-III: poison-like, never takes the victim below half a heart.
             livingEntity.hurt(livingEntity.damageSources().magic(), 1.0F);
         }
 

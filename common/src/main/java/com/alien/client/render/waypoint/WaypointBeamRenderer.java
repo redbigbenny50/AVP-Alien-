@@ -8,10 +8,9 @@ import net.minecraft.client.renderer.blockentity.BeaconRenderer;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Draws a vanilla-style beacon beam straight up from every pinned waypoint in the current dimension, so a player with
- * no map mod can still see where a tracked queen is from a distance. Loader-agnostic: each world-render hook supplies
- * the frame's {@link PoseStack}, a buffer source, and the camera position, then calls {@link #render}. Mirrors
- * {@code HiveRenderer}: translate the pose by {@code -camera} so world coordinates can be fed directly, draw, flush.
+ * Draws a vanilla-style beacon beam up from every pinned waypoint in the current dimension, so tracked queens are
+ * visible from a distance without a map mod. Each loader's world-render hook calls {@link #render}; like
+ * {@code HiveRenderer}, it translates by {@code -camera} so world coordinates can be used directly.
  */
 public final class WaypointBeamRenderer {
 
@@ -40,7 +39,7 @@ public final class WaypointBeamRenderer {
 
         var dimension = level.dimension();
         long gameTime = level.getGameTime();
-        // partialTick only smooths the beam texture scroll; 0 is fine and avoids a mapping-specific Minecraft call.
+        // partialTick only smooths the texture scroll; 0 avoids a mapping-specific Minecraft call.
         float partialTick = 0.0F;
 
         boolean drewAny = false;

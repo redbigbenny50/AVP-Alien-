@@ -23,12 +23,9 @@ public class PredalienAdolescentAnimator extends AzEntityAnimator<PredalienAdole
     private static final ResourceLocation ANIMATION = AlienResources.entityAnimationLocation(NAME);
 
     /**
-     * ⭐ The predalien adolescent's molt, wired the same way the normal adolescent's is.
-     * <p>
-     * It only has one destination, so the selector could have been a constant - it is destination-keyed anyway so that
-     * both adolescents resolve their clips through the SAME helper and the same roster. Enter-oriented, and
-     * source-only: nothing molts into a predalien adolescent except a chestburster, which does not cocoon.
-     * </p>
+     * The molt, wired like the normal adolescent's. Destination-keyed even with one destination, so both adolescents
+     * resolve clips through the same helper. Enter-only: nothing molts into a predalien adolescent except a
+     * chestburster, which does not cocoon.
      */
     private final CocoonAnimationStateTracker<PredalienAdolescent> cocoonAnimationStateTracker =
         new CocoonAnimationStateTracker<>(
@@ -85,7 +82,7 @@ public class PredalienAdolescentAnimator extends AzEntityAnimator<PredalienAdole
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** BLib pose system: spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<PredalienAdolescent> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.JUVENILE);
@@ -98,7 +95,7 @@ public class PredalienAdolescentAnimator extends AzEntityAnimator<PredalienAdole
         // Ahead of everything: a molting adolescent is doing nothing else.
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip, attacking, netted, etc.
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
 
         if (posedByClip) {

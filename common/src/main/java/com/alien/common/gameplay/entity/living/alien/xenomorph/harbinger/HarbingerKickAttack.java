@@ -11,26 +11,18 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
 /**
- * The kick - her hardest single blow.
- * <p>
- * [stated] "a hard hitting knockback a bit more damage that slam and knockback about the same. has a 30s cooldown." So:
- * more damage than the ground slam, the same far throw, and a cooldown half again as long.
- * <p>
- * Deliberately SINGLE TARGET, unlike the slam. The slam is the crowd answer and is radial; a kick is one boot going one
- * direction, so it punts the thing she is aimed at and drives it along her facing rather than radially outward. That
- * also keeps the two specials distinct in play - if the kick swept a cone it would just be a cheaper slam.
- * <p>
- * Timing from {@code attack.kick} (0.7917s = 16 ticks): the knee chambers by 0.33s, the leg drives out through
- * 0.42-0.58s, and the root twists through the strike at 0.46s. Contact lands at tick 10.
+ * The kick: her hardest single blow. More damage than the ground slam, the same far throw, a 30-second cooldown. Single
+ * target, driving it along her facing (the slam is the radial crowd answer). Contact at tick 10 of the
+ * {@code attack.kick} clip.
  */
 public final class HarbingerKickAttack {
 
     private static final int COOLDOWN_IN_TICKS = 30 * 20;
 
-    /** A bit more than the slam's 1.25x, as asked. */
+    /** A bit more than the ground slam's 1.25x. */
     private static final float DAMAGE_MULTIPLIER = 1.6F;
 
-    /** Contact frame: 0.5s of a 0.7917s clip. */
+    /** Contact frame: tick 10 of the clip (0.5s of 0.7917s). */
     private static final float DAMAGE_POINT_PERCENT = 10F / HarbingerAnimationRefs.KICK_DURATION_TICKS;
 
     /** She has to still be able to reach it when the boot arrives. */
@@ -62,7 +54,7 @@ public final class HarbingerKickAttack {
 
         target.hurt(damageSource, (float) xenomorph.getAttributeValue(Attributes.ATTACK_DAMAGE) * DAMAGE_MULTIPLIER);
 
-        // Forward, along her facing - a boot drives things the way it is pointing.
+        // Forward, along her facing.
         HarbingerKnockbackUtil.throwForward(
             xenomorph,
             target,

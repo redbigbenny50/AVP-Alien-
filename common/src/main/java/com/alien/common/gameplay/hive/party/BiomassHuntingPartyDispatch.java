@@ -15,26 +15,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Dispatch for {@link HiveParty.BiomassHunting}. Unlike {@link SurfacePartyDispatch}, this party needs an existing
- * near-surface vent to spawn from at all (see {@code AVP_Party_System_Design.md} § 3) — if the hive has none yet
- * (general surface spawn hasn't seeded any), dispatch simply fails and retries next cycle. Runs from the same 20-tick
- * cadence as the other party dispatchers.
+ * Dispatch for {@link HiveParty.BiomassHunting}. Unlike {@link SurfacePartyDispatch}, it needs an existing vent to the
+ * world (a surface door, or a frontier vent at a cave mouth); with none, dispatch fails and retries next cycle.
  */
 public final class BiomassHuntingPartyDispatch {
 
     private BiomassHuntingPartyDispatch() {}
 
     public static void tryRun(MinecraftServer server, HiveLocation location, HiveConfig config) {
-        // ⚠ BUILD-FREE TOGGLE. Biomass hunts are a surface activity for the same reason.
-        //
-        // Gated at the DISPATCH entry rather than deeper in, so a switched-off party type costs nothing at
-        // all - no scan, no vent lookup, no composition drain that has to be refunded.
+        // Build-free toggle, checked at entry so a disabled party type costs nothing.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !config.buildFreeBiomassSurfacePartiesEnabled()) {
             return;
         }
-        // Three-day cooldown: a party of this kind is an EVENT, not a conveyor belt. Back-to-back dispatches
-        // drained the reserves as fast as the hive could breed them, so the population never settled and
-        // never got promoted into warriors or prowlers.
+        // Three-day cooldown: back-to-back parties drained reserves as fast as the hive bred, so nothing got promoted.
         var world = server.getLevel(location.dimension());
         if (world == null) {
             return;
@@ -55,11 +48,10 @@ public final class BiomassHuntingPartyDispatch {
             }
         }
 
-        // Biomass hunters go wherever the hive opens onto the world: the surface doors, or a frontier vent at a cave
-        // mouth.
+        // Biomass hunters leave wherever the hive opens onto the world: surface doors or frontier vents.
         var surfaceVents = PartyVentUtil.findPartyVents(serverLevel, location);
-        // Surface doors are NIGHT doors for biomass hunts: by day only frontier vents (cave mouths, already out of
-        // the sun) may launch one. Host hunts and attack parties keep using surface vents at any hour.
+        // Surface doors are night-only for biomass hunts; by day only frontier vents (already out of the sun) launch
+        // one.
         if (com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isHiveDay(serverLevel)) {
             surfaceVents.removeIf(
                 ventPos -> location.ventManager().isKind(ventPos, com.alien.common.gameplay.hive.vent.VentKind.SURFACE)
@@ -70,7 +62,7 @@ public final class BiomassHuntingPartyDispatch {
         }
         var spawnPos = surfaceVents.get(serverLevel.random.nextInt(surfaceVents.size()));
 
-        // Size scales with claims but is CAPPED (bonus spitters ride on top of this budget).
+        // Size scales with claims but is capped; bonus spitters ride on top of this budget.
         var biomassCap = com.alien.common.gameplay.hive.empress.EmpressCaps.scale(location, config.biomassHuntingPartyMaxSize());
         var desiredSize = Math.min(
             biomassCap,
@@ -114,9 +106,7 @@ public final class BiomassHuntingPartyDispatch {
         );
     }
 
-    /**
-     * Guaranteed Prowlers + Warriors up to {@code desiredCount}, plus up to {@code bonusSpitterCount} Spitters on top.
-     */
+    /** Guaranteed prowlers and warriors up to {@code desiredCount}, plus up to {@code bonusSpitterCount} spitters. */
     private static EntityReserves drainComposition(HiveLocation location, int desiredCount, int bonusSpitterCount) {
         var reserves = location.localReserves();
         var composition = new EntityReserves();
@@ -190,13 +180,12 @@ public final class BiomassHuntingPartyDispatch {
                 if (entity == null) {
                     continue;
                 }
-                // The vent is a BEACON for its chunk, not a doorway. Surface anywhere standable in that chunk so it
-                // no longer matters that the vent itself is buried: members used to materialise INSIDE SOLID
-                // GROUND at the vent's own Y and could never path a single step.
+                // The vent marks a chunk, not a doorway: surface anywhere standable in that chunk, since the vent
+                // itself may be buried.
                 var emergePos = PartyVentUtil.surfaceEmergeSpot(level, spawnPos);
                 if (emergePos == null) {
-                    // Nowhere dry to surface (an ocean vent). Do NOT fall back to the vent block - that buries
-                    // them again. Skip: the member stays in the composition and is refunded at resolution.
+                    // Nowhere dry to surface (an ocean vent): skip; the member stays in the composition and is
+                    // refunded at resolution.
                     entity.discard();
                     continue;
                 }

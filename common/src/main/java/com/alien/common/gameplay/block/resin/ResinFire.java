@@ -18,27 +18,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * What counts as FIRE for resin, and resin burning beside fire that is not vanilla's.
- * <p>
- * 🚨 Oct 24 - [stated] "a compat issue fire when burnt is installed doesnt seem to count as fire for burning things for
- * example our resin. please add compat for this." Two holes, both found in Burnt's own jars (Fabric 0.1.6.3 and
- * NeoForge "Burnt Basic" 1.10.5.3):
- * </p>
- * <ol>
- * <li>Burnt's flames (wood fire, stairs fire, grass flames, smouldering crops and the rest) are their own blocks, in
- * Burnt's own {@code burnt:fire} tag and NOT in {@code minecraft:fire} - so "is there fire next to this resin?" said
- * no.</li>
- * <li>They are not vanilla fire blocks either: they do not consume the blocks around them the way vanilla fire does, so
- * resin beside them was never even removed for the burn to happen.</li>
- * </ol>
- * <p>
- * So: {@code avp_alien:resin_burners} - vanilla's fire tag plus Burnt's (optional, so nothing breaks without Burnt) -
- * is what counts as fire, and a data pack can add any other mod's flames to it. And resin that finds itself beside a
- * NON-vanilla burner is consumed by it after a few seconds, the way vanilla fire would have consumed it - and the
- * resin's own removal hooks turn it to basalt in its own shape (BurntResin), veins and webs burn away, nodes become
- * basalt, exactly as with vanilla fire. Vanilla fire is left to do exactly what it always did. Nether resin is
- * fire-native and never burns.
- * </p>
+ * What counts as fire for resin, and resin burning beside non-vanilla fire. {@code avp_alien:resin_burners} is
+ * vanilla's fire tag plus Burnt's (optional); data packs can add other mods' flames. Those flames don't consume
+ * neighbours like vanilla fire, so resin beside one is removed after a few seconds and its own removal hooks turn it to
+ * basalt ({@link BurntResin}). Vanilla fire is untouched; nether resin never burns.
  */
 public final class ResinFire {
 
@@ -47,19 +30,15 @@ public final class ResinFire {
         ResourceLocation.fromNamespaceAndPath("avp_alien", "resin_burners")
     );
 
-    /** How long resin sits beside a non-vanilla flame before it burns: 2-4 seconds, like vanilla fire's pace. */
+    /** Delay before resin beside a non-vanilla flame burns: 2-4 seconds, like vanilla fire. */
     private static final int MIN_DELAY_MS = 2_000;
 
     private static final int EXTRA_DELAY_MS = 2_000;
 
     /**
-     * Burns already waiting (key to the game tick it was queued), so a flame flickering beside the same resin never
-     * queues it twice.
-     * <p>
-     * ⚠ An entry older than {@link #PENDING_EXPIRY_TICKS} is treated as gone. ServerScheduler DROPS its queue when the
-     * world is left, so a burn queued just before quitting never runs and never removes its key - without the expiry,
-     * that resin could never burn again in the next session (the map is static and outlives the world).
-     * </p>
+     * Queued burns (key to the game tick queued), so the same resin is never queued twice. Entries older than
+     * {@link #PENDING_EXPIRY_TICKS} are ignored: ServerScheduler drops its queue when the world is left, and this
+     * static map outlives the world.
      */
     private static final Map<String, Long> PENDING = new ConcurrentHashMap<>();
 
@@ -151,9 +130,7 @@ public final class ResinFire {
         if (!burns(state) || !isFireAdjacent(level, pos)) {
             return;
         }
-        // Consumed exactly as vanilla fire consumes it: removed, with a flame beside it. The resin's own removal hooks
-        // then do the rest, the same as they always have for vanilla fire - basalt in its own shape (and the hive's
-        // repair cooldown), nodes to basalt, veins and webs gone. One burning rule, not two.
+        // Removed like vanilla fire removes it; the resin's own removal hooks then turn it to basalt, etc.
         level.removeBlock(pos, false);
     }
 }

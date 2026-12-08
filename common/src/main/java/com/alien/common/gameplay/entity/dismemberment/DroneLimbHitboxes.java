@@ -30,8 +30,8 @@ public final class DroneLimbHitboxes {
     private static final Map<Drone, CachedVolumes> SERVER_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
-     * Oct 31 - the client's own cache. Entity equality is by network id, and in singleplayer a mob's client copy has
-     * the same id as the server one, so one shared map let each side read volumes the other side had worked out.
+     * The client's own cache. Entity equality is by network id, and in singleplayer the client copy shares the server's
+     * id, so one shared map would let each side read the other's volumes.
      */
     private static final Map<Drone, CachedVolumes> CLIENT_VOLUMES = Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -79,10 +79,8 @@ public final class DroneLimbHitboxes {
     private static AnimationTime animationFor(Drone drone, double partialTick) {
         var attackType = drone.attackType.get();
         if (!attackType.isNone()) {
-            // ⚠ THE CLAW MUST RESOLVE TO THE SAME SIDE THE DISPATCHER CHOSE. This runs SERVER-side to place the limb
-            // hitboxes, so picking the other clip of the mirrored pair would put the arm boxes on the opposite side of
-            // the body from the arm the player can see swinging. MirroredAttackSide keys off the synced attack start
-            // time precisely so both ends agree for the whole swing.
+            // The claw must resolve to the same side the dispatcher chose, or the arm boxes land on the wrong side.
+            // MirroredAttackSide keys off the synced attack start time so both ends agree.
             var animation = attackType == Drone.BITE
                 ? DroneAnimationRefs.ATTACK_BITE_ANIMATION_NAME
                 : attackType == Drone.CLAW
@@ -96,9 +94,9 @@ public final class DroneLimbHitboxes {
         }
         var animation = drone.isUnderWater()
             ? DroneAnimationRefs.SWIM_ANIMATION_NAME
-            // ⭐ Same crawl-pose match as StandardXenomorphLimbHitboxes - the moving gait and the crawl idle are
-            // different poses, and replaying the wrong one puts the limb volumes where the model is not.
-            // Nov 9 - a climber is drawn in the crawl pose too.
+            // Same crawl-pose match as StandardXenomorphLimbHitboxes: gait and crawl idle are different poses. A
+            // climber is
+            // drawn in the crawl pose too.
             : drone.isProne()
                 ? drone.isProneMoving()
                     ? DroneAnimationRefs.CRAWL_ANIMATION_NAME

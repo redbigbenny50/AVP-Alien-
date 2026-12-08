@@ -5,13 +5,9 @@ import com.just.ai.goap.condition.expression.Expressions;
 import com.just.ai.goap.goal.Goal;
 
 /**
- * Goal for the location-phase dig-to-anchor behaviour (Stage 2b).
- * <p>
- * {@link #BE_AT_ANCHOR} wants a locating queen to reach her committed anchor. It is eligible only while she is locating
- * and not already there, and — exactly like {@code FoundingMoveGoals.BE_AT_CENTER} — it stands down whenever she has an
- * attack target, so combat/self-defence takes over and the dig resumes once the target is gone. (Her clip/lava/wall
- * protection is held by the phase manager for the whole LOCATION window, so a combat interruption pauses the dig
- * without exposing her to suffocation mid-stone.)
+ * Location-phase goal: {@link #BE_AT_ANCHOR} wants a locating queen at her committed anchor. Stands down while she has
+ * an attack target, like {@code FoundingMoveGoals.BE_AT_CENTER}; the phase manager keeps her protected for the whole
+ * location window, so a fight only pauses the dig.
  */
 public final class LocationMoveGoals {
 

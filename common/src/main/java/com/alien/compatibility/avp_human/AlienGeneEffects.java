@@ -4,14 +4,10 @@ import com.alien.common.model.alien.Host;
 import net.minecraft.world.entity.Entity;
 
 /**
- * avp_human gene values that drive avp_alien timers (genetics phase 2, Oct 27). Every method answers 0 when avp_human
- * is absent; the avp_human classes are only touched inside {@link Impl}, which never loads without it.
- * <ul>
- * <li><b>Accelerated Growth</b> - a xeno's time-based growth (molts) runs faster: +100% at the cap.</li>
- * <li><b>Rapid Gestation</b> - the embryo in a host grows faster (half the time at the cap). Read from the embryo's
- * line, the genes the facehugger carried in.</li>
- * <li><b>Fertility</b> - a queen's or empress's egg-laying cooldown runs faster: +100% at the cap.</li>
- * </ul>
+ * avp_human gene values that drive avp_alien timers. Every method returns 0 without avp_human; its classes are only
+ * touched inside {@link Impl}. Accelerated Growth speeds molts (+100% at the cap), Rapid Gestation the embryo in a host
+ * (half the time at the cap, read from the facehugger's line), and Fertility the egg-laying cooldown (+100% at the
+ * cap).
  */
 public final class AlienGeneEffects {
 

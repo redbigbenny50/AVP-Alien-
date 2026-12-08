@@ -8,9 +8,8 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
- * Small bundle of drawing helpers shared by the three AVP inspector sections. Mirrors the look of BLib's own inspector
- * rows but lives in AVP-Alien because BLib's helpers are package-private to {@code DetailsPanel}'s own section files.
- * Uses {@link InspectorStyle} for colors / padding so the visual style stays consistent with the rest of the inspector.
+ * Drawing helpers shared by the AVP inspector sections. Mirrors BLib's inspector rows, which are package-private to
+ * {@code DetailsPanel}'s own sections, and uses {@link InspectorStyle} so the look matches.
  */
 public final class HiveInspectorRender {
 
@@ -42,7 +41,7 @@ public final class HiveInspectorRender {
 
     private HiveInspectorRender() {}
 
-    /** Section header bar — dark band with bold label, mirrors {@code DetailsPanel.drawSectionHeader}. */
+    /** Section header bar - dark band with bold label, mirrors {@code DetailsPanel.drawSectionHeader}. */
     public static int drawSectionHeader(GuiGraphics graphics, Font font, int x, int y, int width, String label) {
         var rect = UiRect.of(x, y, width, InspectorStyle.SECTION_HEADER_HEIGHT);
         graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), InspectorStyle.SECTION_HEADER_BG_COLOR());
@@ -171,7 +170,7 @@ public final class HiveInspectorRender {
         return rowY;
     }
 
-    /** Solo line of muted text — used for "(loading…)" and empty-state hints. */
+    /** Solo line of muted text - used for "(loading…)" and empty-state hints. */
     public static int drawNote(GuiGraphics graphics, Font font, int x, int y, String text) {
         UiText.drawClipped(
             graphics,

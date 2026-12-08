@@ -7,16 +7,9 @@ import com.blib.api.client.render.v1.item.AzItemRendererConfig;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Item renderer for the Inhibitor.
- * <p>
- * Uses {@link AzItemRenderer}, NOT {@code BLibGeoBoneItemRenderer}. The distinction is the whole reason this class
- * exists: the geo-bone renderer replaces vanilla's display handling with BLib's own template system, where translations
- * are in BLOCKS rather than sixteenths, nothing is pre-centred the way vanilla centres a block model, and every
- * Blockbench value therefore has to be re-derived by hand. AzItemRenderer leaves vanilla's display transforms alone, so
- * the {@code display} block in {@code models/item/inhibitor.json} is the raw Blockbench export and behaves exactly as
- * previewed.
- * <p>
- * Animation is unaffected - the dropship's oxygenator is animated through this same renderer.
+ * Item renderer for the Inhibitor. Uses {@link AzItemRenderer} rather than {@code BLibGeoBoneItemRenderer} so vanilla's
+ * display transforms apply and the {@code display} block in {@code models/item/inhibitor.json} behaves exactly as
+ * previewed in Blockbench.
  */
 public class InhibitorItemRenderer extends AzItemRenderer {
 

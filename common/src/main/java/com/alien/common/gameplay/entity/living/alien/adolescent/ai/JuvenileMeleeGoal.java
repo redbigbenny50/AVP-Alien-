@@ -6,23 +6,14 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import java.util.EnumSet;
 
 /**
- * Closes on the current target and swings.
- * <p>
- * ⚠⚠ IT DOES <em>NOT</em> USE VANILLA'S {@code MeleeAttackGoal}, and that is the important part. Vanilla lands damage
- * itself on its own swing timer via {@code doHurtTarget}. Every other caste in this mod goes the other way: the GOAP
- * {@code MeleeAttackAction} calls {@code runAttackAnimations()}, which picks a weighted
- * {@link com.alien.common.gameplay.entity.living.alien.xenomorph.AttackType}, plays its clip, and lets the attack's own
- * DamageApplicator land the hit on the frame the animation actually connects. Using the vanilla goal here would give
- * juveniles damage with no animation, on a different cadence from every other alien, and would bypass the limb
- * requirements ({@code requiresAnyArm}, {@code requiresHead}) that the AttackType builders declare.
- * </p>
- * <p>
- * So this is the goal-driven twin of that action: same call, same pipeline, minus GOAP - which juveniles do not run.
- * </p>
+ * Closes on the current target and swings. Deliberately not vanilla's {@code MeleeAttackGoal}, which deals damage on
+ * its own timer: like the GOAP {@code MeleeAttackAction} it calls {@code runAttackAnimations()}, so the attack's
+ * DamageApplicator lands the hit on the clip's contact frame and the AttackType limb requirements still apply.
+ * Juveniles run no GOAP, so this goal is that action's twin.
  */
 public class JuvenileMeleeGoal extends Goal {
 
-    /** How close the swing needs its target. Squared at the comparison, not here. */
+    /** Extra reach, added to vanilla's squared melee reach, so it is in squared blocks. */
     private static final double REACH_PADDING = 2.0D;
 
     private final Xenomorph xenomorph;
@@ -74,7 +65,7 @@ public class JuvenileMeleeGoal extends Goal {
             xenomorph.getNavigation().moveTo(target, speedModifier);
         }
 
-        // Already mid-swing: let the clip finish rather than restarting it, exactly as MeleeAttackAction does.
+        // Already mid-swing: let the clip finish rather than restarting it, as MeleeAttackAction does.
         if (xenomorph.isAttacking()) {
             return;
         }

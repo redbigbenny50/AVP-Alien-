@@ -29,16 +29,11 @@ import org.jetbrains.annotations.Nullable;
 public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
 
     /**
-     * ⭐⭐ THE PRONE ATTACKS. [stated] "the spitter loses one leg and still stands to attack with arms and tail attack it
-     * should only resort to crawl attacks."
-     * <p>
-     * ⚠⚠ THE CLIPS AND THE DISPATCHER METHODS ALREADY EXISTED - what was missing was the ATTACK TYPES. The crawl
-     * preference in {@code XenomorphAttackConfig} restricts a crawling caste to crawl attacks ONLY IF it has any; with
-     * none registered there was nothing to restrict to and it fell straight through to the standing set. A one-legged
-     * spitter stood up to swing because there was literally nothing prone to pick.
-     * </p>
+     * Prone attacks: a spitter down a leg must use only crawl attacks. The crawl preference in
+     * {@code XenomorphAttackConfig} restricts a crawling caste to crawl attacks only if it has some, so these must
+     * exist.
      */
-    /** ⚠ Slightly softer than a standing swing, matching the predalien's existing crawl claw. */
+    /** Slightly softer than a standing swing, matching the predalien's crawl claw. */
     private static final float CRAWL_DAMAGE_FRACTION = 0.8F;
 
     public static final AttackType CRAWL_CLAW = CrawlAttack.create(
@@ -48,7 +43,7 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
         16
     );
 
-    /** ⚠ HEAD, NOT ARM - so a crawling spitter that has also lost both arms still has a bite. */
+    /** Head, not arm, so a crawling spitter that has also lost both arms still has a bite. */
     public static final AttackType CRAWL_BITE = CrawlAttack.create(
         "spitter_crawl_bite",
         CRAWL_DAMAGE_FRACTION,
@@ -97,14 +92,14 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
     private final SpitterData spitterData;
 
     /**
-     * ⭐⭐ TRUE WHILE THE SPITTER IS DOWN ON ALL FOURS. Read by SpitterAnimator to choose the idle and the attack set,
-     * and by StandardXenomorphLimbHitboxes to replay the matching clip server-side. See {@link #updateQuadPosture()}.
+     * True while the spitter is on all fours. Read by SpitterAnimator for the idle and attack set, and by
+     * StandardXenomorphLimbHitboxes to replay the matching clip server-side. See {@link #updateQuadPosture()}.
      */
     public final DataAccessor<Boolean> isQuadPosture;
 
     /**
-     * Nov 13 - the entity id of what it is aiming at while it holds a wall or ceiling, or -1. Synced; read by
-     * SpitterAnimator to turn the head. See AlienDataSyncKeys.SPITTER_SURFACE_AIM_TARGET_ID.
+     * Entity id of what it is aiming at while holding a wall or ceiling, or -1. Synced; SpitterAnimator turns the head.
+     * See AlienDataSyncKeys.SPITTER_SURFACE_AIM_TARGET_ID.
      */
     public final DataAccessor<Integer> surfaceAimTargetId;
 
@@ -127,22 +122,9 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
     }
 
     /**
-     * 🚨 Nov 13 - SPITTING FROM A WALL OR CEILING. [stated] "let spitters be able to [spit] attack while on walls and
-     * ceilings dont have them change their orientation though you might have the create a custom animation for the head
-     * while its holding onto the wall and ceiling".
-     * <p>
-     * It could not: the spit's range test wanted the spitter on the ground (SpitSensors), and a body holding a wall is
-     * not. Now a spitter holding a wall or ceiling with its target in range and in sight stops where it is, stays there
-     * and spits - the same rule as on the ground. What is different on a surface:
-     * </p>
-     * <ul>
-     * <li>THE BODY DOES NOT TURN. On the ground the spit action faces the target; here it leaves the body exactly as
-     * the climb has it and calls this instead.</li>
-     * <li>THE HEAD TURNS. The target's id is synced ({@link #surfaceAimTargetId}) and the client turns the neck toward
-     * it, within what a neck can do (SpitterAnimator).</li>
-     * <li>ITS OWN CLIP. {@code crawl.attack.spit}: the body of {@code crawl.idle}, the head and jaws of the standing
-     * spit. The standing clip would have stood the body up off the wall.</li>
-     * </ul>
+     * Spitting from a wall or ceiling. With its target in range and sight it stays put and spits, but the body is left
+     * as the climb has it: only the head turns (target id synced via {@link #surfaceAimTargetId}, turned in
+     * SpitterAnimator), and it plays its own {@code crawl.attack.spit} clip so the body isn't stood up off the wall.
      *
      * @param target what it is aiming at
      */
@@ -158,7 +140,7 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
         }
     }
 
-    /** Nov 13 - a spitter aiming from a wall stays on it: it has every reason to hold on. */
+    /** A spitter aiming from a wall stays on it. */
     @Override
     public int blib$surfaceHoldLimitTicks() {
         return spitterData.surfaceAimTargetId(tickCount) != -1 ? SURFACE_AIM_HOLD_LIMIT_TICKS : super.blib$surfaceHoldLimitTicks();
@@ -168,22 +150,9 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
     private static final int SURFACE_AIM_HOLD_LIMIT_TICKS = 20 * 60 * 5;
 
     /**
-     * ⭐⭐ THE POSTURE STATE MACHINE. [stated] "if its walking and attacks an enemy close to it then it would use the
-     * normal arm attacks bite etc. if its running at an enemy or closeing the distance it would use run and the quad
-     * attacks. if its spitting and an enemy attacks it or gets close then it would use the normal attacks."
-     * <p>
-     * It is a LATCH, not a per-tick derivation, and that is the whole point. Running and lunging DROP it onto all
-     * fours; walking and spitting STAND IT UP; standing still HOLDS whatever it was. Without the hold, a spitter that
-     * charged in would rear up the instant it stopped moving and every swing after the arrival swing would be biped -
-     * which is exactly what the old art forced, because there was no quad idle to stand in.
-     * </p>
-     * <p>
-     * ⚠ FROZEN WHILE AN ATTACK IS RUNNING. {@code StandardXenomorphLimbHitboxes.animationFor} asks which clip is
-     * playing EVERY TICK of a swing so it can place the limb hitboxes; the dispatcher asks ONCE at the start. If the
-     * posture could move mid-swing the two would disagree and the hitboxes would sit in a different pose from the body.
-     * This is the same trap {@code MirroredAttackSide.alternationSeed} had to solve for left-vs-right, so the answer is
-     * the same shape: hold the value still for the duration of the swing.
-     * </p>
+     * The posture latch: running and lunging drop it onto all fours, walking and spitting stand it up, standing still
+     * holds what it was (quad.idle exists for this). Frozen while an attack runs, because the limb hitboxes ask for the
+     * clip every tick of a swing while the dispatcher asks once at the start; a mid-swing change would split them.
      */
     private void updateQuadPosture() {
         // Frozen mid-swing, and the swing itself was started from whatever posture was current.
@@ -191,36 +160,30 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
             return;
         }
 
-        // Crawling and swimming are postures of their own with their own clip sets, and the airborne pair is biped.
-        // None of them can be stood in on all fours, so all of them stand the spitter back up.
+        // Crawling, swimming and airborne have their own clip sets that are not quad, so they stand it back up.
         if (getCrawlingManager().isCrawling() || isUnderWater() || !onGround()) {
             isQuadPosture.set(false);
             return;
         }
 
-        // Running or pouncing puts it down. Both are QUAD clips, so the posture already matches what is on screen.
+        // Running or pouncing puts it down; both are quad clips.
         if (isMovingQuickly.get() || isLunging.get()) {
             isQuadPosture.set(true);
             return;
         }
 
-        // Walking stands it up - there is no quad walk clip, so a walking spitter is upright by definition.
+        // Walking stands it up - there is no quad walk clip.
         if (isMovingHorizontally.get()) {
             isQuadPosture.set(false);
             return;
         }
 
-        // Standing still: HOLD. quad.idle exists precisely so this branch does not have to force a posture.
+        // Standing still: hold.
     }
 
     /**
-     * Stands the spitter up for its signature attack.
-     * <p>
-     * [stated] the spit is a BIPED clip, and there is no quad version of it. {@code startAttack} sets {@code
-     * attackType} before calling this, so by the time we are here the type of the swing about to play is known - and
-     * because {@link #updateQuadPosture()} freezes on {@code isAttacking()}, whatever is set here is what the whole
-     * swing runs in, on both sides.
-     * </p>
+     * Stands the spitter up for its signature attack: the spit is a biped clip with no quad version. {@code attackType}
+     * is already set here, and {@link #updateQuadPosture()} freezes during the attack, so the whole swing runs upright.
      */
     @Override
     public void beginAttack(int durationInTicks) {
@@ -253,7 +216,7 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
     }
 
     /**
-     * Nov 13 - the spit has a clip of its own for a wall or ceiling (crawl.attack.spit), so it may be used there. See
+     * The spit has its own clip for a wall or ceiling (crawl.attack.spit), so it may be used there. See
      * Xenomorph.isAttackDrawnProne.
      */
     @Override
@@ -290,7 +253,7 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
         };
     }
 
-    /** Dec 4 - its walk and run clips are paced to its real speed, so the run clip takes over sooner (Alien). */
+    /** Its walk and run clips are paced to its real speed, so the run clip takes over sooner (see Alien). */
     @Override
     protected double runAnimationSpeedThresholdMultiplier() {
         return PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER;

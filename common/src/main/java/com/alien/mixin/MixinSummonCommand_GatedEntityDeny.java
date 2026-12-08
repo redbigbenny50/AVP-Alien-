@@ -16,12 +16,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Tells whoever typed {@code /summon} why nothing appeared. {@link AlienModGates} explains which entities are gated.
- * <p>
- * The level-side block in {@code MixinServerLevel_GatedEntitySpawnDeny} would already stop the spawn, but it stops it
- * at {@code addFreshEntity}, which leaves vanilla reporting a duplicate-UUID failure - a genuinely misleading error for
- * someone who has simply not installed AVP: Human. Failing here instead, before the entity is even built, produces the
- * ordinary red command error naming the missing mod.
+ * Tells whoever typed {@code /summon} why nothing appeared ({@link AlienModGates} lists the gated entities).
+ * {@code MixinServerLevel_GatedEntitySpawnDeny} would stop the spawn anyway, but at {@code addFreshEntity}, where
+ * vanilla reports a misleading duplicate-UUID error. Failing here gives the normal red error naming the missing mod.
  */
 @Mixin(SummonCommand.class)
 public abstract class MixinSummonCommand_GatedEntityDeny {

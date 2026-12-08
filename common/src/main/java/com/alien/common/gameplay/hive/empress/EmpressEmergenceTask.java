@@ -6,26 +6,10 @@ import com.alien.common.gameplay.hive.id.LineageIds;
 import net.minecraft.server.MinecraftServer;
 
 /**
- * Periodic scan that fires {@link EmpressEmergenceRitual#start} when conditions are met:
- * <ul>
- * <li>Lineage has 4+ locations (the design's "needs an empress" trigger — raised from an earlier 2+ per updated design;
- * a lineage caps at 8 member hives total).</li>
- * <li>Lineage has no empress.</li>
- * <li>No emergence is already in flight for this lineage.</li>
- * <li>At least one queen is loaded somewhere in the lineage's locations.</li>
- * </ul>
- * <p>
- * When all hold, {@link EmpressCandidatePicker#pickSeat} ELECTS a seat and {@code empressId} is assigned immediately,
- * from persisted data, with nothing loaded. The lineage is an empress lineage from that moment - it gets the convoys,
- * the biomass bonuses, the war projection and the sibling non-aggression - even though her body does not exist yet. She
- * is assumed to be giving orders already; the molt is just when the player finally gets to see her.
- * {@link EmpressEmergenceRitual#tryMaterialize} runs that molt whenever the elected seat next loads, and per-tick
- * advancement happens in {@link EmpressEmergenceRitual#tick}.
- * <p>
- * This scan also RELEASES a stale election: if the elected seat dies or loses its queen before she ever molts,
- * {@code empressId} is surrendered so a new seat can be elected next pass.
- * <p>
- * Per {@code HIVE_REDESIGN_07_LEADERSHIP.md} § 4.1 + § 6.
+ * Periodic scan that elects an empress seat ({@link EmpressCandidatePicker#pickSeat}) when a lineage has 4+ locations,
+ * no empress, no emergence in flight, and a seated queen somewhere. {@code empressId} is assigned at once, so the
+ * lineage gets empress effects before her body exists; {@link EmpressEmergenceRitual#tryMaterialize} runs the molt when
+ * the seat loads. A stale election (seat dead or queenless) is released here.
  */
 public final class EmpressEmergenceTask {
 
@@ -42,8 +26,8 @@ public final class EmpressEmergenceTask {
             if (faction == null || !(faction.data() instanceof LineageFactionData lineage) || !lineage.isAlive()) {
                 continue;
             }
-            // An election already stands. Either it is still valid (wait for the seat to load and her to molt) or
-            // the seat has since died / been made queenless, in which case the crown is surrendered here.
+            // An election already stands: wait for the seat to load, or surrender the crown if the seat died or lost
+            // its queen.
             var seatId = lineage.pendingEmpressSeatId();
             if (seatId != null) {
                 var seat = lineage.locationsById().get(seatId);
@@ -56,8 +40,8 @@ public final class EmpressEmergenceTask {
                     factionId,
                     seatId
                 );
-                // If she was mid-molt when the seat fell over, give the queen her body back before dropping the
-                // state - the invulnerable/noAi flags persist and the timer does not.
+                // If she was mid-molt, give the queen her body back first: the invulnerable/noAi flags persist, the
+                // timer doesn't.
                 EmpressEmergenceRitual.cancelFor(server, factionId);
                 lineage.setPendingEmpressSeatId(null);
                 lineage.setEmpressId(null);
@@ -66,8 +50,7 @@ public final class EmpressEmergenceTask {
             }
 
             if (currentTick < lineage.empressCooldownUntilTick()) {
-                // An empress of this lineage died recently. The hives keep running - they just cannot crown another
-                // until the window closes, which is the whole point of killing her.
+                // An empress of this lineage died recently: no new crown until the cooldown ends.
                 continue;
             }
             if (lineage.activeLocationCount() < 4) {
@@ -83,13 +66,12 @@ public final class EmpressEmergenceTask {
 
             var seat = EmpressCandidatePicker.pickSeat(lineage, server, currentTick);
             if (seat == null) {
-                // No hive in the lineage has a seated queen. Nothing to crown; retry next scan.
+                // No hive in the lineage has a seated queen; retry next scan.
                 continue;
             }
 
-            // The identity is PRE-ALLOCATED rather than taken from a spawned entity, because the crown is real
-            // before the body is: every live consumer of empressId only null-checks it, and the molt later forces
-            // the spawned empress onto this exact UUID so the abstract and physical records never disagree.
+            // The id is pre-allocated because the crown is real before the body; the molt later forces the spawned
+            // empress onto this UUID.
             lineage.setEmpressId(java.util.UUID.randomUUID());
             lineage.setPendingEmpressSeatId(seat.id());
             lineage.setPendingEmpressEmergence(false);

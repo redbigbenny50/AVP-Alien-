@@ -27,21 +27,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Random;
 
 /**
- * Unloaded spread per {@code HIVE_REDESIGN_08_LINEAGE_SPREAD.md} § 3.
- * <p>
- * Drives "the lineage conquers an unattended dimension over real-world weeks" without forcing queen entities into
- * unloaded chunks. Folded into {@link com.alien.common.gameplay.hive.tick.HiveLocationSlowTickTask}'s randomized
- * location scheduler when chunks are not loaded, and the loaded-location fast path otherwise.
- * <p>
- * Conditions (must all hold):
- * <ul>
- * <li>Source location is old enough or past its own {@code lineageSpreadCooldownTicks} spread cooldown.</li>
- * <li>Lineage hasn't hit {@code maxLocationsPerLineage}.</li>
- * </ul>
- * <p>
- * The candidate position is picked uniformly within the spread zone of the source location. We reject if the
- * candidate's chunk is already in any existing location's claimed territory or has been previously decorated.
- * Otherwise: found a new location with bootstrap reserves and bump the source location's spread tick.
+ * Lineage spread while chunks are unloaded, without forcing queen entities into them. Called from the slow tick's
+ * location scheduler and the loaded fast path. Needs the source location past its spread cooldown and the lineage under
+ * {@code maxLocationsPerLineage}. Picks a random chunk in the spread zone, rejects claimed or recently decorated ones,
+ * and founds a location with bootstrap reserves.
  */
 public final class AbstractSpreadAttempt {
 
@@ -78,8 +67,8 @@ public final class AbstractSpreadAttempt {
     private AbstractSpreadAttempt() {}
 
     /**
-     * Attempts an abstract spread for {@code lineage}. Returns the minted location id on success, or null when
-     * conditions or the candidate check failed.
+     * Attempts an abstract spread for {@code lineage}. Returns the new location id, or null if a condition or the
+     * candidate check failed.
      */
     public static @Nullable HiveLocationId tryRun(
         MinecraftServer server,
@@ -90,13 +79,8 @@ public final class AbstractSpreadAttempt {
     ) {
         var config = HiveLocationRegistry.INSTANCE.config();
 
-        // \u26a0 Oct 3 - NEVER IN AN END-STYLE DIMENSION. [stated] End hives are "player-brought - no expansion
-        // mechanics".
-        // The loaded tick already skips spreading for them, but this is ALSO called from the unloaded slow tick and
-        // from
-        // the reserve-unload handler, neither of which asked - so an unloaded End hive could mint a daughter on paper
-        // at
-        // Y 64 over the void and convoy her into nothing. Asked here, once, for every caller.
+        // Never in an end-style dimension (no expansion there). Checked here because the unloaded slow tick and the
+        // reserve-unload handler call this too.
         if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, sourceLocation)) {
             return null;
         }
@@ -130,9 +114,8 @@ public final class AbstractSpreadAttempt {
             return null;
         }
 
-        // Empress hive-count cap. An empress can only control up to maxLocationsUnderEmpress hives (including her
-        // own origin hive) — a stricter, empress-specific ceiling below the general per-lineage cap above. Once she's
-        // present, growth stops well short of maxLocationsPerLineage unless that config is tightened to match.
+        // Empress cap: an empress controls at most maxLocationsUnderEmpress hives (including her own), usually below
+        // the per-lineage cap.
         if (lineage.empressId() != null && lineage.activeLocationCount() >= config.maxLocationsUnderEmpress()) {
             record(
                 sourceLocation,
@@ -183,7 +166,8 @@ public final class AbstractSpreadAttempt {
             return null;
         }
 
-        // A hive seeds exactly two daughters in its lifetime and then stops forever, whatever else it has.
+        // A hive seeds at most maxDaughterHivesPerLocation daughters in its lifetime (build-free mode has its own
+        // slots).
         if (
             sourceLocation.daughterHivesFounded() >= com.alien.common.gameplay.hive.config.BuildFreeMode.daughterSlots(
                 config.maxDaughterHivesPerLocation()
@@ -205,10 +189,8 @@ public final class AbstractSpreadAttempt {
             return null;
         }
 
-        // The founding queen is MADE, not found: a praetorian (or failing that a crusher) is raised into one, and
-        // that costs royal jelly. This is why the old founder party could never assemble - it wanted a queen sitting
-        // in reserves, and queens are explicitly excluded from reserves as unique identity entities, so nothing
-        // could ever put one there.
+        // The founding queen is made, not found: a praetorian (or failing that a crusher) is raised into one, costing
+        // royal jelly. Queens are never stored in reserves.
         if (sourceLocation.royalJelly() < config.queenPromotionJellyCost()) {
             record(
                 sourceLocation,
@@ -366,8 +348,7 @@ public final class AbstractSpreadAttempt {
             );
         }
 
-        // Reject if the chunk has the decorated_by_hive flag from any of THIS lineage's previously-killed locations.
-        // (Soft cooldown — a player who clears a hive gets a brief reprieve before it tries to come back.)
+        // Reject chunks decorated by this lineage's earlier, killed locations, so a cleared hive gets a brief reprieve.
         for (var location : lineage.locationsById().values()) {
             if (location.decoratedChunks().contains(candidate)) {
                 return CandidateValidation.reject(
@@ -402,12 +383,8 @@ public final class AbstractSpreadAttempt {
         long currentTick
     ) {
         var locationId = HiveLocationIds.create();
-        // 🚨 Oct 24 - THIS PLACEHOLDER BUILT A HIVE IN THE SKY. It was a flat y 64 ("approximate; chunk-load corrects
-        // later"), and DaughterHiveSiting does correct it on a normal world - but on a FLAT world the site rules are
-        // waived (queens never dig there), so nothing corrected it: a superflat daughter (ground y -60) built her
-        // whole hive at y 64 on 124-block resin pillars. The placeholder is now the GROUND at that column, read from
-        // the world generator so nothing is loaded: on a flat world that is exactly where she founds, and on a normal
-        // world siting still takes it down to a proper underground depth as before.
+        // Placeholder Y is the ground at that column, read from the world generator (nothing loaded). Flat worlds found
+        // right there; elsewhere DaughterHiveSiting moves it underground.
         var placeholderMiddle = candidate.getMiddleBlockPosition(0);
         var placeholderY = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.applies(level)
             ? com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.groundStandY(
@@ -425,7 +402,7 @@ public final class AbstractSpreadAttempt {
             lineageId,
             lineage.dimension(),
             centerPos,
-            null // No founder — minted abstractly without a queen entity.
+            null // No founder: minted abstractly without a queen entity.
         );
         location.setLocationNumber(lineage.allocateLocationNumber());
         HiveLocationFactionProvisioner.ensure(location, lineage);
@@ -561,7 +538,7 @@ public final class AbstractSpreadAttempt {
                 && eligibleReserveCount(location) >= minSize;
         }
 
-        /** The heavy this hive will raise into its founding queen. PRAETORIAN FIRST, crusher only if there is none. */
+        /** The heavy this hive will raise into its founding queen: a praetorian first, a crusher if there is none. */
         private @Nullable EntityType<?> promotableIn(HiveLocation location) {
             if (praetorianType != null && location.localReserves().getCount(praetorianType) >= 1) {
                 return praetorianType;
@@ -576,9 +553,7 @@ public final class AbstractSpreadAttempt {
             var targetSize = Math.min(maxSize, eligibleReserveCount(location));
             var composition = new EntityReserves();
 
-            // The heavy is SPENT and does not travel; what boards the convoy is the queen she was raised into, so
-            // the queen is added to the composition rather than drained from reserves (nothing could drain her -
-            // she did not exist a moment ago).
+            // The heavy is spent; the queen it becomes is added to the convoy rather than drained from reserves.
             var promotable = promotableIn(location);
             if (promotable != null) {
                 location.localReserves().underlying().add(promotable, -1);

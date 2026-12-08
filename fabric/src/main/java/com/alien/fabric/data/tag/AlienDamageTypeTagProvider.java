@@ -25,10 +25,8 @@ public class AlienDamageTypeTagProvider extends FabricTagProvider<DamageType> {
         getOrCreateTagBuilder(DamageTypeTags.BYPASSES_ARMOR)
             .add(AlienDamageTypeKeys.CHESTBURSTING);
 
-        // Ravager attacks rip through armor but should still be blockable by a raised shield. Vanilla's
-        // bypasses_armor implies bypasses_shield (it's listed as a sub-tag value in the vanilla
-        // bypasses_shield JSON), so we use BLib's bypasses_armor_only tag — which has the armor-skipping
-        // behavior wired through MixinLivingEntity_BypassesArmorOnly without the shield-bypass inheritance.
+        // Ravager attacks skip armour but stay shield-blockable: vanilla's bypasses_armor implies bypasses_shield, so
+        // use BLib's bypasses_armor_only instead.
         getOrCreateTagBuilder(BLibDamageTypeTags.BYPASSES_ARMOR_ONLY)
             .add(
                 AlienDamageTypeKeys.RAVAGER_CLAW,
@@ -73,9 +71,8 @@ public class AlienDamageTypeTagProvider extends FabricTagProvider<DamageType> {
                 AlienDamageTypeKeys.ACID_SPIT
             );
 
-        // ⚠ FREEZE IS NO LONGER HERE. It was blanket-refused for every alien, which made the nether strain immune to
-        // cold too. Sep 22 ruling: "irradiated, normal, and aberrant should be immune to cold and the nether would
-        // take the damage." Freeze now goes through EXTREME_COLD and StrainHazardImmunity, per strain.
+        // Freeze isn't here: it goes through EXTREME_COLD and StrainHazardImmunity, per strain (the nether strain takes
+        // it).
         getOrCreateTagBuilder(AlienDamageTypesTags.DOES_NOT_HURT_ALIENS)
             .addTag(AlienDamageTypesTags.ACID)
             .add(
@@ -87,10 +84,9 @@ public class AlienDamageTypeTagProvider extends FabricTagProvider<DamageType> {
     }
 
     /**
-     * The space mods' hazards as damage-type tags, so StrainHazardImmunity can answer them per strain. Names read from
-     * the 1.16.26 Ad Astra and 1.4.25 Stellaris jars; optional, because neither mod is on the datagen classpath and a
-     * missing damage type must not break the tag. Ad Astra's heat is vanilla fire and its cold is vanilla freeze, which
-     * is why those two are vanilla keys here.
+     * The space mods' hazards as damage-type tags, so StrainHazardImmunity can answer them per strain. Optional
+     * entries, since neither Ad Astra nor Stellaris is on the datagen classpath. Ad Astra's heat and cold are vanilla
+     * fire and freeze.
      */
     private void addSpaceHazardDamageTypes() {
         getOrCreateTagBuilder(AlienDamageTypesTags.SUFFOCATION)
@@ -103,8 +99,7 @@ public class AlienDamageTypeTagProvider extends FabricTagProvider<DamageType> {
         getOrCreateTagBuilder(AlienDamageTypesTags.ACID_RAIN)
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "acid_rain"));
 
-        // [stated] Oct 19 - irradiated xenos "are immune to cold": avp_human's cryo counts as cryo fuel too - its
-        // cryofluid, and the cryo vapor of the chem thrower and the distributor. Optional, so this loads without it.
+        // Irradiated xenos are immune to cold: avp_human's cryofluid and cryo vapor count as cryo fuel too. Optional.
         getOrCreateTagBuilder(AlienDamageTypesTags.CRYO_FUEL)
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "cryo_fuel"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_human", "cryofluid"))

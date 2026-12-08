@@ -3,10 +3,7 @@ package com.alien.common.gameplay.hive.faction;
 import net.minecraft.nbt.CompoundTag;
 
 /**
- * The recorded cause of a lineage faction's removal. Sealed so we can add cases later without breaking exhaustive
- * switches.
- * <p>
- * See {@code HIVE_REDESIGN_01_FACTIONS.md} § 2 and {@code HIVE_REDESIGN_02_FACTION_LIFECYCLES.md}.
+ * The recorded cause of a lineage faction's removal. Sealed so cases can be added without breaking exhaustive switches.
  */
 public sealed interface LineageRemovalReason {
 

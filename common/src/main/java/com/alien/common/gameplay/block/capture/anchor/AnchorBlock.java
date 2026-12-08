@@ -32,10 +32,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Map;
 
 /**
- * Capture-pipeline anchor: the fixed point that capture chains bind to. Mounts on floor, wall, or ceiling like a
- * grindstone (a {@code FACE} = FLOOR/WALL/CEILING attachment plus a horizontal {@code FACING}). It is a block entity so
- * the custom geo can be rendered (the angled arms are not expressible as a vanilla model) and so the bind point can be
- * tracked — {@link AnchorBlockEntity#chainAnchorPoint()} exposes the model's {@code gHandle} pivot in world space.
+ * The fixed point capture chains bind to. Mounts on floor, wall or ceiling like a grindstone. It has a block entity so
+ * the custom geo can render and so {@link AnchorBlockEntity#chainAnchorPoint()} can give the bind point.
  */
 public class AnchorBlock extends FaceAttachedHorizontalDirectionalBlock implements EntityBlock {
 
@@ -103,8 +101,7 @@ public class AnchorBlock extends FaceAttachedHorizontalDirectionalBlock implemen
 
     @Override
     protected boolean isPathfindable(BlockState state, PathComputationType type) {
-        // Collision is kept, but the pathfinder treats the anchor as an obstacle so mobs route around it instead of
-        // climbing onto the partial block and getting stuck oscillating on top (the way they do on stalagmites).
+        // Keep collision but make mobs route around it, so they don't get stuck jittering on top of the partial block.
         return false;
     }
 

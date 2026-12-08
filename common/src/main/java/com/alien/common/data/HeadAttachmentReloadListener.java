@@ -17,10 +17,9 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Map;
 
 /**
- * Loads facehugger head-attachment profiles from {@code data/<namespace>/head_data/<name>.json}. The mod ships one JSON
- * per supported vanilla mob; any datapack can add third-party mobs or override the shipped numbers (later packs win per
- * normal datapack stacking, since profiles are keyed by the {@code entity} field, not the file name). After every
- * (re)load the fresh set is pushed to all connected clients so {@code /reload} takes effect without relogging.
+ * Loads facehugger head-attachment profiles from {@code data/<namespace>/head_data/<name>.json}, one per mob. Profiles
+ * are keyed by their {@code entity} field, so datapacks can add or override mobs. After each (re)load the set is pushed
+ * to all clients so {@code /reload} works without relogging.
  */
 public class HeadAttachmentReloadListener extends SimpleJsonResourceReloadListener {
 
@@ -54,7 +53,7 @@ public class HeadAttachmentReloadListener extends SimpleJsonResourceReloadListen
 
         Alien.LOGGER.info("Loaded {} facehugger head attachment profile(s)", HeadAttachmentRegistry.size());
 
-        // No-op during initial server boot (no server captured yet, no players connected); live after /reload.
+        // No-op during first server boot (no players yet); live after /reload.
         HeadAttachmentSync.broadcastToAll();
     }
 }

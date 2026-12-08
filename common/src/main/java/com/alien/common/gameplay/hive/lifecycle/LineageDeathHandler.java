@@ -13,43 +13,26 @@ import net.minecraft.server.MinecraftServer;
 import java.util.ArrayList;
 
 /**
- * Per-tick lineage death check. No grace periods — runs every server tick from
- * {@link com.alien.common.gameplay.hive.location.HiveLocationRegistry#tick}.
- * <ul>
- * <li><b>Members empty AND locationsById non-empty</b> → kill owned locations that also have no reliable population.
- * Reliable population matches the boss bar: loaded xenomorphs + local reserves.</li>
- * <li><b>Members empty AND locationsById empty</b> → kill the lineage immediately. Sets
- * {@link LineageRemovalReason.NoLocationsRemain} and calls {@code Alien.MOD.factions().remove(lineageId)}.</li>
- * </ul>
- * <p>
- * A lineage may temporarily have no BLib members while still owning reserve population; those locations remain alive
- * because reserves are reliable and spawnable.
+ * Lineage death check, run from {@link com.alien.common.gameplay.hive.location.HiveLocationRegistry#tick} with no grace
+ * period. A lineage with no members kills its owned locations that also have no reliable population (loaded xenos plus
+ * local reserves, as on the boss bar); with no members and no locations it is removed
+ * ({@link LineageRemovalReason.NoLocationsRemain}). Reserves count, so a memberless lineage with banked population
+ * lives.
  */
 public final class LineageDeathHandler {
 
     private LineageDeathHandler() {}
 
-    /** Per-tick scan: kill locations of empty lineages, then kill empty+locationless lineages. */
     /**
-     * Lineages are processed in buckets: each one is evaluated once per this many ticks, chosen by its own id hash so
-     * the empire spreads evenly across ticks instead of spiking on one. Nothing here needs per-tick resolution - it
-     * only needs to happen about once a second.
+     * Each lineage is evaluated once per this many ticks, bucketed by id hash so work spreads across ticks; about once
+     * a second is enough here.
      */
     private static final int LINEAGE_BUCKET_TICKS = 20;
 
-    /**
-     * Offset within the bucket window, distinct per scan, so one lineage's economy tasks land on DIFFERENT ticks.
-     * Without it every scan would pick the same lineage on the same tick and the saving would be a smaller spike rather
-     * than no spike.
-     */
+    /** Offset within the bucket window, distinct per scan, so one lineage's economy tasks land on different ticks. */
     private static final int BUCKET_PHASE = 13;
 
-    /**
-     * Reused snapshot buffer for the per-tick faction scan. The scan runs only on the single server thread, so one
-     * static scratch list per scan is safe; clear+addAll keeps the same iterate-a-snapshot semantics (the loop body may
-     * mutate the live faction registry) while allocating nothing once the backing array has grown - this scan used to
-     * build a fresh ArrayList of every faction id EVERY TICK just to run its bucket filter.
-     */
+    /** Reused snapshot buffer for the per-tick faction scan (server thread only), so the scan allocates nothing. */
     private static final java.util.List<net.minecraft.resources.ResourceLocation> SCAN_SCRATCH =
         new java.util.ArrayList<>();
 
@@ -63,9 +46,8 @@ public final class LineageDeathHandler {
             if (!LineageIds.isLineageId(factionId)) {
                 continue;
             }
-            // An empty lineage stays dead; noticing it a second later changes nothing. The ordering note in
-            // HiveLocationRegistry still holds - dormancy runs first, this just picks the result up on its own
-            // bucket rather than the very next tick.
+            // Noticing an empty lineage a second later changes nothing; dormancy still runs first (see
+            // HiveLocationRegistry).
             if (Math.floorMod(currentTick - factionId.hashCode(), LINEAGE_BUCKET_TICKS) != BUCKET_PHASE) {
                 continue;
             }
@@ -79,8 +61,7 @@ public final class LineageDeathHandler {
             }
 
             if (!lineage.locationsById().isEmpty()) {
-                // Kill all owned locations. The lineage then becomes 0-locations and will be killed on the next branch
-                // (same tick if rescanned, or next tick).
+                // Kill all owned locations; the now locationless lineage dies on the next check.
                 killOwnedLocations(server, factionId, lineage);
             }
 
@@ -112,9 +93,8 @@ public final class LineageDeathHandler {
 
         var killable = new ArrayList<HiveLocation>();
         for (var location : new ArrayList<>(lineage.locationsById().values())) {
-            // Oct 10 - same rule as LocationDormancyTask: an unloaded hive's headcount reads zero because its members
-            // are
-            // saved in unloaded chunks, not because they are dead, and a hive whose queen lives is never "empty".
+            // Same rule as LocationDormancyTask: an unloaded hive's headcount reads zero because its members are saved
+            // in unloaded chunks, and a hive whose queen lives is never "empty".
             if (
                 location.isAlive()
                     && location.founderId() == null
@@ -141,8 +121,7 @@ public final class LineageDeathHandler {
     }
 
     /**
-     * Forces lineage death now. Sets removal reason and removes from BLib. Idempotent — a lineage already dead returns
-     * false.
+     * Forces lineage death now: sets the removal reason and removes it from BLib. Returns false if it was already dead.
      */
     public static boolean kill(MinecraftServer server, ResourceLocation lineageId) {
         var faction = Alien.MOD.factions().get(lineageId);

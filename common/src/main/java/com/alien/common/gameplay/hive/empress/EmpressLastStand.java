@@ -12,20 +12,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Her answer to being found: a levy on the whole network to fill her own hive to its ceiling.
- * <p>
- * [stated] "the player earned finding her now she has to boost her defense and try to weather the storm", and "she
- * fills her hives caps all of them by taking some from all her hives". She does not run. She calls everything in.
- * <p>
- * This is the same trade as the rescue transfer one layer up, and deliberately so: she cannot CREATE strength, only
- * MOVE it. Every hive in her corridor gives up part of its garrison and is left thinner for it, and the player who
- * pushed her into revealing herself has, in the same stroke, hollowed out everything else she holds. Cut her network
- * first and there is less to levy - which is what makes the corridor worth cutting rather than merely worth knowing
- * about.
- * <p>
- * SOME FROM ALL, not everything from the nearest: each donor is taken from in proportion to what it can spare, and
- * {@code DONOR_FLOOR} is left behind so the levy strips garrisons rather than killing hives outright. A hive that
- * starves itself to defend her would just be a slower way of losing the network.
+ * The empress's answer to being found: she levies her whole network to fill her own hive to its ceiling. She can only
+ * move strength, not create it, so every donor is left thinner. Taken from all donors, round-robin, each keeping
+ * {@code DONOR_FLOOR} members.
  */
 public final class EmpressLastStand {
 
@@ -35,21 +24,14 @@ public final class EmpressLastStand {
     private static final int DONOR_FLOOR = 40;
 
     /**
-     * Fill her seat's CASTE BANKS to their caps by drawing the same castes from every other hive she holds.
-     * <p>
-     * Per-caste, not merely a headcount. The per-caste ceiling is the {@code max_entity_count_in_location} condition on
-     * that caste's hive unit purchase, run through {@link EmpressCaps} so her seat gets the empress-scaled figure - the
-     * same number {@code HiveBalanceTask} enforces when the hive buys one normally. Filling only the aggregate member
-     * cap would hand her 375 drones; filling the banks hands her a full complement of every caste the network can
-     * supply, which is the difference between a crowd and a garrison.
+     * Fills her seat's caste banks to their empress-scaled per-caste caps (the same figures {@code HiveBalanceTask}
+     * enforces) by drawing the same castes from every other hive she holds.
      *
      * @return how many members were moved, for logging by the caller.
      */
     public static int fortify(net.minecraft.server.level.ServerLevel seatLevel, HiveLocation seat, UUID empressId) {
         if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.forbidsApexEconomy(seatLevel)) {
-            // END-STYLE HARD GATE: the levy moves banked members between hives, and End banks are the PLAYER'S
-            // hand-fed property. The trigger chain (reveal <- rescue) is already dead here, but this stays so no
-            // future change reopens it by accident.
+            // End-style: End banks are the player's hand-fed property, so no levy.
             return 0;
         }
         var donors = donorsFor(empressId, seat);
@@ -86,12 +68,8 @@ public final class EmpressLastStand {
     }
 
     /**
-     * Move up to {@code shortfall} of one caste into the seat, ROUND-ROBIN across donors.
-     * <p>
-     * "Some from all her hives" is the mechanic, and round-robin also stops whichever hive happened to be iterated
-     * first from being uniquely stripped. Each donor keeps {@code DONOR_FLOOR} members so the levy thins the network
-     * rather than collapsing it - a hive that starved itself to defend her would just be a slower way of losing the
-     * corridor.
+     * Moves up to {@code shortfall} of one caste into the seat, round-robin across donors so no one hive is stripped.
+     * Each donor keeps {@code DONOR_FLOOR} members.
      */
     private static int levy(List<HiveLocation> donors, HiveLocation seat, EntityType<?> type, int shortfall) {
         var moved = 0;

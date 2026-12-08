@@ -451,9 +451,8 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
         getOrCreateTagBuilder(AlienBlockTags.IRRADIATED_RESIN)
             .add(
                 IrradiatedAlienResinBlocks.IRRADIATED_RESIN.get(),
-                // The plain slab and stairs were MISSING here while every other strain lists theirs. The blocks were
-                // registered all along, so nothing errored - they simply were not "resin" to any tag-driven rule:
-                // acid immunity, the natural-spawn deny nets, and the irradiated exposure sweep all ask this tag.
+                // The plain irradiated slab and stairs must be listed like every other strain's, or tag-driven rules
+                // (acid immunity, spawn deny nets, the irradiated exposure sweep) don't treat them as resin.
                 IrradiatedAlienResinBlocks.IRRADIATED_RESIN_SLAB.get(),
                 IrradiatedAlienResinBlocks.IRRADIATED_RESIN_STAIRS.get(),
                 IrradiatedAlienResinBlocks.IRRADIATED_RESIN_NODE.get(),
@@ -754,8 +753,7 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
                 AlienResinBlocks.RESIN_VEIN.get()
             );
 
-        // The FLOOR tendril of each strain - slabs and stairs deliberately excluded, chamber furniture needs a
-        // full block under it.
+        // The floor tendril of each strain; no slabs or stairs, as chamber furniture needs a full block under it.
         getOrCreateTagBuilder(AlienBlockTags.RESIN_TENDRILS)
             .add(
                 AberrantAlienResinBlocks.ABERRANT_RESIN_TENDRIL.get(),
@@ -780,12 +778,11 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
                 AlienResinBlocks.RESIN_WEB.get()
             );
 
-        // ⭐ What the hive salvages instead of deleting. See AlienBlockTags.HIVE_SALVAGE.
+        // What the hive salvages instead of deleting. See AlienBlockTags.HIVE_SALVAGE.
         getOrCreateTagBuilder(AlienBlockTags.HIVE_SALVAGE)
-            // ⚠ OPTIONAL: c:ores is a convention tag supplied by the loader, not by us. addOptionalTag means a
-            // stripped-down instance without it loads instead of failing datapack validation.
+            // Optional: c:ores is a loader convention tag, so an instance without it still passes datapack validation.
             .addOptionalTag(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c", "ores"))
-            // The one thing no ore tag anywhere contains.
+            // The one ore no ore tag contains.
             .add(Blocks.GILDED_BLACKSTONE);
 
         // Acid-immune blocks
@@ -793,9 +790,7 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
             .addOptionalTag(BLibBlockTags.SHOULD_NOT_BE_DESTROYED)
             .addTag(AlienBlockTags.CHITIN)
             .addTag(AlienBlockTags.RESIN)
-            // ⚠ THE CONTAINERS ARE LISTED EXPLICITLY, not picked up by the RESIN tag. They are a resin BLOCK by
-            // material but not a member of that tag - it is the plain building set - so relying on it would have
-            // left them dissolving in their own hive's blood. [stated] "acid proof and explosion proof."
+            // The containers are listed explicitly: they are resin by material but not in the RESIN building tag.
             .add(AlienBlocks.RESIN_CONTAINER.get())
             .add(AlienBlocks.NETHER_RESIN_CONTAINER.get())
             .add(AlienBlocks.ABERRANT_RESIN_CONTAINER.get())
@@ -819,11 +814,9 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
             .addTag(AlienBlockTags.RESIN_VENTS)
             .addTag(AlienBlockTags.RESIN_WEBS);
 
-        // THE HARBINGER BREAK BLACKLIST. Her front kick breaks material ordinary xenomorph digging cannot, so
-        // it carries its own much shorter list. Blocks with negative hardness (bedrock, barrier, end portal
-        // frame, command blocks, structure/jigsaw blocks) are already unbreakable and are NOT listed here -
-        // the kick rejects them on hardness alone. This tag is only for blocks that could be broken but must
-        // not be, and it is the place to add more.
+        // The harbinger's break blacklist: her front kick breaks more than ordinary digging can, so it has its own
+        // shorter list. Negative-hardness blocks are already rejected by the kick; list only blocks that could break
+        // but must not.
         getOrCreateTagBuilder(AlienBlockTags.HARBINGER_UNBREAKABLE)
             .addOptionalTag(BLibBlockTags.SHOULD_NOT_BE_DESTROYED)
             .addTag(AlienBlockTags.XENOMORPH_IMMUNE)
@@ -850,15 +843,14 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
             .addTag(AlienBlockTags.RESIN_VEINS)
             .addTag(AlienBlockTags.RESIN_WEBS);
 
-        // Swords cut resin webbing and veins too, at their efficient mining speed (the same tag cobwebs sit in).
-        // These blocks only drop with Silk Touch regardless, so this is purely about being able to slash them
-        // apart with a blade as well as an axe.
+        // Swords cut resin webbing and veins at their efficient speed, like cobwebs. They still only drop with Silk
+        // Touch.
         getOrCreateTagBuilder(BlockTags.SWORD_EFFICIENT)
             .addTag(AlienBlockTags.RESIN_VEINS)
             .addTag(AlienBlockTags.RESIN_WEBS);
 
-        // [stated] Oct 23 - the resin and chitin signs join vanilla's four sign tags (which roll up into all_signs and
-        // all_hanging_signs). Deliberately in NO resin tag: [stated] they are "just a decorative sign".
+        // Resin and chitin signs join vanilla's four sign tags (which roll up into all_signs and all_hanging_signs),
+        // but no resin tag: they are just decorative.
         var standingSigns = getOrCreateTagBuilder(BlockTags.STANDING_SIGNS);
         var wallSigns = getOrCreateTagBuilder(BlockTags.WALL_SIGNS);
         var ceilingHangingSigns = getOrCreateTagBuilder(BlockTags.CEILING_HANGING_SIGNS);
@@ -871,7 +863,7 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
             wallHangingSigns.add(set.wallHangingSign().get());
         }
 
-        // [stated] Oct 20 - every block burnt or frozen resin can become. The hive's repair cooldown reads this.
+        // Every block burnt or frozen resin can become; the hive's repair cooldown reads this.
         getOrCreateTagBuilder(com.alien.common.gameplay.block.resin.BurntResin.BURNT_RESIN)
             .add(
                 net.minecraft.world.level.block.Blocks.BASALT,
@@ -909,11 +901,8 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
         getOrCreateTagBuilder(BlockTags.MINEABLE_WITH_PICKAXE)
             .addTag(AlienBlockTags.CHITIN)
             .add(
-                // ⚠⚠ WITHOUT THIS THE CONTAINERS ARE EFFECTIVELY UNBREAKABLE. The resin property base sets
-                // requiresCorrectToolForDrops(), so a block in NO mineable tag has no correct tool at all - every
-                // attempt takes the 100x wrong-tool penalty AND gets no speed bonus from a pickaxe, which at
-                // strength 6 reads as "cannot break it with any tool or punching". Every other resin block is in
-                // this tag; the containers were simply never added.
+                // The containers must be in a mineable tag: the resin properties require the correct tool, so without
+                // one they take the wrong-tool penalty from everything and are effectively unbreakable.
                 com.alien.common.registry.init.block.AlienBlocks.RESIN_CONTAINER.get(),
                 com.alien.common.registry.init.block.AlienBlocks.NETHER_RESIN_CONTAINER.get(),
                 com.alien.common.registry.init.block.AlienBlocks.ABERRANT_RESIN_CONTAINER.get(),
@@ -1050,21 +1039,9 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
     }
 
     /**
-     * Every wall block belongs in {@code minecraft:walls}, or it will not connect to anything.
-     * <p>
-     * {@code WallBlock.connectsTo} joins to a neighbour when the neighbour is IN THIS TAG, presents a sturdy face, or
-     * is iron bars / a fence gate. A wall's own side face is not sturdy - only its top is - so membership of this tag
-     * is the ONLY thing that makes wall-to-wall connections happen. Without it the models and blockstates are perfectly
-     * correct and you still get a row of disconnected posts, which is exactly what the testers saw.
-     * <p>
-     * It also cuts both ways with the rest of the game: vanilla and other mods' walls will not connect to these either
-     * until they are in here.
-     */
-    /**
-     * Nov 4 - resin facades. Each strain set joins its strain's resin tag, which the general resin tag includes, so the
-     * hive treats it as that strain's resin (acid, fire, freezing, irradiation, normalisation, "my own resin" gates)
-     * and it takes resin's acid immunity and stone-tool rule. The neutral set is no strain: it gets acid immunity and
-     * the stone-tool rule directly. All 55 mine with a pickaxe.
+     * Resin facades. Each strain set joins its strain's resin tag (and so the general resin tag), so the hive treats it
+     * as that strain's resin and it gets resin's acid immunity and stone-tool rule. The neutral set gets those two
+     * directly. All mine with a pickaxe.
      */
     private void addResinFacadeTags() {
         var strainTags = java.util.Map.of(

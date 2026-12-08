@@ -9,19 +9,11 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Loader-agnostic draw logic for the hive render overlay. Each loader's world-render hook supplies the frame's
- * {@link PoseStack}, a buffer source, and the camera position, then calls {@link #render}.
+ * Loader-agnostic draw logic for the hive debug overlay. Each loader's world-render hook supplies the pose stack,
+ * buffer source and camera position, then calls {@link #render}.
  * <p>
- * Three see-through wireframe layers per cached hive:
- * <ul>
- * <li><b>Claimed chunk columns</b> (cyan) - full world-height box per claimed chunk: ownership.</li>
- * <li><b>Slab band</b> (amber) - the strict [floorY, ceilingY) built-hive level.</li>
- * <li><b>Bleed zone</b> (magenta) - the +/-4 margins above/below the slab.</li>
- * </ul>
- * <p>
- * See-through-walls is achieved by disabling the depth test around the line flush (the lines are drawn regardless of
- * occluding terrain), then restoring depth state. We translate the pose by {@code -camera} so the verified
- * {@code renderLineBox(PoseStack, ...)} overload can be fed raw world coordinates.
+ * Three see-through wireframe layers per cached hive: claimed chunk columns (cyan), the [floorY, ceilingY] slab band
+ * (red) and the 4-block bleed margin (magenta). Depth testing is off while the lines flush.
  */
 public final class HiveRenderer {
 
@@ -63,19 +55,14 @@ public final class HiveRenderer {
 
                 // Claimed chunk column (cyan) - full world height: true ownership extent.
                 box(poseStack, consumer, minX, worldBottom, minZ, maxX, worldTop, maxZ, CLAIM_RGBA);
-                // Slab band (red) - drawn as a TIGHT cage: the outer box plus a horizontal rectangle loop at every
-                // Y level within the band, so the slab reads as a dense band rather than a single hollow outline and
-                // stands out from the sparse claim columns / bleed shell.
+                // Slab band (red): the outer box plus a rectangle at every Y level, so it reads as a dense band.
                 box(poseStack, consumer, minX, floorY, minZ, maxX, ceilingY, maxZ, SLAB_RGBA);
                 for (var y = floorY; y <= ceilingY; y++) {
                     // A near-flat box at height y is a horizontal rectangle loop at that level.
                     box(poseStack, consumer, minX, y, minZ, maxX, y, maxZ, SLAB_RGBA);
                 }
-                // Bleed zone (magenta) - a 4-block shell around ALL SIX faces of the slab (top, bottom, and the four
-                // horizontal sides). Drawn as one box expanded by BLEED on every axis, with the slab nested inside.
-                // NOTE: per-chunk this draws a full shell; where chunks are adjacent the interior shell faces overlap
-                // the neighbour's slab. That is acceptable for a debug overlay - it reads as a continuous margin around
-                // the whole claimed footprint.
+                // Bleed zone (magenta): one box expanded by BLEED on every axis around the slab. Adjacent chunks'
+                // shells overlap, which reads as one margin round the footprint; fine for a debug overlay.
                 box(
                     poseStack,
                     consumer,
@@ -92,9 +79,7 @@ public final class HiveRenderer {
 
         poseStack.popPose();
 
-        // Flush the line buffer with depth-testing OFF so the wireframe shows through terrain (see it from any Y
-        // level),
-        // then restore depth state so we don't affect later rendering.
+        // Flush with depth testing off so the wireframe shows through terrain, then restore depth state.
         RenderSystem.disableDepthTest();
         buffers.endBatch(RenderType.lines());
         RenderSystem.enableDepthTest();

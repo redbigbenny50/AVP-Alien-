@@ -7,9 +7,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * One mash packet serves both struggles - being carried off by a drone, and having a facehugger on your face. The two
- * are mutually exclusive (a drone will not grab a host that already wears a hugger), and each struggle ignores a mash
- * unless it is the one actually running, so the packet is simply offered to both.
+ * One mash packet serves both struggles (carried by a drone, or a facehugger on your face). They can't run at once and
+ * each ignores a mash unless it is active, so the packet is offered to both.
  */
 public final class HostStruggleMashHandler {
 

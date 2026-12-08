@@ -20,14 +20,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * NBT serialization for the sealed {@link HiveParty} interface. Mirrors {@code ConvoyCodec}'s shape — a discriminator
- * string ({@code "Type"}) dispatches on subtype. Ships {@code "surface_spawn"}, {@code "biomass_hunting"}, and
- * {@code "attack_party"}; the remaining three planned party types will add their own case here alongside their
- * {@code final class} in {@link HiveParty}.
- * <p>
- * Saves a {@link ListTag} of compound tags, one per party. Stored on
- * {@link com.alien.common.gameplay.hive.location.HiveLocation} (not {@code LineageFactionData} — parties are
- * hive-level, unlike convoys).
+ * NBT serialization for the sealed {@link HiveParty} interface, like {@code ConvoyCodec}: a {@code "Type"} string picks
+ * the subtype ({@code surface_spawn}, {@code biomass_hunting}, {@code attack_party}, {@code host_hunt}). A new party
+ * type adds its case here. Saved as a {@link ListTag} on {@link com.alien.common.gameplay.hive.location.HiveLocation}
+ * (parties are hive-level, unlike convoys).
  */
 public final class HivePartyCodec {
 
@@ -181,7 +177,7 @@ public final class HivePartyCodec {
         return listTag;
     }
 
-    /** The saved bias, or HARVEST for none or for a name this version does not have (it used to throw). */
+    /** The saved bias, or HARVEST for none or for a name this version does not have. */
     private static HiveParty.EconomyBias economyBias(String name) {
         for (var bias : HiveParty.EconomyBias.values()) {
             if (bias.name().equals(name)) {
@@ -199,8 +195,8 @@ public final class HivePartyCodec {
             if (!tag.hasUUID("EntityId") || !tag.contains("EntityType")) {
                 continue;
             }
-            // Dec 6 - a member whose mob type no longer exists is left out. Asking the registry plainly gave back
-            // its default (a pig) for an unknown name, and a broken name stopped the whole load.
+            // A member whose mob type no longer exists is left out; the plain registry lookup returned a pig for
+            // unknown names.
             var entityTypeId = ResourceLocation.tryParse(tag.getString("EntityType"));
             var entityType = entityTypeId == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(entityTypeId).orElse(null);
 

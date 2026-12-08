@@ -8,13 +8,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 
 /**
- * Per-tick (piggybacking {@code HiveLocationLoadedTickTask}'s 20-tick cadence) resolution for
- * {@link HiveParty.HostHunt} parties. No day/night cycle like {@link SurfacePartyLifecycleTask} — this party runs for a
- * fixed {@code config.hostHuntPartyDurationTicks()} active duration (tracked from {@link HiveParty#dispatchedTick()}) -
- * or, Nov 13, until the hive has no host spot left to fill - then resolves: surviving members are instantly teleported
- * to the nearest known hive vent (the "vents act as fast travel points back to hive" design point) before refunding to
- * reserves and being discarded. Party-specific targeting eligibility (the biomass-hunting THREAT_2 bypass in
- * {@code AlienPredicates#isActiveBiomassHuntingPartyMember}) is cleared alongside membership.
+ * Resolves {@link HiveParty.HostHunt} parties on {@code HiveLocationLoadedTickTask}'s 20-tick cadence. The party ends
+ * after {@code config.hostHuntPartyDurationTicks()}, or once the hive has no host spot left to fill; survivors are then
+ * teleported to the nearest surface vent, refunded to reserves and discarded.
  */
 public final class HostHuntPartyLifecycleTask {
 
@@ -42,9 +38,8 @@ public final class HostHuntPartyLifecycleTask {
             var age = currentTick - biomassHunting.dispatchedTick();
             var timeUp = age >= config.hostHuntPartyDurationTicks();
 
-            // Nov 13 - THE HUNT IS OVER WHEN THE LARDER IS FULL. [tester log latest-54] eight spots filled in forty
-            // seconds; the party then had four minutes left with nothing it was allowed to take, standing at the
-            // surface vent beside a village. Once no spot is free and nobody is still carrying a host in, they go home.
+            // The hunt is over when the larder is full: once no spot is free and nobody is carrying a host in, they go
+            // home.
             if (!timeUp && !(age >= FULL_LARDER_GRACE_TICKS && isLarderFullAndNobodyCarrying(serverLevel, location, biomassHunting))) {
                 continue;
             }
@@ -86,15 +81,15 @@ public final class HostHuntPartyLifecycleTask {
         HiveConfig config,
         String why
     ) {
-        // Oct 5 audit: one shared return - see PartyReturn for the three bugs the four copies carried.
+        // One shared return path; see PartyReturn.
         PartyReturn.returnHome(serverLevel, location, party, nearestVent(serverLevel, location, config));
 
         Alien.LOGGER.info("Hive: host hunt party resolved ({}) for location {}", why, location.id());
     }
 
     /**
-     * Host hunts come home through the front door. SURFACE vents only, and no fallback to "any vent" - falling back to
-     * an interior duct would send survivors home to a vent buried in the rock that they cannot reach.
+     * Host hunts come home through surface vents only; an interior duct would be a vent buried in rock they can't
+     * reach.
      */
     private static BlockPos nearestVent(ServerLevel serverLevel, HiveLocation location, HiveConfig config) {
         var surfaceVents = PartyVentUtil.findSurfaceVents(serverLevel, location);

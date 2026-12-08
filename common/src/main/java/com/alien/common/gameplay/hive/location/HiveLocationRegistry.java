@@ -29,24 +29,17 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Server-wide registry of {@link HiveLocation}s. Builds three indexes — by id, by lineage, by (level, chunk) — plus a
- * per-dim spatial bucket index for "nearest location" queries.
- * <p>
- * None of these indexes are persisted to disk. They're rebuilt on server start by walking every
- * {@link LineageFactionData}'s nested locations.
- * <p>
- * {@link #tick(MinecraftServer)} runs once per server tick (driven from {@code Alien.tickHiveRegistry}). It iterates
- * every registered location across every dimension and dispatches them to {@link HiveLocationLoadedTickTask}; bounded
- * randomized slow-location work is also sampled every tick. Every {@link HiveConfig#lineageScanIntervalTicks()} ticks
- * it fires coarse lineage lifecycle work.
- * <p>
- * See {@code HIVE_REDESIGN_03_LOCATIONS.md} § 1 and {@code HIVE_REDESIGN_12_PERFORMANCE.md} § 3.
+ * Server-wide registry of {@link HiveLocation}s, indexed by id, by lineage, by (level, chunk), plus per-dimension
+ * spatial buckets for nearest queries. Not persisted: rebuilt on server start from every {@link LineageFactionData}.
+ * {@link #tick(MinecraftServer)} runs once per server tick from {@code Alien.tickHiveRegistry}, dispatching loaded
+ * locations to {@link HiveLocationLoadedTickTask}, sampling slow work, and every
+ * {@link HiveConfig#lineageScanIntervalTicks()} ticks running the lineage lifecycle scans.
  */
 public final class HiveLocationRegistry {
 
     public static final HiveLocationRegistry INSTANCE = new HiveLocationRegistry();
 
-    /** 32-chunk buckets — coarse enough that nearest-by-dim only scans a handful of buckets. */
+    /** 32-chunk buckets, coarse enough that a nearest lookup scans only a handful of buckets. */
     private static final int SPATIAL_BUCKET_CHUNKS = 32;
 
     private final Map<HiveLocationId, HiveLocation> byId = new HashMap<>();
@@ -60,21 +53,15 @@ public final class HiveLocationRegistry {
     private HiveConfig config = HiveConfig.defaults();
 
     /**
-     * False until {@link #rebuildFromFactions()} has completed at least once this server session.
-     * <p>
-     * The registry is not persisted - it is rebuilt from BLib faction data on {@code onFactionsLoaded}. Entity
-     * persistence ({@code Alien.isPersistenceRequired}) depends on this registry: a hive member is persistent because
-     * the registry can place it in a hive. But on world load, entities can tick - and run their vanilla despawn check -
-     * BEFORE BLib has loaded and this rebuild has run. In that window every member resolves to "no hive", reads as
-     * non-persistent, and vanilla despawns it. That is the "on join, every xeno but the queen vanished" bug: the queen
-     * has her own registry-independent persistence, the rank and file do not. This latch lets members hold persistent
-     * through the load window until the registry is genuinely ready to answer.
+     * False until {@link #rebuildFromFactions()} has run once this session. Member persistence depends on the registry,
+     * and entities can run their despawn check before the rebuild; this latch keeps members persistent through that
+     * load window so they aren't despawned.
      */
     private boolean hasRebuilt = false;
 
     private long ticksSinceLastScan = 0L;
 
-    /** Reinforcement dispatcher fires on a coarser-than-tick cadence — every 5 seconds is plenty. */
+    /** The reinforcement dispatcher runs every 5 seconds. */
     private static final long REINFORCEMENT_DISPATCH_INTERVAL_TICKS = 20L * 5L;
 
     private long ticksSinceLastDispatch = 0L;
@@ -83,10 +70,7 @@ public final class HiveLocationRegistry {
 
     private HiveLocationRegistry() {}
 
-    /**
-     * Replaces the in-use config object. Phase 1 ships {@link HiveConfig#defaults()} — call this from a setup hook if
-     * you want to pin custom tunables.
-     */
+    /** Replaces the in-use config object. */
     public void setConfig(HiveConfig config) {
         this.config = config;
     }
@@ -96,33 +80,9 @@ public final class HiveLocationRegistry {
     }
 
     /**
-     * Inserts a location into all four indexes. Caller is responsible for persisting the location into its owning
-     * {@link LineageFactionData}; this registry only maintains in-memory views.
-     */
-    /**
-     * \u2b50\u2b50\u2b50 TELL BLib THE LINEAGE CHANGED. CALLED AT BOTH CHOKE POINTS - register AND unregister.
-     * <p>
-     * \u26a0\u26a0 BLib ONLY WRITES FACTION DATA MARKED DIRTY ({@code BLibFactionManager.save}: {@code if
-     * (internalData.isDirty())}), and every hive location lives inside {@code LineageFactionData}.
-     * {@code HiveLocationLoadedTickTask} marks the lineage once per LOADED tick, which quietly covers most callers -
-     * and hides the ones it does not.
-     * </p>
-     * <p>
-     * \u26a0\u26a0 THIS WAS A REAL, REPORTED BUG. Clamping an inhibitor onto a queen mints her a personal severed
-     * claim, and that claim is what makes the lifecycle treat her as established and leave her inert. Nothing marked
-     * the lineage dirty, so it never reached disk - and on reload she owned no location, ran the normal front-end, and
-     * DUG. [stated] "if I spawn a queen and put a inhibitor on her she will not dig but if I exit the world and reenter
-     * she digs." The inhibitor FLAG persists fine, which is exactly why it was confusing.
-     * </p>
-     * <p>
-     * \u2b50 PUT HERE RATHER THAN AT THE EIGHT CALL SITES ON PURPOSE. Minting and removing a location is what every one
-     * of them ultimately does, and a future caller gets this for free instead of joining the list of places that
-     * forgot. Costs one map lookup on an operation that already touches several.
-     * </p>
-     * <p>
-     * \u26a0 Marking during the load-time registry rebuild is harmless - it rewrites data identical to what was read.
-     * {@code clear()} is deliberately NOT marked: it is a teardown, and there is nothing left to persist.
-     * </p>
+     * Marks the location's lineage dirty, from both register and unregister. BLib only saves faction data marked dirty,
+     * and a location minted or removed while not loaded (e.g. an inhibitor's severed claim) was otherwise lost on
+     * reload. Harmless during the load-time rebuild; {@code clear()} doesn't mark (teardown).
      */
     private static void markLineageDirty(HiveLocation location) {
         var faction = Alien.MOD.factions().get(location.lineageFactionId());
@@ -134,6 +94,10 @@ public final class HiveLocationRegistry {
         }
     }
 
+    /**
+     * Inserts a location into every index. The caller persists it into its owning {@link LineageFactionData}; this
+     * registry only keeps in-memory views.
+     */
     public void register(HiveLocation location) {
         if (byId.containsKey(location.id())) {
             Alien.LOGGER.warn("HiveLocationRegistry.register called for already-registered id {}", location.id());
@@ -155,9 +119,7 @@ public final class HiveLocationRegistry {
         addToSpatialIndex(location);
     }
 
-    /**
-     * Removes a location from every index. Doesn't touch the owning {@link LineageFactionData}.
-     */
+    /** Removes a location from every index. Doesn't touch the owning {@link LineageFactionData}. */
     public void unregister(HiveLocationId id) {
         var location = byId.remove(id);
 
@@ -215,10 +177,7 @@ public final class HiveLocationRegistry {
         return id == null ? null : byId.get(id);
     }
 
-    /**
-     * Linear-over-spatial-bucket nearest lookup. With 32-chunk buckets and ~10000 locations expected at v1 max, this
-     * scans at most a few dozen candidates per call.
-     */
+    /** Nearest live location in a dimension, scanning spatial-bucket rings outward. */
     public @Nullable HiveLocation findNearestInDim(ResourceKey<Level> dimension, BlockPos pos) {
         var dimBuckets = byCenterDim.get(dimension);
         if (dimBuckets == null || dimBuckets.isEmpty()) {
@@ -232,8 +191,8 @@ public final class HiveLocationRegistry {
         HiveLocation nearest = null;
         var nearestDistanceSqr = Double.MAX_VALUE;
 
-        // Expand outward by bucket rings until a candidate is found, then check
-        // the next ring too (a closer center might live in an adjacent bucket).
+        // Expand outward by bucket rings; check one more ring after a hit, since a closer centre may be in the next
+        // one.
         for (var ring = 0; ring <= 64; ring++) {
             var foundInThisRing = false;
 
@@ -265,8 +224,6 @@ public final class HiveLocationRegistry {
                 }
             }
 
-            // Stop one ring after first hit so a closer candidate in an
-            // adjacent bucket isn't missed.
             if (nearest != null && !foundInThisRing) {
                 break;
             }
@@ -276,9 +233,8 @@ public final class HiveLocationRegistry {
     }
 
     /**
-     * Returns any live location in {@code dimension} whose center is closer than {@code minimumDistanceChunks} to
-     * {@code candidate}, measured in Chebyshev chunk distance. Uses the per-dimension spatial bucket index so abstract
-     * settlement checks only inspect nearby location centers instead of every hive location in the world.
+     * Any live location in {@code dimension} whose centre is closer than {@code minimumDistanceChunks} to
+     * {@code candidate} (Chebyshev chunk distance), using the spatial buckets rather than every location.
      */
     public @Nullable HiveLocation findTooCloseToCenter(
         ResourceKey<Level> dimension,
@@ -338,10 +294,6 @@ public final class HiveLocationRegistry {
         }
     }
 
-    /**
-     * Walk every loaded lineage's nested locations and (re)build all four indexes from scratch. Intended for the
-     * server-started callback.
-     */
     /** True once the registry has been built from faction data at least once - see {@link #hasRebuilt}. */
     public boolean hasRebuilt() {
         return hasRebuilt;
@@ -364,6 +316,7 @@ public final class HiveLocationRegistry {
         return null;
     }
 
+    /** Walks every loaded lineage's locations and rebuilds all indexes from scratch. Called when factions load. */
     public void rebuildFromFactions() {
         byId.clear();
         byLineage.clear();
@@ -409,7 +362,7 @@ public final class HiveLocationRegistry {
                 continue;
             }
 
-            // Backfill the own-faction-id so reactive variant guards work on saves that predate the field.
+            // Backfill the faction id on saves that predate the field.
             if (lineageData.factionId() == null) {
                 lineageData.setFactionId(factionId);
             }
@@ -459,14 +412,9 @@ public final class HiveLocationRegistry {
             com.alien.common.gameplay.hive.faction.FactionAesthetics.ensureClaimMapStyle(variantFaction, variant);
         }
 
-        // Self-heal: delete any LocationFactionData whose backing HiveLocation is missing. These orphans accumulate
-        // when older code paths removed a HiveLocation without deleting its BLib faction; left in place they show up
-        // in the FactionBrowser and make the inspector hang on "(loading…)" since the request handler can't resolve
-        // them. (Fixed at the source in LocationRemovalHelper.remove(); this is the catch-up pass for existing saves.)
-        // Dec 6 - a lineage whose saved data could not be read SLEEPS (BLib keeps its data untouched and hands back no
-        // data). Its hives are then not registered here, so every one of them looks like an orphan - and deleting
-        // them would throw away their claims and members for good, over what may be one bad value. While any lineage
-        // sleeps nothing is deleted: a real orphan waits until every lineage can be read again.
+        // Self-heal: delete location factions whose HiveLocation is missing (they hang the inspector). While any
+        // lineage sleeps (its data couldn't be read) its hives look like orphans, so nothing is deleted until all can
+        // be read.
         var lineageAsleep = sleepingLineage();
         if (lineageAsleep != null) {
             Alien.LOGGER.error(
@@ -511,10 +459,8 @@ public final class HiveLocationRegistry {
                 continue;
             }
 
-            // Load-time healing: re-claim any built-structure chunk whose claim was lost (the old disconnection
-            // pruner amputated room claims in existing worlds - this repairs those saves on their next load). Runs
-            // BEFORE the sync loop below so the reclaimed chunks are in claimedChunks() when it iterates, and so
-            // reclaim's own additions never mutate the set mid-iteration.
+            // Re-claim any built-structure chunk whose claim was lost. Runs before the sync loop so the reclaimed
+            // chunks are already in claimedChunks() and the set isn't mutated mid-iteration.
             com.alien.common.gameplay.hive.growth.HiveLocationClaims.reclaimStructureChunks(
                 level,
                 location,
@@ -522,10 +468,8 @@ public final class HiveLocationRegistry {
             );
 
             for (var chunk : location.claimedChunks()) {
-                // DIAGNOSTIC (queen bug 2 - "relog makes the claim contested"). syncTerritoryClaim strips only
-                // LINEAGE- and VARIANT-tier claims before adding this location's own, so any OTHER location-tier
-                // claimant already sitting on the chunk survives and the chunk ends up with two -> contested.
-                // This names both ids at the moment it happens. Remove once the culprit is identified.
+                // Diagnostic: syncTerritoryClaim strips only lineage- and variant-tier claims, so another location-tier
+                // claimant would leave the chunk contested. Logs both ids when that happens.
                 var priorClaimants = Alien.MOD.territory().getClaimants(level, chunk);
                 if (
                     priorClaimants.size() > 1
@@ -570,24 +514,15 @@ public final class HiveLocationRegistry {
     }
 
     /**
-     * Per-server-tick entry point. Iterates every registered location across every dimension (fixes the legacy
-     * Overworld-only bug, see {@code HIVE_SYSTEM_ANALYSIS.md} § 9.1.2), dispatches loaded-location fast work, samples
-     * bounded slow-location work, and periodically invokes coarse lineage lifecycle scans.
+     * Per-server-tick entry point: every location in every dimension gets loaded-location fast work, slow work is
+     * sampled within a budget, and the coarse lineage lifecycle scans run periodically.
      */
     public void tick(MinecraftServer server) {
         if (!byId.isEmpty()) {
             for (var location : new ArrayList<>(byId.values())) {
                 if (!location.isAlive()) {
-                    // 🚨 A DEAD HIVE MUST DROP ITS BOSS BAR IMMEDIATELY, not whenever it is finally unregistered.
-                    //
-                    // ⚠⚠ THE BAR IS RE-EVALUATED IN HiveLocationBossBar.updateTrackingPlayers, which is gated on
-                    // location.ageInTicks() % INTERVAL - and age only advances for a LIVE location, right below this
-                    // guard. So the moment a hive died its bar froze with every watching player still attached, and
-                    // nothing could remove them until onUnregistered ran. Between death and removal the bar simply
-                    // stayed on screen.
-                    //
-                    // ⚠ Reported as raid bars staying up. Cheap and idempotent - removeAllPlayers on an empty bar
-                    // does nothing.
+                    // A dead hive drops its boss bar viewers now: the bar only re-evaluates as a live location ages, so
+                    // it would stay on screen until the location was unregistered.
                     location.dropBossBarViewers();
                     continue;
                 }
@@ -597,19 +532,18 @@ public final class HiveLocationRegistry {
             }
         }
 
-        // Phase 8: convoy travel + arrival every tick. Sparse — most lineages have zero convoys.
+        // Convoy travel and arrival every tick. Most lineages have no convoys.
         LineageConvoyTickTask.run(server);
 
         HiveLocationSlowTickTask.run(server);
 
-        // Phase 10: empress emergence per-tick advancement. Cheap when no queens are emerging.
+        // Empress emergence per-tick advancement. Cheap when no queens are emerging.
         com.alien.common.gameplay.hive.empress.EmpressEmergenceRitual.tick(server);
 
-        // Location + lineage death checks run every tick — no throttling. See HIVE_REDESIGN_02_FACTION_LIFECYCLES.
-        // Order matters: location dormancy first so per-location rules fire before lineage-empty cleanup picks up
-        // newly-zero-location lineages this tick.
+        // Location and lineage death checks run every tick. Location dormancy first, so lineage-empty cleanup sees
+        // lineages that lost their last location this tick.
         com.alien.common.gameplay.hive.lifecycle.LocationDormancyTask.scanAll(server);
-        // END-STYLE: the leadership duel sweep - rare-event cheap, per end-style level only.
+        // End-style: the leadership duel sweep, per End-style level.
         for (var duelLevel : server.getAllLevels()) {
             com.alien.common.gameplay.hive.empress.EndEmpressDuel.tick(duelLevel);
         }
@@ -624,10 +558,10 @@ public final class HiveLocationRegistry {
         // A converted hive turning its own walls irradiated, a budget of blocks at a time.
         com.alien.common.gameplay.hive.lifecycle.IrradiatedConversionSweep.tick(server);
 
-        // A newborn irradiated hive coming for everyone who made it, two days on.
+        // A newborn irradiated hive raiding everyone who made it.
         com.alien.common.gameplay.hive.lifecycle.IrradiatedBirthRaid.tick(server);
 
-        // § 13 economy: jelly production then balance buys. Per-tick, no throttling.
+        // Economy: jelly production, then balance buys. Every tick.
         com.alien.common.gameplay.hive.economy.JellyProduction.scanAndProduce(server);
         com.alien.common.gameplay.hive.economy.HiveBalanceTask.scanAll(server);
 
@@ -656,16 +590,14 @@ public final class HiveLocationRegistry {
                 com.alien.common.gameplay.hive.diag.DiagProfiler.record("registry/raid_dispatch", t_raid_dispatch);
             }
             com.alien.common.gameplay.hive.empress.EmpressEmergenceTask.scanAndStart(server);
-            // Corridor membership BEFORE influence: the network decides which lineages carry her empressId, and
-            // influence is derived from that id. Reversed, a lineage severed this sweep would keep her buffs for
-            // one more pass.
+            // Corridor membership before influence: influence derives from the empressId the network sets, so the
+            // reverse order would leave a severed lineage buffed for one more pass.
             var t_empress_network = com.alien.common.gameplay.hive.diag.DiagProfiler.isRunning() ? System.nanoTime() : 0L;
             com.alien.common.gameplay.hive.empress.EmpressNetworkSync.syncAll(server);
             if (t_empress_network != 0L) {
                 com.alien.common.gameplay.hive.diag.DiagProfiler.record("registry/empress_network", t_empress_network);
             }
-            // Re-assert the router's memory-only empress-influence set. Reconciled rather than pushed, so it
-            // survives restarts and needs no hook on every event that could change the answer.
+            // Re-assert the router's memory-only empress-influence set (reconciled, so it survives restarts).
             var t_empress_influence = com.alien.common.gameplay.hive.diag.DiagProfiler.isRunning() ? System.nanoTime() : 0L;
             com.alien.common.gameplay.hive.empress.EmpressInfluenceSync.syncAll(server);
             if (t_empress_influence != 0L) {
@@ -679,8 +611,7 @@ public final class HiveLocationRegistry {
             if (t_war_scan != 0L) {
                 com.alien.common.gameplay.hive.diag.DiagProfiler.record("registry/war_scan", t_war_scan);
             }
-            // Open wars are resolved on the same cadence, off the registry rather than a loaded tick: a war between
-            // two hives nobody is standing near still has to reach a victor.
+            // Open wars resolve on the same cadence, off the registry, so a war nobody is near still reaches a victor.
             var t_war_tick = com.alien.common.gameplay.hive.diag.DiagProfiler.isRunning() ? System.nanoTime() : 0L;
             com.alien.common.gameplay.hive.war.AlienTerritoryWarSystem.tickWars(server);
             if (t_war_tick != 0L) {
@@ -696,8 +627,7 @@ public final class HiveLocationRegistry {
             if (t_pressure_decay != 0L) {
                 com.alien.common.gameplay.hive.diag.DiagProfiler.record("registry/pressure_decay", t_pressure_decay);
             }
-            // Phase 11: full lifecycle dispatch (dormancy, contests, lineage death) layered on top of
-            // variant-mismatch invariants.
+            // Full lifecycle dispatch (dormancy, contests, lineage death) plus variant-mismatch invariants.
             var t_lineage_invariant = com.alien.common.gameplay.hive.diag.DiagProfiler.isRunning() ? System.nanoTime() : 0L;
             com.alien.common.gameplay.hive.faction.LineageInvariantTask.scanAllWithLifecycle(server);
             if (t_lineage_invariant != 0L) {
@@ -707,19 +637,9 @@ public final class HiveLocationRegistry {
     }
 
     /**
-     * Cross-tier sanity check. Logs (does not crash) any inconsistency:
-     * <ul>
-     * <li>Orphan lineages — registered locations whose owning lineage faction no longer exists in BLib. Their locations
-     * are unregistered.</li>
-     * <li>Orphan location factions — BLib {@code LocationFactionData} factions whose backing {@link HiveLocation} is
-     * missing. Deleted so the FactionBrowser stops listing them and inspector requests don't hang.</li>
-     * <li>{@code byChunk} drift — every chunk in every location's {@code claimedChunks} should be reflected in the
-     * per-dim chunk index. Missing entries are repaired.</li>
-     * <li>{@code byCenterDim} drift — every location should be in the per-dim spatial bucket. Missing entries are
-     * repaired.</li>
-     * </ul>
-     * <p>
-     * Per {@code HIVE_REDESIGN_11_IMPLEMENTATION.md} § 2.
+     * Cross-tier sanity check; logs rather than crashes. Unregisters locations whose lineage faction is gone (or
+     * recreates the faction when they still have substance), deletes orphan location factions, and repairs {@code
+     * byChunk} and spatial-bucket drift.
      */
     public void validate() {
         var orphanLineages = new HashSet<ResourceLocation>();
@@ -732,11 +652,9 @@ public final class HiveLocationRegistry {
         }
 
         for (var lineageId : orphanLineages) {
-            // REPAIR FIRST, delete last: a hard crash can roll the BLib faction store and the hive-location
-            // store back to different moments, leaving real, structure-bearing hives "orphaned". Deleting them
-            // amplifies a one-tick save race into permanent hive loss (a queen left seated on her ovipositor
-            // with no claim under her). If any location of the lineage still has substance (structure or
-            // claims), the missing lineage faction is RECREATED instead; only true husks are removed.
+            // Repair first, delete last: a crash can roll the faction store and location store back to different
+            // moments. If any location still has structure or claims, the missing lineage faction is recreated; only
+            // true husks are removed.
             boolean substance = false;
             for (var orphan : byLineage.get(lineageId)) {
                 var orphanLocation = byId.get(orphan);
@@ -766,10 +684,8 @@ public final class HiveLocationRegistry {
             }
         }
 
-        // Dec 6 - a lineage whose saved data could not be read SLEEPS (BLib keeps its data untouched and hands back no
-        // data). Its hives are then not registered here, so every one of them looks like an orphan - and deleting
-        // them would throw away their claims and members for good, over what may be one bad value. While any lineage
-        // sleeps nothing is deleted: a real orphan waits until every lineage can be read again.
+        // While any lineage sleeps (its data couldn't be read) nothing is deleted; a real orphan waits until all can be
+        // read.
         var lineageAsleep = sleepingLineage();
         if (lineageAsleep != null) {
             Alien.LOGGER.error(

@@ -20,15 +20,10 @@ import java.util.HashMap;
 import java.util.List;
 
 /**
- * Resolves contested chunks per {@code HIVE_REDESIGN_03_LOCATIONS.md} § 3.
- * <p>
- * Every {@code contestTickWindow} (default 60 seconds), scans every level's contested chunks via
- * {@code TerritoryManager.getAllContestedChunks(level)}. Same-lineage location claimants are merged before hostile
- * contest resolution. For each remaining contested chunk, counts the number of loaded xenomorphs in that chunk per
- * claimant location's lineage; the side with more wins. The losers' location claims on that chunk are removed.
- * <p>
- * If only one xenomorph is present (or zero), the resolution is deferred — no decisive winner. This avoids flipping an
- * empty contested chunk back and forth.
+ * Resolves contested chunks. Every {@code contestTickWindow} (default 60 s) it scans each level's contested chunks;
+ * same-lineage claimants are merged first. For each remaining chunk it counts loaded xenomorphs per claimant lineage,
+ * and the side with more wins: the losers' claims on that chunk are removed. A tie, or nobody present, defers the
+ * contest so an empty chunk doesn't flip back and forth.
  */
 public final class ContestResolutionTask {
 
@@ -76,8 +71,8 @@ public final class ContestResolutionTask {
                 continue;
             }
 
-            // Inhibited (severed contained-breeder) locations don't participate in contests — their single
-            // follow-chunk claim is managed by the queen, not won or stripped by a territory dispute.
+            // Inhibited (severed contained-breeder) locations don't take part: their single follow-chunk claim is
+            // managed by the queen.
             if (location.isInhibited()) {
                 continue;
             }
@@ -112,7 +107,7 @@ public final class ContestResolutionTask {
             }
         }
 
-        // No decisive winner — leave the contest pending.
+        // No decisive winner - leave the contest pending.
         if (winner == null || bestCount == 0 || tied) {
             return;
         }
@@ -152,7 +147,7 @@ public final class ContestResolutionTask {
             if (!entity.getType().is(AlienEntityTypeTags.XENOMORPHS)) {
                 continue;
             }
-            // Membership check — only count entities that actually belong to this lineage.
+            // Membership check - only count entities that actually belong to this lineage.
             if (Alien.MOD.factions().getFactionIds(entity.getUUID()).contains(lineageId)) {
                 xenomorphCount++;
             }

@@ -11,26 +11,11 @@ import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * A standalone copy of AVP: Human's radiation sickness, for when AVP: Human is not installed.
- * <h2>Why this exists</h2> Irradiated hives, irradiated resin and irradiated xenomorphs are avp_alien's own content and
- * keep working with AVP: Human uninstalled - but the SICKNESS those things are supposed to cause lives in that mod.
- * Without a fallback, removing AVP: Human from a world silently guts the irradiated strain: the blocks stay, the hive
- * stays, and nothing they do to you means anything any more. This keeps the teeth in.
- * <p>
- * When AVP: Human IS present its own exposure counter is used instead, through {@code RadiationCompat} - a shared
- * counter that decays properly and stacks across every source in the pack. This effect is strictly the understudy.
- * <h2>What it copies</h2> The numbers are taken from AVP: Human's {@code RadiationStatusEffect} so the two feel the
- * same, and are named the same way so a future divergence is easy to spot:
- * <ul>
- * <li>Damage is {@code 1.0 + 0.5 * amplifier} per hit.</li>
- * <li>The interval follows a bell: it starts SLOW during incubation, tightens to one hit every
- * {@value #MIN_DAMAGE_INTERVAL_TICKS} ticks at 80% elapsed, then eases back off - the step down. Sickness that ramps,
- * peaks and fades rather than ticking flatly.</li>
- * <li>Weakness and Hunger throughout; Slowness from rank II; Blindness from rank III.</li>
- * </ul>
- * <h2>Death message</h2> Its own damage type, {@code avp_alien:radiation_sickness} - "was welcomed to the wasteland".
- * There is no collision risk with AVP: Human's {@code avp_human:radiation}: separate namespaces, separate registry
- * entries, and this one is only ever dealt while that mod is absent anyway.
+ * A standalone copy of AVP: Human's radiation sickness, so irradiated hives, resin and xenomorphs still hurt when that
+ * mod is absent. When it is present, its own exposure counter is used instead (see {@code RadiationCompat}). Numbers
+ * mirror its {@code RadiationStatusEffect}: damage {@code 1.0 + 0.5 * amplifier}, an interval that tightens to
+ * {@value #MIN_DAMAGE_INTERVAL_TICKS} ticks at 80% elapsed and then eases off, and side effects by rank. Uses its own
+ * damage type, {@code avp_alien:radiation_sickness}.
  */
 public class RadiationSicknessStatusEffect extends MobEffect {
 
@@ -42,11 +27,7 @@ public class RadiationSicknessStatusEffect extends MobEffect {
     /** Two and a half minutes - AVP: Human's middle tier. */
     public static final int MEDIUM_DURATION_TICKS = 20 * 150;
 
-    /**
-     * What a raw irradiated jelly hands out: forty seconds at rank I, which the schedule below works out to seventeen
-     * hits for seventeen damage - punishing, and survivable if you react. Deliberately shorter than AVP: Human's own
-     * SHORT tier, because a jelly is a bad decision rather than a clinical dose.
-     */
+    /** A raw irradiated jelly: forty seconds at rank I, shorter than AVP: Human's short tier. */
     public static final int JELLY_DOSE_DURATION_TICKS = 20 * 40;
 
     public static final int LONG_DURATION_TICKS = 20 * 300;
@@ -66,25 +47,15 @@ public class RadiationSicknessStatusEffect extends MobEffect {
     private static final int SIDE_EFFECT_DURATION_TICKS = 100;
 
     /**
-     * The duration the curve is measured against.
-     * <p>
-     * The MobEffect API only ever hands us the REMAINING ticks, never the total, so progress has to be measured against
-     * something fixed. A per-victim map of totals was the obvious alternative and was rejected: MobEffect has no
-     * removal hook to clear it with, so it would leak an entry per victim forever. Every dose this mod hands out uses
-     * {@link #MEDIUM_DURATION_TICKS}, and a dose applied at some other length simply spends longer at one end of the
-     * curve rather than breaking.
+     * The duration the curve is measured against. MobEffect only gives remaining ticks, never the total, and has no
+     * removal hook to clean up a per-victim map, so a fixed reference ({@link #JELLY_DOSE_DURATION_TICKS}) is used.
      */
     private static final int CURVE_REFERENCE_TICKS = JELLY_DOSE_DURATION_TICKS;
 
     /**
-     * Which ticks-remaining values land a hit, precomputed once.
-     * <p>
-     * The obvious test - {@code remaining % calculateDamageInterval(progress) == 0} - is WRONG when the interval is
-     * itself changing: values of {@code remaining} keep falling divisible by whatever the interval happens to be, so it
-     * fired far too often and, worse, almost the same number of times regardless of duration. A twenty second dose and
-     * a two and a half minute one both landed about eighty hits. The curve has to be walked forward properly - fire,
-     * then wait {@code interval} ticks - which needs state the MobEffect API cannot carry, so it is baked into a lookup
-     * instead. Same answer every time, no per-victim bookkeeping.
+     * Which ticks-remaining values land a hit, precomputed once. Testing {@code remaining % interval == 0} with a
+     * changing interval fires far too often, so the curve is walked forward here (fire, then wait {@code interval}
+     * ticks).
      */
     private static final boolean[] HIT_SCHEDULE = buildHitSchedule();
 
@@ -103,8 +74,8 @@ public class RadiationSicknessStatusEffect extends MobEffect {
     }
 
     /**
-     * AVP: Human's curve, reproduced exactly: ramp in from {@value #INCUBATION_RATIO} of the way through, peak at
-     * {@value #PEAK_DAMAGE_RATIO}, then ease back off over the tail.
+     * AVP: Human's curve: ramp in from {@value #INCUBATION_RATIO} of the way through, peak at
+     * {@value #PEAK_DAMAGE_RATIO}, then ease off.
      */
     public static int calculateDamageInterval(float progress) {
         float intensity;
@@ -120,16 +91,14 @@ public class RadiationSicknessStatusEffect extends MobEffect {
 
     @Override
     public boolean shouldApplyEffectTickThisTick(int tickCount, int amplifier) {
-        // Cannot see the victim here, so the cadence is evaluated in applyEffectTick against the remembered total.
+        // The victim isn't visible here, so the cadence is evaluated in applyEffectTick.
         return true;
     }
 
     @Override
     public boolean applyEffectTick(@NotNull LivingEntity livingEntity, int amplifier) {
-        // Stands down completely whenever AVP: Human is installed. Their radiation is the real system - a shared,
-        // decaying counter that every source in the pack feeds - and two independent sicknesses ticking at once would
-        // double the damage and stack contradictory side effects. Anything holding this effect from before the mod
-        // was added simply goes quiet.
+        // Stands down whenever AVP: Human is installed: its shared counter is the real system, and two sicknesses would
+        // double the damage.
         if (livingEntity.level().isClientSide || AVPHuman.MOD.isLoaded()) {
             return true;
         }

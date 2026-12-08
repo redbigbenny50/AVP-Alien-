@@ -10,11 +10,9 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.AABB;
 
 /**
- * The stored eggs in the hive's egg chambers back the ovomorph RESERVE the same way the jelly vats back the jelly bank:
- * the hive spends them only as a LAST RESORT, when it has no living egg layer to replenish the reserve (queen dead,
- * removed, or inhibited) - while a queen lays, the reserve she banks funds purchases and the nursery stays full. Eggs
- * around the queen are her clutch and are never taken - only chamber stock is spent, which is exactly what makes
- * raiding a hive's nurseries starve its growth.
+ * Stored eggs in the egg chambers back the ovomorph reserve as a last resort, like the jelly vats back the jelly bank:
+ * the hive spends them only when it has no living egg layer (queen dead, removed or inhibited). Eggs around the queen
+ * are her clutch and never taken, so raiding nurseries starves a queenless hive's growth.
  */
 public final class EggStock {
 
@@ -32,11 +30,8 @@ public final class EggStock {
         if (missing <= 0) {
             return;
         }
-        // The nursery is LAST-RESORT insurance, not the reserve's routine backing: only spend rooted eggs when the
-        // hive has no functional egg layer to replenish the reserve (queen dead, removed, or inhibited). While a queen
-        // lays she banks the reserve, so purchases live off that; an unfunded egg purchase simply waits for her next
-        // lay rather than eating the hive's stored backup - which is exactly why raiding nurseries only bites a hive
-        // that has already lost its queen.
+        // Last resort only: while a queen lays she keeps the reserve funded, and an unfunded egg purchase waits for her
+        // next lay instead of eating the stored eggs.
         if (hasFunctionalEggLayer(location)) {
             return;
         }

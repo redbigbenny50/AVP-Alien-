@@ -16,27 +16,17 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Stamps a matched hive piece into the world: carves the chunks it occupies (reusing the founding carve primitive -
- * clear from floor+1 to the ceiling, leaving the floor row), places the piece's structure template with the match's
- * rotation, then records the piece's roles and registers its still-open doorways as new frontier sockets.
- * <p>
- * The piece footprint is chunk-aligned (pieces are authored in whole chunks), so the world offset is simply the origin
- * chunk's min-block corner at the hive floor Y. Structure placement uses vanilla {@code placeInWorld}, so the authored
- * blocks (walls, resin, doorways) land exactly as designed; the carve first hollows the volume so the piece isn't
- * buried in stone.
- * <p>
- * Instant placement for now (same as the founding chamber's instant carve); animated/amortized excavation can layer on
- * top later using this same carve primitive.
+ * Stamps a matched hive piece into the world: places its structure template with the match's rotation (writing air
+ * cells, resin and doorways as authored), then records the piece's roles and registers its open doorways as new
+ * frontier sockets. Pieces are chunk-aligned, so the offset is the origin chunk's min corner at the hive floor.
  */
 public final class HiveStructurePlacer {
 
     /**
-     * Special doorways whose twin jigsaw socket must be consumed along with a placement. [stated] "every doorway has
-     * two jigsaws and always have" - each of these doorway types invites exactly ONE room, so the leftover twin is
-     * never a second invitation: royal halls doubled off the queen chamber's doors, and [stated] "the two scourge
-     * sockets were connected" - a raid chamber's one scourge doorway grew two scourge chambers. Plain hive_door twins
-     * stay untouched: corridors are governed by routing, and merging adjacent plain doors could eat a genuine second
-     * doorway on a long wall.
+     * Special doorways whose twin jigsaw socket is consumed along with a placement. Every doorway has two jigsaws, and
+     * each of these types invites exactly one room, so the twin must not invite a second (royal halls doubling, two
+     * scourge chambers). Plain hive_door twins are left alone: merging them could eat a real second doorway on a long
+     * wall.
      */
     private static boolean isTwinnedSpecialDoor(String doorType) {
         return doorType.contains("royal") || doorType.contains("scourge") || doorType.contains("jelly");
@@ -45,31 +35,13 @@ public final class HiveStructurePlacer {
     private HiveStructurePlacer() {}
 
     /**
-     * Carves and stamps {@code match} for {@code location}. Returns true on success. The connecting doorway (the one
-     * that mated with {@code connectedTo}) is excluded from the new frontier sockets so growth doesn't try to build
-     * back into the piece it just came from.
-     *
-     * @param level       the server level to build in
-     * @param location    the hive location being grown
-     * @param match       the chosen piece placement (piece + rotation + origin chunk)
-     * @param connectedTo the frontier socket this piece attached to (its mate is excluded from new sockets)
-     */
-    /**
-     * THE SEAM (construction economy step 2, design §2): placement is split into a WORLD half and a BOOKKEEPING half.
-     * <ul>
-     * <li>{@link #placeWorld} - resolve the template, stamp it (clear air cells, write resin), drain liquids. This is
-     * the part the progressive carve replaces at step 3: diggers clear the volume, placers write the resin, over
-     * time.</li>
-     * <li>{@link #finalizePlacement} - roles, socket math, socket swap. Runs ONCE, at completion, whichever way the
-     * world got built. Because new sockets only register here, a half-built piece exposes no doorways and the router
-     * cannot commission past it - the one-build-at-a-time access rule enforces itself (design §8.3).</li>
-     * </ul>
-     * This method is the INSTANT STAMP: both halves in one tick. The routed build path always commissions carve sites
-     * instead; this stays for the never-wedge fallbacks and the carve-completion stamp itself.
+     * Stamps {@code match} for {@code location} in one tick. Returns true on success. Placement is split into
+     * {@link #placeWorld} (stamp and drain) and {@link #finalizePlacement} (roles and sockets, once at completion), so
+     * a half-built piece exposes no doorways. The routed build path uses carve sites instead; this instant stamp is for
+     * fallbacks and the carve-completion stamp. The mate of {@code connectedTo} is excluded from the new sockets.
      */
     public static boolean place(ServerLevel level, HiveLocation location, PieceMatch match, FrontierSocket connectedTo) {
-        // ⚠ Placing a structure piece replaces blocks; resin going to air during the stamp must not read as a
-        // breach. See HiveBuildSuppression - the repair crew looped on itself before this existed.
+        // Resin going to air during the stamp must not read as a breach; see HiveBuildSuppression.
         return HiveBuildSuppression.without(() -> placeUnsuppressed(level, location, match, connectedTo));
     }
 
@@ -82,12 +54,9 @@ public final class HiveStructurePlacer {
     }
 
     /**
-     * A resolved placement: the template plus the offset and settings the stamp uses. Extracted (step 3) so the
-     * progressive carve resolves EXACTLY the resolution the stamp does - {@code CarveSiteWork}'s air-cell enumeration
-     * ({@code filterBlocks}) and its bounded patch stamps ({@link #placeWorldPatch}) share this object, so they can
-     * never disagree with {@link #placeWorld}/{@link #finishWorld} about where a single block goes.
-     * <p>
-     * {@code settings} carries NO bounding box - it is the full-piece resolution. Patch stamps bound a COPY.
+     * A resolved placement: template, offset and settings. Shared by {@code CarveSiteWork}'s air-cell enumeration and
+     * {@link #placeWorldPatch}, so they can never disagree with {@link #placeWorld} about where a block goes.
+     * {@code settings} carries no bounding box; patch stamps bound a copy.
      */
     public record ResolvedPlacement(
         StructureTemplate template,
@@ -109,9 +78,8 @@ public final class HiveStructurePlacer {
         }
         StructureTemplate template = templateOpt.get();
 
-        // placeInWorld rotates block positions around pivot (0,0,0), which pushes some rotations into negative coords.
-        // Correct the placement offset so the ROTATED footprint's min corner still lands at the origin chunk's min
-        // block. The correction is (sizeX-1) and/or (sizeZ-1) depending on rotation (see rotationOffset).
+        // placeInWorld rotates around (0,0,0), pushing some rotations into negative coords; shift the offset so the
+        // rotated footprint's min corner stays on the origin chunk (see rotationOffset).
         var originChunk = match.originChunk();
         var size = template.getSize();
         var correction = rotationOffset(match.rotation(), size.getX(), size.getZ());
@@ -123,33 +91,26 @@ public final class HiveStructurePlacer {
         var settings = new StructurePlaceSettings()
             .setRotation(match.rotation())
             .setIgnoreEntities(true)
-            // Vanilla placement preserves liquids by default (shipwrecks spawn flooded). Hive interiors must be
-            // DRY: air cells displace water sources and placed resin never waterlogs, even when the hive is
-            // stamped into an ocean or aquifer.
+            // Vanilla keeps liquids by default; hive interiors must be dry, so air cells displace water and resin never
+            // waterlogs.
             .setLiquidSettings(LiquidSettings.IGNORE_WATERLOGGING)
-            // Replace each authored jigsaw block with its final_state (air, for these pieces) so no raw gray jigsaw
-            // blocks are left in the world at doorway seams.
+            // Replace each jigsaw with its final_state (air here), so no raw jigsaw blocks remain at doorway seams.
             .addProcessor(JigsawReplacementProcessor.INSTANCE);
         return new ResolvedPlacement(template, placeAt, settings);
     }
 
-    /** The WORLD half of placement: template stamp + liquid drain. No roles, no sockets. See {@link #place}. */
+    /** The world half of placement: template stamp + liquid drain. No roles, no sockets. See {@link #place}. */
     public static boolean placeWorld(ServerLevel level, HiveLocation location, PieceMatch match) {
         var resolved = resolvePlacement(level, location, match);
         if (resolved == null) {
             return false;
         }
-        // Place the template. placeInWorld already honors the carve contract from the authored piece: it writes air
-        // into the piece's air cells (clearing whatever terrain was there), places the resin structure blocks, and
-        // never touches structure_void cells (they aren't in the block list) - so void regions blend with existing
-        // terrain. No separate box-carve: that would wrongly clear the void margins. Offset is the origin chunk's min
-        // corner at the hive floor row; the authored piece sits with its own floor on that row.
+        // placeInWorld writes air into the piece's air cells, places the resin, and skips structure_void cells so they
+        // blend with terrain. No separate box-carve: it would clear the void margins.
         var placeAt = resolved.placeAt();
 
-        // ⭐⭐ SALVAGE BEFORE THE STAMP OVERWRITES EVERYTHING. placeInWorld writes straight over whatever was
-        // there, so an ore vein or a dungeon chest inside the footprint is simply gone the instant it runs - and
-        // unlike the carve, there is no per-cell hook to intercept. A bounded one-time sweep of the piece box is
-        // the only place this can happen at all.
+        // Salvage before the stamp overwrites everything: ore or a chest inside the footprint would otherwise just
+        // vanish.
         var pieceBox = resolved.template().getBoundingBox(resolved.settings(), placeAt);
 
         HiveSalvage.sweepBeforeStamp(level, location, pieceBox);
@@ -157,13 +118,8 @@ public final class HiveStructurePlacer {
         boolean placed = resolved.template()
             .placeInWorld(level, placeAt, placeAt, resolved.settings(), RandomSource.create(), 2);
 
-        // ⭐⭐ MAKE THE FOOTPRINT STRAIN-CONSISTENT. Runs on the SAME box the salvage sweep already computed, so it
-        // adds no new iteration over the piece.
-        //
-        // ⚠⚠ THIS IS A NET FOR A CLASS OF BUG, NOT ONE BUG. strainFolderPrefix returns the NORMAL folder when the
-        // lineage variant is momentarily null, so an ENTIRE piece can stamp in normal resin; and every non-normal
-        // piece NBT carries a normal resin_vent (57 files). Retinting after the stamp fixes both, plus any future
-        // authoring slip, without chasing each route separately.
+        // Make the footprint strain-consistent: a null lineage variant stamps normal resin, and non-normal piece NBTs
+        // carry a normal resin_vent, so retint after the stamp. Reuses the salvage box.
         if (placed) {
             HiveStrainNormalisation.normalise(level, location, pieceBox);
         }
@@ -172,30 +128,22 @@ public final class HiveStructurePlacer {
             return false;
         }
 
-        // Drain any liquid left inside the piece's AUTHORED AIR CELLS - and nothing else. placeInWorld +
-        // IGNORE_WATERLOGGING stops resin from waterlogging, but it does not empty fluid that seeped into the
-        // interior during construction. The old drain swept ENTIRE OCCUPIED CHUNKS floor-to-ceiling, deleting every
-        // fluid regardless of whether the cell had anything to do with the piece - and upkeep re-stamps re-ran it -
-        // so a nether hive built at lava-ocean level vacuumed ragged, ever-growing holes into the sea around it
-        // ([stated] "lava being drained in the nether for building. it seems we are creating gaps... constrain the
-        // lava removal to only the air and blocks in the structure only"). The authored air list is exactly that
-        // constraint: interior cells only, structure_void margins and everything outside the shell untouched, so the
-        // ocean laps against the resin instead of disappearing around it.
+        // Drain liquid from the piece's authored air cells only. Draining whole chunks used to cut ragged holes into
+        // the lava ocean around nether hives on every re-stamp; structure_void margins and everything outside stay
+        // untouched.
         drainStructureAir(level, resolved);
         // ...then follow the water one pocket further, under a hard cap. See drainConnectedPocket.
         drainConnectedPocket(level, resolved);
-        // Ceiled dimensions: fortress-style 4x4 ribbed-resin piers under every occupied chunk, so pieces stamped
-        // over open air or the lava ocean stand on something instead of floating. Runs on the completion stamp and
-        // on upkeep re-stamps alike; idempotent (see HiveSupportPillars).
+        // Ceiled dimensions: 4x4 ribbed-resin piers under every occupied chunk so pieces over open air or lava stand on
+        // something. Idempotent (see HiveSupportPillars).
         HiveSupportPillars.build(level, location, match);
         return true;
     }
 
     /**
-     * A BOUNDED stamp (construction economy step 3): places only the authored blocks inside {@code patch}, via the
-     * exact same vanilla {@code placeInWorld} pipeline as the full stamp - the settings are COPIED before the bounding
-     * box is applied, so the shared {@link ResolvedPlacement} stays unbounded for the next patch. Used by the carve
-     * tick's resin fill so a patch can never disagree with what the final stamp would put there.
+     * A bounded stamp: places only the authored blocks inside {@code patch} through the same placeInWorld pipeline. The
+     * settings are copied before bounding, so the shared {@link ResolvedPlacement} stays unbounded. Used by the carve
+     * tick.
      */
     public static boolean placeWorldPatch(ServerLevel level, ResolvedPlacement resolved, BoundingBox patch) {
         var bounded = resolved.settings().copy().setBoundingBox(patch);
@@ -204,18 +152,16 @@ public final class HiveStructurePlacer {
     }
 
     /**
-     * The COMPLETION stamp (construction economy step 3): one full, unbounded pass over the piece - idempotent over
-     * everything the progressive carve already built, closes the roof above reach height, catches any straggler cells,
-     * and drains liquids. Identical to {@link #placeWorld}; named separately so the carve tick's call sites read as
-     * what they are.
+     * The completion stamp: one full pass over the piece, idempotent over what the carve already built, closing the
+     * roof and draining liquids. Identical to {@link #placeWorld}; named separately so carve call sites read clearly.
      */
     public static boolean finishWorld(ServerLevel level, HiveLocation location, PieceMatch match) {
         return placeWorld(level, location, match);
     }
 
     /**
-     * The BOOKKEEPING half of placement: chunk roles, socket math, and the frontier swap. Runs once, at completion. See
-     * {@link #place} for why new sockets registering ONLY here is load-bearing.
+     * The bookkeeping half of placement: chunk roles, socket math and the frontier swap. Runs once, at completion; see
+     * {@link #place} for why sockets register only here.
      */
     public static void finalizePlacement(ServerLevel level, HiveLocation location, PieceMatch match, FrontierSocket connectedTo) {
         var originChunk = match.originChunk();
@@ -224,8 +170,7 @@ public final class HiveStructurePlacer {
         for (ChunkPos chunk : match.occupiedChunks()) {
             location.assignStructure(chunk, roleFor(match.piece()), pieceId);
         }
-        // Origin + rotation, so the upkeep pass can re-stamp this piece later. The per-chunk map above answers
-        // "what is here"; only this answers "how do I rebuild it".
+        // Origin + rotation, so upkeep can re-stamp this piece later.
         location.recordBuiltPlacement(originChunk, pieceId, match.rotation());
 
         // The socket that connected back to the frontier: its cell is the frontier's target chunk (relative to origin)
@@ -245,13 +190,8 @@ public final class HiveStructurePlacer {
                 straightRun
             );
 
-        // ROYAL HALLS DO NOT CHAIN: every royal-hallway template ends in a second royal door, and registering it
-        // verbatim let the router's royal priority build hall after hall off each new far door - the hive grew
-        // ONLY royal corridors and starved its tunnels and rooms ([stated] "the exits out of each hall that
-        // usually lead to a tunnel or jelly/egg room? it just makes a new royal hall"). A placed royal hallway's
-        // remaining doors register DOWNGRADED to ordinary hive doors, so its far end grows tunnels, hubs and
-        // rooms like any corridor. Royal doors therefore only ever exist on the queen chamber itself - the four
-        // grand connections - which is the design.
+        // Royal halls don't chain: a hall's far royal door registers downgraded to an ordinary hive door, so it grows
+        // tunnels and rooms. Royal doors therefore only exist on the queen chamber.
         if (match.piece().id().getPath().contains("hallway_royal")) {
             newSockets = newSockets.stream()
                 .map(
@@ -269,11 +209,8 @@ public final class HiveStructurePlacer {
         }
         // The frontier we just consumed is no longer open; remove it and add the piece's remaining doorways.
         location.frontierSockets().remove(connectedTo);
-        // [stated] "every doorway has two jigsaws and always have" - one socket registers PER JIGSAW, so every
-        // doorway carries a twin entry (same chunk, same facing; the doorway never crosses the chunk border).
-        // Placing a royal hall consumes the DOORWAY, not the jigsaw: every remaining royal socket on this
-        // doorway - same facing, same chunk or the immediate neighbour - goes with it, or the leftover twin
-        // invites a second hall beside the first.
+        // One socket registers per jigsaw, so every doorway has a twin entry. Placing a special room consumes the
+        // doorway: the twin on the same facing, in this chunk or the neighbour, goes too.
         if (connectedTo != null && connectedTo.doorType() != null && isTwinnedSpecialDoor(connectedTo.doorType())) {
             var consumedType = connectedTo.doorType();
             location.frontierSockets()
@@ -295,22 +232,15 @@ public final class HiveStructurePlacer {
     }
 
     /**
-     * Empties water/lava from EXACTLY the piece's authored air cells. filterBlocks resolves the template's AIR entries
-     * through the same settings the stamp used, so this list IS the interior - rotated, offset, and minus the
-     * structure_void margins. A fluid cell outside this list belongs to the world, not the hive, and stays. The old
-     * chunk-sweeping drain (and its unused per-chunk re-drain entry) are gone; mid-carve leaks are already plugged
-     * face-by-face by CarveSiteWork.sealLiquidNeighbours, and upkeep re-stamps route through placeWorld and inherit
-     * this drain.
+     * Empties water/lava from exactly the piece's authored air cells (filterBlocks resolves them through the stamp's
+     * settings, so rotated, offset and minus structure_void). Fluid elsewhere belongs to the world and stays.
      */
     private static void drainStructureAir(ServerLevel level, ResolvedPlacement resolved) {
         var openCells = new java.util.ArrayList<>(
             resolved.template().filterBlocks(resolved.placeAt(), resolved.settings(), net.minecraft.world.level.block.Blocks.AIR)
         );
-        // ⭐⭐ DOORWAYS COUNT AS OPEN, [stated] "if there is a liquid at all where a block would be or a doorway being
-        // sealed it should replace the water source or flowing regardless." A doorway mouth is authored as
-        // minecraft:jigsaw with final_state air, NOT as air - so filterBlocks(AIR) has never returned one and the
-        // drain has never touched a single doorway. In a flooded hive that is the one cell that matters most: water
-        // standing in a mouth is a sealed door, which is precisely the shape of the re-stamp loop the router had.
+        // Doorways count as open: a mouth is authored as a jigsaw with final_state air, not air, so it must be added
+        // here or water standing in a mouth seals the door.
         openCells.addAll(
             resolved.template().filterBlocks(resolved.placeAt(), resolved.settings(), net.minecraft.world.level.block.Blocks.JIGSAW)
         );
@@ -340,33 +270,15 @@ public final class HiveStructurePlacer {
 
     /**
      * Ceiling on the widened drain. A pocket the hive is plumbed into is a handful of cells; anything bigger is a body
-     * of water or lava the hive happens to be built against, and must be left entirely alone.
+     * of fluid the hive is built against and is left alone.
      */
     private static final int MAX_POCKET_DRAIN_CELLS = 192;
 
     /**
-     * ⭐ THE WIDENED DRAIN, [stated] "widen the drain but dont extend it so far it makes the holes again in the lava."
-     * <p>
-     * {@link #drainStructureAir} empties the AUTHORED air cells and stops dead at the template's edge. But a saved
-     * structure omits its {@code structure_void} cells, so a piece does not author every cell inside its own bounding
-     * box - and the carve digs the whole slab, so those unauthored cells are open space the stamp never touches. A
-     * fluid sitting in one of them is a source the room is plumbed directly into: drain the room, the pocket refills
-     * it, the next upkeep pass reads a flooded room again. That is the leak the tester has been watching repair itself
-     * over and over.
-     * </p>
-     * <p>
-     * ⚠⚠ AND THIS IS EXACTLY WHERE THE OLD BUG LIVED, so the rule is: FOLLOW THE POCKET, NEVER SWEEP A VOLUME. A flood
-     * fill runs outward from the authored air cells through liquid ONLY, and the pocket is drained just when it is
-     * ENCLOSED - if the fill ever reaches liquid outside the piece's bounding box, or grows past
-     * {@link #MAX_POCKET_DRAIN_CELLS}, the whole widening is ABANDONED and nothing at all is written. That test is the
-     * difference between the two cases in one question: is the hive plumbed into a pocket, or is it standing in the
-     * sea. Abandoning rather than draining up to a limit is the load-bearing half - taking a partial bite out of a lava
-     * ocean, then another on every re-stamp, is precisely how the ragged gaps around nether hives appeared.
-     * </p>
-     * <p>
-     * ⚠ LIQUID BLOCKS ONLY. A waterlogged solid is a wall doing its job and is not part of any pocket; the stamp
-     * rewrites authored cells to their dry authored state anyway.
-     * </p>
+     * Widened drain: structure_void cells inside the piece's box are open but never stamped, and fluid in them refills
+     * the room. Flood-fills through liquid only from the authored air cells and drains the pocket only when it is
+     * enclosed; if the fill leaves the bounding box or exceeds {@link #MAX_POCKET_DRAIN_CELLS}, nothing is written.
+     * Partial drains are what cut holes in lava oceans. Liquid blocks only; waterlogged solids are walls.
      */
     private static void drainConnectedPocket(ServerLevel level, ResolvedPlacement resolved) {
         var airCells = resolved.template()
@@ -389,14 +301,9 @@ public final class HiveStructurePlacer {
                 if (!seen.add(next)) {
                     continue;
                 }
-                // ⚠⚠ THE FILL ESCAPED THE PIECE. Reaching outside the bounding box means this liquid is not a pocket
-                // the hive is plumbed into - it is the sea, and the piece is standing in it. Abandon the whole
-                // widening and write NOTHING: draining a partial bite out of a lava ocean is exactly how the ragged
-                // ever-growing gaps around nether hives appeared, and every re-stamp would take another bite.
+                // The fill escaped the piece: this is the sea, not a pocket. Abandon and write nothing.
                 if (!bounds.isInside(next)) {
-                    // Oct 23 - the one-block look past the piece's edge can land in a neighbouring chunk. If that
-                    // chunk is not loaded, treat it like the sea case: abandon the drain and write nothing, rather
-                    // than load the chunk to find out.
+                    // An unloaded neighbouring chunk is treated the same: abandon rather than load it.
                     if (!level.hasChunkAt(next)) {
                         return;
                     }
@@ -407,14 +314,13 @@ public final class HiveStructurePlacer {
                     continue;
                 }
                 var state = level.getBlockState(next);
-                // A pure liquid block: replaceable AND carrying a fluid. Air is neither interesting nor a leak, and a
-                // waterlogged solid fails the replaceable half, so neither one extends the fill.
+                // Only pure liquid blocks (replaceable with a fluid) extend the fill; air and waterlogged solids don't.
                 if (state.getFluidState().isEmpty() || !state.canBeReplaced()) {
                     continue;
                 }
                 pocket.add(next);
                 if (pocket.size() > MAX_POCKET_DRAIN_CELLS) {
-                    return; // too big to be a leak - write nothing at all
+                    return; // too big to be a leak; write nothing at all
                 }
                 queue.add(next);
             }

@@ -80,13 +80,8 @@ public class AzAlienAnimationUtil {
     );
 
     /**
-     * \u2b50 Oct 3 - IS THIS ALIEN HAULING SOMETHING: a captured host held to its chest, or an egg on its back.
-     * <p>
-     * Shared by every animator with a carry clip, and deliberately the SAME rule the server uses for a captive
-     * ({@code HostCaptureTask.carriedHost}: any living, non-alien passenger that is not a royal's eggsack) - the drone
-     * animator used to keep its own list (the HOSTS tag), so anything the server could capture but the tag did not name
-     * was carried with its arms at its sides. Passengers are synced to the client, so this needs no new network state.
-     * </p>
+     * Whether this alien is hauling something: a captured host held to its chest, or an egg on its back. Uses the same
+     * rule as the server ({@code HostCaptureTask.carriedHost}); passengers are synced, so no extra network state.
      *
      * @param alien the alien being animated
      * @return true if it is carrying a host or an ovomorph

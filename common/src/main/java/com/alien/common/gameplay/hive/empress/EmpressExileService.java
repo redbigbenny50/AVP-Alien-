@@ -11,20 +11,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 
 /**
- * Sends a fallen empress into exile instead of letting her hive take her with it.
- * <p>
- * When her seat fails, the lineage does not rescue her - it writes her off. Everything fungible evacuates or is lost,
- * and she is left holding a stripped ruin with whatever heavies refused the order to leave. She surrenders the crown on
- * the spot, so the surviving hives can elect a successor once the cooldown expires, and she surrenders her ovipositor
- * permanently, so the remnant can never rebuild. What is left is a last stand: no economy, no reinforcements, no way
- * back, and no reason for anyone to visit except to kill her.
- * <p>
- * The remnant location stays ALIVE - there has to be something to fight at - but {@link HiveLocation#isExiled()} takes
- * it out of every count the lineage makes, so it cannot be elected as the next seat, cannot satisfy the emergence
- * threshold, cannot be a convoy endpoint and cannot re-trigger the migration that created it.
- * <p>
- * Deliberately NOT wired to nuke destruction: a nuke kills every spawned hive member, and she dies with them. Exile is
- * for the hive that was lost slowly - evacuated after being ground down, or decayed because she failed to hold it.
+ * Sends a fallen empress into exile instead of letting her hive take her with it. She gives up the crown at once (so a
+ * successor can be elected after the cooldown) and her ovipositor for good, keeping only a stripped remnant and her
+ * royal guard. The remnant stays alive but {@link HiveLocation#isExiled()} removes it from every lineage count. Not
+ * used for nukes, which kill her outright; exile is for hives lost by evacuation or decay.
  */
 public final class EmpressExileService {
 
@@ -44,12 +34,11 @@ public final class EmpressExileService {
     }
 
     /**
-     * Turn {@code location} into an exiled remnant. Returns false if this was not her seat, in which case the caller
-     * should proceed with whatever it was going to do (normally: delete the location).
+     * Turns {@code location} into an exiled remnant. Returns false if it was not her seat, in which case the caller
+     * carries on (normally deleting the location).
      *
-     * @param keptGuardReserves whether the caller already left the guard castes in local reserves. Migration drains
-     *                          reserves into the convoy and skips the guard itself; decay has drained nothing, so the
-     *                          non-guard remainder is stripped here.
+     * @param keptGuardReserves whether the caller already left only the guard castes in local reserves (migration does;
+     *                          decay doesn't, so the rest is stripped here)
      */
     public static boolean exile(
         ServerLevel level,
@@ -69,8 +58,7 @@ public final class EmpressExileService {
         location.setBiomass(0);
         location.setExiled(true);
 
-        // The crown is surrendered immediately, not when she dies. The empire has already decided she is finished;
-        // the cooldown is the only thing standing between it and her replacement.
+        // The crown goes now, not when she dies; the cooldown is all that stands before her replacement.
         lineage.setEmpressId(null);
         lineage.setPendingEmpressSeatId(null);
 
@@ -81,8 +69,9 @@ public final class EmpressExileService {
         }
         lineage.markDirty();
 
-        // If she is loaded, take the ovipositor now. If not, EmpressOvipositorManager latches the exile off the
-        // location flag the first time she ticks here, so the outcome is the same either way.
+        // Take the ovipositor now if she is loaded; otherwise EmpressOvipositorManager latches it from the location
+        // flag
+        // the first time she ticks here.
         if (empressId != null && level.getEntity(empressId) instanceof Empress empress) {
             empress.exile();
         }
@@ -96,7 +85,7 @@ public final class EmpressExileService {
         return true;
     }
 
-    /** Drop every reserve that is not royal guard. The remnant keeps its heavies and nothing else. */
+    /** Drops every reserve that is not royal guard. */
     private static void stripToGuard(HiveLocation location) {
         var reserves = location.localReserves();
         for (var type : java.util.List.copyOf(reserves.underlying().getAvailableEntityTypes())) {

@@ -9,28 +9,17 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Brings home a hive member that has fallen somewhere it can never walk back from.
- * <p>
- * [stated] "this hive was also above a large drop into lava these are nether xenos so they dont die in the lava but its
- * possible a large amount of xenos are under the hive and cant get back in maybe we should have it where if a drone
- * isnt enclosed in not natural blocks and cant path to a hive or vent it warps back into reserves."
- * </p>
- * <h2>⚠⚠ THIS IS A LEAK, NOT A DEATH — WHICH IS WHY IT NEEDED ITS OWN RULE</h2> A nether xenomorph is fire-immune, so a
- * fall into a lava lake under the hive costs it nothing and it simply stands there forever. It still COUNTS as a
- * member, so the census keeps reporting workers the hive cannot use: his log says "no free drones, nothing in reserve.
- * Build paused." on every single carve while drones plainly exist. Anything that killed them would have self-corrected;
- * surviving is what makes it permanent.
- * <h2>⚠ NO PATHFINDING TEST — DISTANCE PROGRESS INSTEAD</h2> Running a full path to a vent for every candidate would be
- * a real per-tick cost, and it would still miss cases a path cannot express. Tracking the best distance to the hive
- * centre and giving up when it stops improving costs one comparison per interval, and it catches lava, walls, drops and
- * simple confusion alike. It is the same technique {@code DeliverHostAction} already uses for a stranded host carrier.
+ * Brings home a hive member that fell somewhere it can never walk back from, e.g. a fire-immune nether xeno in a lava
+ * lake under the hive. It still counts as a member, so the census reports workers the hive can't use. Detection tracks
+ * the best distance to the hive centre and gives up when it stops improving, rather than pathfinding, as
+ * {@code DeliverHostAction} does for a stranded host carrier.
  */
 public final class StrandedMemberRecovery {
 
-    /** How long without getting any closer to home before a member is considered stranded. 90 seconds. */
+    /** How long without getting closer to home before a member counts as stranded: 90 seconds. */
     private static final long NO_PROGRESS_TICKS = 1800L;
 
-    /** Only bother with members that are genuinely far out - anything closer is just walking around. */
+    /** Only members genuinely far out; anything closer is just walking around. */
     private static final double MIN_STRANDED_DISTANCE_SQUARED = 24.0 * 24.0;
 
     /** Progress has to be real to count, not navigation jitter. */
@@ -38,7 +27,7 @@ public final class StrandedMemberRecovery {
 
     private static final int CHECK_INTERVAL_TICKS = 40;
 
-    /** Oct 10 - hit within this many ticks counts as still fighting. */
+    /** Hit within this many ticks counts as still fighting. */
     private static final int RECENTLY_HURT_TICKS = 200;
 
     private static final Map<Alien, Progress> PROGRESS = new WeakHashMap<>();
@@ -46,16 +35,10 @@ public final class StrandedMemberRecovery {
     private StrandedMemberRecovery() {}
 
     /**
-     * [stated] Oct 29 - STUCK IN THE HIVE: "xenos cannot be stuck at all in walls in a hive if they are in a small
-     * space and havnt moved at all assume they are stuck and pull back into the vents." A member inside its own hive's
-     * claim that has not moved more than a block in 30 seconds while boxed in (inside a block, or in a 1x1 hole - all
-     * four sides solid at its feet) goes back into the reserves. Out of combat only; never a queen, a captive, a named
-     * or growth-suppressed specimen (a player's), or a party member.
-     * <p>
-     * ⚠ The old rules here skip ENCLOSED members (an enclosure outside a hive may be a player's cage) and anything
-     * within 24 blocks of the centre - which is exactly where a drone digging a 1x1 hole while building gets stuck.
-     * Zoos are not built inside a hive's own claim, so inside it this rule needs neither exception.
-     * </p>
+     * Stuck inside its own hive: a member within the claim that hasn't moved more than a block in this long while boxed
+     * in (inside a block, or in a 1x1 hole) goes back to reserves. Out of combat only; never a queen, captive, named or
+     * growth-suppressed specimen, or party member. Unlike the stranded rule, no enclosure or distance exception, since
+     * zoos aren't built inside a hive's claim.
      */
     private static final long STUCK_TICKS = 30L * 20L;
 
@@ -74,11 +57,7 @@ public final class StrandedMemberRecovery {
     ) {}
 
     /**
-     * Sweep every member of this hive that is currently loaded.
-     * <p>
-     * ⚠ ONE QUERY OVER THE CLAIM, then a membership test - the same shape the aggro sweep uses. NOT one query per
-     * chunk.
-     * </p>
+     * Sweeps every loaded member of this hive with one query over the claim, then a membership test.
      */
     public static void sweep(ServerLevel level, HiveLocation location) {
         var claimed = location.claimedChunks();
@@ -99,7 +78,7 @@ public final class StrandedMemberRecovery {
             maxZ = Math.max(maxZ, chunk.getMaxBlockZ() + 1);
         }
 
-        // ⚠ FULL HEIGHT IS THE POINT HERE - the stranded ones are BELOW the hive, in the lava.
+        // Full height: the stranded ones are below the hive.
         var box = new net.minecraft.world.phys.AABB(
             minX,
             level.getMinBuildHeight(),
@@ -109,10 +88,8 @@ public final class StrandedMemberRecovery {
             maxZ
         );
 
-        // ⚠ NEAREST-LOCATION TEST AS THE MEMBERSHIP PROXY. A stranded alien is OUTSIDE the structure, so the
-        // interior test BroodBankTask uses cannot serve here - it is false for exactly the population we want.
-        // Asking whether THIS hive is the closest one to it is the honest available substitute, and it keeps a
-        // neighbouring hive from banking someone else's stray.
+        // "Nearest hive" is the membership test: a stranded alien is outside the structure, so BroodBankTask's interior
+        // test can't serve. It also stops a neighbouring hive banking someone else's stray.
         for (var alien : level.getEntitiesOfClass(Alien.class, box, a -> isOurs(level, location, a))) {
             tick(alien, location);
         }
@@ -169,22 +146,15 @@ public final class StrandedMemberRecovery {
     }
 
     /**
-     * ⚠⚠ THE CAGE TEST — [stated] "just want to make sure we dont take someones captured xeno which is why i said not
-     * enclosed by unnatural blocks."
-     * <p>
-     * ⚠ I TEST **ENCLOSURE**, NOT "PLAYER-PLACED". There is no reliable way to ask whether a block was placed by a
-     * player - worldgen and player builds are the same blocks - so the honest signal is whether the alien is boxed in
-     * at all. A captive in a cell has no open neighbour; one stranded on a lava lake has open sky and open sides. That
-     * also means a cage built out of NATURAL blocks still protects its occupant, which a "player-placed" test would
-     * have missed.
-     * </p>
+     * Never takes someone's captured xeno: an alien boxed in on every side is left alone. Tests enclosure rather than
+     * "player-placed", which can't be known, so a cage of natural blocks protects its occupant too.
      */
     private static boolean isRecoverable(Alien alien, ServerLevel level) {
         if (!alien.isAlive() || alien.isPassenger() || alien.hasCustomName() || alien.isLeashed()) {
             return false;
         }
 
-        // Nov 9 - mid-climb is not stranded.
+        // Mid-climb is not stranded.
         if (
             alien instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph xenomorph
                 && xenomorph.isClimbingSurface()
@@ -192,21 +162,17 @@ public final class StrandedMemberRecovery {
             return false;
         }
 
-        // Nov 8 - frozen solid, netted, captured or AI-off: never banked (a frozen praetorian "vanished" at 10%
-        // health).
+        // Frozen solid, netted, captured or AI-off: never banked.
         if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(alien)) {
             return false;
         }
 
-        // ⚠ Anything with a JOB is legitimately out there - a hunting party, a convoy, a carrier mid-haul. Banking one
-        // of those would delete a working unit and look exactly like a despawn.
+        // Anything with a job (party, convoy, marked return) is legitimately out there.
         if (alien.partyMembership() != null || alien.isMarkedForReserveReturn()) {
             return false;
         }
-        // Oct 10 - A XENOMORPH IN A FIGHT IS NOT STRANDED. [tester log] vent defenders fighting on the surface above
-        // their hive were "recovered" - "no progress toward home for 90s, banked into reserves" - 66 times in one
-        // session, warriors, crushers and praetorians alike: a defender holding its ground makes no progress toward
-        // home by definition. Anything with a live target, or hit in the last 10 s, is left alone.
+        // A xeno in a fight is not stranded: a defender holding its ground makes no progress toward home. Anything with
+        // a live target, or hit in the last 10 s, is left alone.
         var target = alien.getTarget();
         if (target != null && target.isAlive()) {
             return false;
@@ -246,7 +212,7 @@ public final class StrandedMemberRecovery {
         }
         var now = level.getGameTime();
 
-        // Oct 31 - checked FIRST and on its own clock: a xeno pacing a ledge keeps resetting the still timer below.
+        // Checked first and on its own clock: a xeno pacing a ledge keeps resetting the still timer below.
         if (isStrugglingTooLong(alien, level, now)) {
             STILL.remove(alien);
             return true;
@@ -262,16 +228,13 @@ public final class StrandedMemberRecovery {
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // Oct 31 - "TRYING BUT FAILING": xenos stranded on ledges, wall tops and pillars
+    // Trying but failing: xenos stranded on ledges, wall tops and pillars
     // ------------------------------------------------------------------------------------------------------------
 
     /**
-     * [stated] Oct 31 (screenshots: xenos stranded on wall tops and pillar edges over big drops, most hive members,
-     * some not; "as long as it doesnt step on the toes of zoos"). Neither older rule saw them: not boxed in, and inside
-     * 24 blocks of home. A xeno standing still because it has nothing to do is fine; one that keeps trying to go
-     * somewhere and cannot is stuck. So the signal is the NAVIGATOR, not stillness: repeated failed path searches, or a
-     * path it has made no progress on, while it stays within a few blocks for a whole minute. Pacing a ledge still
-     * counts - it is a radius, not a "has not moved" test.
+     * A xeno that keeps trying to go somewhere and can't (repeated failed searches, or no progress on a path) while
+     * staying within a few blocks for a whole minute. Idle xenos are fine; pacing still counts, since it is a radius
+     * test.
      */
     private static final long STRUGGLE_TICKS = 60L * 20L;
 
@@ -356,7 +319,7 @@ public final class StrandedMemberRecovery {
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // Oct 31 - xenos that belong to no hive (wild ones, or members wandered outside every claim)
+    // Xenos that belong to no hive (wild ones, or members wandered outside every claim)
     // ------------------------------------------------------------------------------------------------------------
 
     private static final Map<Alien, Struggle> WILD = new WeakHashMap<>();
@@ -371,15 +334,10 @@ public final class StrandedMemberRecovery {
     private static final int PATHFINDER_DROP = 15;
 
     /**
-     * Called from {@code Xenomorph#tick} on the server. A xeno outside every hive claim has no vents to go home to, so
-     * it is never removed: a stranded one is moved the few blocks it could not manage itself - off a ledge to the
-     * ground below, or out of a block it is wedged into - and carries on.
-     * <p>
-     * ⚠ ZOOS ARE NEVER TOUCHED. It skips anything named, leashed, with its AI off, riding, captured, netted, in a
-     * party, fighting or recently hurt, and anything enclosed on every side. A ledge move also needs a real cliff - a
-     * drop deeper than the pathfinder plans by itself - right beside the xeno; a pen has no such drop, and a xeno in
-     * one that merely cannot reach a player outside has a target, so it is left alone.
-     * </p>
+     * Called from {@code Xenomorph#tick} on the server. A xeno outside every claim has no vents to go home to, so a
+     * stranded one is moved the few blocks it couldn't manage (off a ledge, or out of a block) and carries on. Zoos are
+     * never touched: it skips named, leashed, AI-off, riding, captured, netted, party, fighting, recently hurt and
+     * fully enclosed xenos, and a ledge move needs a drop deeper than the pathfinder plans.
      */
     public static void tickWild(Alien alien) {
         if (!(alien.level() instanceof ServerLevel level) || (alien.tickCount + alien.getId()) % CHECK_INTERVAL_TICKS != 0) {
@@ -427,7 +385,7 @@ public final class StrandedMemberRecovery {
                 || alien.isMarkedForReserveReturn()
                 || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(alien)
                 || com.alien.compatibility.avp_predator.PredatorNetProxy.isNetted(alien)
-                // Nov 9 - a xeno on a wall or ceiling is mid-climb, not stranded: never push it off.
+                // A xeno on a wall or ceiling is mid-climb, not stranded: never push it off.
                 || (alien instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph xenomorph
                     && xenomorph.isClimbingSurface())
         ) {
@@ -448,9 +406,8 @@ public final class StrandedMemberRecovery {
     }
 
     /**
-     * The nearest spot within 2 blocks where the whole body fits, standing on something - on the SAME side of any wall:
-     * the straight line from the xeno's centre to the spot must not pass through a block. A xeno wedged into the wall
-     * of a pen is freed into the pen, never pushed through the wall to the outside.
+     * The nearest spot within 2 blocks where the whole body fits on solid footing, with no block on the straight line
+     * to it, so a xeno wedged into a pen wall is freed into the pen, never through it.
      */
     private static boolean pushOut(Alien alien, ServerLevel level) {
         var origin = alien.blockPosition();
@@ -615,15 +572,14 @@ public final class StrandedMemberRecovery {
     }
 
     /**
-     * ⚠ BANKED AS A COUNT, NOT TELEPORTED. Warping a live entity into the hive drops it wherever the centre happens to
-     * be - possibly inside rock - and re-triggers the adoption churn. Returning it to the reserve pool lets the hive
-     * spawn it again properly when it needs the worker.
+     * Banked as a count rather than teleported, so the hive respawns it properly instead of dropping it into rock at
+     * the centre.
      */
     private static boolean bankAndRemove(Alien alien, HiveLocation location, ServerLevel level) {
         var returned = location.localReserves().addReturningMember(alien.getType(), 1);
 
         if (!returned) {
-            // ⚠ A FULL RESERVE MUST NOT LOSE THE UNIT - same fallback the brood bank uses everywhere else.
+            // A full reserve must not lose the unit: same fallback the brood bank uses elsewhere.
             location.localReserves().addBrood(alien.getType(), 1);
         }
 

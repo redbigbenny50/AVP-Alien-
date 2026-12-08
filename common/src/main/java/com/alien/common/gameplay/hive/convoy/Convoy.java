@@ -15,20 +15,10 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
- * A traveling group of xenomorphs moving between locations or hunting a player. Sealed so codecs can dispatch on
- * subtype.
- * <p>
- * Phase 8 ships {@link Reinforcement}. Phase 8b adds {@link Migration} (whole-location evacuation) and {@link Raid}
- * (player-hunting counter-attack).
- * <p>
- * Common semantics across all subtypes:
- * <ul>
- * <li>{@link #composition} — the EntityReserves bag of "who's in the convoy." Decrements on combat losses and refunds
- * to a live hive location on disband when possible.</li>
- * <li>{@link #currentPos} — the abstract Vec3 position. Updated every tick by {@link ConvoyTravel}.</li>
- * <li>{@link #dispatchedTick} — when the convoy was first minted; used by raid expiry (Phase 8b) and just informational
- * for reinforcement.</li>
- * </ul>
+ * A travelling group of xenomorphs moving between locations or hunting a player: {@link Reinforcement},
+ * {@link Migration} or {@link Raid}. Sealed so codecs can dispatch on subtype. {@link #composition} is the reserves bag
+ * (shrinks with combat losses, refunded to a live location on disband), {@link #currentPos} the abstract position moved
+ * by {@link ConvoyTravel}, and {@link #dispatchedTick} when it was minted (used by raid expiry).
  */
 public sealed interface Convoy {
 
@@ -55,11 +45,8 @@ public sealed interface Convoy {
     long dispatchedTick();
 
     /**
-     * Sister-to-sister rebalancing. The default convoy type. Source has surplus reserves; destination is low. The
-     * empress dispatches; the convoy travels through abstract space; on arrival, composition pours into the
-     * destination's local reserves.
-     * <p>
-     * See {@code HIVE_REDESIGN_06_CONVOYS.md} § 4.
+     * Sister-to-sister rebalancing, the default type: the empress sends surplus reserves from one location to a low
+     * one, and on arrival the composition pours into the destination's local reserves.
      */
     final class Reinforcement implements Convoy {
 
@@ -201,8 +188,7 @@ public sealed interface Convoy {
     }
 
     /**
-     * A whole-location evacuation. The source location is doomed; its remaining members and biomass payload are folded
-     * into a sister location. Per {@code HIVE_REDESIGN_06_CONVOYS.md} § 5.
+     * A whole-location evacuation: the doomed source's remaining members and biomass are folded into a sister location.
      */
     final class Migration implements Convoy {
 
@@ -364,11 +350,8 @@ public sealed interface Convoy {
     }
 
     /**
-     * A counter-attack against a player who recently attacked the lineage. The convoy's destination tracks the target
-     * player's position over time (snapshotted into {@link #lastKnownTargetPos} each tick by
-     * {@link com.alien.common.gameplay.hive.tick.LineageConvoyTickTask}).
-     * <p>
-     * Per {@code HIVE_REDESIGN_06_CONVOYS.md} § 6.
+     * A counter-attack on a player who recently attacked the lineage. The destination follows the player, snapshotted
+     * into {@link #lastKnownTargetPos} each tick by {@link com.alien.common.gameplay.hive.tick.LineageConvoyTickTask}.
      */
     final class Raid implements Convoy {
 
@@ -379,17 +362,13 @@ public sealed interface Convoy {
             NONE("none"),
             TARGET_UNAVAILABLE("target_unavailable"),
             TARGET_DEFEATED("target_defeated"),
-            /** The composition is empty and nothing is left on the field - the raid spent itself and goes home. */
+            /** The composition is empty and nothing is left on the field: the raid is spent and goes home. */
             RAID_SPENT("raid_spent"),
             /** The target stayed logged out past the expiry window. */
             TARGET_ABSENT("target_absent"),
             /**
-             * Every wave in the profile has been sent and cleared.
-             * <p>
-             * ⚠ Distinct from RAID_SPENT, which needs the bank at ZERO. ConvoyMaterialization clamps the wave index to
-             * the last wave, so without this a raid re-threw its final wave indefinitely while it still had members -
-             * reported as "repeat wave 5 over and over" and "the raids never end".
-             * </p>
+             * Every wave in the profile has been sent and cleared. Separate from RAID_SPENT (bank at zero), since the
+             * wave index clamps to the last wave and would otherwise repeat it forever.
              */
             RAID_WAVES_EXHAUSTED("raid_waves_exhausted");
 
@@ -468,21 +447,20 @@ public sealed interface Convoy {
         private BlockPos lastKnownTargetPos;
 
         /**
-         * How many waves this raid fires. Defaults to {@link #WAVE_COUNT} (5) for ordinary raids; a revenge raid sets
-         * it to 3 via {@link #setWaveCount}. Kept as a mutable field (rather than threaded through the constructor
-         * chain) to minimize churn across the many {@code Raid} constructor overloads.
+         * How many waves this raid fires. Defaults to {@link #WAVE_COUNT}; dispatch sets it to the wave profile's
+         * length via {@link #setWaveCount}. A mutable field to avoid threading it through every constructor overload.
          */
         private int waveCount = WAVE_COUNT;
 
         /**
-         * True if this is a revenge raid (queen killed) rather than an ordinary kill-threshold raid. Drives the revenge
-         * wave profile lookup and 3-wave count. Set via {@link #markRevenge} at dispatch.
+         * True for a revenge raid (queen killed) rather than an ordinary kill-threshold raid; selects the revenge wave
+         * profile. Set via {@link #markRevenge} at dispatch.
          */
         private boolean revenge = false;
 
         /**
-         * True if this is a rescue raid (queen captured/lost) — tracks the player holding her; success = she's freed,
-         * not the target's death. Uses the rescue wave profile. Set via {@link #markRescue} at dispatch.
+         * True for a rescue raid (queen captured or lost): it tracks the player holding her and succeeds when she's
+         * freed. Uses the rescue wave profile. Set via {@link #markRescue} at dispatch.
          */
         private boolean rescue = false;
 
@@ -876,12 +854,8 @@ public sealed interface Convoy {
         }
 
         /**
-         * Game tick the target was first seen logged out, or -1 while they are present.
-         * <p>
-         * ⚠ DELIBERATELY NOT PERSISTED. A restart resets the clock, which is the safe direction to be wrong in: the
-         * raid waits longer rather than dissolving a campaign the player never saw. Persisting it would need a
-         * ConvoyCodec field for a value that only matters across a few minutes of one session.
-         * </p>
+         * Game tick the target was first seen logged out, or -1 while present. Not saved: a restart resets the clock,
+         * so the raid waits longer rather than dissolving early.
          */
         private long targetOfflineSinceTick = -1L;
 

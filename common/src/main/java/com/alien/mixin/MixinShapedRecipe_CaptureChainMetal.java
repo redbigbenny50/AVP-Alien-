@@ -12,11 +12,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * [stated] Oct 21 - a capture chain takes the metal of the chain it is crafted from, and with mixed chains "it uses the
- * metal from the top chain". The recipe stays an ordinary shaped recipe (any chain, three in a column), so recipe
- * viewers show it as before; this only marks the result as it is made. The crafting grid lists its slots row by row
- * from the top, so the first filled slot IS the top chain. Fires for every shaped recipe and returns at once unless the
- * result is a capture chain.
+ * A capture chain takes the metal of the chains it is crafted from; with mixed chains, the top one. The recipe stays an
+ * ordinary shaped recipe so recipe viewers show it as before; this only marks the result. The grid lists slots row by
+ * row from the top, so the first filled slot is the top chain. Returns at once unless the result is a capture chain.
  */
 @Mixin(ShapedRecipe.class)
 public abstract class MixinShapedRecipe_CaptureChainMetal {

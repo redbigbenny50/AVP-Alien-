@@ -6,14 +6,7 @@ import com.blib.api.client.animation.v1.command.AzCommand;
 import com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors;
 import com.blib.api.client.animation.v1.command.policy.AzDispatchMode;
 
-/**
- * Prowler animation dispatch, single-track.
- * <p>
- * This used to compose every locomotion clip across {@code XENO_LIMBS} - seven tracks, one clip per body part - which
- * is how the whole mod was originally rigged. The prowler has been rebuilt onto whole-body clips like the runner, so
- * everything now plays on {@code BODY} alone. Fewer moving parts, and the per-limb clips no longer have to be kept in
- * sync with each other by hand.
- */
+/** Prowler animation dispatch, single-track: whole-body clips on {@code BODY}, like the runner. */
 public class ProwlerAnimationDispatcher {
 
     private static final AzCommand<Prowler> ARM_ATTACK_LEFT = AzCommand.<Prowler>replay()
@@ -101,10 +94,8 @@ public class ProwlerAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the run clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens it
-     * to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The run clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered (XenomorphPlantedLimbs.pace). Set every frame, since a playing clip keeps its last speed.
      *
      * @param speed the playback speed
      */
@@ -125,10 +116,8 @@ public class ProwlerAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the walk clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens
-     * it to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The walk clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered (XenomorphPlantedLimbs.pace). Set every frame, since a playing clip keeps its last speed.
      *
      * @param speed the playback speed
      */
@@ -201,7 +190,7 @@ public class ProwlerAnimationDispatcher {
             .dispatchForEntity(prowler);
     }
 
-    /** Crawling claw swing - same side rule. */
+    /** Crawling claw swing, same side rule. */
     public void crawlAttack() {
         var clip = MirroredAttackSide.useLeftArm(prowler)
             ? ProwlerAnimationRefs.CRAWL_ATTACK_LEFT_ANIMATION_NAME
@@ -213,7 +202,7 @@ public class ProwlerAnimationDispatcher {
             .dispatchForEntity(prowler);
     }
 
-    /** Crawling bite - not mirrored. */
+    /** Crawling bite, not mirrored. */
     public void crawlBiteAttack() {
         AzCommand.<Prowler>replay()
             .play(AzAlienAnimationUtil.BODY, ProwlerAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
@@ -221,13 +210,7 @@ public class ProwlerAnimationDispatcher {
             .dispatchForEntity(prowler);
     }
 
-    /**
-     * Leaving the ground. HOLD_ON_LAST_FRAME so one clip covers any airborne duration.
-     * <p>
-     * ⚠ NOT the lunge. {@code lunge()} is the POUNCE state's animation and is dispatched from {@code isLunging};
-     * borrowing it for airborne once made a prowler walking off a ledge play its pounce.
-     * </p>
-     */
+    /** Leaving the ground; holds the last frame for any airtime. Not the lunge, which belongs to the pounce state. */
     public void jump() {
         AzCommand.<Prowler>replay()
             .play(AzAlienAnimationUtil.BODY, ProwlerAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)

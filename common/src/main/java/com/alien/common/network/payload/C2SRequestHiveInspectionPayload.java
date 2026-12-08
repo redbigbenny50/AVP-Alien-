@@ -9,9 +9,8 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Client → server: request a hive inspection snapshot for the currently-selected AVP faction. Fired by the inspector
- * sections (LocationFactionInspectorSection / LineageFactionInspectorSection / VariantFactionInspectorSection) on
- * selection change. Server replies with {@link S2CHiveInspectionPayload}.
+ * Client to server: request a hive inspection snapshot for the selected faction, sent by the inspector sections on
+ * selection change. The server replies with {@link S2CHiveInspectionPayload}.
  */
 public record C2SRequestHiveInspectionPayload(ResourceLocation factionId) implements CustomPacketPayload {
 

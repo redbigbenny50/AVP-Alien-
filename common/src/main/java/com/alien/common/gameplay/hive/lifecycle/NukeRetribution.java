@@ -18,19 +18,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * An empress remembers.
- * <p>
- * Destroying an aberrant hive that sat under an empress's influence does not end there: a Minecraft day later she opens
- * a campaign against whoever did it, from whichever of her surviving hives can field the most. The delay is the whole
- * point - the player walks away from the crater thinking it is over.
- * <p>
- * It is persisted rather than held in memory because a day is long enough to log out and come back, and a retribution
- * that quietly evaporates over a server restart is worse than one that never existed.
- * <p>
- * Rather than inventing a parallel raid dispatcher this drives the campaign machinery that already exists: opening an
- * {@link AttackCampaign} against that player on that hive is exactly what an intrusion does, so the waves, the party
- * composition and the lifecycle all behave as they normally would - the hive simply decided the player was hostile
- * without them having set foot in it.
+ * An empress remembers: when a hive under her influence is nuked and destroyed, a Minecraft day later her lineage opens
+ * an {@link AttackCampaign} against the culprit from whichever surviving hive can field the most, exactly as an
+ * intrusion would. Persisted, so the debt survives restarts; it is forgotten only if the lineage dies.
  */
 public final class NukeRetribution extends SavedData {
 
@@ -63,13 +53,7 @@ public final class NukeRetribution extends SavedData {
         this.pending = pending;
     }
 
-    /** Queues a reckoning against {@code target}, to be answered by {@code lineageFactionId} a day from now. */
-    /**
-     * How long a debt waits before re-checking when the lineage survives but no hive can field the raid - [stated] Aug
-     * 1: "go with your lean if the hive dies inbetween only then is it forgotten." 5 minutes: cheap enough to feel
-     * prompt when the empire recovers, sparse enough that a permanently crippled lineage costs one map-and-scan every 5
-     * minutes while it waits.
-     */
+    /** How long a debt waits before re-checking when the lineage survives but no hive can field the raid. */
     private static final long STAGING_RETRY_TICKS = 5L * 60L * 20L;
 
     public static void schedule(ServerLevel level, String lineageFactionId, UUID target) {
@@ -98,10 +82,7 @@ public final class NukeRetribution extends SavedData {
                 if (entry.dueTick() > now) {
                     return false;
                 }
-                // OFFLINE TARGETS ARE RE-QUEUED, not dropped - [stated] Aug 1: "re-queue until they log in." The
-                // entry stays in the pending list untouched (already persisted, already past due) and this check
-                // simply runs again next tick; the moment they appear on the player list the debt fires. Logging
-                // out therefore delays the reckoning but never voids it - the same rule the attack parties follow.
+                // Offline targets are re-queued, not dropped: the debt fires the moment they log back in.
                 if (level.getServer().getPlayerList().getPlayer(entry.target()) == null) {
                     return false;
                 }
@@ -116,10 +97,8 @@ public final class NukeRetribution extends SavedData {
             data.setDirty();
             for (var entry : due) {
                 if (!answer(level, entry)) {
-                    // THE DEBT SURVIVES A WEAK MOMENT. The lineage is alive but no hive of hers can field the
-                    // raid right now (all depleted, too new, or mid-crisis) - the reckoning is deferred, not
-                    // forgiven. Re-queued with a pushed-out due tick so the re-check runs on a lazy cadence
-                    // instead of every tick. The debt dies in exactly one place: with the lineage itself.
+                    // Deferred, not forgiven: re-queued with a later due tick so the re-check runs lazily. The debt
+                    // dies only with the lineage.
                     data.pending.add(new Pending(now + STAGING_RETRY_TICKS, entry.target(), entry.lineageFactionId()));
                 }
             }
@@ -127,29 +106,25 @@ public final class NukeRetribution extends SavedData {
     }
 
     /**
-     * @return true when the debt is CONSUMED - the campaign opened, or the lineage is dead and there is no one left to
-     *         collect. False means "not now, but the debt stands": the lineage lives but cannot currently field the
-     *         raid (or the target slipped away between the presence peek and this call), and the caller re-queues the
-     *         entry for a later attempt.
+     * @return true when the debt is consumed (campaign opened, or the lineage is dead); false when it must wait (no
+     *         hive can field the raid yet, or the target went offline) and the caller re-queues it
      */
     private static boolean answer(ServerLevel level, Pending entry) {
         var faction = Alien.MOD.factions().get(net.minecraft.resources.ResourceLocation.parse(entry.lineageFactionId()));
         if (faction == null || !(faction.data() instanceof LineageFactionData lineage) || !lineage.isAlive()) {
-            // She did not survive to collect. Nothing to send, and nothing to say. This is the ONLY way a debt
-            // is forgotten - [stated] "if the hive dies inbetween only then is it forgotten."
+            // She did not survive to collect: the only way a debt is forgotten.
             return true;
         }
 
         var staging = strongestHive(lineage);
         if (staging == null) {
-            // Alive but spent - every hive too depleted to answer. The caller re-queues; the empire licks its
-            // wounds, rebuilds, and the scream comes when it can.
+            // Alive but spent: every hive is too depleted to answer. The caller re-queues.
             return false;
         }
 
         var player = level.getServer().getPlayerList().getPlayer(entry.target());
         if (player == null) {
-            // They slipped offline between tick()'s presence peek and this call. The debt stands - re-queue.
+            // They went offline between tick()'s presence check and this call. The debt stands; re-queue.
             return false;
         }
 
@@ -171,7 +146,7 @@ public final class NukeRetribution extends SavedData {
         return true;
     }
 
-    /** Whichever of her hives can field the most - "the most raid members available". */
+    /** Whichever of her hives can field the most raid members. */
     private static HiveLocation strongestHive(LineageFactionData lineage) {
         HiveLocation best = null;
         var bestCount = -1;
@@ -195,10 +170,7 @@ public final class NukeRetribution extends SavedData {
         return level.getDataStorage().computeIfAbsent(factory(), DATA_NAME);
     }
 
-    /**
-     * Cached. This is asked for on EVERY tick, per level, and a fresh Factory record each time was pure garbage - forty
-     * pointless allocations a second doing nothing. The factory is immutable, so one instance serves forever.
-     */
+    /** Cached: asked for every tick per level, and the factory is immutable. */
     private static final Factory<NukeRetribution> FACTORY = new Factory<>(NukeRetribution::new, NukeRetribution::load, null);
 
     private static Factory<NukeRetribution> factory() {

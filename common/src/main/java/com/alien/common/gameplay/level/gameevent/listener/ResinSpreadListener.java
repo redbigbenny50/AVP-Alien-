@@ -56,7 +56,7 @@ public class ResinSpreadListener implements GameEventListener {
         var sourceEntity = context.sourceEntity();
 
         if (sourceEntity == null) {
-            // Resin spread events should ideally always come from a source entity (in other words, a xenomorph).
+            // Resin spread should always come from a source entity (a xenomorph).
             return false;
         }
 
@@ -65,12 +65,10 @@ public class ResinSpreadListener implements GameEventListener {
         }
 
         if (
-            // If there is no alien variant type for given source entity
-            // OR if there is a resin spread event type mismatch...
+            // Ignore the event if the source has no alien variant type, or the resin spread event type doesn't match.
             AlienVariantTypes.getFor(serverLevel.getBlockState(blockPos))
                 .isNoneOr(alienVariantType -> !holder.is(alienVariantType.resinSpreadEvent()))
         ) {
-            // Then ignore the event.
             return false;
         }
 

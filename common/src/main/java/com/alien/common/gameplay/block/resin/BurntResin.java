@@ -13,17 +13,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 
 /**
- * [stated] Oct 20 - burnt resin becomes basalt and frozen nether resin becomes netherrack IN ITS OWN SHAPE: a stair
- * becomes a stair (same facing, half, corner shape), a slab a slab (top, bottom or double), a wall a wall (same
- * connections), and waterlogging carries over. Anything else - the full blocks, bricks, nodes, vents - becomes the full
- * block, as before. Every conversion path goes through here: fire, infernium, powder snow, irradiated blood, and
- * avp_human's cold (which does the same by name, since it cannot see these classes).
+ * Turns burnt resin into basalt and frozen nether resin into netherrack in its own shape: stairs, slabs and walls keep
+ * their properties, and waterlogging carries over. Anything else becomes the full block. Every conversion goes through
+ * here: fire, infernium, powder snow, irradiated blood (avp_human's cold does the same by name).
  */
 public final class BurntResin {
 
     /**
-     * Every block burnt or frozen resin can end up as - basalt and netherrack, and their stairs, slabs and walls. The
-     * hive's repair cooldown (and anything else that must recognise a burnt piece) reads this tag.
+     * Every block burnt or frozen resin can end up as: basalt, netherrack, and their stairs, slabs and walls. The
+     * hive's repair cooldown reads this tag.
      */
     public static final TagKey<Block> BURNT_RESIN = TagKey.create(
         Registries.BLOCK,
@@ -72,7 +70,7 @@ public final class BurntResin {
         return full.defaultBlockState();
     }
 
-    /** Every property the two blocks share (by the very same property object), carried across. */
+    /** Copies every property the two blocks share (the same property object) across. */
     public static BlockState copyProperties(BlockState from, BlockState to) {
         var result = to;
 

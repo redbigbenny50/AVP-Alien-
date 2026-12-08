@@ -27,7 +27,7 @@ public abstract class GeneBonusDataProvider implements DataProvider {
 
     protected abstract void generate();
 
-    // TODO: Name shouldn't be provided by data generator.
+    // TODO: the name shouldn't come from the data generator.
     public void add(String name, GeneBonusData geneBonusData) {
         geneBonusDataByName.put(name, geneBonusData);
     }

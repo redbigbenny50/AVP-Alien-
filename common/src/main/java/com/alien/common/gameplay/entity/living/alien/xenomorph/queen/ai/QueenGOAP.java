@@ -26,19 +26,16 @@ public class QueenGOAP {
         .build();
 
     public static final Graph<Queen> OVIPOSITOR_GRAPH = Graph.<Queen>builder()
-        // The shared queen agent's replan policy reads is_on_fire / health_ratio every replan, so this graph must
-        // register the base sensors too — otherwise BLib warns "no sensor exists for key" each replan while she lays,
-        // and the on-fire / health-drop replan triggers silently never fire. Sensors only; no goals/actions, so the
-        // working laying flow is unaffected.
+        // The shared queen replan policy reads is_on_fire / health_ratio, so this graph registers the base sensors too;
+        // otherwise BLib warns "no sensor exists for key" each replan and those replan triggers never fire.
         .apply(XenomorphGOAP::addSensorsPackage)
         .apply(XenomorphGOAP::applyEggLayingOnlyGraph)
         .build();
 
     /**
-     * Location-phase dig-to-anchor (Stage 2b). Queen-specific and attached only to the normal {@link #GRAPH} (never the
-     * egg-laying-only {@link #OVIPOSITOR_GRAPH}), so it can never touch a reproductive queen. Active only while she is
-     * a never-founded queen in the LOCATION phase with a committed anchor; gated as a whole by
-     * {@link LocationMoveSensors#locationAnchorOrNull} returning null when the front-end is off.
+     * Location-phase dig-to-anchor. Attached only to {@link #GRAPH}, never {@link #OVIPOSITOR_GRAPH}, and active only
+     * for a never-founded queen in LOCATION with a committed anchor ({@link LocationMoveSensors#locationAnchorOrNull}
+     * is null when the front-end is off).
      */
     public static Graph.Builder<Queen> addLocationMovePackage(Graph.Builder<Queen> graphBuilder) {
         graphBuilder.addGoal(LocationMoveGoals.BE_AT_ANCHOR);
@@ -52,11 +49,9 @@ public class QueenGOAP {
     }
 
     /**
-     * Hibernation behaviours (Stages 3a + 3b). Queen-specific and attached only to the normal {@link #GRAPH} (never the
-     * egg-laying-only {@link #OVIPOSITOR_GRAPH}). Active only while she is a never-founded queen in the HIBERNATION
-     * phase: {@link HibernationActions#HIBERNATE_HOLD} keeps her asleep at the anchor, and
-     * {@link HibernationActions#HIBERNATE_RETURN} walks her back after a disturbance clears. The sub-state sensors are
-     * false when the front-end is off, so the package drops out with it.
+     * Hibernation behaviours, attached only to {@link #GRAPH}. {@link HibernationActions#HIBERNATE_HOLD} keeps her
+     * asleep at the anchor and {@link HibernationActions#HIBERNATE_RETURN} walks her back after a disturbance. The
+     * sub-state sensors are false when the front-end is off, so the package drops out with it.
      */
     public static Graph.Builder<Queen> addHibernationPackage(Graph.Builder<Queen> graphBuilder) {
         graphBuilder.addGoal(HibernationGoals.HIBERNATE);
@@ -72,10 +67,8 @@ public class QueenGOAP {
     }
 
     /**
-     * Founding navigate-to-center (Option B). Queen-specific so drones and the empress are unaffected, and attached
-     * only to the normal {@link #GRAPH} — never the egg-laying-only {@link #OVIPOSITOR_GRAPH} — so it cannot interfere
-     * with the working laying flow once she is reproductive. The behaviour as a whole is gated by
-     * {@link FoundingMoveSensors#isEnabled()}; when disabled, these nodes simply never get selected.
+     * Founding navigate-to-center, attached only to {@link #GRAPH} so it cannot interfere with laying. Gated by
+     * {@link FoundingMoveSensors#isEnabled()}.
      */
     public static Graph.Builder<Queen> addFoundingMovePackage(Graph.Builder<Queen> graphBuilder) {
         graphBuilder.addGoal(FoundingMoveGoals.BE_AT_CENTER);

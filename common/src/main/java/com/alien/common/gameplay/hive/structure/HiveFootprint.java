@@ -2,20 +2,13 @@ package com.alien.common.gameplay.hive.structure;
 
 import com.alien.common.gameplay.hive.location.HiveLocation;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.AABB;
 
 /**
- * The hive's square footprint, in the one unit it is actually measured in: CHUNKS.
- * <p>
- * {@link HiveRouter#BASE_EXTENT} (9) and {@link HiveRouter#EMPRESS_EXTENT} (11) are chunk radii - that is what "19x19"
- * and "23x23" mean, and the router only ever compares them against {@code new ChunkPos(location.centerPos())}. Outside
- * the router that was easy to miss: {@code centerPos()} returns a {@link BlockPos}, so comparing an extent to a raw
- * block coordinate compiles, reads naturally, and is wrong by a factor of sixteen. Every nuke test did exactly that,
- * shrinking a 304-block-wide hive to an 18-block box around its centre.
- * <p>
- * So the conversion lives here, once, and callers never touch the raw constant.
+ * The hive's square footprint, in chunks. {@link HiveRouter#BASE_EXTENT} (9) and {@link HiveRouter#EMPRESS_EXTENT} (11)
+ * are chunk radii; comparing them against a raw block coordinate compiles but is wrong by a factor of 16. Callers use
+ * these helpers instead of the raw constants.
  */
 public final class HiveFootprint {
 
@@ -36,10 +29,7 @@ public final class HiveFootprint {
         return Math.abs(chunkX - center.x) <= extent && Math.abs(chunkZ - center.z) <= extent;
     }
 
-    /**
-     * Distance in blocks from a world position to the NEAREST POINT of the footprint square, or 0 inside it - so
-     * clipping the corner of a big hive counts.
-     */
+    /** Distance in blocks to the nearest point of the footprint square, or 0 inside it, so clipping a corner counts. */
     public static double distanceTo(HiveLocation location, double blockX, double blockZ) {
         var center = new ChunkPos(location.centerPos());
         var extent = extentChunks(location);

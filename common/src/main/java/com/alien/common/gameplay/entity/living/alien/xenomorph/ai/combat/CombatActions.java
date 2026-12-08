@@ -80,65 +80,31 @@ public class CombatActions {
     ) {
         var xenomorph = context.getActor();
 
-        // Oct 8: a steady aim point - see ChaseTarget (the wobbling intercept re-ran the search every few ticks).
+        // A steady aim point (see ChaseTarget); a wobbling intercept re-ran the path search every few ticks.
         var interceptPos = ChaseTarget.steady(xenomorph, attackTarget, computeInterceptPoint(xenomorph, attackTarget));
 
-        // Nov 9 - a ceiling ambusher goes for its hold on the ceiling instead (the navigator is aiming at holds).
+        // A ceiling ambusher heads for its hold instead.
         var ambushHold = xenomorph.getCeilingAmbush().aimPoint();
 
         if (ambushHold != null) {
             interceptPos = ambushHold;
         }
-        // ⚠ interceptPos is reassigned above, so it cannot be captured by a lambda directly.
+        // Effectively-final copy for the lambda below.
         var interceptPosFinal = interceptPos;
-        // Nov 10 - NO DIGGING FROM A WALL. A search that may break blocks always runs on the server thread, and every
-        // re-plan of a chase asks for one - so every re-plan of a climb (the target moving on the roof, a stuck step)
-        // was a full climbing search on the server thread, at half the climbing budget. A body hanging on a wall cannot
-        // dig anyway, and the way on from there is a climb [stated priority: walk > leap > climb > dig]. While it holds
-        // a
-        // wall, or is in the air having just left one (a hop over the top, a drop), its searches go to the background
-        // thread with the full budget; once it has landed it may dig as before. Landing is the one change of setting,
-        // and it re-plans from where it landed - exactly when a fresh route is wanted (the yautja's climb asks for one
-        // after every mantle). An ordinary jump on the ground changes nothing.
-        //
-        // 🚨 Nov 10 (perf report) - AND NOT WHILE THE TARGET IS UP WHERE A CLIMB GOES. [perf] server-thread searches
-        // went
-        // from 5.4 ms to 7.5 ms each on average, and one drone ran 18 searches in a minute, 14 of them failing: a
-        // failed climbing search spends its whole budget, and every one of these ran on the server thread because a
-        // chase on the ground still asked to dig. A target two or more blocks above a xenomorph that can climb is
-        // reached by climbing [stated priority: walk > leap > climb > dig] - so that chase now never asks to dig, and
-        // its searches, climbing ones included, all run on the background thread. A target level with it or below
-        // keeps the dig, on the server thread, as before.
-        //
-        // ⚠ A FAILED CLIMB GIVES THE DIG BACK. A target sealed in above (a bunker, a closed tower) has no climbing
-        // route
-        // at all; before this change the chase would have dug up to it. So when a no-dig chase finds no route, the dig
-        // is
-        // allowed again for ten seconds - nothing it could do before is lost, the climb is simply tried first.
+        // Digging searches run on the server thread, so avoid them when climbing is the way (walk > leap > climb >
+        // dig): no digging while holding or just off a wall, or when a climb-capable xeno's target is 2+ blocks above.
+        // A no-dig search that fails gives the dig back for CLIMB_FAILED_DIG_TICKS, so sealed-in targets are still
+        // reached.
         var now = xenomorph.level().getGameTime();
         var climbFailedRecently = now < CLIMB_CHASE_FAILED_UNTIL.getOrDefault(xenomorph, Long.MIN_VALUE);
-        // ⚠ Nov 10 (perf, 0.2.8v) - only for a target a dig could plausibly reach. 81 searches in one session ran on
-        // the
-        // server thread for targets twenty blocks up a temple - a walk that cannot arrive AND the climbing pass, ~16 ms
-        // each - because one failed climbing search had handed the chase its dig back for ten seconds. Nothing digs
-        // twenty blocks up a wall; the dig comes back only for a target within a few blocks' rise.
+        // ...but only for targets a dig could reach (within DIG_FALLBACK_MAX_RISE), not ones far up a wall.
         var rise = attackTarget.getY() - xenomorph.getY();
         var targetAboveAClimber = xenomorph.isSurfaceClimbCapableNow()
             && rise >= CLIMB_TARGET_RISE
             && !(climbFailedRecently && rise <= DIG_FALLBACK_MAX_RISE);
-        // 🚨 Nov 12 - A CLIMB THAT FOUND NOTHING GIVES THE DIG BACK ON THE WALL TOO. [tester] at the watchtower "even
-        // when
-        // sitting there it takes them a while to even consider breaking them to get inside". [log] the railing there
-        // has the next floor half a block over its top - nothing goes over it - and a xenomorph holding it could not
-        // ask
-        // to dig while it held on: it only ever broke in after being judged stuck, letting go and landing on the rim
-        // of the floor outside. (And from this build its searches no longer mistake that railing for a walk, so without
-        // this it would simply hang there.) Holding a wall, with its climbing search just come back empty and its prey
-        // no higher than a dig reaches: it may dig from where it hangs, for the same ten seconds.
-        // ⚠ (second review pass) ...and its prey right there: within a few blocks across and no more than a block and a
-        // half up - the far side of a railing, a window, a door. A search that may dig runs on the SERVER thread, and
-        // a search that fails spends its whole allowance there; a pack hanging under a roof four blocks below its
-        // prey must not all start doing that. Those keep their searches in the background, as before.
+        // On a wall, a failed climb also allows digging from where it hangs, but only for prey close by (a railing,
+        // window or door away: within WALL_DIG_MAX_RISE and WALL_DIG_MAX_ACROSS) so packs under a roof don't all run
+        // server-thread searches.
         var onSurface = xenomorph.blib$getSurfaceClimbState().isOnOrJustOffASurface();
         var preyAcross = xenomorph.getX() - attackTarget.getX();
         var preyAlong = xenomorph.getZ() - attackTarget.getZ();
@@ -148,17 +114,9 @@ public class CombatActions {
             && preyAcross * preyAcross + preyAlong * preyAlong <= WALL_DIG_MAX_ACROSS * WALL_DIG_MAX_ACROSS;
         var mayDig = !targetAboveAClimber && (!onSurface || digFromWall);
 
-        // 🚨 Nov 11 - ARRIVED, AND STILL CANNOT STRIKE. This action only runs while the prey is out of melee reach, so
-        // a
-        // route that has run out here ended somewhere the prey cannot be reached from. [log, 0.2.8w] a drone at the end
-        // of its route under a marine asked for that same route again every other tick - "reached (1 steps)" ten times
-        // a second, for as long as it stood there, and it stood there for good: an arrival is not a failure, so none
-        // of the give-up rules ever saw it. Two things, while neither it nor its prey has moved since it arrived:
-        // - it waits half a second between searches instead of two ticks;
-        // - every three seconds of that counts as one failed chase (ChaseGiveUp), exactly as a search that found no
-        // route does - so a xenomorph nothing is hurting gives that prey up for a while and goes elsewhere, where
-        // before it queued under it for ever.
-        // Not for a ceiling ambusher: holding a spot out of reach is what an ambush is.
+        // This action only runs while the prey is out of reach, so a finished route ended somewhere useless. While
+        // neither has moved: search less often, and every ARRIVED_FAILURE_TICKS counts as a failed chase (ChaseGiveUp)
+        // so it eventually gives that prey up. Not for ceiling ambushers, which hold out of reach on purpose.
         var arrival = ambushHold == null ? ARRIVALS.get(xenomorph) : null;
 
         if (arrival != null) {
@@ -168,7 +126,7 @@ public class CombatActions {
             ) {
                 ARRIVALS.remove(xenomorph);
             } else if (
-                // Nov 12 - searches that may dig run on the server thread: two seconds apart, not half a second.
+                // Searches that may dig run on the server thread, so they wait longer.
                 now - arrival.lastSearch() < (mayDig ? ARRIVED_DIG_SEARCH_INTERVAL_TICKS : ARRIVED_SEARCH_INTERVAL_TICKS)
                     && xenomorph instanceof PathNavigatorUser user
                     && !user.getPathNavigator().getState().isNavigating()
@@ -177,9 +135,8 @@ public class CombatActions {
             }
         }
 
-        // Nov 12 - hanging over its prey with no route in hand: it drops on it (see tryDropOntoPrey).
-        // ⚠ (review pass) only once a route has run out here, or a search has just come back with nothing - not in
-        // the first ticks of a chase, while its first route is still being worked out.
+        // Hanging over its prey with no route: drop on it (see tryDropOntoPrey). Only once a route has run out or a
+        // search came back empty, not while the first route is still being worked out.
         if (ambushHold == null && (arrival != null || climbFailedRecently) && tryDropOntoPrey(xenomorph, attackTarget, now)) {
             ARRIVALS.remove(xenomorph);
             return Action.Signal.CONTINUE;
@@ -200,12 +157,12 @@ public class CombatActions {
                 yield Action.Signal.CONTINUE;
             }
             case NO_PATH -> {
-                // A no-dig climbing chase that found nothing: let the next tries dig (see above) - on a wall as well.
+                // A no-dig chase that found nothing: allow digging for a while (see above), on a wall too.
                 if (!mayDig) {
                     CLIMB_CHASE_FAILED_UNTIL.put(xenomorph, now + CLIMB_FAILED_DIG_TICKS);
                 }
 
-                // Oct 7: repeated failures to reach the same target give it up for a while - see ChaseGiveUp.
+                // Repeated failures on the same target give it up for a while; see ChaseGiveUp.
                 ChaseGiveUp.noteNoPath(xenomorph, attackTarget);
                 yield Action.Signal.ABORT;
             }
@@ -228,9 +185,7 @@ public class CombatActions {
         long lastSearch
     ) {}
 
-    /**
-     * Nov 11 - xenomorphs standing at the end of a route that did not bring the prey into reach. Server thread only.
-     */
+    /** Xenomorphs standing at the end of a route that didn't bring the prey into reach. Server thread only. */
     private static final java.util.Map<Xenomorph, Arrival> ARRIVALS = new java.util.WeakHashMap<>();
 
     /** Further than this (squared, blocks) and the xenomorph or its prey has moved on: 1.2 blocks. */
@@ -258,16 +213,12 @@ public class CombatActions {
             return;
         }
 
-        // Three seconds here and nothing has changed: one failed chase, and the count starts again.
+        // Three seconds here with nothing changed: one failed chase, and the count restarts.
         ARRIVALS.put(xenomorph, new Arrival(now, arrival.at(), arrival.targetAt(), now));
 
-        // 🚨 Nov 12 - ...AND, WITH ITS PREY RIGHT THERE, THE DIG. [tester] at the plugged hatch "even that they don't
-        // even
-        // try to break". [log] a warrior under the plug: a two-step route to the top rung, "route=finished", eighty
-        // ticks of holding still, the same two-step route again - for the rest of the session. A route that runs out
-        // short of its prey is not "no route", so nothing ever handed it the dig (only a search that comes back EMPTY
-        // did). Only for prey within reach of a dig from where it stands or hangs - a floor, a railing, a door away -
-        // because these searches run on the server thread; see WALL_DIG_MAX_ACROSS.
+        // A route that runs out short of prey isn't "no route", so also hand it the dig if the prey is within dig reach
+        // (WALL_DIG_MAX_RISE / WALL_DIG_MAX_ACROSS), e.g. under a plugged hatch. Limited because these searches run on
+        // the server thread.
         var across = xenomorph.getX() - target.getX();
         var along = xenomorph.getZ() - target.getZ();
 
@@ -282,17 +233,9 @@ public class CombatActions {
     }
 
     /**
-     * 🚨 Nov 12 - DROPPING ON PREY FROM A WALL OR CEILING. [tester, cave] xenomorphs on the roof over a marine were
-     * "getting confused on where to attempt to jump in order to make it onto the cave ground the marine was on". [log]
-     * some twenty routes ended on the ceiling four to six blocks over him - and there they stayed: the pounce only ever
-     * fires from the ground (LungeSensors asks for it), so a xenomorph hanging right over its prey had no way to come
-     * down on it except a route, and no route came.
-     * <p>
-     * Holding a wall or ceiling with no route being followed, its prey below it and close by across, in plain sight,
-     * with a clear fall on to where the prey stands: it lets go and falls on it, pushed across just far enough to land
-     * there. Not while it still has a route (the route is the better way down), not twice within five seconds, and
-     * never further than it would let go and drop on a route.
-     * </p>
+     * Drops onto prey from a wall or ceiling. The pounce only fires from the ground, so a xeno hanging over its prey
+     * with no route would never come down. Requires: holding a surface, no active route, prey 2-12 blocks below and
+     * within 3.5 across, line of sight, room to fall and ground to land on, and no drop in the last five seconds.
      *
      * @return true when it dropped
      */
@@ -322,8 +265,7 @@ public class CombatActions {
             return false;
         }
 
-        // Room for the whole body where the prey stands, all the way up to the height it falls from - and something
-        // under that to land on.
+        // Room for the whole body where the prey stands, up to the fall height, and something underneath to land on.
         var level = xenomorph.level();
         var standing = xenomorph.getType()
             .getDimensions()
@@ -339,8 +281,8 @@ public class CombatActions {
             return false;
         }
 
-        // How long the fall lasts under the game's own gravity and drag, then the push that covers the distance
-        // across in that time (speed across decays by 0.91 a tick in the air).
+        // Simulate the fall with vanilla gravity and drag, then push across far enough to land on the prey
+        // (horizontal speed decays by 0.91 a tick in the air).
         var ticks = 0;
         var fallen = 0.0;
         var speed = -0.1;
@@ -366,7 +308,7 @@ public class CombatActions {
         return true;
     }
 
-    /** Nov 12 - when each xenomorph last dropped on its prey from a hold. Server thread only. */
+    /** When each xenomorph last dropped on its prey from a hold. Server thread only. */
     private static final java.util.Map<Xenomorph, Long> LAST_DROP_ONTO_PREY = new java.util.WeakHashMap<>();
 
     /** The least ticks between two drops by the same xenomorph: five seconds. */
@@ -384,14 +326,10 @@ public class CombatActions {
     /** The hardest push across a drop is given, in blocks a tick. */
     private static final double DROP_ONTO_PREY_MAX_PUSH = 0.6;
 
-    /**
-     * Nov 10 - xenomorphs whose climbing chase just found no route, and the game time until which they may dig again.
-     */
+    /** Xenomorphs whose climbing chase just found no route, and the game time until which they may dig. */
     private static final java.util.Map<Xenomorph, Long> CLIMB_CHASE_FAILED_UNTIL = new java.util.WeakHashMap<>();
 
-    /** The most prey may be above or below a xenomorph holding a wall for it to dig from where it hangs, in blocks. */
-    // Nov 12 - 3, from 1.5: [tester] xenomorphs hung under the hatch of the platform their prey stood on, two blocks
-    // below its feet, and could not ask to dig. Three covers a floor and the body hanging under it.
+    /** How far prey may be above or below a xeno holding a wall for it to dig from there, in blocks; covers a floor. */
     private static final double WALL_DIG_MAX_RISE = 3.0;
 
     /** The furthest across prey may be for a xenomorph holding a wall to dig from where it hangs, in blocks. */

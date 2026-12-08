@@ -7,20 +7,9 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
 /**
- * Lands a hit at a FRACTION of the attacker's normal damage.
- * <p>
- * ⚠⚠ WHY IT IS DONE THIS WAY, AND NOT WITH {@code hurt()} AND A RAW NUMBER: {@code doHurtTarget} is what carries this
- * mod's own plumbing - acid blood, the gun/limb damage bridge, aggro bookkeeping. Computing a damage number and calling
- * {@code hurt()} directly would land the right number and silently drop all of it. Scaling the ATTRIBUTE with a
- * TRANSIENT modifier around the ordinary call keeps every hook and still softens the blow.
- * </p>
- * <p>
- * ⚠⚠ THE MODIFIER IS REMOVED IN A {@code finally}. A leaked one permanently rescales EVERY later attack the entity
- * makes, and the symptom - "praetorians hit soft after a backhand" - points nowhere near the cause.
- * </p>
- * <p>
- * Shared by the backhand and the crawl attacks. Any future "this attack hits for less" wants this, not its own copy.
- * </p>
+ * Lands a hit at a fraction of the attacker's normal damage. Scales the attribute with a transient modifier around the
+ * ordinary {@code doHurtTarget} call rather than calling {@code hurt()}, so acid blood, the limb damage bridge and
+ * aggro hooks still run. The modifier is removed in a {@code finally}; a leaked one would weaken every later attack.
  */
 public final class ScaledDamage {
 
@@ -53,7 +42,7 @@ public final class ScaledDamage {
 
     /** The ordinary reach + line-of-sight check every melee applicator shares. */
     public static boolean canReach(Xenomorph xenomorph, LivingEntity target) {
-        // Nov 9 - the shared reach rule, which also covers striking down from a ceiling.
+        // The shared reach rule, which also covers striking down from a ceiling.
         return xenomorph.canMeleeReach(target);
     }
 }

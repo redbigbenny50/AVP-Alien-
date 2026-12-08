@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Oct 9 - remembers resin a PLAYER places, so a hive never treats it as its own wall and rebuilds it after the player
- * breaks it. See {@link PlayerPlacedResinData}.
+ * Remembers resin a player places, so a hive never treats it as its own wall and rebuilds it after the player breaks
+ * it. See {@link PlayerPlacedResinData}.
  */
 @Mixin(BlockItem.class)
 public class MixinBlockItem_PlayerPlacedResin {

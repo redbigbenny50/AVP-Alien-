@@ -13,22 +13,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Host egg ferry (host-capture arc, half b - the dispatch half).
- * <p>
- * {@link HostEggDelivery} only changes an in-flight egg's DESTINATION; something has to actually put an egg in flight.
- * Egg hauling is demand-driven: a carrier only responds to a LOOSE (un-rooted) ovomorph broadcasting a pickup request.
- * A hive whose nursery eggs are all rooted therefore has nothing in flight, so a webbed host sat waiting forever with
- * drones idling beside it.
- * <p>
- * This task closes that gap the way the design doc specifies - "workers ferry eggs storage -&gt; host chamber": when a
- * host is awaiting an egg and none is already inbound, UN-ROOT one stored nursery egg. It immediately starts
- * broadcasting for pickup, a carrier collects it, and {@code DropOffEggAction} (which ranks host delivery above nursery
- * storage) routes it to the host. No new pickup or pathing code - just the missing trigger.
- * <p>
- * Egg source: a rooted nursery egg when one exists; otherwise a rooted egg from the QUEEN'S OWN CLUTCH. An early hive
- * has not built an egg chamber yet, so nursery-only sourcing would leave a webbed host waiting forever.
- * <p>
- * [Flag for teammate review: reads the host lifecycle; releases stored eggs.]
+ * Host egg ferry. Carriers only haul loose ovomorphs that broadcast a pickup request, so a hive whose eggs are all
+ * rooted never gets one to a webbed host. When a host awaits an egg and none is inbound, this un-roots one stored
+ * nursery egg (or, in an early hive, one from the queen's clutch); a carrier collects it and {@code DropOffEggAction}
+ * routes it to the host.
  */
 public final class HostEggFerryTask {
 
@@ -38,14 +26,9 @@ public final class HostEggFerryTask {
     private static final double QUEEN_CLUTCH_RADIUS = 16.0;
 
     /**
-     * After releasing an egg for a drop cell, refuse to release another for THAT cell until this many ticks pass.
-     * <p>
-     * This is the drain backstop. {@code findAwaitingHostEggDrop} already skips a host with a loose/carried egg
-     * inbound, but a carrier that gives up and RE-ROOTS the egg makes it neither loose nor carried, so the gate
-     * re-fires and a fresh egg is released every cadence - the nursery-drain the tester saw. This cooldown is immune to
-     * what happens to the egg after release: once a cell is served, it is quiet for a while regardless. Sized well
-     * above a plausible cross-hive ferry time so a genuinely lost egg is eventually retried, but a working delivery is
-     * never double-served.
+     * After releasing an egg for a drop cell, don't release another for that cell for this long. Backstop for a carrier
+     * that gives up and re-roots the egg (neither loose nor carried, so the gate would re-fire). Longer than a
+     * plausible ferry, so a lost egg is eventually retried.
      */
     private static final long RELEASE_COOLDOWN_TICKS = 30L * 20L; // 30 seconds
 
@@ -60,16 +43,16 @@ public final class HostEggFerryTask {
         }
         var dropCell = awaiting.get();
 
-        // Drain backstop: if we served this exact cell within the cooldown, stay hands-off even if the gate thinks it
-        // is still awaiting - the egg is in transit (or a carrier re-rooted it mid-haul). See RELEASE_COOLDOWN_TICKS.
+        // Served this cell within the cooldown: stay out even if the gate still says it's waiting. See
+        // RELEASE_COOLDOWN_TICKS.
         long now = level.getGameTime();
         var lastRelease = LAST_RELEASE.get(dropCell);
         if (lastRelease != null && now - lastRelease < RELEASE_COOLDOWN_TICKS) {
             return;
         }
 
-        // findAwaitingHostEggDrop already excludes any host that has a loose/carried egg inbound. The cooldown above
-        // covers the remaining case (an egg re-rooted mid-haul). If we are here the host genuinely needs an egg.
+        // findAwaitingHostEggDrop already skips hosts with a loose/carried egg inbound; the cooldown covers re-rooted
+        // eggs.
         var released = releaseStoredEgg(level, location);
         if (released == null) {
             // No nursery egg (an early hive may not have built an egg chamber yet) - take one from the queen's
@@ -80,13 +63,12 @@ public final class HostEggFerryTask {
             return; // no egg anywhere to ferry - the hive has to lay/restock first
         }
 
-        // The stamp IS the delivery: it names the exact drop cell, travels with the egg through pickups, drops,
-        // hauler swaps and reloads, and is the only thing the inbound gate counts. Whoever picks this egg up
-        // delivers it HERE - no fresh clutch egg or passing nursery haul can hijack or hide the destination.
+        // The stamp is the delivery: it names the drop cell and travels with the egg through pickups, drops and
+        // reloads,
+        // so whoever picks it up delivers it here.
         released.setHostDropTarget(dropCell);
 
-        // Prune stale entries so this map cannot grow unbounded over a long-running server: anything older than the
-        // cooldown is no longer doing any work and can be forgotten.
+        // Prune entries older than the cooldown so the map stays bounded.
         LAST_RELEASE.entrySet().removeIf(e -> now - e.getValue() >= RELEASE_COOLDOWN_TICKS);
         LAST_RELEASE.put(dropCell, now);
         Alien.LOGGER.info(
@@ -153,5 +135,13 @@ public final class HostEggFerryTask {
             }
         }
         return null;
+    }
+
+    /**
+     * Server stopped: forget everything. These are game times from this world; another single-player world with an
+     * older clock would read them as live for hours.
+     */
+    public static void clear() {
+        LAST_RELEASE.clear();
     }
 }

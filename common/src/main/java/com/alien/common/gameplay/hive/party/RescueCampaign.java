@@ -5,29 +5,18 @@ import net.minecraft.nbt.CompoundTag;
 import java.util.UUID;
 
 /**
- * Per-lost-queen recovery campaign state, stored on the queen's <b>original</b> {@code HiveLocation} (the one she
- * founded, now queenless-but-alive after inhibition severed her out). Drives the Part 4 recovery pipeline:
- * <ul>
- * <li><b>Pending</b> ({@code queenUuid} set, {@code active} false): recorded at inhibition time, before the campaign is
- * confirmed — she may be contained in-place (frenzy, not rescue). Promoted to active once she's detected contained AND
- * carried outside this location's claim.</li>
- * <li><b>Active</b>: a rescue raid is (or should be) tracking the player holding her. Each raid that ends without
- * freeing her, or a failure to even form a party, increments {@code attemptsFailed}.</li>
- * <li><b>Resolved</b>: she's freed (success — campaign removed), 3 attempts failed (firewall crowns a replacement), or
- * she dies mid-recovery (converts to a revenge raid carrying {@code attemptsFailed}, campaign removed).</li>
- * </ul>
- * While a campaign is unresolved, {@code QueenlessMaturationTask} holds off crowning a replacement — the hive holds out
- * hope until rescue gives up at 3 failures.
+ * Recovery campaign for a lost queen, stored on the hive she founded. Pending when she is inhibited; active once she is
+ * contained and carried outside the claim, when rescue raids track her holder and each failure increments
+ * {@code attemptsFailed}. Resolved when she is freed, after 3 failures (a replacement is crowned) or when she dies (a
+ * revenge raid). While unresolved, {@code QueenlessMaturationTask} won't crown a replacement.
  */
 public final class RescueCampaign {
 
     public static final int MAX_ATTEMPTS = 3;
 
     /**
-     * \u2b50 Oct 3 - [stated] "if they cannot locate(load) the queen in that period of time she is counted as lost."
-     * One Minecraft day of the hive being loaded without its queen being found anywhere in its dimension. Counted only
-     * while the hive itself is loaded: a hive nobody is near is not looking for anyone, and must not lose its queen
-     * just because the server sat empty overnight.
+     * One Minecraft day of the hive being loaded without its queen found anywhere in its dimension, after which she
+     * counts as lost. Only loaded time counts, so an empty server doesn't lose her overnight.
      */
     public static final long LOST_AFTER_UNSEEN_TICKS = 24_000L;
 

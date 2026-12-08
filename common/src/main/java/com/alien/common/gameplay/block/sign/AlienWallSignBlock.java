@@ -13,10 +13,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.WoodType;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * A wall sign of ours. Vanilla's block, making OUR sign block entity instead of vanilla's (whose type cannot hold our
- * blocks) and ticking it under our type.
- */
+/** Vanilla's wall sign using our sign block entity type, since vanilla's type can't hold our blocks. */
 public class AlienWallSignBlock extends WallSignBlock {
 
     public AlienWallSignBlock(WoodType type, BlockBehaviour.Properties properties) {

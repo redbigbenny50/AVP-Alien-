@@ -11,18 +11,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Per-{@link com.alien.common.gameplay.hive.location.HiveLocation} vent registry. Tracks all known
- * {@link com.alien.common.gameplay.block.entity.resin.vent.ResinVentBlockEntity} positions inside the location's
- * territory.
- * <p>
- * Lifted from the legacy {@code com.alien.common.gameplay.hive.vent} package as part of the Phase 12 cutover. State is
- * held in memory only; vents re-register themselves on chunk load via the block-entity tick.
+ * Per-{@link com.alien.common.gameplay.hive.location.HiveLocation} registry of known
+ * {@link com.alien.common.gameplay.block.entity.resin.vent.ResinVentBlockEntity} positions in its territory. In memory
+ * only; vents re-register on chunk load via the block-entity tick.
  */
 public class HiveVentManager {
 
     private final HiveVentCache hiveVentCache;
 
-    /** What each vent is FOR. Re-populated from the block entities on chunk load, exactly like the position cache. */
+    /** What each vent is for. Re-populated from the block entities on chunk load, like the position cache. */
     private final Map<BlockPos, VentKind> kindByVent;
 
     public HiveVentManager() {
@@ -75,7 +72,7 @@ public class HiveVentManager {
         return result;
     }
 
-    /** How many vents of this kind the hive has. The dig cap counts FRONTIER only - structure vents come free. */
+    /** How many vents of this kind the hive has. The dig cap counts frontier vents only; structure vents are free. */
     public int ventCountOfKind(VentKind kind) {
         var count = 0;
         for (var value : kindByVent.values()) {
@@ -94,17 +91,14 @@ public class HiveVentManager {
         return hiveVentCache.getVentsForSection(sectionPos);
     }
 
-    /**
-     * All known vent positions in this location's territory. Debug/inspection use.
-     */
+    /** All known vent positions in this location's territory, for debug and inspection. */
     public Set<BlockPos> allVents() {
         return hiveVentCache.allVents();
     }
 
     /**
-     * All known vents anywhere in the given chunk column (any Y). Used by {@code SurfacePartyLifecycleTask} for the
-     * surface-party vent-drop cap; the caller further filters to a near-surface Y band — this method itself does not
-     * distinguish depth.
+     * All known vents in the given chunk column, at any Y. Used by {@code SurfacePartyLifecycleTask} for the vent-drop
+     * cap; the caller filters by depth.
      */
     public Set<BlockPos> getVentsWithinChunk(net.minecraft.world.level.ChunkPos chunkPos) {
         var result = new java.util.HashSet<BlockPos>();
@@ -116,9 +110,6 @@ public class HiveVentManager {
         return result;
     }
 
-    /**
-     * Number of known vents in this location's territory.
-     */
     public int ventCount() {
         return hiveVentCache.allVents().size();
     }

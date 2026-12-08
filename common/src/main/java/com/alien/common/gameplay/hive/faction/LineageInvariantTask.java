@@ -14,15 +14,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Sanity-check pass for lineage faction state. Runs every {@code lineageScanIntervalTicks} (default 5 minutes)
- * alongside the growth scan. Three responsibilities:
- * <ul>
- * <li><b>Variant matching</b>: for each lineage, scan its loaded members across all owned locations. Members whose
- * entity-type variant doesn't match the lineage's variant are evicted from BLib membership. (Phase 9.)</li>
- * <li><b>Lifecycle</b>: drive location contests and lineage death (Phase 11).</li>
- * </ul>
- * <p>
- * Per {@code HIVE_REDESIGN_01_FACTIONS.md} § 2 + § 7 and {@code HIVE_REDESIGN_02_FACTION_LIFECYCLES.md} § 3–§ 5.
+ * Periodic sanity pass over lineage factions, every {@code lineageScanIntervalTicks} (default 5 minutes). Evicts
+ * members whose variant doesn't match their lineage's, then runs rescue campaigns, queenless maturation, firewall fund
+ * tracking and contest resolution.
  */
 public final class LineageInvariantTask {
 
@@ -33,26 +27,23 @@ public final class LineageInvariantTask {
     }
 
     /**
-     * Slow-cadence scan: variant invariants, maturation, contests. Called from
-     * {@link com.alien.common.gameplay.hive.location.HiveLocationRegistry#tick} every {@code lineageScanIntervalTicks}.
-     * Per-tick death checks (location dormancy, lineage death) run independently every tick from
-     * {@code HiveLocationRegistry.tick} directly — they are NOT routed through this method.
+     * Slow-cadence scan, called from {@link com.alien.common.gameplay.hive.location.HiveLocationRegistry#tick} every
+     * {@code lineageScanIntervalTicks}. Per-tick death checks run separately from {@code HiveLocationRegistry.tick}.
      */
     public static void scanAllWithLifecycle(MinecraftServer server) {
-        // 1. Variant invariants — evict variant-mismatched members.
+        // 1. Evict variant-mismatched members.
         scanVariantInvariants();
 
-        // 1b. Rescue campaigns — promote/dispatch/resolve recovery for captured queens BEFORE maturation, so a
-        // resolved-or-exhausted campaign no longer blocks the firewall crowning this same scan.
+        // 1b. Rescue campaigns before maturation, so a resolved campaign no longer blocks the firewall crowning this
+        // scan.
         com.alien.common.gameplay.hive.party.RescueCampaignTask.scanAll(server);
 
-        // 2. Queenless lineage maturation — lets queenless lineages advance their leader through the queen-track
-        // growth stages over time.
+        // 2. Queenless lineages advance their leader through the queen-track growth stages.
         QueenlessMaturationTask.scanAll(server);
 
-        // 2b. Firewall fund tracking — for locations whose queen-replacement fund is currently spent, accrues
-        // stability progress toward refill (or pauses under sustained pressure). Runs after maturation so a queen
-        // crowned this same scan starts its fund-spent tracking fresh next cycle rather than double-counting.
+        // 2b. Firewall fund tracking: spent replacement funds accrue stability toward refill. After maturation so a
+        // queen
+        // crowned this scan starts fresh next cycle.
         FirewallStabilityTask.scanAll(server);
 
         // 3. Contested chunk resolution.
@@ -111,8 +102,7 @@ public final class LineageInvariantTask {
         Set<UUID> uuids,
         LineageFactionData lineage
     ) {
-        // Snapshot to avoid concurrent-modification when removeMember fires onMemberRemoved which mutates
-        // location loadedMembersByType.
+        // Snapshot: removeMember fires onMemberRemoved, which mutates loadedMembersByType.
         var snapshot = new ArrayList<>(uuids);
         for (var uuid : snapshot) {
             membership.removeMember(FactionMember.entity(uuid));

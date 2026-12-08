@@ -4,15 +4,9 @@ import com.alien.common.registry.tag.AlienEntityTypeTags;
 import net.minecraft.world.entity.Entity;
 
 /**
- * Guard for xenomorphs on egg/host duty.
- * <p>
- * Party resolution refunds its members and calls {@code entity.discard()} on them - a hard removal with no check for
- * what the member is doing. A worker carrying an ovomorph that gets discarded mid-haul VANISHES and drops its egg,
- * which testers saw as carriers disappearing whenever a party resolved nearby.
- * <p>
- * Rule: a xenomorph carrying an egg is never drafted into a party and never discarded by one. It is left alive to
- * finish the delivery (its reserve slot is still refunded - a stray worker in the loaded pool is harmless, an
- * interrupted egg run is not).
+ * Guard for xenomorphs on egg or host duty. Party resolution refunds members and discards them, which would make a
+ * carrier vanish mid-haul and drop its egg. A xenomorph carrying an egg is never drafted into a party or discarded by
+ * one; it finishes the delivery (its reserve slot is still refunded).
  */
 public final class EggDutyGuard {
 

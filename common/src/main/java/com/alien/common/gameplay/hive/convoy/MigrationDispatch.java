@@ -16,21 +16,10 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Migration dispatch and execution. Two trigger paths in Phase 8b:
- * <ul>
- * <li><b>Auto</b>: any location whose {@code claimedChunks.size() <= migrationTerritoryFloorChunks} (default 2) is
- * evacuated, provided the lineage has an empress alive and ≥ 1 sister, and the source is past its bootstrap protection
- * window.</li>
- * <li><b>Admin</b>: {@link #forceMigration(MinecraftServer, HiveLocation, LineageFactionData)} — trigger any evacuation
- * regardless of conditions, useful for testing.</li>
- * </ul>
- * <p>
- * Phase 8b ships an instant-rally version: at trigger time, the source's reserves + biomass payload are drained
- * straight into the convoy and the source location is removed. The 30-second Evacuating boss-bar window from
- * {@code HIVE_REDESIGN_06_CONVOYS.md} § 5 is parked for a future polish pass — the boss bar visual is wired (via the
- * bar's existing Evacuating state in Phase 3) but Phase 8b doesn't gate departure on the rally timer.
- * <p>
- * See {@code HIVE_REDESIGN_06_CONVOYS.md} § 5.
+ * Migration dispatch. Auto: a location at or under {@code migrationTerritoryFloorChunks} claimed chunks, past bootstrap
+ * protection, in a lineage with an empress and at least two locations, evacuates to a sister. Admin:
+ * {@link #forceMigration(MinecraftServer, HiveLocation, LineageFactionData)} skips the trigger conditions. The rally is
+ * instant: reserves and biomass drain straight into the convoy (the boss bar shows Evacuating but doesn't gate it).
  */
 public final class MigrationDispatch {
 
@@ -60,7 +49,7 @@ public final class MigrationDispatch {
             var locations = new java.util.ArrayList<>(lineage.locationsById().values());
             for (var location : locations) {
                 if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
-                    continue; // END-STYLE: no migration convoys (and so no migration-triggered empress exile)
+                    continue; // End-style: no migration convoys (and so no migration-triggered empress exile)
                 }
                 if (!location.isAlive() || location.isExiled()) {
                     // A remnant has nothing left to evacuate and must never re-trigger the migration that made it.
@@ -77,7 +66,10 @@ public final class MigrationDispatch {
         }
     }
 
-    /** Admin-trigger entry. Forces a migration regardless of trigger conditions, as long as a destination exists. */
+    /**
+     * Admin trigger: skips the trigger conditions, but irradiated hives and hives with a live queen still refuse, and a
+     * destination must exist.
+     */
     public static boolean forceMigration(
         MinecraftServer server,
         HiveLocation source,
@@ -96,20 +88,14 @@ public final class MigrationDispatch {
         long currentTick,
         HiveConfig config
     ) {
-        // AN IRRADIATED HIVE NEVER MIGRATES. [stated] "they dont make new hives, they maintain their current slab
-        // only. once more an island among a sea of hives." It is also structurally impossible: each converted hive is
-        // minted its OWN lineage of one, so pickClosestSister could never find a sister anyway. This says why, rather
-        // than leaving it as an accident of the lineage split that a later change could undo.
+        // An irradiated hive never migrates: it keeps its own slab only. (Each converted hive is its own lineage of
+        // one, so it has no sister anyway; this makes the rule explicit.)
         if (com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(source)) {
             return false;
         }
 
-        // ⭐⭐ A HIVE WITH A LIVE QUEEN NEVER MIGRATES - FIX B, [stated] Sep 23 "a" (option a). Migration drains the
-        // RESERVES into a convoy, and the reserves are counts; the founder queen is a loaded ENTITY and was simply left
-        // standing in the ruins, then re-founded on whatever block she stood on (the surface-hive loop of Aug 17).
-        // founderId == null is the tree's own meaning of "queenless" (QueenInhibitionService, the growth tasks), and
-        // claims regrow through ChunkPicker, so refusing here strands nobody: a hive that still has its queen keeps
-        // her, keeps its ground, and takes it back. Only a queenless remnant evacuates to a sister.
+        // A hive with a live queen never migrates: migration drains reserve counts, and the queen entity was left
+        // behind to re-found where she stood. Only a queenless remnant (founderId == null) evacuates.
         if (source.founderId() != null) {
             Alien.LOGGER.info(
                 "Hive: migration declined for {} - it still has a live queen ({}); a hive with its queen holds its ground",
@@ -155,10 +141,10 @@ public final class MigrationDispatch {
             source.localReserves().underlying().add(type, -count);
         }
 
-        // Capture biomass payload (capped per HIVE_REDESIGN_10_BIOMASS § 6).
+        // Biomass payload, capped by migrationBiomassPayloadCap.
         var biomassPayload = Math.min(source.biomass(), config.migrationBiomassPayloadCap());
 
-        // Capture empress-carry: Phase 8b records the flag; Phase 10 will handle the actual entity move.
+        // Records whether the empress travels with the convoy.
         var carriesEmpress = lineage.empressId() != null && wasEmpressAtSource(lineage, source);
 
         var convoy = new Convoy.Migration(
@@ -193,9 +179,7 @@ public final class MigrationDispatch {
             carriesEmpress ? " (empress)" : ""
         );
 
-        // The empress's seat is NOT deleted - it survives as her exile, stripped of everything the convoy took and
-        // holding only her and her guard. Every other source dies on dispatch as before
-        // (per HIVE_REDESIGN_03_LOCATIONS § 10 + § 06 CONVOYS § 5).
+        // The empress's seat survives as her exile, holding only her and her guard; every other source is removed.
         if (!EmpressExileService.exile(serverLevel, source, lineage, true)) {
             LocationRemovalHelper.remove(serverLevel, source, lineage, new HiveLocationRemovalReason.Migrated(destination.id().value()));
         }

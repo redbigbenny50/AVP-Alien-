@@ -50,9 +50,9 @@ public final class RaidWaveProfileRegistry {
     }
 
     /**
-     * The revenge raid profile (queen killed): a datapack-registered {@code revenge} profile if present, else the
-     * built-in 3-wave {@link RaidWaveProfile#revengeFallback}. Distinct from {@link #forVariant} so revenge stays a
-     * shorter, sharper strike regardless of the variant's normal 5-wave profile.
+     * The revenge raid profile (queen killed): a datapack {@code revenge} profile if present, else the built-in 3-wave
+     * {@link RaidWaveProfile#revengeFallback}. Separate from {@link #forVariant} so revenge stays a shorter, sharper
+     * strike.
      */
     public static RaidWaveProfile revenge() {
         var profile = PROFILES.get(REVENGE_ID);

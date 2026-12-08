@@ -21,12 +21,9 @@ public abstract class Parasite extends Alien {
     public final DataAccessor<Boolean> isFertile;
 
     /**
-     * Consent flag for {@link #stopRiding()}. Rideable host mobs buck unrecognized riders off — vanilla untamed horses
-     * and llamas, Naturalist's giraffe/zebra/elephant (their taming aiStep calls
-     * {@code getControllingPassenger().stopRiding()} on ANY living first passenger, every tick, until tamed). An
-     * attached facehugger must not be dislodgeable that way, so {@link #stopRiding()} refuses while legitimately
-     * attached unless the detach came through {@link #detach()} (or entity removal). All of the mod's own detach paths
-     * (attachment falloff, implant completion, struggle win, invalid host, death) go through consent.
+     * Consent flag for {@link #stopRiding()}. Rideable hosts (untamed horses, llamas, Naturalist's animals) buck
+     * unknown riders off every tick; an attached hugger refuses that unless the dismount came through {@link #detach()}
+     * or removal. All of the mod's own detach paths go through {@link #detach()}.
      */
     private boolean detachConsented;
 
@@ -48,51 +45,43 @@ public abstract class Parasite extends Alien {
         registerGoals();
     }
 
-    /** Point-blank pounce range. Deliberately short: this is a last step, not a substitute for hunting. */
+    /** Point-blank pounce range, in blocks: a last step, not a replacement for hunting. */
     private static final double POUNCE_RANGE = 2.0;
 
-    /** The pounce scan is cheap, but there can be a lot of huggers. Every quarter second is plenty. */
+    /** Pounce scan interval: every quarter second. */
     private static final int POUNCE_INTERVAL_TICKS = 5;
 
     /** Client-side: consecutive ticks our vehicle has disagreed with the synced server truth. */
     private int clientAttachmentMismatchTicks;
 
     /**
-     * Client-side: TRUE once this client has actually received a synced positive attachment id for this parasite. The
-     * self-heal may only trust a "-1, detached" truth after this - BLib's sync is dirty-flag (change) based, so a
-     * client that starts tracking an ALREADY-attached parasite may simply never have received the id and reads the
-     * default -1. Ghost huggers can only afflict clients that WITNESSED the attach (they got the mount packet), and
-     * every witness was tracking at attach time and so also got the id sync - witnesses can always heal, late arrivals
-     * can never false-dismount a valid attachment.
+     * Client-side: true once this client has received a positive synced host id. Sync is change-based, so a client that
+     * started tracking an already-attached hugger may still read the default -1; only a client that saw the attach can
+     * trust -1, so late arrivals never wrongly dismount it.
      */
     private boolean clientSawSyncedAttachment;
 
-    /** The client tolerates this much truth/vehicle disagreement (sync latency at attach) before self-healing. */
+    /** Ticks of truth/vehicle disagreement (attach sync latency) tolerated before the client self-heals. */
     private static final int CLIENT_ATTACHMENT_MISMATCH_GRACE_TICKS = 60;
 
     @Override
     public void tick() {
         super.tick();
 
-        // Oct 6 - profiler v3 laps; free while no session runs.
+        // Profiler laps; free while no session runs.
         var perfLap = com.blib.api.common.perf.v1.BLibPerf.start();
         attachmentManager.tick();
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "parasite.attachment", perfLap);
 
-        // CLIENT SELF-HEAL: the client's passenger list can go stale in both directions (a dismount the cling gate
-        // refused, or a lost packet), leaving a ghost hugger glued to a host the server no longer rides - which
-        // freezes a hugged player's input and decorates animals forever. The synced attachedHostId is the server's
-        // own truth: when the client's vehicle disagrees with it for longer than the sync-latency grace, the client
-        // dismounts itself through detach() (consented, so the cling gate cannot refuse it). Placement is untouched:
-        // while genuinely attached, truth and vehicle agree and nothing here fires.
+        // Client self-heal: a stale passenger list can leave a ghost hugger on a host the server no longer rides. If
+        // the client's vehicle disagrees with the synced host id past the grace period, dismount through detach().
         if (level().isClientSide) {
             var clientVehicleId = getVehicle() != null ? getVehicle().getId() : -1;
             var truthfulHostId = attachmentManager.attachedHostId();
             if (truthfulHostId > -1) {
                 clientSawSyncedAttachment = true;
             }
-            // A -1 truth is only actionable for a WITNESS (see clientSawSyncedAttachment); a positive truth pointing
-            // at a different entity is unambiguous on its own.
+            // -1 is only trusted by a client that saw the attach; a positive id for another entity is always trusted.
             var truthIsActionable = truthfulHostId > -1 || clientSawSyncedAttachment;
             if (clientVehicleId != -1 && clientVehicleId != truthfulHostId && truthIsActionable) {
                 clientAttachmentMismatchTicks++;
@@ -127,20 +116,8 @@ public abstract class Parasite extends Alien {
     }
 
     /**
-     * Attach to a host that is RIGHT THERE.
-     * <p>
-     * A facehugger had no way to take a host at point-blank range. Its whole repertoire was:
-     * <ul>
-     * <li>{@code LUNGE_AT_HOST} - which requires the target to be at least
-     * {@code AttachToHostSensors.MIN_LUNGE_RANGE_IN_BLOCKS} (10!) blocks away, so it cannot fire up close;</li>
-     * <li>{@code MOVE_TO_HOST} - which paths INTO the host's own position, and</li>
-     * <li>{@link #doPush} / {@link #doHurtTarget} - collision, which only happens if it actually moves.</li>
-     * </ul>
-     * A host webbed to a chamber wall is NOT a pathable position, so {@code MOVE_TO_HOST} returned NO_PATH and aborted,
-     * the hugger never moved, never collided, and simply sat next to its victim until it despawned. Shoving it by hand
-     * made it collide and attach instantly - which is the whole tell.
-     * <p>
-     * Line of sight is required, so it cannot reach a host through a wall.
+     * Attach to a host within {@link #POUNCE_RANGE}. The lunge needs at least 10 blocks and a webbed host is not a
+     * pathable position, so without this a hugger can sit next to its victim forever. Needs line of sight.
      */
     private void tryPounce() {
         if (!isFertile.get() || isPassenger() || isVehicle()) {
@@ -184,7 +161,7 @@ public abstract class Parasite extends Alien {
         var isRiding = super.startRiding(entity, bl);
 
         if (isRiding) {
-            // Will update the player's riding entities properly after the parasite detaches.
+            // Resync the player's passengers.
             tryUpdatePlayerRiding(entity);
         }
 
@@ -203,9 +180,8 @@ public abstract class Parasite extends Alien {
     }
 
     /**
-     * True while this parasite is legitimately latched onto a non-alien host and must resist host-side ejection. Alien
-     * vehicles (carrier spine rides) stay freely dismountable for hive logistics; dead/dying/removed states on either
-     * side always allow the dismount so vanilla cleanup is never fought.
+     * True while legitimately latched onto a non-alien host, so host-side ejection is refused. Alien vehicles (carrier
+     * spines) and dead, dying or removed entities always allow the dismount.
      */
     private boolean shouldClingToHost() {
         if (detachConsented || isDeadOrDying() || isRemoved()) {
@@ -226,10 +202,8 @@ public abstract class Parasite extends Alien {
     @Override
     public void stopRiding() {
         if (shouldClingToHost()) {
-            // A host-side buck (untamed horse/llama/giraffe taming logic and the like): refuse it. This runs on BOTH
-            // sides on purpose - the client-side refusal is what keeps face placement alive against gameplay logic
-            // leaking onto the client. Stale client passenger lists (a genuinely detached hugger the client still
-            // wears) are healed by the synced-truth check in tick(), not by weakening this gate.
+            // A host-side buck: refuse it, on both sides so face placement survives. Stale client passenger lists are
+            // healed by the synced check in tick(), not by weakening this.
             return;
         }
 
@@ -241,14 +215,13 @@ public abstract class Parasite extends Alien {
 
         super.stopRiding();
 
-        // Will update the player's riding entities properly after the parasite detaches.
+        // Resync the player's passengers.
         tryUpdatePlayerRiding(host);
     }
 
     @Override
     public void remove(@NotNull Entity.RemovalReason removalReason) {
-        // Removal (discard, kill command, chunk cleanup) must always win over clinging, or the host would keep a
-        // ghost passenger reference to an entity that no longer exists.
+        // Removal always wins over clinging, or the host keeps a ghost passenger.
         detachConsented = true;
 
         try {

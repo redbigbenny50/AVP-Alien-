@@ -9,22 +9,10 @@ import com.alien.common.gameplay.hive.structure.HiveRouter;
 import net.minecraft.server.MinecraftServer;
 
 /**
- * Keeps {@link HiveRouter}'s empress-influence set honest.
- * <p>
- * The router's flag is the switch behind the whole raised-ceiling half of the empress: the 23x23 footprint, the second
- * raid chamber (and therefore the second harbinger), construction resuming on a finished hive, the member cap, every
- * party ceiling, and the nuke scan extent. All of that was written and none of it could ever fire, because
- * {@code setEmpressInfluence} had no callers anywhere in the tree.
- * <p>
- * It is wired as a RECONCILE rather than as events, for two reasons. The router keeps influence in a memory-only
- * WeakHashMap and its own contract says the caller must re-assert on load - a reconcile does that for free, where a
- * one-shot call at emergence would silently evaporate on the next restart. And one derived rule covers every way the
- * answer can change: she is elected, she dies, she is exiled, a location joins or leaves the lineage. There is nothing
- * to forget to hook up.
- * <p>
- * Influence follows {@code empressId}, so it lands at ELECTION, not at the molt - consistent with the rest of the
- * abstract-first design, where she is already giving orders before she has a body. Exiled remnants are excluded: the
- * empire has written that hive off, and it should not keep building itself a palace.
+ * Keeps {@link HiveRouter}'s empress-influence set in step with the lineages. That flag drives the empress's larger
+ * hive extent (footprint, second raid chamber, member and party caps, nuke scan). A reconcile rather than events: the
+ * router's set is memory-only and must be re-asserted on load, and one rule covers election, death, exile and location
+ * changes. Exiled remnants are excluded.
  */
 public final class EmpressInfluenceSync {
 
@@ -47,19 +35,12 @@ public final class EmpressInfluenceSync {
     }
 
     /**
-     * Reconcile one location. Cheap and idempotent.
-     * <p>
-     * Writes BOTH the router's set (which owns the transition side effect - resetting DONE/STITCHING so a finished hive
-     * resumes building at the larger footprint) and the read-hot mirror on the location itself. Everything that merely
-     * ASKS the question reads the mirror; only this method touches the synchronized set.
+     * Reconciles one location; cheap and idempotent. Writes both the router's set (which resets a finished hive so it
+     * builds out to the larger footprint) and the location's read-hot mirror.
      */
     public static void sync(HiveLocation location, LineageFactionData lineage) {
         var shouldBeInfluenced = lineage.empressId() != null && !location.isExiled();
-        // Reconcile against BOTH stores, not just the persisted mirror. The router's set is memory-only and starts
-        // EMPTY after a restart while the mirror comes back true - the old mirror-only comparison then skipped the
-        // write, and an influenced hive silently ran at BASE extent (no expansion, no second raid chamber) until
-        // something flipped the mirror. The router's contract line - "that system must re-assert influence on
-        // world load" - is exactly this call doing its job.
+        // Compare against both stores: the router's set is empty after a restart while the saved mirror is true.
         if (
             location.isEmpressInfluenced() != shouldBeInfluenced
                 || HiveRouter.isEmpressInfluenced(location) != shouldBeInfluenced

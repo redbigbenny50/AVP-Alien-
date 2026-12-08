@@ -10,9 +10,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Draws a capture chain as a sagging '+' cross-section ribbon textured with {@code capture_chain.png}. Coordinates are
- * in the caller's local (block-relative) space. Two perpendicular ribbons around the chain axis keep it visible from
- * every angle (a single camera-facing ribbon vanishes when viewed end-on). The texture tiles along the chain's length.
+ * Draws a capture chain as a sagging '+' cross-section ribbon. Coordinates are block-relative. Two perpendicular
+ * ribbons keep it visible end-on; the texture tiles along the chain's length.
  */
 public final class ChainRenderer {
 
@@ -20,7 +19,7 @@ public final class ChainRenderer {
 
     private static final int SEGMENTS = 16;
 
-    /** Half the rendered ribbon width in blocks; full chain thickness is twice this. Bump up/down to taste. */
+    /** Half the rendered ribbon width in blocks. */
     private static final float HALF_WIDTH = 0.20F;
 
     /** World length over which the texture repeats once (tune for link spacing). */
@@ -44,7 +43,7 @@ public final class ChainRenderer {
         render(poseStack, source, start, end, camLocal, light, CHAIN_TEXTURE);
     }
 
-    /** Oct 22 - in a given chain texture: each capture chain is drawn in its own metal (see CaptureChainMetal). */
+    /** Draws the chain with the given texture; each capture chain uses its own metal (see CaptureChainMetal). */
     public static void render(
         PoseStack poseStack,
         MultiBufferSource source,
@@ -73,9 +72,8 @@ public final class ChainRenderer {
             points[i] = new Vec3(x, y, z);
         }
 
-        // Two perpendicular edge pairs per point form a '+' cross-section around the chain axis, so the chain stays
-        // visible from any angle. Per-point (shared) edges also keep adjacent segments flush -- no sliver gaps at
-        // bends.
+        // Two perpendicular edge pairs per point form a '+' cross-section. Shared per-point edges keep adjacent
+        // segments flush at bends.
         Vec3[] aMinus = new Vec3[SEGMENTS + 1];
         Vec3[] aPlus = new Vec3[SEGMENTS + 1];
         Vec3[] bMinus = new Vec3[SEGMENTS + 1];
@@ -87,8 +85,7 @@ public final class ChainRenderer {
             double tLen = tangent.length();
             tangent = tLen < 1.0e-5 ? new Vec3(0.0, 0.0, 1.0) : tangent.scale(1.0 / tLen);
 
-            // Reference axis not parallel to the tangent, so the cross-section is well defined even for a vertical
-            // chain.
+            // Reference axis not parallel to the tangent, so the cross-section is defined even for a vertical chain.
             Vec3 reference = Math.abs(tangent.y) > 0.99 ? new Vec3(1.0, 0.0, 0.0) : new Vec3(0.0, 1.0, 0.0);
             Vec3 perpA = tangent.cross(reference);
             perpA = perpA.scale(HALF_WIDTH / perpA.length());

@@ -12,21 +12,10 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Molt feeding + spent-remains cleanup.
- * <p>
- * An implantation leaves litter behind forever: the opened ovomorph and the spent facehugger both persist in place, so
- * a host chamber silently fills with corpses. Rather than just deleting them, the young alien EATS them: a chestburster
- * or adolescent that is next to a spent egg or a spent facehugger consumes it and instantly completes one molt phase.
- * Both have three phases, so eating the egg AND the hugger left by its own birth cuts its molting from three phases to
- * one.
- * <p>
- * A spent remain that nothing eats despawns after {@link #REMAINS_LIFETIME_TICKS} (one Minecraft day), so a chamber can
- * never pile up even with no young aliens around.
- * <p>
- * "Spent" means finished, never live: an ovomorph that has already HATCHED (its hugger is out), and a facehugger that
- * has already implanted its embryo ({@code isFertile == false}). Live eggs and fertile huggers are never eaten.
- * <p>
- * [Flag for teammate review: growth/lifecycle system.]
+ * Molt feeding and spent-remains cleanup. A molting chestburster or adolescent next to a spent egg (hatched) or spent
+ * facehugger (already implanted) eats it and completes one molt phase. Remains nothing eats despawn after
+ * {@link #REMAINS_LIFETIME_TICKS}, so host chambers never fill with corpses. Live eggs and fertile huggers are never
+ * eaten.
  */
 public final class MoltFeeding {
 
@@ -38,22 +27,19 @@ public final class MoltFeeding {
     /** How close a young alien must be to eat a spent remain. */
     private static final double FEED_RADIUS = 2.0;
 
-    /** Feeding is checked on this cadence, not every tick. */
+    /** How often feeding and remains age are checked, in ticks. */
     private static final int FEED_CHECK_INTERVAL_TICKS = 20;
 
-    /** Game time each remain was first seen spent. Transient - a reload just restarts the cleanup clock. */
+    /** Game time each remain was first seen spent. Not saved: a reload restarts the cleanup clock. */
     private static final Map<Entity, Long> SPENT_SINCE = new WeakHashMap<>();
 
-    /**
-     * Called from a chestburster's / adolescent's tick. If it is still molting and a spent egg or hugger is within
-     * reach, it eats one and advances a molt phase.
-     */
+    /** Called from a chestburster's or adolescent's tick: eats one reachable spent remain and advances a molt phase. */
     public static void tickFeeding(Alien alien) {
         if (alien.level().isClientSide || alien.tickCount % FEED_CHECK_INTERVAL_TICKS != 0) {
             return;
         }
         if (alien.getMoltingManager().hasReachedTargetScale()) {
-            return; // fully grown - nothing left to gain
+            return; // fully grown
         }
         var meal = findSpentRemain(alien);
         if (meal == null) {
@@ -63,13 +49,8 @@ public final class MoltFeeding {
             return;
         }
 
-        // [stated] "if the adol eats anything it jumps ahead its growth time." A spent remain is food like any
-        // other, so it now buys growth time ON TOP of the molt phase it already bought. ⚠ THE TWO ARE DIFFERENT
-        // AXES and both are wanted: advancePhase is MOLTING (body scale - this form finishing growing INTO
-        // itself), feedOnMeal is GROWTH (the clock toward becoming the NEXT form). Eating an egg used to move
-        // only the first.
-        // ⚠ getGrowthManager lives on Xenomorph, NOT Alien - a chestburster is an Alien and has its own private
-        // one, so it keeps the molt phase and does not get the growth jump. Only the adolescents were specified.
+        // Eating also advances growth toward the next form (feedOnMeal), separate from the molt phase above.
+        // Only Xenomorphs (adolescents) have that growth manager; chestbursters just get the molt phase.
         if (alien instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph xenomorph) {
             xenomorph.getGrowthManager().feedOnMeal();
         }
@@ -78,16 +59,15 @@ public final class MoltFeeding {
     }
 
     /**
-     * Called from a spent egg's / spent hugger's tick: once it has lain around for a full Minecraft day, remove it, so
-     * uneaten remains can never accumulate. Age is tracked in memory only - after a reload the clock simply restarts,
-     * which is fine for a cleanup backstop.
+     * Called from a spent egg's or hugger's tick: removes it after a Minecraft day. Age is held in memory only, which
+     * is fine for a cleanup backstop.
      */
     public static void tickRemainsLifetime(Entity remain) {
         if (remain.level().isClientSide || remain.tickCount % FEED_CHECK_INTERVAL_TICKS != 0) {
             return;
         }
         if (!isSpentEgg(remain) && !isSpentHugger(remain)) {
-            SPENT_SINCE.remove(remain); // still live - not litter yet
+            SPENT_SINCE.remove(remain); // still live
             return;
         }
         long now = remain.level().getGameTime();
@@ -114,14 +94,8 @@ public final class MoltFeeding {
     }
 
     /**
-     * The nearest spent remain it can actually reach.
-     * <p>
-     * The box is inflated in every direction, so on its own it reaches straight THROUGH walls - a burster was eating
-     * the egg in the next chamber without moving. {@code hasLineOfSight} clips an eye-to-eye ray against block
-     * colliders, so a resin wall between them now blocks the meal exactly as it should.
-     * <p>
-     * NEAREST rather than first-found, too: the box iterates in no meaningful order, so with several remains around it
-     * would snap at an arbitrary one while ignoring the corpse at its feet.
+     * The nearest spent remain in line of sight. The line-of-sight check stops it eating through walls, since the
+     * search box ignores blocks.
      */
     private static Entity findSpentRemain(Alien alien) {
         var box = alien.getBoundingBox().inflate(FEED_RADIUS);
@@ -149,14 +123,8 @@ public final class MoltFeeding {
     private static void consume(Alien alien, Entity meal) {
         var level = alien.level();
 
-        // Snap at the meal: reuse the bite attack animation so eating actually reads as eating.
-        //
-        // ⚠⚠ THIS RUNS ON THE SERVER, SO IT MUST NOT TOUCH A DISPATCHER. It used to call
-        // getAnimationDispatcher().biteAttack() directly, which produced the log line "AzCommand.dispatch() was called
-        // on the server for Entity 'Adolescent'" and played NOTHING - animation commands are client-side only. The
-        // correct server-side lever is startAttack, which sets the synced attackType / attackId /
-        // attackStartedAtGameTime accessors; each client's animator reads those and plays the clip itself. Same
-        // synced-flag rule as the carve dig gait.
+        // Reuse the bite animation. This runs on the server, so use startAttack (synced fields the client animator
+        // reads), never the animation dispatcher, which is client-only.
         alien.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, meal.position());
         if (alien instanceof com.alien.common.gameplay.entity.living.alien.adolescent.Adolescent adolescent) {
             adolescent.startAttack(

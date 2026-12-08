@@ -92,19 +92,16 @@ public class ChargeCursor {
         ResinSpreader resinSpreader
     ) {
         if (!shouldUpdate(levelAccessor, nodePos)) {
-            // If this cursor shouldn't update, then return.
             return;
         }
 
         if (updateDelayInTicks > 0) {
-            // If the cursor still has an active cooldown, then return.
             updateDelayInTicks--;
             return;
         }
 
         var blockState = levelAccessor.getBlockState(pos);
-        // Gets the spread behavior of the block's block state. If the block state does not define any spread behavior,
-        // then the default resin spread behavior is used.
+        // Falls back to the default resin spread behaviour when the block state defines none.
         var resinBehavior = ChargeCursorUtil.getSpreadBehavior(blockState);
 
         if (resinBehavior.attemptSpreadVein(nodePos, levelAccessor, pos, blockState, facings)) {
@@ -138,20 +135,16 @@ public class ChargeCursor {
     }
 
     private boolean shouldUpdate(LevelAccessor levelAccessor, BlockPos blockPos) {
-        // If the cursor still has charge to use...
         return charge > 0
-            // AND the cursor is executing server-side...
             && levelAccessor instanceof ServerLevel serverLevel
-            // AND the chunk for the given block position can simulate ticks, then this cursor can update.
+            // Needs charge left, a server level, and a chunk that can tick.
             && serverLevel.shouldTickBlocksAt(blockPos);
     }
 
     /* package-private */ void mergeWith(ChargeCursor chargeCursor) {
-        // Absorb the given cursor's charge into this cursor.
         this.charge = charge + chargeCursor.charge;
-        // Set the given cursor's charge to 0 since we just absorbed it.
         chargeCursor.charge = 0;
-        // Set this cursor's update delay to whichever cursor's update delay is currently the shortest amount of time.
+        // Keep whichever update delay is shorter.
         this.updateDelayInTicks = Math.min(updateDelayInTicks, chargeCursor.updateDelayInTicks);
     }
 

@@ -14,15 +14,12 @@ public class MoltLayer<T> implements AzRenderLayer<UUID, T> {
 
     private static final float MOLT_INFLATE = 0.025F;
 
-    /**
-     * The shell starts fading out at this distance from the camera (blocks)...
-     */
+    /** Distance from the camera (blocks) where the shell starts fading out. */
     private static final double FADE_START = 16.0;
 
     /**
-     * ...and is gone at this one. The shell is a full second pass of the model, plus a translucent batch that has to be
-     * sorted every time the next alien starts rendering, so skipping it where it's a few dark pixels saves the most.
-     * Fading rather than cutting off keeps it from popping.
+     * Distance (blocks) where the shell is gone. It is a second full model pass in a sorted translucent batch, so
+     * skipping it far away saves the most; fading avoids popping.
      */
     private static final double FADE_END = 32.0;
 
@@ -31,15 +28,9 @@ public class MoltLayer<T> implements AzRenderLayer<UUID, T> {
     private static final double FADE_END_SQR = FADE_END * FADE_END;
 
     /**
-     * The shed skin is a DARK translucent shell, not a pale one.
-     * <p>
-     * These are multiplied against the alien's own texture, so a light warm tint (the previous 160/130/100) brightens
-     * the copy instead of darkening it: at 50% alpha that reads as a solid pale duplicate one cube * larger than the
-     * alien, which is why molting aliens looked swollen and fat rather than sheathed. Near-black keeps the silhouette
-     * dark so the alpha actually reads as translucency ([stated] "it used to be a black transparent layer").
-     * <p>
-     * Not pure zero: a hair of value keeps the shell from flattening into a pure silhouette against a dark hive wall,
-     * so the inflate still reads as a shell rather than a hole.
+     * Tint for the shed skin. It multiplies the alien's texture, so it must be near-black to read as a dark translucent
+     * shell; a light tint makes a pale, swollen-looking copy. Not zero, so it doesn't flatten into a pure silhouette
+     * against dark hive walls.
      */
     private static final int MOLT_TINT_R = 12;
 

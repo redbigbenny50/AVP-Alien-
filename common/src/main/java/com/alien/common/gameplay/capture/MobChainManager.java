@@ -19,21 +19,17 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Server-side registry of mob-to-mob capture chains: two mobs tied directly to each other rather than to an anchor. A
- * per-tick mutual tether keeps them within {@link #CHAIN_LENGTH} of one another and the chain breaks past a hard
- * distance or if either mob dies/unloads. Transient and server-authoritative (never persisted), mirroring
- * {@link CaptureHoldManager}; a restart or leaving the pair's chunks simply frees them.
- * <p>
- * Rendering reuses the held-chain path: each active pair is announced with {@link S2CCaptureHoldPayload} in a single
- * canonical direction (so exactly one ribbon is drawn between the two mobs), and the client draws it via the same
- * entity-to-entity render used for player holds.
+ * Server-side registry of mob-to-mob capture chains (two mobs tied to each other rather than to an anchor). A per-tick
+ * mutual tether keeps them within {@link #CHAIN_LENGTH}; the chain breaks past {@link #BREAK_DISTANCE} or if either mob
+ * dies or unloads. Transient like {@link CaptureHoldManager}: never saved. Each pair is drawn through the held-chain
+ * render, announced once via {@link S2CCaptureHoldPayload} in a canonical direction so only one ribbon is drawn.
  */
 public final class MobChainManager {
 
     /** Soft length: past this the mutual pull kicks in. */
     private static final double CHAIN_LENGTH = 8.0;
 
-    /** Hard ceiling: past this the chain snaps and both mobs are freed (no drop -- see the item for the drop rule). */
+    /** Hard ceiling: past this the chain snaps and both mobs are freed, with no drop. */
     private static final double BREAK_DISTANCE = 24.0;
 
     private static final double MAX_PULL = 0.35;
@@ -55,10 +51,7 @@ public final class MobChainManager {
         return PARTNER.containsKey(mob.getUUID());
     }
 
-    /** Chain two mobs together. Keeps both loaded so the tether can run. */
-    /**
-     * Oct 22 - the metal of the capture chain joining each linked pair, kept under both mobs (see CaptureChainMetal).
-     */
+    /** The metal of the chain joining each linked pair, kept under both mobs (see CaptureChainMetal). */
     private static final Map<UUID, Integer> METAL = new HashMap<>();
 
     public static int metalOf(Mob mob) {
@@ -69,7 +62,7 @@ public final class MobChainManager {
         link(a, b, 0);
     }
 
-    /** Chain two mobs together with a capture chain of this metal. */
+    /** Chain two mobs together with a capture chain of this metal; both are made persistent so neither despawns. */
     public static void link(Mob a, Mob b, int metal) {
         metal = CaptureChainMetal.valid(metal);
         METAL.put(a.getUUID(), metal);

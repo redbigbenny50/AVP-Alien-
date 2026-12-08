@@ -11,44 +11,23 @@ import net.minecraft.server.MinecraftServer;
 import java.util.ArrayList;
 
 /**
- * Per-tick jelly production. For each location:
- * <ul>
- * <li>{@code royalJellyAccumulator += queen count}. At
- * {@link com.alien.common.gameplay.hive.config.HiveConfig#royalJellyTicksPerProduction()}, grant +1 royal jelly.</li>
- * <li>{@code queenScourgeAccumulator += queen count}. At
- * {@link com.alien.common.gameplay.hive.config.HiveConfig#scourgeJellyTicksPerQueenProduction()}, grant +1 scourge
- * jelly.</li>
- * <li>{@code harbingerScourgeAccumulator += harbinger count}. At
- * {@link com.alien.common.gameplay.hive.config.HiveConfig#scourgeJellyTicksPerHarbingerProduction()}, grant +1
- * scourge.</li>
- * </ul>
- * Grants are capped by claimed chunk count; overflow is discarded (the accumulator is still subtracted so the same tick
- * budget isn't re-banked into the next minute).
- * <p>
- * Producers are currently loaded location members plus local reserves. Persisted unloaded UUIDs are intentionally
- * ignored because they can be stale.
+ * Per-tick jelly production. Each location adds its queen count to the royal and queen-scourge accumulators and its
+ * harbinger count to the harbinger-scourge one; crossing the matching HiveConfig threshold grants one jelly. Grants are
+ * capped by {@link #royalJellyCap} and {@link #scourgeJellyCap}; overflow is discarded but still subtracted. Producers
+ * are loaded members plus local reserves; persisted unloaded UUIDs are ignored as they can be stale.
  */
 public final class JellyProduction {
 
     /**
-     * Lineages are processed in buckets, each evaluated once per this many ticks, chosen by its own id hash so the
-     * empire spreads across ticks instead of spiking on one.
-     * <p>
-     * SAFE BECAUSE THIS IS AN ACCUMULATOR: the production model is "add the producer count each tick, grant when the
-     * accumulator crosses the threshold". An evaluation that stands for {@code LINEAGE_BUCKET_TICKS} ticks therefore
-     * adds that many ticks' worth, and the output is IDENTICAL - just granted in slightly coarser steps. Counting
-     * producers is the expensive part (it walks loaded members and reserves per caste) and now happens 1/20th as often.
+     * Each lineage is evaluated once per this many ticks, bucketed by id hash so work spreads across ticks. Safe
+     * because production is an accumulator: one evaluation adds this many ticks' worth, so output is the same, just in
+     * coarser steps.
      */
     private static final int LINEAGE_BUCKET_TICKS = 20;
 
     private JellyProduction() {}
 
-    /**
-     * Reused snapshot buffer for the per-tick faction scan. The scan runs only on the single server thread, so one
-     * static scratch list per scan is safe; clear+addAll keeps the same iterate-a-snapshot semantics (the loop body may
-     * mutate the live faction registry) while allocating nothing once the backing array has grown - this scan used to
-     * build a fresh ArrayList of every faction id EVERY TICK just to run its bucket filter.
-     */
+    /** Reused snapshot buffer for the per-tick faction scan (server thread only), so the scan allocates nothing. */
     private static final java.util.List<net.minecraft.resources.ResourceLocation> SCAN_SCRATCH =
         new java.util.ArrayList<>();
 
@@ -71,7 +50,7 @@ public final class JellyProduction {
             }
             for (var location : new ArrayList<>(lineage.locationsById().values())) {
                 if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
-                    continue; // END-STYLE: no jelly production of any kind - anything that accumulates unused is off
+                    continue; // End-style: no jelly production
                 }
                 if (!location.isAlive()) {
                     continue;
@@ -138,12 +117,8 @@ public final class JellyProduction {
     }
 
     /**
-     * Territory buys jelly capacity - but never below {@code minRoyalJellyCap}.
-     * <p>
-     * The raw chunk count alone silently gated the two costs the royal line depends on. Crowning a successor and
-     * promoting a founder queen both cost 100, so a hive holding fewer than 100 chunks could not bank the price at all
-     * - not slowly, EVER. A hive that lost its queen before growing that large stayed queenless permanently, which is
-     * not what the replacement firewall was written to do.
+     * Territory buys royal jelly capacity, but never below {@code minRoyalJellyCap}: with the raw chunk count alone, a
+     * small hive could never bank the 100 jelly to crown a successor.
      */
     public static int royalJellyCap(HiveLocation location) {
         var floor = HiveLocationRegistry.INSTANCE.config().minRoyalJellyCap();
@@ -151,10 +126,8 @@ public final class JellyProduction {
     }
 
     /**
-     * Scourge deliberately gets NO floor. Nothing in the scourge economy costs more than a couple of units - the
-     * harbinger is 1 - so the chunk count never blocked it the way it blocked royal, and scourge is meant to be the
-     * scarce currency. Handing small hives a guaranteed scourge bank would loosen the tier that is supposed to be hard
-     * to reach.
+     * Scourge gets no floor: nothing in its economy costs more than a couple of units (a harbinger is 1), and it is
+     * meant to stay scarce.
      */
     public static int scourgeJellyCap(HiveLocation location) {
         return location.claimedChunks().size();

@@ -4,10 +4,9 @@ import com.just.ai.goap.condition.expression.Expressions;
 import com.just.ai.goap.goal.Goal;
 
 /**
- * Goals for hibernation (Stages 3a + 3b). {@link #HIBERNATE} keeps the hold selected for the whole sleep;
- * {@link #RETURN_TO_ANCHOR} keeps the walk-back selected after a disturbance clears. Each is a continuous "be done"
- * want the world never actually satisfies (the actions' effects are planner-only) — they end when the phase manager
- * flips the matching sub-state, which drops the precondition.
+ * Goals for hibernation. {@link #HIBERNATE} keeps the hold selected for the whole sleep; {@link #RETURN_TO_ANCHOR}
+ * keeps the walk-back selected after a disturbance. Neither is ever satisfied; each ends when the phase manager flips
+ * the sub-state and drops the precondition.
  */
 public final class HibernationGoals {
 

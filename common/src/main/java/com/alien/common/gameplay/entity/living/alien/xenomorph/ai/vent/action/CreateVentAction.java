@@ -17,18 +17,10 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Place a FRONTIER vent: the hive's outpost onto the caves and openings beyond its structure.
- * <p>
- * <b>Xenomorphs no longer dig.</b> The old action rayed into a wall, carved a three-block tunnel of resin web with
- * resin walls, and buried the vent block inside the rock at depth three. Nothing could path to such a vent, which is
- * why every consumer had to go hunting for a standable cell near it, and why carriers stalled forever outside hills.
- * <p>
- * Now the vent is simply placed in an <b>open cell resting against a solid face</b> - floor, wall or ceiling - webbed
- * on every side that touches air, with resin creeping over the rock around it. The wall stays solid. See
- * {@link VentPlacement}.
- * <p>
- * The hive's own internal ducts are STRUCTURE vents and come with the templates; nothing is dug for them. SURFACE vents
- * are dropped by surface parties. This action builds the third kind and only the third kind, out in the rock.
+ * Places a frontier vent: the hive's outpost at a cave mouth or opening beyond its structure. The vent goes in an open
+ * cell resting against a solid face (floor, wall or ceiling), webbed on every air side, with resin creeping over the
+ * rock around it; nothing is dug. See {@link VentPlacement}. Structure vents come with the templates and surface vents
+ * from surface parties.
  */
 public class CreateVentAction {
 
@@ -39,9 +31,8 @@ public class CreateVentAction {
     private static final int VENT_PATH_PROBES = 4;
 
     /**
-     * The openness test. A frontier vent is meant to sit at a cave mouth or an opening - somewhere a party can actually
-     * pour out of - not wedged into a crevice or flat against a boulder in a dirt tunnel. So the cell must have real
-     * space around it: at least this many of its 26 surrounding cells open.
+     * Openness test: a frontier vent belongs at a cave mouth, not a crevice, so at least this many of the cell's 26
+     * neighbours must be open.
      */
     private static final int MIN_OPEN_NEIGHBOURS = 9;
 
@@ -71,8 +62,8 @@ public class CreateVentAction {
             blackboard.set(KEY_VENT_SPOT, ventSpot);
         }
 
-        // Walk to the mouth itself. Unlike the old buried vent, this cell is open ground - it can actually be stood in.
-        // ⚠ ventSpot is reassigned above, so it cannot be captured by a lambda directly.
+        // Walk to the vent cell itself; it is open ground. ventSpot is reassigned above, so it can't go into a lambda
+        // directly.
         var ventSpotFinal = ventSpot;
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/CreateVentAction",
@@ -104,13 +95,11 @@ public class CreateVentAction {
     }
 
     private static void placeVent(Xenomorph xenomorph, BlockPos ventSpot) {
-        // Resolve the owning hive so the frontier vent is registered in its manager at placement time (a
-        // frontier vent that never reached the manager could not launch biomass/attack parties).
-        //
-        // Resolve from the BUILDER's chunk, not the vent spot. A frontier vent deliberately sits OUTSIDE the built
-        // structure - out at a cave mouth that is often in an UNCLAIMED chunk - so getByChunk(ventSpot) would
-        // return null and the vent would be placed unowned and unregistered. The builder itself only builds while
-        // standing in its own claimed territory (VentSensors gates on that), so its chunk always resolves.
+        // Resolve the owning hive from the builder's chunk, not the vent spot: a frontier vent often sits in an
+        // unclaimed
+        // chunk, which would leave it unowned and unregistered (and unable to launch parties). Builders only build
+        // inside
+        // their own claim (VentSensors), so their chunk resolves.
         var location = HiveLocationRegistry.INSTANCE.getByChunk(
             xenomorph.level().dimension(),
             xenomorph.chunkPosition()
@@ -122,20 +111,10 @@ public class CreateVentAction {
                 new net.minecraft.world.level.ChunkPos(ventSpot)
             );
         }
-        // ⭐⭐ CLASSIFY BY WHERE THE VENT ACTUALLY SITS, IN EVERY DIMENSION.
-        //
-        // ⚠⚠ THIS USED TO HARDCODE FRONTIER OUTSIDE CEILED DIMENSIONS, on the assumption that "a dug vent is an
-        // outpost in the rock by definition" in the overworld. That assumption is simply false: a xenomorph that
-        // digs UP and breaks out onto grass has made a front door, and branding it FRONTIER meant the party system
-        // could not see a vent the player was standing next to. [stated] "there was clearly a vent on the surface
-        // but it kept acting like it wasnt" - that is exactly this line, and the vent he could see was real.
-        //
-        // ⚠ CLASSIFICATION IS WRITE-ONCE AND PERSISTED, so a vent mislabelled here stayed wrong for the life of
-        // the world - which is why this looked like a lookup bug rather than a labelling one.
-        //
-        // `classifyUntagged` already answers correctly for every dimension: STRUCTURE if it is inside the hive's
-        // own footprint, SURFACE if `isNearSurface` says so (which resolves shelf floors in ceiled dimensions and
-        // the heightmap elsewhere), FRONTIER otherwise. A deep tunnel vent still comes out FRONTIER, as it should.
+        // Classify by where the vent actually sits, in every dimension (classifyUntagged): STRUCTURE inside the hive's
+        // footprint, SURFACE if isNearSurface, FRONTIER otherwise. Hardcoding FRONTIER hid real surface vents from the
+        // party
+        // system, and classification is write-once and persisted.
         var kind = VentKind.FRONTIER;
         if (location != null) {
             kind = com.alien.common.gameplay.hive.vent.HiveVents.classifyUntagged(
@@ -160,25 +139,10 @@ public class CreateVentAction {
      * vent the hive already has.
      */
     /**
-     * ⚠⚠ A HALLWAY IS NOT A CAVE MOUTH. [stated] "xenos are making vents in the hallways and leaving behind webs. xenos
-     * shouldnt be making vents in the hive".
-     * <p>
-     * Every other filter in {@link #findVentSpot} passes happily INSIDE the hive: a corridor cell is open, it rests on
-     * a solid resin face, and a 1x1 hallway easily clears {@link #MIN_OPEN_NEIGHBOURS} because the corridor runs open
-     * along its length. So a drone standing in its own hallway would place a frontier vent right there and web every
-     * face of it - which is the litter the testers are seeing.
-     * </p>
-     * <p>
-     * The class doc has always said this action builds frontier vents "out in the rock" and that the hive's internal
-     * ducts are STRUCTURE vents shipped with the templates. The intent was written down; only the test was missing.
-     * This is the same structure-chunk + slab test {@code HiveVents.classifyUntagged} already uses to LABEL a vent
-     * STRUCTURE - now used to REFUSE the spot instead of mislabelling it after the fact.
-     * </p>
-     * <p>
-     * ⚠ Chunk membership ALONE is not enough: a hive's structure chunks extend from its floor to its ceiling only, and
-     * a genuine cave mouth can sit directly under or over the built slab in the same chunk. {@code withinSlab} is what
-     * keeps those legal.
-     * </p>
+     * A hallway is not a cave mouth. Corridor cells pass every other filter in {@link #findVentSpot} (open, on a resin
+     * face, enough open neighbours along the corridor), so drones littered hallways with webbed vents. Uses the same
+     * structure-chunk + slab test as {@code HiveVents.classifyUntagged}; the slab check keeps cave mouths just above or
+     * below the hive legal.
      */
     private static boolean isInsideBuiltStructure(Xenomorph xenomorph, BlockPos pos) {
         var location = HiveLocationRegistry.INSTANCE.getByChunk(
@@ -234,15 +198,13 @@ public class CreateVentAction {
                 continue; // a corridor is not a cave mouth - see below
             }
             if (!buildFreeSpacingAllows(xenomorph, pos)) {
-                continue; // Oct 1 - build-free's per-storey / chunk-gap / per-hive rule, see BuildFreeVents
+                continue; // build-free's per-storey / chunk-gap / per-hive rule, see BuildFreeVents
             }
 
             viable.add(pos.immutable());
         }
 
-        // ⭐ Oct 2 - NEAREST FIRST, AT MOST VENT_PATH_PROBES SEARCHES. Candidates came in grid order and every closer
-        // one
-        // ran a full path search, so one attempt could run a dozen. Sorted, the first reachable one IS the nearest.
+        // Nearest first, at most VENT_PATH_PROBES path searches: the first reachable candidate is the nearest.
         viable.sort(java.util.Comparator.comparingDouble(candidate -> candidate.distSqr(origin)));
         for (var i = 0; i < Math.min(viable.size(), VENT_PATH_PROBES); i++) {
             var path = xenomorph.getNavigation().createPath(viable.get(i), 1);

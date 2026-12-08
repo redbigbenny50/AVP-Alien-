@@ -35,10 +35,7 @@ import java.util.function.Consumer;
 
 public class AlienAdvancementProvider {
 
-    // Yes we have to do this manually.
-    // No, a tag will not work (because tags only work with OR conditions, not AND).
-    // No, a filter on the entity types using a tag won't work (because tags aren't loaded yet when this provider runs).
-    // Yes, I was very annoyed with Mojang while writing this list out.
+    // Listed by hand: tags can't express AND conditions, and tags aren't loaded yet when this provider runs.
     private static final List<EntityType<?>> NORMAL_ALIENS_TO_KILL = List.of(
         AlienEntityTypes.ADOLESCENT.get(),
         AlienEntityTypes.BOILER.get(),
@@ -245,9 +242,8 @@ public class AlienAdvancementProvider {
     }
 
     /**
-     * Nov 7 - [stated] the purple, hidden "If you know you know..." for meeting Cameron, the 5% skeleton a player's egg
-     * sack kill can bring out. IMPOSSIBLE criterion because it is granted from code (CameronsFolly), the moment he
-     * appears.
+     * Hidden "If you know you know..." for meeting Cameron, the 5% skeleton an egg sack kill can bring out. Impossible
+     * criterion: granted from code (CameronsFolly) when he appears.
      */
     private static AdvancementHolder addCameronsFollyAdvancement(AdvancementHolder parent, Consumer<AdvancementHolder> consumer) {
         return Advancement.Builder.advancement()
@@ -476,11 +472,8 @@ public class AlienAdvancementProvider {
     }
 
     /**
-     * Killing an empress who was EXILED - cast out by her own empire when her seat fell, left on a stripped remnant
-     * with only the heavies that refused the evacuation order.
-     * <p>
-     * IMPOSSIBLE criterion because it is granted from code: exile is entity state rather than an entity type, so a kill
-     * criterion on the EMPRESSES tag could not tell this apart from killing a reigning one.
+     * Killing an exiled empress. Impossible criterion, granted from code: exile is entity state, so a kill criterion on
+     * the EMPRESSES tag couldn't tell her from a reigning one.
      */
     private static AdvancementHolder addBrokenThroneAdvancement(AdvancementHolder parent, Consumer<AdvancementHolder> consumer) {
         return Advancement.Builder.advancement()
@@ -723,8 +716,8 @@ public class AlienAdvancementProvider {
     }
 
     /**
-     * Granted from {@code RawRoyalJellyItem.finishUsingItem}, so the criterion is IMPOSSIBLE and the code does the
-     * awarding - the same shape the chorus fruit advancement above uses.
+     * Granted from {@code RawRoyalJellyItem.finishUsingItem}, so the criterion is impossible and code awards it, like
+     * the chorus fruit advancement above.
      */
     private static AdvancementHolder addEatRawRoyalJellyAdvancement(
         AdvancementHolder parent,

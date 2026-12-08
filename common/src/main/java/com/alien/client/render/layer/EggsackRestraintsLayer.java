@@ -12,11 +12,9 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.UUID;
 
 /**
- * Overlays the iron restraints onto the chained eggsack. Mirrors {@link MoltLayer}'s second-pass approach: re-renders
- * the same baked geo with the restraints texture (a cutout overlay that's transparent everywhere except the iron
- * bands), slightly inflated so it sits on the sack surface without z-fighting. Only drawn for the chained-eggsack
- * presentation — an ovipositor riding a contained, inhibited (captive) queen — so a normal founding ovipositor is never
- * touched.
+ * Overlays the iron restraints on the chained eggsack: re-renders the same geo with a cutout restraints texture,
+ * slightly inflated to avoid z-fighting (like {@link MoltLayer}). Only drawn for an ovipositor on a contained,
+ * inhibited (captive) queen.
  */
 public class EggsackRestraintsLayer implements AzRenderLayer<UUID, Ovipositor> {
 

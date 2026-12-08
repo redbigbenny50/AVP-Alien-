@@ -11,11 +11,8 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.UUID;
 
 /**
- * [stated] Oct 21 - a newborn chestburster comes out covered in its host's blood, which fades over time. The greyscale
- * {@code bw_blood_chest_layer} texture, tinted with the host's blood colour (the guns' splatter colours - red for
- * humans and most mobs, glowing green for a yautja, white for a synthetic ...; see Alien.setBirthBlood), drawn over the
- * body and fading from solid to nothing over two minutes. Yautja blood glows: drawn full-bright. Nothing at all once
- * dry.
+ * A newborn chestburster's coat of host blood: the greyscale {@code bw_blood_chest_layer} tinted with the host's blood
+ * colour (see Alien.setBirthBlood), fading from solid to nothing over two minutes. Yautja blood glows (full-bright).
  */
 public class ChestbursterBloodLayer<T> implements AzRenderLayer<UUID, T> {
 

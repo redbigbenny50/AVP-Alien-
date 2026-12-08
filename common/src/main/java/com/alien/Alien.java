@@ -74,7 +74,7 @@ public class Alien {
     }
 
     private static void runInitialization() {
-        // Nov 30 - the capture chain as one of BLib's shared holds (a thawing yautja over 15% breaks out of it).
+        // The capture chain as one of BLib's shared holds (a thawing yautja over 15% health breaks out of it).
         com.alien.common.gameplay.capture.CaptureChainBinding.register();
 
         // No dependencies.
@@ -87,9 +87,9 @@ public class Alien {
         AberrantAlienResinBlocks.initialize();
         IrradiatedAlienChitinBlocks.initialize();
         IrradiatedAlienResinBlocks.initialize();
-        // [stated] Oct 20 - basalt/netherrack stairs, slabs and walls for burnt and frozen resin.
+        // Basalt/netherrack stairs, slabs and walls for burnt and frozen resin.
         com.alien.common.registry.init.block.BurntResinBlocks.initialize();
-        // Nov 4 - resin facades (BLib facade shapes): one neutral set plus one per strain.
+        // Resin facades (BLib facade shapes): one neutral set plus one per strain.
         com.alien.common.registry.init.block.AlienFacades.initialize();
         AlienItems.initialize();
 
@@ -107,7 +107,7 @@ public class Alien {
         IrradiatedAlienChitinBlockItems.initialize();
         IrradiatedAlienResinBlockItems.initialize();
         com.alien.common.registry.init.item.block.BurntResinBlockItems.initialize();
-        // [stated] Oct 23 - resin (one per strain) and chitin signs and hanging signs. Decorative, not hive resin.
+        // Resin (one per strain) and chitin signs and hanging signs. Decorative, not hive resin.
         com.alien.common.registry.init.AlienSigns.initialize();
         // Depends on sound events.
         AlienArmorMaterials.initialize();
@@ -141,7 +141,7 @@ public class Alien {
 
         AlienCommands.initialize();
 
-        // Nov 30 - the settings screen (/avp alien settings) and the strain bonuses it sets.
+        // The settings screen (/avp alien settings) and the strain bonuses it sets.
         com.alien.common.config.AlienStrainConfig.load();
         com.alien.common.settings.AlienSettings.register();
 
@@ -161,10 +161,9 @@ public class Alien {
 
         MOD.events().postLevelTick().register(Alien::tickHiveRegistry);
         MOD.events().postLevelTick().register(Alien::tickQueenSpawnCooldown);
-        // Nov 9 - peaceful: every alien goes into stasis as data, and comes back where it was afterwards.
+        // Peaceful: every alien goes into stasis as data and comes back where it was afterwards.
         MOD.events().postLevelTick().register(com.alien.common.gameplay.hive.lifecycle.PeacefulStasis::tick);
-        // Nov 9 - hive claims are hidden from the map and the claim messages while the world is on peaceful, and
-        // reappear when the difficulty goes up. Display only: the claims themselves are untouched.
+        // Hive claims are hidden from the map and claim messages on peaceful. Display only: the claims are untouched.
         com.blib.api.common.territory.v1.BLibClaimVisibility.register(
             (level, factionId) -> !MOD_ID.equals(factionId.getNamespace())
                 || !com.alien.common.gameplay.hive.lifecycle.PeacefulStasis.isPeaceful(level)
@@ -192,19 +191,19 @@ public class Alien {
         MOD.events()
             .onServerStopped()
             .register(server -> com.alien.common.gameplay.hive.empress.EmpressEmergenceRitual.clear());
+        // Game-time caches that must not carry into the next single-player world.
+        MOD.events().onServerStopped().register(server -> {
+            com.alien.common.gameplay.resonance.Resonance.clear();
+            com.alien.common.gameplay.hive.structure.HostEggFerryTask.clear();
+            com.alien.common.gameplay.entity.living.alien.xenomorph.ai.egg.EggSpotClaims.clear();
+        });
 
-        // Hive: variant-faction join is event-driven. Catches every alien that loads from disk
-        // (the finalizeSpawn hook covers fresh spawns). Idempotent — see
-        // HiveManager.ensureVariantFactionMembership.
+        // Variant-faction join for every alien loaded from disk (finalizeSpawn covers fresh spawns). Idempotent.
         MOD.events().onEntityLoad().register(Alien::onAlienEntityLoaded);
 
-        // DO NOT REGISTER A CHUNK_LOAD LISTENER - the registration itself arms a server-killing crash.
-        // BLib's MixinChunkMap_ChunkLoadEvent calls level.getChunk(x, z) synchronously BEFORE dispatching to
-        // listeners, inside onFullChunkStatusChange, which runs inside DistanceManager.runAllUpdates' iteration -
-        // reentrancy -> ConcurrentModificationException -> "Exception ticking world" (tester: entering the nether).
-        // The handler early-outs while its listener list is EMPTY, so an empty list is the kill switch. Resin
-        // decoration now polls from HiveLocationLoadedTickTask via ResinDecorator.sweepLoaded. If BLib ships the
-        // real fix (non-blocking getChunkNow + deferred dispatch), event-driven decoration may return.
+        // Don't register a chunk-load listener: BLib's MixinChunkMap_ChunkLoadEvent calls level.getChunk synchronously
+        // inside DistanceManager.runAllUpdates, which throws ConcurrentModificationException. An empty listener list
+        // skips that path. Resin decoration polls from HiveLocationLoadedTickTask (ResinDecorator.sweepLoaded) instead.
     }
 
     private static void onAlienEntityLoaded(net.minecraft.world.entity.Entity entity) {
@@ -215,51 +214,37 @@ public class Alien {
     }
 
     public static void rebuildHiveRegistryFromFactions(MinecraftServer server) {
-        // Phase 12 migrator: convert any legacy avp_alien:hive/* factions into the new lineage + location
-        // structure after BLib's faction store is definitely loaded. Idempotent — does nothing on a clean hive-only
-        // world.
+        // Convert legacy avp_alien:hive/* factions to the lineage + location structure. Idempotent.
         com.alien.common.gameplay.hive.migration.OldHiveMigrator.run(server);
         com.alien.common.gameplay.claim.LegacyPlayerClaimMigration.migrateToBLib(server);
         HiveLocationRegistry.INSTANCE.rebuildFromFactions();
-        // The recovery pass needs a populated registry to inspect, hence the rebuild ABOVE it; the rebuild BELOW
-        // only exists to pick up factions the recovery just created, so it is skipped when the recovery repaired
-        // nothing. On a clean world that second pass was byte-identical to the first - the "registry rebuild runs
-        // twice" every load in the tester logs.
+        // The second rebuild only picks up factions the recovery just created, so skip it when nothing was repaired.
         if (com.alien.common.gameplay.hive.migration.LegacyHiveRecovery.detectAndRecover(server)) {
             HiveLocationRegistry.INSTANCE.rebuildFromFactions();
         }
         HiveLocationRegistry.INSTANCE.repairTerritoryClaims(server);
     }
 
-    /**
-     * Single per-server-tick driver for the new hive system. Gated to Overworld so it fires once per server tick total;
-     * the registry itself iterates every dimension internally (fixes {@code HIVE_SYSTEM_ANALYSIS.md} § 9.1.2).
-     */
     /** The server whose hive config has been read. Identity-compared, so a new server object re-reads the file. */
     private static @org.jetbrains.annotations.Nullable MinecraftServer configLoadedFor;
 
     /**
-     * The running server, kept so code with no server in scope can ask whether we are shutting down.
-     * <p>
-     * \u26a0 Set from the hive tick, which only runs on a live server, and never cleared - a stopped server still
-     * answers {@code isRunning() == false}, which is exactly the answer callers want.
-     * </p>
+     * The running server, kept so code with no server in scope can ask whether we are shutting down. Set from the hive
+     * tick and never cleared: a stopped server answers {@code isRunning() == false}, which is what callers want.
      */
     private static @org.jetbrains.annotations.Nullable MinecraftServer currentServer;
 
     /**
-     * \u2b50\u2b50 WHETHER THE SERVER IS TEARING DOWN. Read by the entity-unload mixin, which has no server reference
-     * of its own and must not virtualize hive members during shutdown.
-     * <p>
-     * {@code isRunning()} goes false when {@code halt} is called, which happens BEFORE {@code stopServer} performs its
-     * final save and closes the levels - so by the time the shutdown chunk unloads run, this is already true.
-     * </p>
+     * Whether the server is tearing down. Read by the entity-unload mixin, which must not virtualize hive members
+     * during shutdown. {@code isRunning()} goes false at {@code halt}, before the final save and the shutdown chunk
+     * unloads.
      */
     public static boolean isShuttingDown() {
         var server = currentServer;
         return server != null && !server.isRunning();
     }
 
+    /** Per-tick hive driver. Overworld only, so it runs once per server tick; the registry covers all dimensions. */
     private static void tickHiveRegistry(Level level) {
         if (level.isClientSide || !level.dimension().equals(Level.OVERWORLD)) {
             return;
@@ -268,16 +253,9 @@ public class Alien {
         var server = level.getServer();
 
         if (server != null) {
-            // \u2b50\u2b50 LOAD THE CONFIG FILE ONCE, on the first overworld tick of this server.
-            //
-            // \u26a0 Deliberately NOT a server-start event: this mod family registers no lifecycle listeners beyond
-            // what it already has, and the first-tick latch needs no new hook, no new import and no ordering
-            // argument with the registry it configures. The flag is reset when the server object changes, so a
-            // single-player world opened, quit and reopened re-reads the file rather than keeping the old one.
             currentServer = server;
 
-            // \u2b50 Stamp every player's surroundings so chunks remember they are visited. Once a second is plenty
-            // for a signal measured in in-game days, and it keeps this off the per-tick path entirely.
+            // Stamp each player's surroundings as visited. Once a second is plenty for a signal measured in days.
             if (level.getGameTime() % 20L == 0L) {
                 for (var player : server.getPlayerList().getPlayers()) {
                     if (player.level() instanceof net.minecraft.server.level.ServerLevel playerLevel) {
@@ -290,15 +268,15 @@ public class Alien {
                 }
             }
 
+            // Load the config once per server object, so a single-player world reopened re-reads the file.
             if (configLoadedFor != server) {
                 configLoadedFor = server;
                 com.alien.common.gameplay.hive.config.HiveConfigFile.load(server);
-                // Nov 30 - settings changed on the settings screen that waited for this restart.
+                // Apply settings-screen changes that waited for this restart.
                 com.blib.api.common.settings.v1.BLibSettings.applyPending(server, "alien");
             }
 
-            // Nov 9 - hives are dormant on peaceful: no spawning, growth, income or raids. Their members are in
-            // stasis, and a hive that ran would only spawn aliens straight back into it.
+            // Hives are dormant on peaceful: their members are in stasis, and a running hive would spawn aliens back.
             if (!com.alien.common.gameplay.hive.lifecycle.PeacefulStasis.isPeaceful(level)) {
                 HiveLocationRegistry.INSTANCE.tick(server);
                 com.alien.common.gameplay.hive.bootstrap.RoyalBootstrapResolver.tick(server);

@@ -25,46 +25,21 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Keeps hive slabs populated by the hive alone: denies vanilla and modded natural mob spawning inside any hive
- * location's slab band - and inside the ruins of one - allowing only the mod's own ({@code avp_alien}-namespaced)
- * entities through.
- * <p>
- * This targets {@link NaturalSpawner}'s per-candidate spawn-validity check, so it only affects natural (mob-cap driven)
- * spawning. Spawner blocks, spawn eggs, breeding, {@code /summon}, and the hive's own summoned aliens all use different
- * code paths and are untouched. The allowlist is by namespace so any future alien added to a natural spawn table is
- * still permitted, while everything else - regardless of which mod added it - is cancelled before it spawns (no
- * spawn-and-remove cost).
- * <h2>Three nets, in order</h2>
- * <ol>
- * <li><b>Bookkeeping.</b> Ask the registry which LIVE location owns this chunk, then test the piece map, the role map
- * and the slab band. Free - one hash lookup - and it is the whole answer for a healthy hive.</li>
- * <li><b>Ruins.</b> Ask {@link HiveRuinsData} whether a hive once BUILT here and at what band. This is the net the old
- * check was missing entirely, and it is the one that covers a whole room rather than just its resin.</li>
- * <li><b>Ground truth.</b> Look at the blocks around the candidate and refuse if it is standing in, on, or beside hive
- * material. Depends on nothing but the world itself, so no amount of index drift can get past it - and it teaches net 2
- * about ruins that predate this index.</li>
- * </ol>
- * <h2>Why nets 2 and 3 exist</h2> {@code LocationRemovalHelper.remove} releases every claimed chunk and unregisters the
- * location, but it demolishes nothing: the resin, the chambers and the trophy walls stay standing. A hive that dies of
- * {@code natural_decay} - queen killed, population zero, no-contact timeout - or that migrates away leaves a fully
- * built, sealed, pitch-dark ruin whose chunks no longer resolve to any location. The old check bailed at its
- * {@code location == null} guard and handed the derelict hive back to the vanilla spawner, which is exactly what a dark
- * 12-block-tall room is for. Net 2 closes that; net 3 makes sure a hive can never be repopulated because a map
- * somewhere disagreed with the blocks.
+ * Denies natural (mob-cap) spawning of non-{@code avp_alien} mobs inside hive slab bands and hive ruins; spawners,
+ * eggs, breeding and {@code /summon} are untouched. Three nets: (1) the live location's piece/role maps and slab band;
+ * (2) {@link HiveRuinsData}, since a dead or migrated hive leaves its dark rooms standing with no owning location; (3)
+ * the blocks themselves, which nothing can drift from, and which backfill net 2 for ruins older than its index.
  */
 @Mixin(NaturalSpawner.class)
 public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
 
-    /** Game tick of the last ground-truth diagnostic line, so a spawn-heavy tick cannot flood the log. */
+    /** Game tick of the last ground-truth diagnostic line, so a busy tick can't flood the log. */
     private static long avp_alien$lastGroundTruthLogTick = Long.MIN_VALUE;
 
-    /** Five seconds between diagnostic lines - enough to see the pattern, not enough to bury the log. */
+    /** Five seconds between diagnostic lines. */
     private static final long avp_alien$GROUND_TRUTH_LOG_INTERVAL_TICKS = 100L;
 
-    /**
-     * How far up and down a bone block the column scan reaches, in blocks. Matches the slab height, so it covers a
-     * chamber floor-to-ceiling from anywhere inside it.
-     */
+    /** How far up and down from a bone block the column scan reaches, in blocks: the slab height. */
     private static final int avp_alien$BONE_COLUMN_SCAN = 16;
 
     @Inject(method = "isValidSpawnPostitionForType", at = @At("HEAD"), cancellable = true)
@@ -78,12 +53,12 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
         double distance,
         CallbackInfoReturnable<Boolean> cir
     ) {
-        // The hive's own entities are always allowed to spawn.
+        // The hive's own entities may always spawn.
         if (Alien.MOD_ID.equals(EntityType.getKey(data.type).getNamespace())) {
             return;
         }
 
-        // ⭐ Oct 1 - every deny below is switched by hiveBlocksMobSpawns (on by default), in every hive mode.
+        // Every deny below is switched by the hiveBlocksMobSpawns game rule (on by default), in every hive mode.
         if (!level.getGameRules().getBoolean(com.alien.common.registry.init.AlienGameRules.HIVE_BLOCKS_MOB_SPAWNS)) {
             return;
         }
@@ -91,15 +66,9 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
         var chunk = new ChunkPos(pos);
         var location = HiveLocationRegistry.INSTANCE.getByChunk(level.dimension(), chunk);
 
-        // NET 1 - BOOKKEEPING (live hive). A chunk holding a BUILT piece is hive interior, full stop: the vanilla
-        // equivalent of a structure declaring empty spawn_overrides the way the ancient city does. Real
-        // spawn_overrides cannot be used here - vanilla resolves them from a StructureStart, and hive pieces are
-        // stamped from templates at runtime, so the StructureManager has never heard of them.
-        //
-        // Both structure maps are consulted, not just one. The role map is a superset of the piece map (part chunks of
-        // a multi-chunk piece may carry a role with no piece id), so testing it can only ever deny more. The slab test
-        // is last because it is the loosest: it is derived from the location's centre, so a piece built off that band
-        // falls through it.
+        // Net 1, bookkeeping: a chunk with a built piece is hive interior. Real spawn_overrides can't be used, since
+        // pieces are stamped from templates and no StructureStart exists. The role map is a superset of the piece map;
+        // the slab test is loosest (derived from the centre), so it goes last.
         if (
             location != null
                 && (location.structurePieceByChunk().containsKey(chunk)
@@ -110,26 +79,22 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
             return;
         }
 
-        // NET 2 - RUINS (dead hive). Chunk-and-band granularity, so it covers every block in the room and not merely
-        // the resin ones: the bare stone the stamp never wrote, the bone-block trophy plinths, all of it.
+        // Net 2, ruins: chunk-and-band granularity, so it covers the whole room, not only resin.
         var ruins = HiveRuinsData.getOrCreate(level);
         if (ruins.isRuinedSlab(chunk, pos.getY())) {
             cir.setReturnValue(false);
             return;
         }
 
-        // NET 3 - GROUND TRUTH. Deliberately reached even when net 1 found a location and cleared it: nothing here
-        // depends on claims, indexes or a live owner, so it is the one test a mis-indexed hive cannot slip past. Cost
-        // is one block read on a candidate vanilla is about to read three times anyway. This is also the net that
-        // catches the raid chamber's bone-block trophy plinths - the only vanilla solids in the whole hive set.
+        // Net 3, ground truth: runs even when net 1 found a location, since it doesn't depend on any index. One block
+        // read on a candidate vanilla is about to read anyway. This is what catches raid chamber bone plinths.
         var floorY = avp_alien$hiveInteriorFloorY(level, pos);
         if (floorY == null) {
             return;
         }
 
-        // Backfill: worlds that already contain derelict hives have no ruins entry, because those hives died before
-        // the index existed. One denial on hive material teaches the index this chunk and its band, and from the next
-        // candidate onward net 2 covers the whole room - no migration step, no world reset.
+        // Backfill: a derelict hive older than the ruins index gets recorded on its first denial, so net 2 covers the
+        // whole room from then on.
         if (!ruins.hasRuin(chunk) && location == null) {
             ruins.recordObservedBand(chunk, floorY);
         }
@@ -139,20 +104,9 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
     }
 
     /**
-     * The Y this candidate is standing at if it is inside the hive, else null.
-     * <p>
-     * Checks the block the mob's feet occupy (webs, veins and vents sit there), the block it would stand on (the
-     * chamber floor), and - for bone only - the floor block's horizontal neighbours.
-     * <p>
-     * <b>Why bone gets the extra look.</b> Every resin and chitin block already carries
-     * {@code isValidSpawn = entityType.is(ALIENS)} from {@code AlienBlockProperties}, so vanilla itself refuses to nest
-     * anything on hive material and this net can never be the thing that saves a resin floor. The raid chamber is the
-     * ONE piece in the whole hive set built partly from a foreign block - 61 {@code minecraft:bone_block} per copy, 244
-     * across all four strains, and not one vanilla solid anywhere else in 80 pieces. Bone is therefore literally the
-     * only surface inside a hive a vanilla mob can stand on, which is exactly why this bug only ever showed up in raid
-     * chambers. A bone block with hive material beside it - or anywhere in its column - is hive floor. Both scans are
-     * scoped to bone so ordinary terrain never pays for them, and bone is close to nonexistent outside raid chambers
-     * (desert and nether fossils, which have no resin near them and simply fall through).
+     * The Y this candidate stands at if it is inside the hive, else null: checks the feet block (webs, veins, vents),
+     * the floor block, and for bone only the floor's neighbours and column. Resin and chitin already refuse non-alien
+     * spawns, so bone (raid chamber plinths, the only foreign solid in hive pieces) is the case this exists for.
      */
     private static @Nullable Integer avp_alien$hiveInteriorFloorY(
         ServerLevel level,
@@ -162,7 +116,7 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
             return pos.getY();
         }
 
-        // MutableBlockPos.below() returns an immutable copy, so vanilla's cursor is never disturbed.
+        // MutableBlockPos.below() returns an immutable copy, so vanilla's cursor isn't disturbed.
         var below = pos.below();
         if (avp_alien$isHiveMaterial(level, below)) {
             return below.getY() + 1;
@@ -178,10 +132,8 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
             }
         }
 
-        // A trophy plinth stood off the floor - bone hanging in open air with nothing beside it - has no hive block
-        // touching it at all, so walk its column instead. Down first (the chamber floor), then up (a plinth slung
-        // under the ceiling). The Y reported is the hive block's own, not the bone's, so the band this backfills is
-        // anchored on the real floor and therefore covers the bone above it.
+        // A plinth off the floor has no hive block beside it, so walk its column (down, then up). The Y reported is
+        // the hive block's, so the backfilled band is anchored on the real floor.
         for (var offset = 1; offset <= avp_alien$BONE_COLUMN_SCAN; offset++) {
             var down = below.below(offset);
             if (avp_alien$isHiveMaterial(level, down)) {
@@ -200,9 +152,8 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
     }
 
     /**
-     * Never force a chunk load from inside the spawner: the candidate cursor wanders up to 24 blocks from the chunk it
-     * was seeded in, and the bone neighbour scan reaches one further still, so either can land outside the loaded
-     * region.
+     * Never force a chunk load from the spawner: the candidate cursor wanders up to 24 blocks from its seed chunk, and
+     * the bone scan one further.
      */
     private static boolean avp_alien$isLoadedInWorld(ServerLevel level, BlockPos pos) {
         return !level.isOutsideBuildHeight(pos)
@@ -219,10 +170,8 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
     }
 
     /**
-     * Diagnostic for the ground-truth net. Every line it prints is a spawn nets 1 and 2 should have caught and did not,
-     * and it names which failure mode happened: no owning location and no ruin record (a hive that died before this
-     * index existed - now backfilled), or an owning location whose structure maps and slab band all disagreed with the
-     * blocks actually in the world.
+     * Logs a spawn that nets 1 and 2 missed, naming why: no location and no ruin record (now backfilled), or a location
+     * whose maps and slab band disagree with the blocks.
      */
     private static void avp_alien$logGroundTruthDeny(
         ServerLevel level,

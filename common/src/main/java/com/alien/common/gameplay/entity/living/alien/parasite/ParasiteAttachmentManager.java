@@ -90,17 +90,14 @@ public class ParasiteAttachmentManager {
         host.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, effectTimeInTicks, 3, true, false, true));
 
         if (host instanceof Player) {
-            // A hugged player is pinned from the first tick, not from the ten-second mark: they cannot run, only fight
-            // (see HuggerStruggle). The absurd amplifier zeroes movement speed outright; the jump is killed client-side
-            // by MixinKeyboardInput_HuggerLock, since slowness alone would still let them hop in place while mashing.
+            // A hugged player is pinned from the first tick and can only fight (see HuggerStruggle). The huge amplifier
+            // zeroes movement; jumping is blocked client-side by MixinKeyboardInput_HuggerLock.
             host.addEffect(
                 new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, effectTimeInTicks, 100, true, false, true)
             );
         }
 
-        // Players shed a spent hugger at 1.5 minutes; ANIMALS shed theirs ~12 seconds after the 20-second implant
-        // (a zebra wearing a face ornament for 2.5 minutes read as a bug in the field - the short linger still sells
-        // "it did its job" without looking stuck).
+        // Players shed a spent hugger after 1.5 minutes; animals about 12 seconds after the 20-second implant.
         var falloffTimeInTicks = host instanceof ServerPlayer ? 1.5 * 20 * 60 : (20 * 20) + (20 * 12);
 
         // TODO: Make time configurable
@@ -124,9 +121,8 @@ public class ParasiteAttachmentManager {
             if (ticksAttachedToHost() >= 20 * 20) {
 
                 if (parasite.isFertile.get()) {
-                    // An irradiated hugger carries no embryo to give. The irradiated line has no chestburster and no
-                    // adolescent - it does not breed through hosts at all - so reaching a face is the end of its job
-                    // rather than the start of one. It detonates on the host it worked so hard to reach.
+                    // An irradiated hugger carries no embryo (that line doesn't breed through hosts), so it detonates
+                    // on the host.
                     if (parasite.getVariant() == AlienVariant.IRRADIATED) {
                         IrradiatedDetonation.detonate(parasite);
                         parasite.discard();

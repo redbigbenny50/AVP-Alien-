@@ -25,20 +25,16 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Map;
 
 /**
- * Wall-mounted queen head — hangs out from a vertical surface, four cardinal facings (no up/down). Uses
- * {@link HorizontalDirectionalBlock#FACING} to track which way the head sticks out, and a per-direction
- * {@link VoxelShape} so the head's collision box only occupies the wall side.
- * <p>
- * Like {@link QueenHeadBlock}, all visible geometry comes from the block-entity renderer; this block has no cube model.
+ * Wall-mounted queen head: sticks out from a vertical surface in one of the four horizontal facings, with a per-facing
+ * collision shape. Like {@link QueenHeadBlock}, all visible geometry comes from the block-entity renderer.
  */
 public class QueenWallHeadBlock extends BaseEntityBlock {
 
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
 
     /**
-     * Per-facing collision shape, occupying the upper-half of the block on the side opposite the wall it mounts to.
-     * Mirrors vanilla wall-skull dimensions ({@code 8x8x8} starting halfway up the block) so the head visually sticks
-     * out from the wall by ~half a block.
+     * Per-facing collision shape on the side away from the wall, sized like vanilla's wall skull (8x8x8, starting
+     * halfway up) so the head sticks out about half a block.
      */
     private static final Map<Direction, VoxelShape> AABBS = Maps.newEnumMap(
         Map.of(
@@ -67,9 +63,8 @@ public class QueenWallHeadBlock extends BaseEntityBlock {
 
     @Override
     public @NotNull String getDescriptionId() {
-        // Use the item's description (which routes to the floor block's name) so we don't need a separate
-        // lang entry for the wall variant — the player only ever holds the floor item, never a "wall head"
-        // item. Mirrors vanilla's WallSkullBlock.
+        // Use the item's name (the floor block's): players only ever hold the floor item. Mirrors vanilla's
+        // WallSkullBlock.
         return this.asItem().getDescriptionId();
     }
 
@@ -90,9 +85,8 @@ public class QueenWallHeadBlock extends BaseEntityBlock {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        // Honor the side of the block being clicked, but reject up/down (queen heads can't sit on
-        // ceilings or be placed flat-on-top of a block — those scenarios route to the floor block via
-        // StandingAndWallBlockItem's selection logic).
+        // Honour the clicked side but reject up/down; those placements go to the floor block via
+        // StandingAndWallBlockItem.
         var clickedFace = context.getClickedFace();
 
         if (clickedFace.getAxis().isVertical()) {

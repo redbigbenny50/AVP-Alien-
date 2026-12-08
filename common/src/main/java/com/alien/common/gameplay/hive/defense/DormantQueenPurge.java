@@ -26,51 +26,31 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 /**
- * The execution of a sleeping rival-strain queen found inside the hive's own territory.
- * <p>
- * [stated] "if its a different strain that discovers her they would kill her outright... by discover her its if their
- * territory claim overlaps her the hive will 'sense' her and either dig to her and kill her or teleport to her location
- * kill her and dig back to the hive/vent." The claim IS the sense organ: the moment a chunk the hive owns contains a
- * dormant queen of another strain, a kill squad is dispatched, and when she is dead the survivors duct home.
- * <p>
- * SAME-STRAIN SLEEPERS ARE NEVER TOUCHED. Her own strain either adopts her as a daughter queen or - when the lineage is
- * at its hive cap - wakes her to relocate; both of those live on her side in {@code QueenLifecyclePhaseManager}. Only a
- * foreign strain kills.
- * <p>
- * THE SQUAD TRAVELS BY DUCT, NOT BY PICKAXE. A dormant queen has sealed herself into a carved pocket with no opening -
- * there is no path to walk, so a walking squad would grind against stone until it timed out. The teleport is the "dig
- * to her" of the fiction: they arrive in her chamber, and the survivors are pulled back to the hive floor afterwards.
+ * Kills a sleeping rival-strain queen found in this hive's claim. A small squad is teleported ("by duct") into her
+ * sealed pocket, since there is no path to walk, and survivors are sent home after. Same-strain sleepers are never
+ * touched; {@code QueenLifecyclePhaseManager} adopts or relocates those.
  */
 public final class DormantQueenPurge {
 
-    /**
-     * Check cadence while the hive ticks. Thirty seconds, not ten: the scan below is the expensive part of this class
-     * and a sleeping queen is not going anywhere. Nothing about the outcome changes at this resolution.
-     */
+    /** Check cadence while the hive ticks: 30 seconds, since the scan is the expensive part and she isn't moving. */
     private static final long INTERVAL_TICKS = 600L;
 
     /**
-     * How far above and below the hive floor the sweep looks. Full world height turned this into a scan of every
-     * section over the whole claimed footprint - a few hundred chunk columns times twenty-four sections, every ten
-     * seconds, per hive, almost always finding nothing. Both parties here are underground hives in the same dig band,
-     * so a window around our own floor covers every case that can realistically occur.
+     * How far above and below the hive floor the sweep looks. Both hives dig in the same band, so a window around our
+     * floor covers realistic cases without scanning full world height over the whole claim.
      */
     private static final int SWEEP_HALF_HEIGHT = 96;
 
     /** How many killers go. She is asleep and alone; this is an execution, not a siege. */
     private static final int SQUAD_SIZE = 3;
 
-    /** A job this old is abandoned - the squad goes home and the claim will re-sense her next cycle. */
+    /** A job this old is abandoned; the squad goes home and the claim re-senses her next cycle. */
     private static final long JOB_TIMEOUT_TICKS = 2400L;
 
     /** Ring radius around her for arrival spots, in blocks. */
     private static final double ARRIVAL_SPREAD = 2.0;
 
-    /**
-     * Who the hive sends, heaviest first. The queen's guard leads because this is exactly the work they exist for - and
-     * unlike a vent-defense incident there is no cap on the guard here: a rival queen asleep in your ground is worth
-     * the praetorian.
-     */
+    /** Who the hive sends, heaviest first. The queen's guard leads, uncapped here. */
     private static final List<net.minecraft.tags.TagKey<EntityType<?>>> DRAW_ORDER = List.of(
         AlienEntityTypeTags.PRAETORIANS,
         AlienEntityTypeTags.CRUSHERS,
@@ -81,7 +61,7 @@ public final class DormantQueenPurge {
         AlienEntityTypeTags.DRONES
     );
 
-    /** Live jobs, one per hive. Transient by design: a reload just re-senses her and sends a fresh squad. */
+    /** Live jobs, one per hive. Transient: after a reload she is re-sensed and a fresh squad sent. */
     private static final Map<HiveLocation, Job> JOBS = Collections.synchronizedMap(new WeakHashMap<>());
 
     private DormantQueenPurge() {}
@@ -109,7 +89,7 @@ public final class DormantQueenPurge {
 
         var squad = musterSquad(level, location, quarry);
         if (squad.isEmpty()) {
-            return; // nobody free and nothing in the bank - she sleeps on, and we look again next cycle
+            return; // nobody free and nothing in the bank; look again next cycle
         }
 
         JOBS.put(location, new Job(quarry.getUUID(), squad, level.getGameTime()));
@@ -143,8 +123,7 @@ public final class DormantQueenPurge {
             return;
         }
 
-        // She is still breathing. Re-assert the target every cycle: a killer that lost aggro while she was asleep
-        // (she fights back only once roused) would otherwise stand in her chamber doing nothing.
+        // Re-assert the target every cycle; a killer that lost aggro while she slept would otherwise stand idle.
         for (var memberId : job.squad) {
             if (level.getEntity(memberId) instanceof Mob member && member.isAlive() && member.getTarget() != quarry) {
                 member.setTarget(quarry);
@@ -153,9 +132,8 @@ public final class DormantQueenPurge {
     }
 
     /**
-     * A living, dormant queen of ANOTHER strain standing in a chunk this hive claims. Scans the box around the hive's
-     * claimed footprint rather than every loaded entity, and re-checks the claim per candidate so a queen sleeping just
-     * outside the border is left alone.
+     * A living, dormant queen of another strain in a chunk this hive claims. Scans the box around the claim, then
+     * re-checks the claim per candidate so a queen just outside the border is left alone.
      */
     @Nullable
     private static Queen findDormantRivalQueen(ServerLevel level, HiveLocation location) {
@@ -184,15 +162,13 @@ public final class DormantQueenPurge {
             if (!candidate.isAlive() || !Boolean.TRUE.equals(candidate.isHibernating.get())) {
                 continue;
             }
-            // ⚠ Oct 23 - NOT A LEGACY SLEEPER. Old-world queens now really sleep (isHibernating), which made every one
-            // lying inside a rival hive's claim a purge target overnight - on an old server with many queens, a wave of
-            // executions nobody asked for. [stated] old queens "stay asleep unless woken with the command or directly
-            // hit"; once woken she is an ordinary queen again and this applies to her as to any other.
+            // Legacy sleepers are skipped: old-world queens stay asleep unless woken by command or hit, and only then
+            // count.
             if (candidate.isLegacyDormant()) {
                 continue;
             }
             if (java.util.Objects.equals(candidate.getVariant(), ourVariant)) {
-                continue; // her own strain adopts her or moves her along - never this
+                continue; // her own strain adopts or relocates her, never this
             }
             if (!location.claimedChunks().contains(candidate.chunkPosition())) {
                 continue; // sleeping near the border is not sleeping in our ground
@@ -204,8 +180,8 @@ public final class DormantQueenPurge {
     }
 
     /**
-     * Assembles the killers: free loaded members first (they are already paid for), topped up from the reserve bank.
-     * Everyone selected is teleported into her chamber - the duct arrival that stands in for tunnelling to her.
+     * Assembles the killers: free loaded members first, topped up from the reserve bank. All are teleported into her
+     * chamber.
      */
     private static List<UUID> musterSquad(ServerLevel level, HiveLocation location, Queen quarry) {
         var squad = new ArrayList<UUID>(SQUAD_SIZE);
@@ -228,7 +204,7 @@ public final class DormantQueenPurge {
         while (squad.size() < SQUAD_SIZE) {
             var type = pickReserveType(location);
             if (type == null) {
-                break; // the bank is empty of anything that can fight
+                break; // the bank has nothing left that can fight
             }
             var arrival = arrivalPos(level, quarry, squad.size());
             var killer = HiveLoadedSpawner.trySpawnFromReserves(level, location, type, arrival);
@@ -268,7 +244,7 @@ public final class DormantQueenPurge {
         member.setTarget(quarry);
     }
 
-    /** A spot beside her, spread around the ring so three killers do not stack in one block. */
+    /** A spot beside her, spread around the ring so the killers don't stack in one block. */
     private static BlockPos arrivalPos(ServerLevel level, Queen quarry, int index) {
         double angle = (Math.PI * 2.0 / SQUAD_SIZE) * index;
         var spot = BlockPos.containing(
@@ -276,19 +252,17 @@ public final class DormantQueenPurge {
             quarry.getY(),
             quarry.getZ() + Math.sin(angle) * ARRIVAL_SPREAD
         );
-        // Her pocket is small and carved; if the ring lands in stone, arrive on top of her instead of inside a wall.
-        // Oct 10 - room for the whole body, not just the feet: a ring spot with air at the feet but stone at head
-        // height
-        // put a member's head in the wall.
+        // If the ring spot lacks room for the whole body (feet and head), arrive on top of her instead.
         return level.getBlockState(spot).isAir() && level.getBlockState(spot.above()).isAir() ? spot : quarry.blockPosition();
     }
 
-    /** The return leg: back to the hive floor at its centre, the "dig back to the hive/vent" half of the order. */
+    /** The return leg: back to the hive floor at its centre. */
     private static void ductHome(ServerLevel level, HiveLocation location, LivingEntity member) {
         var home = location.centerPos();
-        member.teleportTo(home.getX() + 0.5, location.throneFloorY(level) + 1, home.getZ() + 0.5); // Oct 1: was
-                                                                                                   // hiveFloorY - rock
-                                                                                                   // in build-free
+        member.teleportTo(home.getX() + 0.5, location.throneFloorY(level) + 1, home.getZ() + 0.5); // throne floor, not
+                                                                                                   // hiveFloorY, which
+                                                                                                   // is rock in
+                                                                                                   // build-free
         level.playSound(null, home, AlienSoundEvents.BLOCK_RESIN_SPREAD.get(), SoundSource.HOSTILE, 0.8F, 0.9F);
     }
 
@@ -301,8 +275,7 @@ public final class DormantQueenPurge {
         }
         for (var caste : DRAW_ORDER) {
             var type = CasteResolver.entityTypeForCaste(variant, caste);
-            // getReliableCount, NOT getCount: getCount is the ABSTRACT bank only, so a hive whose whole population
-            // had unloaded into the IDENTITY list read as empty and picked nothing.
+            // getReliableCount, not getCount: getCount is only the abstract bank and misses the identity list.
             if (type != null && location.localReserves().getReliableCount(type) > 0) {
                 return type;
             }

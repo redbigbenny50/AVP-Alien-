@@ -17,11 +17,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The species-tier faction. Exactly one per {@link AlienVariant}, world-wide. Holds the future Queen Mother slot.
- * <p>
- * Variant factions never die. Their id is fixed ({@code avp_alien:variant/<variant_name>}); creation is idempotent.
- * <p>
- * See {@code HIVE_REDESIGN_01_FACTIONS.md} § 1, § 3.
+ * The species-tier faction: exactly one per {@link AlienVariant}, world-wide, holding the Queen Mother slot. Never
+ * dies; its id is fixed ({@code avp_alien:variant/<variant_name>}) and creation is idempotent.
  */
 public class VariantFactionData extends FactionData {
 
@@ -57,15 +54,9 @@ public class VariantFactionData extends FactionData {
     private final Map<ResourceKey<Level>, UUID> queenMotherIdsByDimension;
 
     /**
-     * Network-wide rescue transfers already spent, keyed by EMPRESS ID.
-     * <p>
-     * Keyed on her id rather than on a lineage because her corridor network spans several, and rather than on her
-     * entity because abstract-first means she can be ruling without a body. A NEW empress is a new UUID and so starts
-     * clean - killing her is a genuine reset, not a partial one.
-     * <p>
-     * PRUNED BY RECONCILE, never by deletion at the point of use. Five separate paths null an empressId - the task's
-     * release, the ritual's release, exile, her death, and a corridor being severed - and expecting every one of them
-     * to also clean up here is exactly the kind of bookkeeping that gets missed when a sixth is added.
+     * Network-wide rescue transfers already spent, keyed by empress id (her network spans lineages, and she may rule
+     * without a body). A new empress starts clean. Pruned by reconcile, not at each of the paths that release an
+     * empress.
      */
     private final Map<UUID, Integer> empressRescuesSpent;
 
@@ -77,7 +68,7 @@ public class VariantFactionData extends FactionData {
         this.empressRescuesSpent = new HashMap<>();
     }
 
-    /** Returns the next lineage number and advances the counter. Monotonic — dead lineages don't release numbers. */
+    /** Returns the next lineage number and advances the counter. Monotonic: dead lineages don't release numbers. */
     public long allocateLineageNumber() {
         var n = nextLineageNumber++;
         markDirty();
@@ -129,9 +120,8 @@ public class VariantFactionData extends FactionData {
     }
 
     /**
-     * Record the queen mother for a dimension. Prefer {@code QueenMotherAscension.ascend}, which also restores every
-     * hive's daughter allowance - that surge is the point of the tier and should not be a separate step someone has to
-     * remember.
+     * Records the queen mother for a dimension. Prefer {@code QueenMotherAscension.ascend}, which also restores every
+     * hive's daughter allowance.
      */
     public void setQueenMother(ResourceKey<Level> dimension, UUID queenMotherId) {
         queenMotherIdsByDimension.put(dimension, queenMotherId);
@@ -148,10 +138,7 @@ public class VariantFactionData extends FactionData {
         markDirty();
     }
 
-    /**
-     * Drop every budget entry whose empress no longer rules anything. Self-cleaning: an id orphaned by ANY route -
-     * including ones not yet invented - disappears on the next sweep.
-     */
+    /** Drops every budget entry whose empress no longer rules anything, however she was released. */
     public void pruneEmpressRescues(java.util.Set<UUID> empressIdsInUse) {
         if (empressRescuesSpent.keySet().retainAll(empressIdsInUse)) {
             markDirty();

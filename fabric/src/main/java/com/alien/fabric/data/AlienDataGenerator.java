@@ -66,20 +66,9 @@ public class AlienDataGenerator implements DataGeneratorEntrypoint {
         // Jukebox Song Providers
         pack.addProvider(AlienJukeboxSongsProvider::new);
 
-        // Custom Providers
-        // GENE BONUSES - DISABLED FOR DATAGEN, NOT FOR THE GAME.
-        //
-        // GeneBonusDataSubProvider references com.human.common.gameplay.gene.Genes, and avp_human is declared
-        // modCompileOnly - on the COMPILE classpath but not the RUNTIME one. Datagen actually launches a JVM, so
-        // the class is missing and the whole run dies with NoClassDefFoundError before any other provider gets to
-        // write a single file.
-        //
-        // Turning this off costs nothing at runtime: datagen never DELETES, so the already-generated
-        // data/avp_alien/gene_bonus_data/*.json still ships with the mod and gene bonuses still work in full for
-        // anyone who installs avp_human. The only thing lost is the ability to REGENERATE that file.
-        //
-        // Re-enable this line (and put avp_human on the runtime classpath - modLocalRuntime instead of, or as well
-        // as, modCompileOnly in fabric/build.gradle) whenever the gene bonus tables themselves need to change.
+        // Custom providers.
+        // Gene bonuses: off for datagen only (avp_human is modCompileOnly, so its Genes class is missing at runtime).
+        // The generated JSON still ships; to regenerate, add avp_human to the runtime classpath and re-enable.
         // pack.addProvider(GeneBonusDataSubProvider::new);
 
         pack.addProvider(MoltingProfileSubProvider::new);

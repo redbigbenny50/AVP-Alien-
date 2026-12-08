@@ -8,9 +8,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * Nov 1 - vanilla registers its item model properties (like the shield's {@code blocking}) through a private method,
- * and gives that property only to its own shield. This opens the same method for the xenomorph head shields, so their
- * item models can switch to a blocking position exactly like vanilla's shield does. Works the same on both loaders.
+ * Opens vanilla's private item-property registration method so the xenomorph head shields can get the shield's
+ * {@code blocking} property and switch to a blocking pose like vanilla's shield. Works on both loaders.
  */
 @Mixin(ItemProperties.class)
 public interface ItemPropertiesInvoker {

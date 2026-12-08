@@ -20,7 +20,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Tracks permanently blacklisted chunk spawn positions for queens using 128x128 chunk regions and BitSets.
+ * Tracks permanently blacklisted queen spawn chunks (128x128-chunk regions of BitSets), plus wild queen chunks and the
+ * first-queen guarantee clock.
  */
 public class QueenSpawnChunkData extends SavedData {
 
@@ -40,10 +41,10 @@ public class QueenSpawnChunkData extends SavedData {
 
     private final Cooldown spawnCooldown;
 
-    /** Chunks where a naturally spawned (wild) queen took root — used to keep wild queens far apart. */
+    /** Chunks where a naturally spawned (wild) queen took root, used to keep wild queens far apart. */
     private final java.util.Set<Long> wildQueenChunks = new java.util.HashSet<>();
 
-    /** True once any wild queen has taken root in this level — satisfies the first-queen guarantee. */
+    /** True once any wild queen has taken root in this level; satisfies the first-queen guarantee. */
     private boolean firstQueenSpawned;
 
     /** Game time by which the first wild queen must exist or one is forced; -1 until the clock is armed. */

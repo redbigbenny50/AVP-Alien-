@@ -4,18 +4,14 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Rotation;
 
 /**
- * A doorway on a hive structure piece - the unit of connection between pieces. Built from a PAIR of jigsaw blocks
- * (even-width, straddling the chunk-edge seam), collapsed into one logical socket.
- * <p>
- * Rotation-aware: {@link #rotated} returns the socket as it would sit after the piece is rotated, so the assembler can
- * test all four orientations of a piece against a frontier without re-parsing. This is what lets the elbow (corner)
- * hallway - and every other piece - orient to match whatever connection the layout needs.
+ * A doorway on a hive structure piece, the unit of connection between pieces: a pair of jigsaw blocks (even-width,
+ * straddling the chunk-edge seam) collapsed into one socket. {@link #rotated} gives the socket after the piece is
+ * rotated, so the assembler can try all four orientations against a frontier without re-parsing.
  *
  * @param edgeChunkX the chunk-relative X (in chunks) of the piece cell this doorway sits on (0-based within footprint)
  * @param edgeChunkZ the chunk-relative Z (in chunks) of the piece cell this doorway sits on
  * @param facing     the horizontal direction the doorway opens (outward through the opening)
- * @param doorType   the socket type label (e.g. avp_alien:hive_door, hive_royal_door, hive_jelly_door,
- *                   hive_scourge_door); only sockets with the same doorType connect
+ * @param doorType   the socket type label (e.g. avp_alien:hive_door); only sockets of the same type connect
  */
 public record DoorwaySocket(
     int edgeChunkX,

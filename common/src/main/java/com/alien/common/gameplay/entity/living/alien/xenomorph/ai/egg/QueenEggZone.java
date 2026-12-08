@@ -12,17 +12,9 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * The queen's clutch zone: a rectangular patch of ground laid out IN FRONT of the queen, replacing the old
- * outward-growing spiral.
- * <p>
- * The spiral had two problems. It grew in rings around a center, so a full ring pushed eggs outward until they spilled
- * into hallways and doorways; and the haul fallback seeded it from the HAULER's position rather than the queen's, so
- * overflow eggs ended up wherever a drone happened to be standing. This zone is anchored to the queen, oriented by her
- * facing, and strictly bounded - eggs can never leave it.
- * <p>
- * Geometry: {@link #ZONE_WIDTH} blocks wide (side to side) x {@link #ZONE_DEPTH} deep (running away from her), starting
- * {@link #ZONE_FRONT_OFFSET} blocks in front of her. Candidates are returned nearest-to-queen first, so the clutch
- * fills from her outward and stays tight.
+ * The queen's clutch zone: a bounded rectangle of ground in front of her, oriented by her facing, so eggs never spill
+ * into hallways. {@link #ZONE_WIDTH} wide by {@link #ZONE_DEPTH} deep, starting {@link #ZONE_FRONT_OFFSET} blocks in
+ * front of her. Candidates come nearest-first so the clutch fills from her outward.
  */
 public final class QueenEggZone {
 
@@ -41,17 +33,15 @@ public final class QueenEggZone {
     private static final int VERTICAL_SEARCH_RANGE = 4;
 
     /**
-     * Minimum clear distance to the NEAREST OTHER EGG. Kept below 1 so eggs may sit in adjacent cells: at 1.5 a ring of
-     * ten eggs blanketed the entire zone, every candidate was rejected, and haulers froze holding eggs with nowhere to
-     * put them.
+     * Minimum clear distance to the nearest other egg. Below 1 so eggs can sit in adjacent cells; larger values filled
+     * the zone after a few eggs and left haulers stuck holding eggs.
      */
     private static final double EGG_SPACING = 0.6;
 
     /**
-     * Candidate egg cells in front of {@code queen}, nearest to her first. Empty when the queen is gone or the zone has
-     * no standable ground.
+     * Candidate egg cells in front of {@code queen}, nearest first. Empty when the queen is gone or the zone has no
+     * standable ground. Takes any royal (queen or empress); only position, facing and box are used.
      */
-    // Oct 9 - takes any royal (a queen OR an empress): it only uses the royal's position, facing and box.
     public static List<BlockPos> candidates(Level level, @Nullable net.minecraft.world.entity.LivingEntity queen) {
         var out = new ArrayList<BlockPos>();
         if (queen == null || !queen.isAlive()) {
@@ -69,8 +59,7 @@ public final class QueenEggZone {
                     .relative(right, lateral);
                 var spot = firstStandable(level, base);
 
-                // [stated] Oct 5: drones were rooting eggs INTO her - the nearest cells (picked first) overlapped her
-                // body, since nothing checked them against it. A cell an egg would share with her is never offered.
+                // Never offer a cell an egg would share with her body; the nearest cells otherwise overlap her.
                 if (spot != null && !overlapsRoyal(spot, queen)) {
                     out.add(spot);
                 }
@@ -136,14 +125,12 @@ public final class QueenEggZone {
         }
         var state = level.getBlockState(pos);
         var above = level.getBlockState(pos.above());
-        // Resin growth (veins/webs) is the hive's own decoration and constantly spreads over its floors - it must
-        // never block the queen from having her eggs placed.
+        // Resin growth (veins/webs) constantly spreads over hive floors, so it must never block an egg.
         if (!isEmptyForEgg(state) || !isEmptyForEgg(above)) {
             return false;
         }
-        // NB: do NOT reject a cell just because some entity overlaps it - the hauler itself (and the queen) stand
-        // in this zone, which rejected nearly every candidate and froze haulers holding eggs. Only an ovomorph
-        // already occupying the cell matters, which hasEggSpacing covers.
+        // Don't reject a cell just because an entity overlaps it: the hauler and queen stand in this zone. Only an
+        // ovomorph already there matters, which hasEggSpacing covers.
         return hasEggSpacing(level, pos);
     }
 

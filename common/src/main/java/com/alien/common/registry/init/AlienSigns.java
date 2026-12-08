@@ -29,24 +29,11 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * Resin and chitin signs and hanging signs.
- * <p>
- * [stated] Oct 23 - "also ones made out of resin block and chitin block. hanging versions too", one resin sign per
- * strain (normal, aberrant, irradiated, nether), and they are "just a decorative sign": NOT hive resin. They are in no
- * resin tag, so the hive never claims, repairs, converts or burns them, and placing one is not placing resin.
- * </p>
- * <ul>
- * <li>Each material has a standing sign, a wall sign, a hanging sign and a wall-mounted hanging sign, behind two items
- * (a sign and a hanging sign) exactly as vanilla wood does. They sound like the block they are made of (resin like
- * resin, chitin like chitin) and, like those blocks, do not burn.</li>
- * <li><b>Their own block entity types.</b> Vanilla's sign and hanging-sign types only accept vanilla's blocks, so ours
- * carry their own two types, drawn by vanilla's own sign renderers.</li>
- * <li><b>Textures by sign type name.</b> Every loader looks a sign's art up from its WoodType's name: the board at
- * {@code minecraft:textures/entity/signs/<name>.png}, the hanging board at {@code .../signs/hanging/<name>.png}, the
- * hanging-sign edit screen at {@code minecraft:textures/gui/hanging_signs/<name>.png}. Vanilla (and so Fabric) builds
- * those paths in the {@code minecraft} namespace whatever the name, so the names carry our mod id as a prefix
- * ({@code avp_alien_resin}) rather than a namespace - one set of files that works on both loaders.</li>
- * </ul>
+ * Resin and chitin signs and hanging signs, one resin set per strain. Decorative only: in no resin tag, so the hive
+ * never claims, repairs or burns them. Each set has standing, wall, hanging and wall-hanging blocks behind two items,
+ * with their own block entity types (vanilla's only accept vanilla blocks) drawn by vanilla's renderers. Textures are
+ * looked up by WoodType name in the {@code minecraft} namespace on both loaders, so the names carry our mod id as a
+ * prefix ({@code avp_alien_resin}).
  */
 public final class AlienSigns {
 
@@ -110,8 +97,8 @@ public final class AlienSigns {
     }
 
     private static SignSet set(String material, MapColor color, SoundType sound) {
-        // Registered at once, while this class loads during mod setup - before any renderer, model layer or texture
-        // sheet is built from WoodType.values().
+        // Registered while this class loads during mod setup, before any renderer, model layer or texture sheet is
+        // built from WoodType.values().
         var woodType = WoodTypeInvoker.avp_alien$register(
             new WoodType(
                 Alien.MOD_ID + "_" + material,

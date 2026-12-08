@@ -25,21 +25,16 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Map;
 
 /**
- * Wall-mounted crusher head — hangs out from a vertical surface, four cardinal facings (no up/down). Uses
- * {@link HorizontalDirectionalBlock#FACING} to track which way the head sticks out, and a per-direction
- * {@link VoxelShape} so the head's collision box only occupies the wall side.
- * <p>
- * Like {@link CrusherHeadBlock}, all visible geometry comes from the block-entity renderer; this block has no cube
- * model.
+ * Wall-mounted crusher head on one of four horizontal facings, with a per-facing collision box on the wall side. Like
+ * {@link CrusherHeadBlock}, all visible geometry comes from the block-entity renderer.
  */
 public class CrusherWallHeadBlock extends BaseEntityBlock {
 
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
 
     /**
-     * Per-facing collision shape, occupying the upper-half of the block on the side opposite the wall it mounts to.
-     * Mirrors vanilla wall-skull dimensions ({@code 8x8x8} starting halfway up the block) so the head visually sticks
-     * out from the wall by ~half a block.
+     * Per-facing collision box: 8x8x8, centred vertically (4-12 px) and against the wall it mounts to, matching
+     * vanilla's wall skull.
      */
     private static final Map<Direction, VoxelShape> AABBS = Maps.newEnumMap(
         Map.of(
@@ -68,9 +63,8 @@ public class CrusherWallHeadBlock extends BaseEntityBlock {
 
     @Override
     public @NotNull String getDescriptionId() {
-        // Use the item's description (which routes to the floor block's name) so we don't need a separate
-        // lang entry for the wall variant — the player only ever holds the floor item, never a "wall head"
-        // item. Mirrors vanilla's WallSkullBlock.
+        // Use the item's description (the floor block's name), so the wall variant needs no lang entry of its own.
+        // Mirrors vanilla's WallSkullBlock.
         return this.asItem().getDescriptionId();
     }
 
@@ -91,9 +85,8 @@ public class CrusherWallHeadBlock extends BaseEntityBlock {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        // Honor the side of the block being clicked, but reject up/down (crusher heads can't sit on
-        // ceilings or be placed flat-on-top of a block — those scenarios route to the floor block via
-        // StandingAndWallBlockItem's selection logic).
+        // Honour the clicked side but reject up/down; those placements go to the floor block through
+        // StandingAndWallBlockItem.
         var clickedFace = context.getClickedFace();
 
         if (clickedFace.getAxis().isVertical()) {

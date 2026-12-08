@@ -5,12 +5,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Hands every player a field manual once, on their first join.
- * <p>
- * Ported from the dropship_transport module. The player tag is what makes it once-per-player rather than once-per-join,
- * and it persists with the player, so a relog does not produce a second copy. Dropping the manual when the inventory is
- * full is deliberate: silently swallowing it would leave a player who never receives the guide with no way to tell that
- * anything was meant to happen.
+ * Hands every player a field manual once, on their first join. A player tag (saved with the player) makes it once per
+ * player, so a relog gives no second copy. With a full inventory the manual drops at their feet rather than vanishing.
  */
 public final class FieldManualGrant {
 

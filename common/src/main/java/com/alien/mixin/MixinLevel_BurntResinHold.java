@@ -12,16 +12,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * [stated] Oct 20 - the one gate for the burnt-resin repair cooldown (see HiveBurnCooldown). Every block change in the
- * game passes through here, so:
- * <ul>
- * <li>RESIN becoming a BURNT piece (by any means - avp_human's cryo and infernium, irradiated blood, powder snow)
- * starts the hive's cooldown;</li>
- * <li>RESIN going back onto a BURNT piece while that hive's cooldown runs is refused - whichever repair, upkeep,
- * stamping or spreading path asked for it.</li>
- * </ul>
- * ⚡ Cost: the common case is two tag checks on the new state and returns. The old state is only read when one of them
- * matches, and the claim is only looked up when both do.
+ * The single gate for the burnt-resin repair cooldown (see HiveBurnCooldown); every block change passes here. Resin
+ * becoming burnt (by any means) starts the hive's cooldown, and resin going back onto a burnt piece is refused while
+ * that cooldown runs. Cheap: two tag checks on the new state, the old state and claim only on a match.
  */
 @Mixin(Level.class)
 public abstract class MixinLevel_BurntResinHold {

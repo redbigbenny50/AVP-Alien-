@@ -6,14 +6,9 @@ import com.alien.common.gameplay.hive.location.HiveLocation;
 import net.minecraft.util.RandomSource;
 
 /**
- * The war nobody is watching. [stated] "when the chunks unload the war continues simulated until a victor is decided
- * this can be calculated wargame style using stats numbers and random rolls."
- * <p>
- * This is what stops an unloaded war from hanging forever - the loaded end condition cannot judge a hive whose members
- * are not ticking, so instead of guessing it, the two sides trade abstract casualties on a slow clock until one of them
- * has nothing left. Deliberately coarse: strength is population plus bank plus a queen, tilted by the last stand, and
- * each round takes a bite proportional to the other side's strength with a roll on top. It is not a battle model, it is
- * a fair way to end a fight the player never saw.
+ * Resolves wars between unloaded hives, which the loaded end condition can't judge. The two sides trade abstract
+ * casualties on a slow clock until one has nothing left. Deliberately coarse: strength is population plus bank plus a
+ * queen, tilted by the last stand, and each round takes a rolled bite proportional to the enemy's strength.
  */
 public final class WarSimulation {
 
@@ -23,7 +18,7 @@ public final class WarSimulation {
     /** A queen in the hive is worth this much strength on top of the headcount. */
     private static final int QUEEN_STRENGTH = 6;
 
-    /** [stated] the last stand's 25%, applied to the whole side's strength. */
+    /** The last stand's 25%, applied to the whole side's strength. */
     private static final double LAST_STAND_MULTIPLIER = 1.25D;
 
     /** Casualties per round, as a fraction of the enemy's strength, before the roll. */
@@ -35,12 +30,9 @@ public final class WarSimulation {
     private static long lastRoundTick = Long.MIN_VALUE;
 
     /**
-     * Claims this sweep's round, at most one per interval, and reports whether it is due.
-     * <p>
-     * MUST NOT be a modulo of the game time. The war sweep runs on the contest cadence (60s by default), so a `gameTime
-     * % 600` test only ever fired because 1200 happens to divide by 600 - retune contestTickWindow to, say, 500 and
-     * simulated wars would have run a round every 3000 ticks instead of every 600, or with an odd value, never. Elapsed
-     * time cannot drift like that.
+     * Claims this sweep's round, at most one per interval, and reports whether it is due. Uses elapsed time, not a
+     * modulo of game time: the sweep runs on the contest cadence, so a modulo would only fire when the two intervals
+     * happen to divide.
      */
     public static boolean claimRound(long gameTime) {
         if (gameTime - lastRoundTick < ROUND_INTERVAL_TICKS) {
@@ -51,8 +43,8 @@ public final class WarSimulation {
     }
 
     /**
-     * Trades one round of casualties between two hives. Returns true if either side was emptied by it - the caller then
-     * concludes the war exactly as it would for a fight that played out on loaded chunks.
+     * Trades one round of casualties between two hives. Returns true if either side was emptied; the caller then ends
+     * the war as it would on loaded chunks.
      */
     public static boolean fightRound(RandomSource random, HiveLocation first, HiveLocation second) {
         int firstStrength = strengthOf(first);
@@ -64,8 +56,8 @@ public final class WarSimulation {
         int firstLosses = casualties(random, secondStrength);
         int secondLosses = casualties(random, firstStrength);
 
-        // Simultaneous: both sides take the round's damage, so a war can end in the mutual bleed-out the loaded path
-        // already handles. Losses come out of the bank because an unloaded hive's members ARE its bank.
+        // Both sides take damage at once, so a war can end in a mutual bleed-out. Losses come out of the bank, since an
+        // unloaded hive's members are its bank.
         int firstTaken = applyCasualties(first, firstLosses);
         int secondTaken = applyCasualties(second, secondLosses);
 

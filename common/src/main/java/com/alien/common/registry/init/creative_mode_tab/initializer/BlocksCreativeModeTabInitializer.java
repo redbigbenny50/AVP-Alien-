@@ -138,8 +138,8 @@ public class BlocksCreativeModeTabInitializer {
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_SLAB);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_STAIRS);
-        // [stated] Oct 20 - what burnt and frozen resin becomes.
-        // [stated] Oct 23 - resin and chitin signs, each material's sign then its hanging sign.
+        // What burnt and frozen resin becomes.
+        // Resin and chitin signs, each material's sign then its hanging sign.
         for (var set : com.alien.common.registry.init.AlienSigns.all()) {
             CreativeModeTabUtil.accept(output, set.signItem());
             CreativeModeTabUtil.accept(output, set.hangingSignItem());
@@ -243,7 +243,7 @@ public class BlocksCreativeModeTabInitializer {
         CreativeModeTabUtil.accept(output, IrradiatedAlienChitinBlocks.CHISELED_IRRADIATED_CHITIN_BRICKS);
         CreativeModeTabUtil.accept(output, IrradiatedAlienChitinBlocks.CHISELED_IRRADIATED_CHITIN_BRICKS_EMBRYO);
 
-        // Nov 4 - resin facades, in shape order (strain sets have no items: they all give back these).
+        // Resin facades, in shape order (strain sets have no items: they all give back these).
         com.alien.common.registry.init.block.AlienFacades.neutralItems().values().forEach(item -> output.accept(item.get()));
     }
 }

@@ -13,14 +13,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.JigsawReplace
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 
 /**
- * Wires the structure system into hive founding. When a queen founds a location this: assigns the queen-chamber roles
- * onto the claimed core chunks, physically stamps the chamber at the hive floor, and builds the <b>royal ring</b> - one
- * royal hallway stamped on each of the chamber's royal exits, right here at founding.
- * <p>
- * Stamping the royals with the core (rather than growing them later) guarantees the four-hall ring always exists,
- * claims their chunks together with the core, and means the growth planner only ever has to grow the general warren off
- * the royals' downstream doors. Royal variant per exit is picked at random (any mix, repeats allowed). Any non-royal
- * chamber doorway (there normally aren't any) is left as an open frontier socket for the planner instead.
+ * Wires the structure system into hive founding: assigns the queen-chamber roles to the core chunks and commissions the
+ * chamber's carve. When the chamber exists, {@link #finishFoundingStructure} adds the royal ring (one royal hallway per
+ * royal exit) or registers the doorways as sockets for the router to grow from.
  */
 public final class HiveStructureFounding {
 
@@ -42,8 +37,7 @@ public final class HiveStructureFounding {
             return;
         }
 
-        // The chamber footprint is centered on centerChunk. Its cells run 0..footprint-1; the center cell is the
-        // middle. originChunk maps chamber cell (0,0) to a world chunk.
+        // The chamber footprint is centred on centerChunk; originChunk maps chamber cell (0,0) to a world chunk.
         int halfX = (chamber.footprintChunksX() - 1) / 2;
         int halfZ = (chamber.footprintChunksZ() - 1) / 2;
         var originChunk = new ChunkPos(centerChunk.x - halfX, centerChunk.z - halfZ);
@@ -58,9 +52,8 @@ public final class HiveStructureFounding {
                 if (isCenter) {
                     location.assignStructure(chunk, HiveStructureRole.QUEEN_CHAMBER_CENTER, pieceId);
                 } else {
-                    // PART cells must carry the piece id too: a null id keeps them out of structurePieceByChunk,
-                    // and the router (which checks that map for occupancy) would route hallways straight INTO the
-                    // queen's chamber - the "corridor built itself behind her" bug.
+                    // PART cells carry the piece id too, or the router (which checks structurePieceByChunk for
+                    // occupancy) would route hallways into the queen's chamber.
                     location.assignStructure(chunk, HiveStructureRole.QUEEN_CHAMBER_PART, pieceId);
                 }
             }
@@ -68,8 +61,7 @@ public final class HiveStructureFounding {
 
         ServerLevel level = server.getLevel(location.dimension());
         if (level == null) {
-            // No level to stamp/place into: fall back to just registering the chamber doorways as open sockets so the
-            // planner can grow from them once the dimension is available.
+            // No level to stamp into: just register the chamber doorways as open sockets for later.
             Alien.LOGGER.warn(
                 "Queen chamber dimension {} not loaded; registering doorways as sockets only.",
                 location.dimension().location()
@@ -81,11 +73,8 @@ public final class HiveStructureFounding {
             return;
         }
 
-        // 🚨 Oct 24 - THE LAST LINE: NO QUEEN CHAMBER IS EVER COMMISSIONED ABOVE THE GROUND. Every hive's first
-        // building
-        // passes through here, whichever route created it (founding, the daughter paper mint, a forced or commanded
-        // founding, legacy recovery, migration), and the whole hive is built from location.hiveFloorY() - so a centre
-        // in open air here is a hive in the sky. Nothing has been placed yet, so lowering the centre is free.
+        // No queen chamber is ever commissioned above ground: every founding route passes through here and the hive is
+        // built from hiveFloorY(), so lower a centre that sits in open air. Nothing is placed yet, so this is free.
         var groundCentre = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.loweredOrNull(level, location.centerPos());
         if (groundCentre != null) {
             Alien.LOGGER.warn(
@@ -99,23 +88,16 @@ public final class HiveStructureFounding {
             location.setCenterPos(groundCentre);
         }
 
-        // Construction economy step 6 (design §7b): the queen CARVES her chamber instead of it appearing whole.
-        // Commission the FOUNDING CORE site - no socket (nothing upstream of the core), dug outward from its center
-        // at her fixed pace, resin placed by her first drones (or by her, slowly, if none hatch - §8.7). The royal
-        // ring + socket registration run at the site's COMPLETION (finishFoundingStructure), so routing cannot grow
-        // halls around a chamber that is still a solid block of ground. Roles were assigned above either way - they
-        // are bookkeeping, invisible until blocks exist. NO resin debt on the core: the founding biomass tank is the
-        // founding cost, and double-taxing the bootstrap could starve a hive that owns nothing yet.
+        // The queen carves her chamber rather than it appearing whole: commission the founding core site, dug outward
+        // at her pace and resin-placed by her first drones. The royal ring and sockets wait for completion
+        // (finishFoundingStructure). No resin debt on the core: the founding biomass tank already paid for it.
         var site = new com.alien.common.gameplay.hive.structure.carve.CarveSite(
             new PieceMatch(chamber, Rotation.NONE, originChunk),
             null,
             location
         );
-        // ⚠⚠ START THE CLOCK AT COMMISSION, NOT LAZILY ON THE FIRST DIG. CarveSiteWork.catchUpFoundingDig settles the
-        // debt from nextDigTick, and tickActive only seeds that field inside its dig branch - so a core commissioned
-        // and then never loaded again would sit at 0 and accrue NOTHING, which is exactly the case the catch-up was
-        // written for. Founding normally happens with the queen present so the first loaded tick used to set it, but
-        // a founder who is teleported away in the same breath got nothing at all.
+        // Start the dig clock at commission, not on the first dig: CarveSiteWork.catchUpFoundingDig settles from
+        // nextDigTick, so a core never loaded again would otherwise accrue nothing.
         site.startDigClock(level.getGameTime());
 
         location.setActiveCarveSite(site);
@@ -123,11 +105,8 @@ public final class HiveStructureFounding {
     }
 
     /**
-     * The founding TAIL - royal ring, open-socket registration, and the blueprint roll - runs when the chamber
-     * physically exists: at carve completion on the commission path, or immediately on the never-wedge fallback
-     * ({@code CarveSiteWork} calls this for a founding-core site instead of {@code finalizePlacement}). Self-contained
-     * on purpose: it re-derives the chamber piece and origin from the location so the completion path needs nothing but
-     * the level and the location.
+     * The founding tail (royal ring, socket registration, blueprint roll), run once the chamber exists: at carve
+     * completion, or at once on the never-wedge fallback. Re-derives the chamber piece and origin from the location.
      */
     public static void finishFoundingStructure(ServerLevel level, HiveLocation location, boolean stampRoyalRing) {
         var server = level.getServer();
@@ -142,26 +121,16 @@ public final class HiveStructureFounding {
         int halfZ = (chamber.footprintChunksZ() - 1) / 2;
         var originChunk = new ChunkPos(centerChunk.x - halfX, centerChunk.z - halfZ);
 
-        // ⭐⭐ THE QUEEN CHAMBER JOINS THE UPKEEP ROTATION. Until now it was the ONE piece in the hive that never
-        // did: HiveLocation.tickStructureUpkeep walks builtPlacements, and recordBuiltPlacement is called from
-        // exactly one place - HiveStructurePlacer.finalizePlacement - which the founding core never reaches, because
-        // founding completes HERE instead.
-        // <p>
-        // Two consequences, both of them reported: a hole punched in the royal chamber was NEVER repaired, and a hive
-        // nuked into another strain never re-stamped its core, so the queen’s own room kept the old strain’s resin
-        // forever while the hive converted around her. Registering the placement fixes both, and together with the
-        // re-strain in HiveStructureUpkeep.restamp the core converts on its next upkeep pass.
-        // </p>
+        // Register the queen chamber for structure upkeep; the founding core never goes through finalizePlacement, so
+        // without this it was never repaired or re-stamped after a strain conversion.
         location.recordBuiltPlacement(
             originChunk,
             HivePieceCatalog.queenChamber(location.lineageVariantOrNull()).toString(),
             Rotation.NONE
         );
 
-        // Royal ring: on the INSTANT paths (the never-wedge fallbacks) stamp a royal hallway on each
-        // royal exit now, exactly as before. On the CARVE path, register EVERY doorway - royal included - as an open
-        // frontier socket instead: the router's royal-priority pass picks the royal doors up first thing next cycle
-        // and commissions each hall as an ordinary drone-staffed carve site, dug and paid like the rest of the hive.
+        // Instant paths (never-wedge fallbacks) stamp a royal hallway on each royal exit now. The carve path registers
+        // every doorway as a socket instead, and the router's royal-priority pass commissions the halls as carve sites.
         var random = level.getRandom();
         long currentTick = level.getGameTime();
         int royalsPlaced = 0;
@@ -192,10 +161,9 @@ public final class HiveStructureFounding {
             socketsRegistered
         );
 
-        // Goal-based planner, stage 1: roll this hive's blueprint (spaced room goals + per-side exits) and log it as a
-        // map so the dispersion can be eyeballed. Seeded from the founding chunk, so each hive differs and the same
-        // spot regenerates the same plan. Nothing is built from it yet - the router that carves to these goals is next.
-        int blueprintExtent = 9; // matches the planner's base footprint radius (19x19)
+        // Roll this hive's blueprint (spaced room goals and per-side exits) and log it. Seeded from the founding chunk,
+        // so the same spot gives the same plan.
+        int blueprintExtent = 9; // Matches the planner's base footprint radius (19x19).
         var blueprint = HiveBlueprintGenerator.generate(centerChunk, blueprintExtent, centerChunk.toLong());
         Alien.LOGGER.info(
             "Hive blueprint for {} ({} room goals, {} exits):{}",
@@ -207,9 +175,8 @@ public final class HiveStructureFounding {
     }
 
     /**
-     * The founding NEVER-WEDGE fallback: the instant path in one call - stamp the chamber, then run the founding tail.
-     * Used by {@code CarveSiteWork} when a founding-core site cannot hydrate or resume, so founding always produces a
-     * functioning chamber even if the carve cannot.
+     * The founding never-wedge fallback: stamp the chamber, then run the founding tail. Used by {@code CarveSiteWork}
+     * when a founding-core site can't hydrate or resume.
      */
     public static void legacyFoundingFallback(ServerLevel level, HiveLocation location) {
         var server = level.getServer();
@@ -227,15 +194,14 @@ public final class HiveStructureFounding {
         finishFoundingStructure(level, location, true);
     }
 
-    /** A royal-door socket is the only place a royal hallway attaches (and only the core chamber has them). */
+    /** Royal-door sockets are the only place a royal hallway attaches (only the core chamber has them). */
     private static boolean isRoyalDoor(String doorType) {
         return doorType != null && doorType.contains("royal");
     }
 
     /**
-     * Picks a random royal-hallway variant that fits {@code socket} in free chunks (any mix, repeats allowed), stamps
-     * it via the shared placer (which registers its downstream doors as new frontier sockets), and claims its chunks.
-     * Returns false if no royal fits or placement failed.
+     * Picks a random royal-hallway variant that fits {@code socket}, stamps it via the shared placer (which registers
+     * its downstream doors as sockets), and claims its chunks. Returns false if none fits or placement failed.
      */
     private static boolean placeRoyalHallway(
         ServerLevel level,
@@ -245,20 +211,18 @@ public final class HiveStructureFounding {
         RandomSource random,
         long currentTick
     ) {
-        // Free-chunk test: STRUCTURE occupancy, not claims. The ring is stamped at founding-carve COMPLETION now
-        // (step 6), and by then the hive's own claim engine has been running for minutes and has usually claimed the
-        // very chunks the ring wants - a claim by THIS hive on empty ground is exactly where its ring belongs. Only
-        // ground already carrying structure (or claimed by a DIFFERENT hive) is off-limits.
+        // Free-chunk test uses structure occupancy, not claims: by carve completion this hive has usually claimed the
+        // ring's chunks already. Only chunks with structure, or claimed by a different hive, are off-limits.
         var matches = HivePieceMatcher.matchesFromRegistry(
             socket,
             registry,
             chunk -> {
                 if (location.structurePieceByChunk().containsKey(chunk)) {
-                    return false; // already carries a piece of this hive
+                    return false; // Already carries a piece of this hive.
                 }
                 var owner = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE
                     .getByChunk(level.dimension(), chunk);
-                return owner == null || owner == location; // unclaimed, or this hive's own plain claim
+                return owner == null || owner == location; // Unclaimed, or this hive's own plain claim.
             }
         );
         if (matches.isEmpty()) {
@@ -275,10 +239,8 @@ public final class HiveStructureFounding {
     }
 
     /**
-     * Places the queen-chamber template with its (0,0,0) corner at {@code originChunk}'s min-block corner and its floor
-     * on the hive floor row - the same origin/floor convention {@link HiveStructurePlacer} uses for grown pieces, so
-     * the chamber and everything grown from it line up. Rotation NONE; jigsaw blocks replaced with their air
-     * final_state.
+     * Places the queen-chamber template with its (0,0,0) corner at {@code originChunk}'s min corner and its floor on
+     * the hive floor, the same convention {@link HiveStructurePlacer} uses. Rotation NONE; jigsaw blocks become air.
      */
     private static void stampQueenChamber(
         ServerLevel level,

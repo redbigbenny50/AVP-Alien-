@@ -33,7 +33,6 @@ public class LungeAction {
             return Action.Signal.ABORT;
         }
 
-        // Look at the target.
         facehugger.lookAt(EntityAnchorArgument.Anchor.EYES, attackTarget.getEyePosition());
         facehugger.getLookControl().setLookAt(attackTarget);
 
@@ -52,18 +51,16 @@ public class LungeAction {
             return Action.Signal.CONTINUE;
         }
 
-        // Perform the lunge.
         var hasLunged = blackboard.getOrDefault(KEY_HAS_LUNGED, false);
 
         if (!hasLunged) {
-            // Nov 10 - a launch aimed to LAND on the target under gravity and drag (see LeapTrajectory), not a fifth of
-            // the distance per tick straight at it, which flew far past - 50 blocks up a tower at its worst.
+            // Launch aimed to land on the target under gravity and drag (see LeapTrajectory).
             var vectorDifference = com.alien.common.gameplay.entity.living.alien.xenomorph.ai.lunge.LeapTrajectory
                 .launchVelocity(facehugger, attackTarget);
 
-            // Nov 9 - a pounce from a wall or ceiling lets go first; otherwise the climb would hold it in place.
+            // A pounce from a wall or ceiling lets go first; otherwise the climb holds it in place.
             com.blib.api.common.pathfinding.v1.movement.SurfaceClimbController.detach(facehugger);
-            // Nov 10 - /blib debug climbing: the leap is often what a "launch" really was.
+            // /blib debug climbing: log the leap, since it often explains an unexpected launch.
             com.blib.api.common.pathfinding.v1.movement.SurfaceClimbDebug.log(
                 facehugger,
                 "LEAP launched (velocity " + String.format("%.2f,%.2f,%.2f", vectorDifference.x, vectorDifference.y, vectorDifference.z)

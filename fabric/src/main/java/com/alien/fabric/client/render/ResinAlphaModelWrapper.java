@@ -57,9 +57,9 @@ public class ResinAlphaModelWrapper extends ForwardingBakedModel {
         ModelLoadingPlugin.register(
             pluginContext -> pluginContext.modifyModelAfterBake()
                 .register(ModelModifier.WRAP_PHASE, (model, context) -> {
-                    // Many baked models have a null resourceId (generated/special models); RESIN_MODELS is an immutable
-                    // Set, whose contains(null) throws NPE. Without this guard the modifier threw once per such model,
-                    // spamming "Failed to modify baked model after bake" thousands of times every resource reload.
+                    // Many baked models have a null resourceId, and RESIN_MODELS is an immutable Set whose
+                    // contains(null) throws.
+                    // Without this guard every resource reload logs thousands of "Failed to modify baked model" errors.
                     var resourceId = context.resourceId();
                     if (model == null || resourceId == null || !RESIN_MODELS.contains(resourceId)) {
                         return model;

@@ -34,8 +34,8 @@ import com.just.ai.goap.plan.ReplanPolicies;
 public class XenomorphGOAP {
 
     /**
-     * Nov 30 - {@code has_attack_target} for the egg-laying graph only: whether the mob already has a live target.
-     * Reads, never sets, so it can't hand a queen bound to her ovipositor a fight.
+     * {@code has_attack_target} for the egg-laying graph only: whether the mob already has a live target. Reads, never
+     * sets, so it can't hand a queen bound to her ovipositor a fight.
      */
     private static final com.just.ai.goap.sensor.Sensor.Mono<Xenomorph, Boolean> EGG_LAYER_HAS_ATTACK_TARGET =
         com.just.ai.goap.sensor.Sensors.map(
@@ -53,43 +53,13 @@ public class XenomorphGOAP {
 
     public static <T extends Xenomorph & EggLayer> Graph.Builder<T> applyEggLayingOnlyGraph(Graph.Builder<T> graphBuilder) {
         return graphBuilder
-            // ⚠⚠ THE SENSORS PACKAGE IS NOT OPTIONAL ON ANY GRAPH. `applyBaseAgentProperties` builds a replan policy
-            // that READS `IS_ON_FIRE` and `HEALTH_RATIO` every 20 ticks, so a graph without these sensors makes the
-            // agent's own replan logic log "Attempted to sense a value for key X, but no sensor exists" forever. The
-            // egg-laying-only graph was the one graph that omitted it.
+            // Every graph needs the sensors package: applyBaseAgentProperties' replan policy reads IS_ON_FIRE and
+            // HEALTH_RATIO every 20 ticks, and without these sensors it logs "no sensor exists" forever.
             .apply(XenomorphGOAP::addSensorsPackage)
             .apply(XenomorphGOAP::addEggLayingPackage)
-            // ⭐ SENSORS ONLY, DELIBERATELY WITHOUT THEIR GOALS OR ACTIONS. A royal mounts her ovipositor and swaps
-            // onto this narrow graph MID-PLAN; the plan she was already running belongs to the wide graph, and its
-            // runtime preconditions still get evaluated against the new one. Those preconditions read
-            // `has_attack_target`, `is_bored` and `has_target_anchor` - keys this graph never registered - which is
-            // the burst of warnings seen whenever a queen settles onto her eggsack.
-            // <p>
-            // Registering the SENSORS makes those reads answerable; deliberately NOT registering the matching goals
-            // and actions keeps the behaviour exactly as designed - a queen on her ovipositor still does not wander,
-            // fight or go anchor-hunting, which is the entire point of the narrow graph. Sensing is demand-driven and
-            // memoised, so an unread sensor costs nothing.
-            // </p>
-            // ⚠⚠⚠ DO NOT ADD `GOAPSensors.HAS_ATTACK_TARGET` HERE. I DID, AND IT CRASHED EVERY QUEEN THAT MOUNTED HER
-            // EGGSACK: "NullPointerException: Cannot invoke Option.isSome() because attackTargetOption is null".
-            // <p>
-            // It is a COMPOSED sensor, not a plain one, with a three-link upstream chain:
-            // XenomorphTargetSensors.NEARBY_ATTACKABLE_TARGETS -> GOAPSensors.NEAREST_ATTACKABLE_TARGETS ->
-            // NEAREST_ATTACKABLE_TARGET -> HAS_ATTACK_TARGET. Register only the last link and the upstream read
-            // returns null, and `attackTargetOption.isSome()` dereferences it on the very first plan evaluation.
-            // </p>
-            // <p>
-            // ⚠ AND REGISTERING THE WHOLE CHAIN WOULD BE WORSE, not a fix: `NEAREST_ATTACKABLE_TARGET` has a SIDE
-            // EFFECT - `targetOption.ifSome(mob::setTarget)` - so it would hand a queen bound to her ovipositor a live
-            // attack target, which is exactly what the narrow graph exists to prevent.
-            // </p>
-            // <p>
-            // Nov 30 - ⭐ SO THE KEY IS ANSWERED BY A SENSOR OF ITS OWN instead: EGG_LAYER_HAS_ATTACK_TARGET below has
-            // no
-            // upstream chain and NO side effect - it only reads the target the mob already has, and never sets one. It
-            // stops the "no sensor exists for key 'sensed:has_attack_target'" warning without giving a bound queen a
-            // target. The composed GOAPSensors.HAS_ATTACK_TARGET is still never added here.
-            // </p>
+            // Sensors only, no goals or actions: a royal swaps onto this graph mid-plan and her old plan still reads
+            // has_attack_target, is_bored and has_target_anchor. Never add GOAPSensors.HAS_ATTACK_TARGET: it is
+            // composed (NPEs without its upstream) and that upstream sets a target, so we use our own sensor.
             .addSensor(EGG_LAYER_HAS_ATTACK_TARGET)
             .addSensor(IdleSensors.IS_BORED)
             .addSensor(com.alien.common.gameplay.entity.living.alien.xenomorph.ai.anchor_break.AnchorBreakSensors.HAS_TARGET_ANCHOR);
@@ -185,15 +155,8 @@ public class XenomorphGOAP {
     }
 
     /**
-     * ⚠⚠⚠ THIS PACKAGE DID NOT EXIST AND {@code SwimActions} WAS DEAD CODE. A repo-wide search for {@code SwimActions},
-     * {@code SwimSensors} or {@code SWIM_TO_LAND} returned NOTHING outside the swim folder itself: the action, its
-     * sensor and its perform callback were all fully written and had never been added to any graph, so no xenomorph has
-     * ever run them. What looked like swimming was always combat pathing that happened to cross water — which is why
-     * dropping one in a lake with no target left it floating in place.
-     * <p>
-     * Both crossings live here. {@code SWIM_TO_LAND} needs a target out of the water; {@code SWIM_TO_SHORE} needs no
-     * target at all. Their preconditions are exact complements, so exactly one is ever eligible.
-     * </p>
+     * Swimming: {@code SWIM_TO_LAND} needs a target out of the water, {@code SWIM_TO_SHORE} needs none. Their
+     * preconditions are exact complements, so exactly one is ever eligible.
      */
     public static <T extends Xenomorph> Graph.Builder<T> addSwimPackage(Graph.Builder<T> graphBuilder) {
         graphBuilder.addGoal(SwimActions.REACH_DRY_LAND);

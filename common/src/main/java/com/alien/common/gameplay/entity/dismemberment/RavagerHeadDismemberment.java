@@ -11,22 +11,15 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.Consumer;
 
 /**
- * Server-side glue for ravager attacks that decapitate. Detaches the first registered head-category limb on the target,
- * so any mob the consumer has wired up via a {@code HEAD}-categorized limb definition (drone variants, vanilla
- * humanoids, vanilla quadrupeds, ...) gets its head taken off uniformly.
+ * Server-side decapitation for ravager attacks: detaches the first registered head-category limb on the target, so any
+ * mob with a {@code HEAD} limb definition loses its head the same way.
  */
 public final class RavagerHeadDismemberment {
 
-    /**
-     * Horizontal nudge, in blocks/tick, applied to the spawned head entity so it travels a few blocks past the body
-     * before settling. The default tumble velocity from BLib is tiny on its own.
-     */
+    /** Horizontal push on the severed head, in blocks/tick; BLib's default tumble alone barely moves it. */
     private static final double HORIZONTAL_KNOCKBACK = 0.15;
 
-    /**
-     * Vertical nudge, in blocks/tick, applied on top of the horizontal knockback so the head arcs rather than skidding
-     * flat across the ground.
-     */
+    /** Vertical push, in blocks/tick, so the head arcs rather than skidding along the ground. */
     private static final double VERTICAL_KNOCKBACK = 0.05;
 
     private RavagerHeadDismemberment() {}
@@ -48,9 +41,8 @@ public final class RavagerHeadDismemberment {
     }
 
     /**
-     * Builds a limb configurer that nudges the spawned head away from {@code from} (typically the attacking ravager) on
-     * top of BLib's default random tumble velocity, so the fragment lands a few blocks away from both the body it came
-     * off and the attacker.
+     * A limb configurer that pushes the severed head away from {@code from} (usually the ravager), on top of BLib's
+     * random tumble.
      */
     public static Consumer<DismemberedLimbEntity> knockbackAwayFrom(Entity from) {
         return limb -> {

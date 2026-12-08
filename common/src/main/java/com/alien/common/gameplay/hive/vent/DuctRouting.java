@@ -13,26 +13,10 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * ⭐⭐ "USE THE VENTS WHENEVER POSSIBLE" - THE SHARED SIDE OF DUCT TRAVEL.
- * <p>
- * [stated] Oct 2: "they should use the vents whenever possible so whatever jobs you can assign or allow with the vents
- * please do. thats how it was supposed to work." Duct travel ({@link HiveVents#planInteriorLeg},
- * {@link HiveVents#ductTravel}) existed, but only egg pickup, egg drop-off and breach repair used it, and the
- * reachability tests that hand out work only asked whether the job could be WALKED to - so a job reachable only through
- * the ducts was never handed out at all.
- * </p>
- * <ul>
- * <li>{@link #canReach} - "can this worker get there?" = through an interior duct OR on foot. Used wherever work is
- * assigned, so room-D jobs go to room-A workers.</li>
- * <li>{@link #stepToward} - drop-in for a GOAP mover: returns where to walk THIS tick (the entry vent's approach when a
- * leg is planned, otherwise the target) and performs the hop on arrival. Any action that moves inside the hive can
- * route through it without carrying its own leg state.</li>
- * </ul>
- * <p>
- * ⚠ INTERIOR ONLY. A leg is only taken when the traveller AND the target are both inside the same hive's claim and band
- * - never to cross the surface, never into another hive, never for queens (they are not vent-sized and have their own
- * movement).
- * </p>
+ * The shared side of duct travel, so workers use the vents whenever possible. {@link #canReach} checks an interior duct
+ * leg before walking, so work reachable only through ducts is still assigned; {@link #stepToward} is a drop-in for a
+ * GOAP mover that walks to the entry vent and performs the hop. Interior only: both ends in the same hive's claim and
+ * band, and never for royals.
  */
 public final class DuctRouting {
 
@@ -65,10 +49,10 @@ public final class DuctRouting {
     private static final double VENT_REACH_SQUARED = 2.5 * 2.5;
 
     /**
-     * Whether {@code mob} can get to {@code target}: through an interior duct (checked first - it costs a few map
-     * lookups, not a path search) or on foot.
+     * Whether {@code mob} can get to {@code target}: through an interior duct (checked first, a few map lookups) or on
+     * foot.
      *
-     * @param requireFullPath false keeps the old lenient test (any path, even a partial one, counts)
+     * @param requireFullPath false keeps the lenient test (any path, even a partial one, counts)
      */
     public static boolean canReach(Mob mob, BlockPos target, boolean requireFullPath) {
         if (isInteriorTrip(mob, target) && HiveVents.planInteriorLeg(mob, target, true).isPresent()) {
@@ -130,10 +114,7 @@ public final class DuctRouting {
         LEGS.remove(mob);
     }
 
-    /**
-     * Both ends inside the SAME hive's claim and band, and the traveller is not a royal. The only trips the interior
-     * duct network may serve.
-     */
+    /** Both ends inside the same hive's claim and band, and the traveller is not a royal. */
     public static boolean isInteriorTrip(Mob mob, BlockPos target) {
         if (mob instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen) {
             return false;

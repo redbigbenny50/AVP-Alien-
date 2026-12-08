@@ -11,14 +11,10 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * One rung of a lifecycle ladder: {@code from} becomes {@code to} once {@code requirements} hold.
- * <p>
- * {@code alternate} is the SECOND outcome the same rung can produce. A caste with two futures - a drone becomes a
- * carrier by default, or a razor claw - does not need two competing stages to express that, and deliberately must not
- * have them: {@code GrowthManager.findMatchingGrowthStage} returns the FIRST candidate whose requirements hold, and
- * candidate order comes out of a resource-scan map, so two identical-requirement stages would let file iteration order
- * decide what a drone turns into. One stage naming its own alternate is unambiguous instead. Which of the two you get
- * is decided during the molt - see {@code ScourgeStatusEffect}.
+ * One rung of a lifecycle ladder: {@code from} becomes {@code to} once {@code requirements} hold. {@code alternate} is
+ * a second outcome of the same rung (a drone becomes a carrier, or a razor claw), chosen during the molt (see
+ * {@code ScourgeStatusEffect}). One stage with an alternate avoids two identical-requirement stages, where map
+ * iteration order would decide.
  */
 public record GrowthStage(
     Optional<EntityTypePredicate> hostTypePredicate,

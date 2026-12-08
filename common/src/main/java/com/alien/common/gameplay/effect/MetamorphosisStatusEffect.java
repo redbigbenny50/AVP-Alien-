@@ -11,25 +11,10 @@ import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The on/off growth accelerant (deliberately untiered - see {@code AlienPotions}). Beyond its long-standing role as a
- * growth-stage requirement, applying it now does two things at the moment it lands:
- * <ul>
- * <li>On a xenomorph: clears the growth-suppression flag set by the Growth Suppression potion, resuming molting and
- * growth - and if the alien is still growing into its full size (the phased molt cycle with the dark molt-skin overlay:
- * a fresh adult normally works through its phases one by one), every remaining phase collapses at once via
- * {@code MoltingManager#skipToFullMaturity()}. One solid phase, not three broken ones: potion + undersized queen =
- * full-size queen. A fully grown alien is untouched here - the effect instead satisfies the growth-stage requirement as
- * it always has, sending a full-grown drone into its molt toward warrior, and so on up the ladder.</li>
- * <li>On a host carrying a chestburster: slams the gestation clock to the burst threshold - the chest-bursting phase
- * begins immediately. The accelerant accelerates; be careful what you drink.</li>
- * <li>On a baby left permanently young by the Growth Suppression potion: releases it, and it grows up on the spot.
- * Exactly what the effect already does for a suppressed xenomorph, one rung down the ladder - the accelerant undoes the
- * suppressant, whatever it was holding back.</li>
- * </ul>
- * <h2>Xeno vision</h2> On a PLAYER the effect also grants borrowed hive senses: every living thing within 24 blocks is
- * outlined through walls for as long as the effect lasts. That lives entirely on the client, in
- * {@code MixinEntity_XenoVision} - nothing is applied to the mobs and nothing is synced, so the sense belongs to the
- * drinker alone. See that class for why.
+ * The growth accelerant (deliberately untiered - see {@code AlienPotions}). On a xenomorph it clears growth suppression
+ * and collapses any remaining molt phases via {@code MoltingManager#skipToFullMaturity()}; on a chestburster host it
+ * jumps gestation to the burst threshold; on a baby arrested by Growth Suppression it grows it up at once. On a player
+ * it also outlines living things within 24 blocks through walls, client-side only - see {@code MixinEntity_XenoVision}.
  */
 public class MetamorphosisStatusEffect extends MobEffect {
 
@@ -48,19 +33,14 @@ public class MetamorphosisStatusEffect extends MobEffect {
         if (livingEntity instanceof Alien alien) {
             alien.setPoisoned(false);
 
-            // Accelerate any in-progress size growth: all remaining molt phases complete in one step. No-ops for
-            // aliens without a molting profile or already at full size, so the data (molting_profiles) decides scope.
+            // All remaining molt phases complete in one step. No-op without a molting profile or at full size.
             if (!alien.getMoltingManager().hasReachedTargetScale()) {
                 alien.getMoltingManager().skipToFullMaturity();
             }
 
-            // ⭐ AND FINISH A TIME-BASED GROWTH STAGE, [stated] "yes let it complete the timers fully". Until now the
-            // effect only moved castes whose stage NAMED it as a requirement, so a potion did nothing at all to an
-            // adolescent - its stages are bare timers. ⚠ ORDER IS LOAD-BEARING: skipToFullMaturity() runs FIRST,
-            // because GrowthManager refuses to grow anything until the molting profile is fully matured; filling the
-            // clock before clearing the phases would just park it at the same gate.
-            // ⚠ getGrowthManager() lives on Xenomorph, NOT on Alien, so this is instanceof-gated. Adolescents are
-            // xenomorphs since the Aug 11 reparent and are covered; chestbursters are not, and are left alone.
+            // Then finish any time-based growth stage (adolescent stages are bare timers). Order matters: GrowthManager
+            // won't grow until the molting profile is fully matured, so skipToFullMaturity() must run first.
+            // getGrowthManager() is on Xenomorph, not Alien, so chestbursters are skipped.
             if (alien instanceof Xenomorph xenomorph) {
                 xenomorph.getGrowthManager().completeTimeBasedGrowth();
             }
@@ -73,9 +53,8 @@ public class MetamorphosisStatusEffect extends MobEffect {
             return;
         }
 
-        // An arrested baby, recognised by the same threshold that pinned it. setAge(0) crosses the age boundary, so
-        // vanilla clears the baby flag and fires ageBoundaryReached for us: it grows up, it does not merely resume
-        // ageing. An ordinary baby is untouched - there is nothing being held back to release.
+        // An arrested baby: setAge(0) crosses the age boundary, so vanilla clears the baby flag and fires
+        // ageBoundaryReached. Ordinary babies are untouched.
         if (
             livingEntity instanceof AgeableMob ageable
                 && ageable.getAge() <= GrowthSuppressionStatusEffect.ARRESTED_BABY_THRESHOLD

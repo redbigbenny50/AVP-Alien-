@@ -29,9 +29,8 @@ import com.blib.api.common.network.v1.NetworkHandler;
 import com.blib.api.common.network.v1.PacketDirection;
 
 /**
- * Single registration entry point for AVP-Alien's custom payloads. Called once from {@code Alien#runInitialization}.
- * Mirrors BLib's split of "directions" vs "handlers" — directions tell the loader where each packet may flow, handlers
- * wire the actual processing — but rolls both into one call site since AVP-Alien's surface is small.
+ * Single registration point for avp_alien's custom payloads, called once from {@code Alien#runInitialization}. Packet
+ * directions and handlers are both registered here, since the set is small.
  */
 public final class AlienNetworking {
 
@@ -91,7 +90,7 @@ public final class AlienNetworking {
                 com.alien.common.network.payload.S2CTailPhysicsPayload.CODEC
             )
         );
-        // Nov 10 - /avp plantedfeet on|off.
+        // /avp plantedfeet on|off.
         registry.registerPacketDirection(
             new PacketDirection.S2C<>(
                 com.alien.common.network.payload.S2CPlantedFeetPayload.TYPE,
@@ -136,7 +135,7 @@ public final class AlienNetworking {
                 HostStruggleMashHandler::handle
             )
         );
-        // [stated] Oct 29: a dying hive's last members, outlined for players in its territory.
+        // A dying hive's last members, outlined for players in its territory.
         registry.registerPacketHandler(
             new NetworkHandler.FromServer<>(
                 com.alien.common.network.payload.S2CLastMembersPayload.TYPE,

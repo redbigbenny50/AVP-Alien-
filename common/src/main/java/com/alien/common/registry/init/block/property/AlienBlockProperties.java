@@ -20,8 +20,7 @@ public class AlienBlockProperties {
         .mapColor(MapColor.COLOR_BLACK)
         .requiresCorrectToolForDrops()
         .strength(5, 6)
-        // Hive material, so only the hive nests on it - same rule the resin blocks carry. Without this, chitin was
-        // an ordinary spawn surface and vanilla mobs bred happily on any chitin floor inside a hive.
+        // Hive material, so only aliens spawn on it, as on resin.
         .isValidSpawn(($1, $2, $3, entityType) -> entityType.is(AlienEntityTypeTags.ALIENS));
 
     private static final Supplier<BlockPropertyBuilder> RESIN_PROPERTIES_SUPPLIER = () -> BlockPropertyBuilder.of()

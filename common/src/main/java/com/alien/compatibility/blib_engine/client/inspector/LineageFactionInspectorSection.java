@@ -11,8 +11,8 @@ import net.minecraft.resources.ResourceLocation;
 import static com.alien.compatibility.blib_engine.client.inspector.HiveInspectorRender.metric;
 
 /**
- * Inspector section for AVP {@code avp_alien:lineage} factions — shows lineage-level metadata plus aggregated biomass /
- * jelly / population across all owned hive locations, with a per-location summary list for drill-down.
+ * Inspector section for {@code avp_alien:lineage} factions: lineage metadata, biomass, jelly and population across its
+ * locations, and a per-location summary.
  */
 public final class LineageFactionInspectorSection extends AbstractHiveInspectorSection {
 

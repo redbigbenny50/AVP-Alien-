@@ -20,22 +20,10 @@ import net.minecraft.world.phys.AABB;
 import java.util.List;
 
 /**
- * The end-style hive's own tick: everything a fortress hive does that a normal hive does not. Runs from
- * {@code HiveLocationLoadedTickTask}'s End branch, AFTER defense (aggro + vent defense + attack parties) and vent
- * banking, INSTEAD OF every autonomy system below the branch.
- * <ul>
- * <li><b>PERSISTENCE SWEEP</b> - [stated] "we want to make sure the xenos dont just despawn": every loaded member of an
- * End hive is made persistence-required, so a queenless fortress never bleeds members to vanilla despawn.</li>
- * <li><b>WORKER DEPLOYMENT</b> - up to {@link EndStyleHiveRules#ACTIVE_WORKER_CAP} workers stand active in the world,
- * drawn from the identity bank (the exact xenomorphs the player supplied). They are the hive's entire visible labor
- * force.</li>
- * <li><b>WORKER VENT PLACEMENT</b> - each claimed chunk gets ONE worker-placed vent, once ever: a broken worker vent is
- * never replaced by the hive ([stated] "if its broken thats it"); only a player-placed vent of the strain restores that
- * chunk (and those bind themselves through the vent block entity as normal).</li>
- * <li><b>THE SEVEN-DAY CULL CLOCK</b> - a hive reduced to PURE BANK (zero vents, zero living surface members) survives
- * {@link EndStyleHiveRules#CULL_GRACE_MILLIS} of real wall-clock time; reconnecting it clears the clock, abandonment
- * culls the hive and drops the territory.</li>
- * </ul>
+ * The End-style hive's own tick, run from {@code HiveLocationLoadedTickTask}'s End branch after defense and vent
+ * banking, instead of the normal autonomy systems. Makes every loaded member persistent; keeps up to
+ * {@link EndStyleHiveRules#ACTIVE_WORKER_CAP} workers out from the identity bank; lets workers place one vent per
+ * claimed chunk, once ever; and culls a hive reduced to pure bank after {@link EndStyleHiveRules#CULL_GRACE_MILLIS}.
  */
 public final class EndHiveTickTask {
 
@@ -100,7 +88,7 @@ public final class EndHiveTickTask {
         );
     }
 
-    /** [stated] "we want to make sure the xenos dont just despawn" - self-healing, covers every join route. */
+    /** Makes every loaded member persistence-required so an End hive never loses members to despawn. */
     private static void sweepPersistence(List<com.alien.common.gameplay.entity.living.alien.Alien> members) {
         for (var member : members) {
             if (!member.isPersistenceRequired()) {
@@ -110,9 +98,8 @@ public final class EndHiveTickTask {
     }
 
     /**
-     * Keeps up to {@link EndStyleHiveRules#ACTIVE_WORKER_CAP} workers standing in the world, drawn from the identity
-     * bank. Emergence prefers a vent mouth (the fiction: they climb out of the ducts); a ventless young hive falls back
-     * to the hive center so the FIRST workers can exist to place the first vents.
+     * Keeps up to {@link EndStyleHiveRules#ACTIVE_WORKER_CAP} workers in the world from the identity bank. They emerge
+     * at a vent, or at the hive centre when there is none yet, so the first workers can place the first vents.
      */
     private static void deployWorkers(
         ServerLevel level,
@@ -139,7 +126,7 @@ public final class EndHiveTickTask {
             return;
         }
 
-        // One per chore pass - the crew assembles over half a minute rather than materializing as a crowd.
+        // One per chore pass, so the crew assembles gradually.
         var worker = HiveLoadedSpawner.trySpawnFromReserves(level, location, workerType, emergence);
         if (worker != null) {
             if (worker instanceof com.alien.common.gameplay.entity.living.alien.Alien alienWorker) {
@@ -149,9 +136,8 @@ public final class EndHiveTickTask {
     }
 
     /**
-     * ONE worker vent per claimed chunk, ONCE EVER ([stated] "only the workers can place a vent in a chunk and if its
-     * broken thats it"). A worker standing in an unvented chunk it has never vented "places" one at the nearest valid
-     * open cell beside it. Player-placed strain vents restore broken chunks instead - those bind themselves.
+     * One worker vent per claimed chunk, once ever: a broken worker vent is never replaced by the hive. Player-placed
+     * strain vents restore a chunk instead and bind themselves.
      */
     private static void placeWorkerVents(
         ServerLevel level,
@@ -178,7 +164,7 @@ public final class EndHiveTickTask {
             if (spot == null) {
                 continue;
             }
-            // Oct 6 - never a vent inside the hive's own built rooms or tunnels (VentPlacement.isInsideBuiltStructure).
+            // Never a vent inside the hive's own built rooms or tunnels.
             if (VentPlacement.isInsideBuiltStructure(location, spot)) {
                 continue;
             }
@@ -259,9 +245,8 @@ public final class EndHiveTickTask {
     }
 
     /**
-     * [stated] "if you remove all vents, and kill all surface members, youre left with a bank of hive members keeping
-     * the hive alive. there should be a time of 7 real world days where if new active members arent added back or a
-     * vent installed for members to arrive the hive is culled and the territory drops again."
+     * The cull clock: a hive with no vents and no living surface members, only a bank, is culled after
+     * {@link EndStyleHiveRules#CULL_GRACE_MILLIS} of real time unless reconnected, and its territory drops.
      */
     private static void tickCullClock(
         ServerLevel level,
@@ -308,11 +293,8 @@ public final class EndHiveTickTask {
     }
 
     /**
-     * [stated] "have them ignore enderman unless they trespass into the hives territory onto any resin ... its a good
-     * rule for them not other mobs." ENDERMAN-ONLY, by design: an enderman standing ON the hive's own resin inside a
-     * claimed chunk is a valid target for the nearest few members; the aggro is issued once per chore pass, so the
-     * moment it ports off the resin nothing re-issues and the grudge lapses on its own - the boundary the hive enforces
-     * is exactly the boundary the player can SEE.
+     * Endermen only: one standing on the hive's resin inside a claimed chunk is targeted by the nearest few members.
+     * Aggro is issued once per chore pass, so it lapses once the enderman leaves the resin.
      */
     private static void enforceEndermanResinRule(
         ServerLevel level,
@@ -349,9 +331,7 @@ public final class EndHiveTickTask {
         ) {
             var set = 0;
             for (var member : members) {
-                // ⚠ Children do not answer. This sweep selects by CLASS (every faction Alien in the box), not by
-                // caste tag, so adolescents reach it. Adolescent.setTarget would refuse anyway - but a refused
-                // member still consumed one of the three responder slots, so the enderman got fewer defenders.
+                // Juveniles don't answer: they would refuse the target but still use up a responder slot.
                 if (AlienPredicates.isJuvenile(member)) {
                     continue;
                 }

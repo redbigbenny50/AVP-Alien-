@@ -7,8 +7,8 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Client → server: acknowledge and clear the "lost trackers" list after the player has reviewed it in the PDA's hazard
- * drawer. Fieldless. Handled by {@code AckLostTrackersHandler}.
+ * Client to server: clear the "lost trackers" list after the player has reviewed it in the PDA's hazard drawer.
+ * Fieldless. Handled by {@code AckLostTrackersHandler}.
  */
 public record C2SAckLostTrackersPayload() implements CustomPacketPayload {
 

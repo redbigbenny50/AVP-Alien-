@@ -8,17 +8,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * The sound and mess of a juvenile eating something it killed.
- * <p>
- * Deliberately the SAME feedback {@code MoltFeeding.consume} plays when one eats a spent egg, because from the player's
- * side they are the same event - a young alien got a meal and grew a little. Two different eat noises for the same idea
- * would just read as two unrelated systems.
- * </p>
- * <p>
- * ⚠ NO {@code discard()} HERE, unlike the spent-remains path. That one removes the thing it ate; this one fires on a
- * KILL, where the corpse is already handled by the death pipeline and its drops belong to whoever else might want them.
- * Deleting the body would also swallow the loot silently.
- * </p>
+ * Sound and particles for a juvenile eating something it killed, the same feedback as {@code MoltFeeding.consume}.
+ * Unlike that path it doesn't discard the meal: the corpse and its drops belong to the death pipeline.
  */
 public final class JuvenileFeeding {
 

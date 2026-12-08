@@ -10,30 +10,12 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * A datapack-driven description of where a facehugger sits on a host's face. Loaded from
- * {@code data/<namespace>/head_data/<name>.json} by {@code HeadAttachmentReloadListener}, synced to clients whole via
- * {@code S2CHeadAttachmentDataPayload}, and consumed (after a pixels-to-blocks bake) by
- * {@code FacehuggerModelRenderer}.
- * <p>
- * Every number is in <b>model pixels</b> (1/16 of a block) — the same units a modeler reads off the host's model in
- * Blockbench — so a JSON author never has to convert anything:
- * <ul>
- * <li>{@code entity} — the host entity type this profile applies to (e.g. {@code "minecraft:cow"}).</li>
- * <li>{@code size} — the width / height / depth of the host's head cube.</li>
- * <li>{@code pivot} — the point the head rotates around, relative to the host's origin.</li>
- * <li>{@code vertical_offset} (optional) — final up/down nudge of the hugger on the face. Defaults to
- * {@code -size.y}.</li>
- * <li>{@code face_offset} (optional) — final toward/away-from-the-face nudge. Defaults to {@code +size.z}.</li>
- * </ul>
- * The renderer additionally compensates for the attached parasite's own hitbox height, so these numbers are tuned once
- * against the standard facehugger and stay correct for any differently-sized hugger variant.
- * <p>
- * One field breaks the pixels rule on purpose: {@code reference_height} (optional) is the host's hitbox height in
- * <b>blocks</b> that these numbers were tuned against (e.g. {@code 1.8} for a player-model mob). When present, the
- * renderer measures each individual host's actual hitbox height and scales the whole placement by
- * {@code actual / reference} — this is how mods that give the same entity type per-individual sizes (MCA's villagers,
- * for example) get correct placement from a single profile. Leave it out for mobs whose hitbox changes with pose
- * (players sneaking or swimming) — pose shrink would wrongly shrink the placement.
+ * Datapack description of where a facehugger sits on a host's face, loaded from
+ * {@code data/<namespace>/head_data/<name>.json} by {@code HeadAttachmentReloadListener}, synced via
+ * {@code S2CHeadAttachmentDataPayload} and used by {@code FacehuggerModelRenderer}. Values are in model pixels:
+ * {@code entity}, head {@code size}, {@code pivot}, and optional {@code vertical_offset} / {@code face_offset}.
+ * Optional {@code reference_height} (blocks) scales placement by each host's actual hitbox height (e.g. MCA villagers);
+ * leave it out for mobs whose hitbox changes with pose.
  */
 public record HeadAttachmentProfile(
     ResourceLocation entity,

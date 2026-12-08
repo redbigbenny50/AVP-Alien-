@@ -24,46 +24,26 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * Goal-based hive builder (stage 2a of the goal-based planner). When {@link #ENABLED}, this replaces the greedy
- * {@link HiveStructurePlanner}: instead of extending every open socket, it rolls the hive's {@link HiveBlueprint} and
- * routes corridors from the network toward each room goal, dropping the room when a route arrives near it. One piece
- * per call, so growth stays gradual.
- * <p>
- * Scope of this stage: route to goals and place their rooms. Exits, junction placement where routes meet, the
- * connectivity flood-fill, and dynamic goals are later stages. Toggle at runtime with {@code /hive router}; off by
- * default, so the greedy planner keeps running unless you opt in.
+ * Goal-based hive builder. When {@link #ENABLED} (the default) it replaces the greedy {@link HiveStructurePlanner}: it
+ * rolls the hive's {@link HiveBlueprint} and routes corridors from the network toward each room goal, dropping the room
+ * when a route arrives. One piece per call, so growth stays gradual. Toggled with the router debug command.
  */
 public final class HiveRouter {
 
     /**
-     * Update flags for bulk hive placement: clients only, NO neighbour updates.
-     * <p>
-     * 🚨🚨 NEIGHBOUR UPDATES ARE WHAT KILLED A DEDICATED SERVER. Flag 3 includes UPDATE_NEIGHBORS, so every block the
-     * hive carved or stamped told its neighbours to re-evaluate - and vanilla blocks respond by SCHEDULING A TICK:
-     * leaves check decay, sand checks support, water checks flow. A hive spreading through terrain therefore queued a
-     * scheduled tick per disturbed neighbour, and a crash report showed block_ticks: 498,053 pending with the server
-     * stuck in LevelTicks.sortContainersToTick.
-     * </p>
-     * <p>
-     * ⭐ This is what VANILLA STRUCTURE GENERATION uses for the same reason. The hive is placing terrain in bulk, not
-     * operating a redstone contraption - it does not need the cascade.
-     * </p>
-     * <p>
-     * ⚠ TRADE-OFF, AND IT IS THE ONE WE WANT: water and lava no longer flow into freshly carved space and sand no
-     * longer falls into it. Interactive single placements - jelly vats, spawners, harvest capture - keep flag 3 and are
-     * untouched.
-     * </p>
+     * Update flags for bulk hive placement: clients only, no neighbour updates, as vanilla structure generation uses.
+     * Neighbour updates made every disturbed block schedule a tick and flooded the scheduled-tick queue. Trade-off:
+     * fluids and sand don't flow into fresh carves. Interactive single placements (vats, spawners, harvest capture)
+     * keep flag 3.
      */
     private static final int BULK_HIVE_BLOCK_FLAGS = net.minecraft.world.level.block.Block.UPDATE_CLIENTS;
 
-    /** Runtime toggle (flip with {@code /hive router}). Off = greedy planner; on = this router. */
+    /** Runtime toggle. Off = greedy planner; on = this router. */
     public static volatile boolean ENABLED = true;
 
     /**
-     * Resin cost multiplier (design §6, step 4): a piece's resin debt = this factor x the hive's CURRENT per-chunk
-     * claim cost x the piece's footprint chunks, fixed at commission. Riding on claimCost means the price scales
-     * super-linearly with hive size for free; 1.5x makes a healthy hive never visibly stall while a drained one freezes
-     * mid-corridor. Tune here.
+     * Resin cost multiplier: a piece's resin debt is this times the hive's current per-chunk claim cost times its
+     * footprint chunks, fixed at commission. Riding on claim cost makes it scale with hive size.
      */
     public static final double RESIN_COST_FACTOR = 1.5;
 
@@ -112,18 +92,16 @@ public final class HiveRouter {
 
     private HiveRouter() {}
 
-    /**
-     * HOOK for the empress system: call when a hive gains (or loses) empress influence. Gaining influence expands the
-     * footprint to EMPRESS_EXTENT (23x23), appends the empress blueprint additions (an extra raid chamber, plus
-     * whatever else gets designed), and RESUMES construction on a finished hive - the done/stitching state is cleared
-     * so the next growth tick starts routing the new goals. Influence is memory-only here; the caller owns persistence
-     * and must re-assert it on load.
-     */
     /** Whether this hive is currently under empress influence (also raises the member cap in the economy). */
     public static boolean isEmpressInfluenced(HiveLocation location) {
         return EMPRESS_INFLUENCED.contains(location);
     }
 
+    /**
+     * Call when a hive gains or loses empress influence. Gaining it expands the footprint to EMPRESS_EXTENT, adds the
+     * empress blueprint rooms and resumes construction on a finished hive. Memory-only: the caller re-asserts it on
+     * load.
+     */
     public static void setEmpressInfluence(HiveLocation location, boolean influenced) {
         boolean changed = influenced ? EMPRESS_INFLUENCED.add(location) : EMPRESS_INFLUENCED.remove(location);
         if (changed && influenced) {
@@ -139,12 +117,8 @@ public final class HiveRouter {
 
     /** Advances the hive one piece toward its next unbuilt blueprint goal. Returns true if something was placed. */
     public static boolean route(MinecraftServer server, ServerLevel level, HiveLocation location) {
-        // Construction economy step 3 (design §8.3/§8.4): a piece mid-carve blocks ALL routing. Its socket was
-        // consumed at commission and finalizePlacement hasn't registered its doorways yet, so building past it is
-        // structurally impossible - and this gate also pauses the merge/redirect/seal passes until the site resolves.
-        // Every placement path in this class (tryDropRoom, advanceToward, placeBridgingStraight, attachAt) is private
-        // and reachable only through route(), so this single gate covers all of them; the only placement callers
-        // outside route() are founding (legacy until step 6) and the pre-router HiveStructurePlanner (ENABLED=false).
+        // A piece mid-carve blocks all routing: its socket is consumed and its doorways aren't registered until it
+        // finishes. Every placement path here is reachable only through route(), so this one gate covers them all.
         if (location.hasActiveCarveSite()) {
             return false;
         }
@@ -167,9 +141,8 @@ public final class HiveRouter {
             blueprint = HiveBlueprintGenerator.expand(blueprint, center, BASE_EXTENT, EMPRESS_EXTENT, center.toLong());
         }
 
-        // REPAIR (live worlds): older foundings recorded the queen chamber's outer cells with a role but no
-        // piece id, leaving them out of structurePieceByChunk - the occupancy map routing checks. Re-assert them
-        // so corridors can never carve into the queen's chamber on existing hives either.
+        // Repair for older foundings that recorded the queen chamber's outer cells without a piece id, so corridors can
+        // never carve into the queen's chamber.
         for (var roleEntry : location.structureRoleByChunk().entrySet()) {
             var role = roleEntry.getValue();
             if (
@@ -184,44 +157,32 @@ public final class HiveRouter {
             }
         }
 
-        // Every tick, wherever two open doors have grown to meet head-on, join them into a passage - so routes that
-        // approach each other link up into loops as they build, giving an interconnected mesh rather than lone lines.
+        // Join open doors that have grown to meet head-on, so routes link into loops rather than lone lines.
         connectAlignedSockets(location, center);
 
-        // And wherever a corridor head has hit the SIDE of an existing hallway, upgrade that hallway in place
-        // (straight/corner -> tee, tee -> cross) so they join instead of dead-ending - circuit-board style.
+        // Where a corridor head hits the side of a hallway, upgrade it in place (straight/corner -> tee, tee -> cross).
         mergeIntoHallways(level, registry, location, center);
 
-        // ROYAL PRIORITY (router royal support): an open royal doorway is attempted FIRST, every single cycle,
-        // before special rooms, goals, and corridors - the queen's ring outranks all other growth. The matcher's
-        // door-type filter makes the pairing safe in both directions for free: a royal socket only ever yields
-        // royal-hallway matches, and ordinary sockets can never yield royal pieces. SOFT priority by design: a
-        // royal door with no fit THIS cycle (terrain, another hive) falls through so ordinary growth continues,
-        // and because the socket stays on the frontier it is re-attempted at the top of every future cycle until
-        // it fits - a standing guarantee, unlike the old stamp-once-at-founding which skipped a blocked hall
-        // forever. Hard-stalling instead would let one permanently blocked door freeze the whole hive (never-wedge).
+        // Royal priority: an open royal doorway is tried first every cycle. Soft: if it can't fit this cycle, ordinary
+        // growth continues and the socket is retried next cycle, so one blocked door never freezes the hive.
         if (placeRoyalHallways(level, registry, location, random, currentTick)) {
             return true;
         }
 
-        // Special doors (scourge / jelly) attach their chamber DIRECTLY, the moment the door exists - these are
-        // mandatory companion rooms (the raid chamber's scourge room, a royal hallway's jelly room), not routed goals.
+        // Special doors (scourge / jelly) attach their mandatory companion chamber directly, not as routed goals.
         if (attachSpecialRooms(level, registry, location, center, currentTick)) {
             return true;
         }
 
-        // Reserve the 3x3 around every unbuilt room goal: corridors may never claim these chunks, so a room's
-        // space can't be scribbled over by routing - the cause of corridor "tumors" crowding a goal.
+        // Reserve the space around every unbuilt room goal so routing can't scribble corridors over it.
         var reserved = new HashSet<ChunkPos>();
         var pending = new ArrayList<HiveBlueprint.Goal>();
         var goalRank = new java.util.HashMap<String, Integer>();
         for (var goal : blueprint.goals()) {
-            // Rank-based completion: the Nth goal of a type is built only once N rooms of that type exist. Proximity
-            // checks let one relocated room silently satisfy two neighbouring same-type goals (the missing 5th egg).
+            // Rank-based completion: the Nth goal of a type is built only once N rooms of that type exist, so one
+            // relocated room can't satisfy two neighbouring goals.
             int rank = goalRank.merge(goal.roomType(), 1, Integer::sum) - 1;
-            // [stated] raid rule 1: "max two raid chambers per hive - 1 normally and 2 only under empress." A
-            // hard cap independent of how many goals the blueprint carries, so count drift or legacy blueprints
-            // can never overshoot the doctrine.
+            // Raid rule 1: at most one raid chamber, two under an empress, however many goals the blueprint carries.
             if (
                 goal.roomType().contains("chamber_raid")
                     && countRoomsOfType(location, "chamber_raid") >= raidChamberCap(location)
@@ -232,8 +193,7 @@ public final class HiveRouter {
                 continue;
             }
             pending.add(goal);
-            // Right-sized reserves: a 1x1 room (egg, jelly) needs exactly its chunk - reserving a 3x3 for each of
-            // them walled off a third of the footprint and boxed the late routes. 2x2 rooms keep the 3x3 margin.
+            // Right-sized reserves: 1x1 rooms (egg, jelly) reserve only their chunk; 2x2 rooms keep the 3x3 margin.
             boolean big = goal.roomType().contains("chamber_host")
                 || goal.roomType().contains("chamber_raid") || goal.roomType().contains("hub");
             int r = big ? 1 : 0;
@@ -243,9 +203,8 @@ public final class HiveRouter {
                 }
             }
         }
-        // CONDITIONAL room: harvest chambers exist only when terrain mob spawners were captured during building.
-        // One chamber while any spawner is pending; another when every existing chamber's four slots are already
-        // filled and spawners still wait (overflow, per spec: 4 per chamber, second chamber past that).
+        // Harvest chambers exist only while captured spawners are pending: one, plus another once every existing
+        // chamber's four slots are full.
         if (!location.pendingHarvestSpawners().isEmpty()) {
             int builtHarvest = countRoomsOfType(location, "chamber_harvest");
             int wantedHarvest = HarvestChamberTask.isCapacityFull(location)
@@ -264,8 +223,7 @@ public final class HiveRouter {
             }
         }
 
-        // Mandatory rooms route FIRST, onto pristine ground: nearest-first ordering sent far raids/hosts into a map
-        // already cluttered with reserves and corridors, and they kept boxing out. Priority class, then distance.
+        // Mandatory rooms route first, onto pristine ground: priority class, then distance.
         pending.sort(
             java.util.Comparator
                 .comparingInt((HiveBlueprint.Goal g) -> goalPriority(location, g.roomType()))
@@ -279,9 +237,8 @@ public final class HiveRouter {
             }
         }
 
-        // Try each target nearest-first: drop its room if a socket is already beside it, else advance one piece - but
-        // only a piece that makes real progress (strictly closer, or opening a doorway that will be). A blocked target
-        // is skipped for the next instead of ground against (which used to pile corridor into a tumor).
+        // Try each target nearest-first: drop its room if a socket is beside it, else advance one piece that makes real
+        // progress. A blocked target is skipped rather than ground against.
         for (var goal : pending) {
             boolean bigRoom = goal.roomType().contains("chamber_host")
                 || goal.roomType().contains("chamber_raid") || goal.roomType().contains("hub");
@@ -299,13 +256,8 @@ public final class HiveRouter {
             if (tryDropRoom(level, registry, location, goal.roomType(), eff, center, othersReserved, currentTick)) {
                 return true;
             }
-            // ⭐⭐ RIM-REFUSED ROOMS RETRY FURTHER IN. A raid chamber may only sit one ring inside the border, so on
-            // a hive whose free ground is all out at the edge every socket near the goal gets refused and the room
-            // simply never appears - worse than placing it badly, because a raid chamber with no scourge companion
-            // at least existed. Pulling the target one ring toward the centre and re-trying keeps the rule while
-            // still getting the room built.
-            // ⚠ ONLY for types that carry a rim margin, and only while the target is still outside the core -
-            // walking any room inward on failure would drag the whole hive toward its own centre.
+            // A rim-refused room (raid chambers must sit a ring inside the border) retries one ring further in, but
+            // only for types with a rim margin and only until the target reaches the core.
             if (rimMarginFor(goal.roomType()) > 0) {
                 var pulledIn = eff;
 
@@ -332,8 +284,7 @@ public final class HiveRouter {
                     }
                 }
             }
-            // Long routes arc: swing out through a per-goal sideways waypoint first, then bend in to the goal - so
-            // corridors curve across the hive instead of running one dead-straight line. Seeded, so hives differ.
+            // Long routes arc through a seeded sideways waypoint first, so corridors curve instead of running straight.
             var via = viaPoint(goal.chunk(), center, reserved);
             if (via != null && !location.structurePieceByChunk().containsKey(via)) {
                 if (advanceToward(level, registry, location, via, center, reserved, currentTick, random)) {
@@ -344,9 +295,8 @@ public final class HiveRouter {
                 return true;
             }
         }
-        // Exits are guaranteed OPENINGS, one per side: an exit only counts once its rim chunk holds a piece with an
-        // outward-facing doorway. A hallway that landed there without one gets the outward door carved in; a room
-        // blocking the spot slides the exit along the rim to the nearest workable chunk; otherwise we route to it.
+        // Exits are guaranteed openings, one per side: a rim hallway without an outward door gets one carved; a room in
+        // the way slides the exit along the rim; otherwise route to it.
         for (var exit : blueprint.exits()) {
             var side = exitSide(exit, center);
             if (side == null) {
@@ -357,7 +307,7 @@ public final class HiveRouter {
                 continue; // whole stretch of rim blocked by rooms - nothing workable near this exit
             }
             if (!isChunkLoaded(level, resolved)) {
-                continue; // Oct 23 - this rim exit waits until its chunk is loaded (see isChunkLoaded)
+                continue; // this rim exit waits until its chunk is loaded (see isChunkLoaded)
             }
             String pieceId = location.structurePieceByChunk().get(resolved);
             if (pieceId == null) {
@@ -377,9 +327,8 @@ public final class HiveRouter {
             }
         }
 
-        // Stitch pass: leftover open interior doors try to CONNECT before anything is sealed - each routes toward
-        // its nearest open neighbour (midpoint target); the head-on join and hallway-merge passes fuse them on
-        // arrival. This is what turns "two capped doors across a gap" into a connecting corridor.
+        // Stitch pass: leftover open interior doors route toward their nearest open neighbour before anything is
+        // sealed. The join and merge passes fuse them on arrival.
         if (STITCHING.putIfAbsent(location, Boolean.TRUE) == null) {
             Alien.LOGGER.info("Hive {}: building complete - now stitching leftover doorways together.", center);
         }
@@ -387,7 +336,7 @@ public final class HiveRouter {
         if (stitchTicks > STITCH_BUDGET) {
             int sealedNow = finalizeHive(level, registry, location, center, currentTick);
             if (hasWaitingInteriorSockets(level, location, center)) {
-                return sealedNow > 0; // Oct 23 - the rest waits for its chunks; finish later
+                return sealedNow > 0; // the rest waits for its chunks; finish later
             }
             Alien.LOGGER.warn(
                 "Hive {}: stitch budget exhausted - sealed {} remaining doorways and finished. Rooms: {}.",
@@ -399,8 +348,7 @@ public final class HiveRouter {
             DONE.put(location, Boolean.TRUE);
             return sealedNow > 0;
         }
-        // Bonus junctions from bridges should fill the under-quota hub type first, instead of minting a fourth
-        // three-way while the four-way goal starves.
+        // Bridge junctions fill the under-quota hub type first.
         int fourWayGoals = 0;
         for (var g : blueprint.goals()) {
             if (g.roomType().contains("hub_2x2_4way")) {
@@ -412,7 +360,7 @@ public final class HiveRouter {
 
         var interior = new ArrayList<FrontierSocket>();
         for (FrontierSocket socket : frontier) {
-            // Oct 23 - a doorway whose chunks are not loaded neither stitches nor is stitched to; it waits.
+            // A doorway whose chunks aren't loaded neither stitches nor is stitched to; it waits.
             if (cheby(growthChunk(socket), center) <= activeExtent && isSocketLoaded(level, socket)) {
                 interior.add(socket);
             }
@@ -420,8 +368,8 @@ public final class HiveRouter {
         for (FrontierSocket socket : interior) {
             var partner = nearestStitchPartner(interior, socket);
             if (partner == null) {
-                // No open door to pair with - target the nearest hallway chunk instead: grow the connecting corridor
-                // at it and the side-merge pass upgrades that hallway (straight -> tee, tee -> cross) on contact.
+                // No open door to pair with: target the nearest hallway chunk, which the side-merge upgrades on
+                // contact.
                 var hall = nearestHallwayChunk(location, socket);
                 if (
                     hall != null
@@ -434,8 +382,7 @@ public final class HiveRouter {
             var g1 = growthChunk(socket);
             var g2 = growthChunk(partner);
             var mid = new ChunkPos((g1.x + g2.x) / 2, (g1.z + g2.z) / 2);
-            // A long stitch (more than HUB_BRIDGE_GAP chunks of corridor) may bridge with a hub at the midpoint - a
-            // proper junction whose spare doors invite further connections - instead of one long featureless run.
+            // A stitch longer than HUB_BRIDGE_GAP chunks may bridge with a hub at the midpoint.
             if (
                 cheby(g1, g2) > HUB_BRIDGE_GAP
                     && tryDropRoom(level, registry, location, bridgeHubType, mid, center, reserved, currentTick)
@@ -447,11 +394,10 @@ public final class HiveRouter {
             }
         }
 
-        // Nothing can progress (or everything is built): seal leftover interior doors, keep the rim entrances, and
-        // remember this hive is done so its growth tick becomes a cheap no-op.
+        // Nothing can progress: seal leftover interior doors, keep the rim entrances, and mark the hive done.
         int sealed = finalizeHive(level, registry, location, center, currentTick);
         if (hasWaitingInteriorSockets(level, location, center)) {
-            return sealed > 0; // Oct 23 - doorways in unloaded chunks are still waiting; finish once they are done
+            return sealed > 0; // doorways in unloaded chunks are still waiting; finish once they are done
         }
         Alien.LOGGER.info(
             "Hive {}: stitching complete - {} unconnectable doorways sealed. Hive finished. Rooms: {}.",
@@ -465,11 +411,9 @@ public final class HiveRouter {
     }
 
     /**
-     * A deterministic sideways waypoint for a long route: near the route's midpoint, offset 2..VIA_OFFSET_MAX chunks
-     * perpendicular to the route's dominant axis (side and size seeded per goal). Null for short routes, out-of-bounds
-     * swings, or waypoints landing in reserved ground. The route grows to this first, then bends in to the goal - which
-     * is what puts curves in otherwise straight corridors. Once the waypoint is claimed, routing continues to the goal
-     * itself.
+     * A deterministic sideways waypoint for a long route: near the midpoint, offset 2..VIA_OFFSET_MAX chunks
+     * perpendicular to the dominant axis (seeded per goal). Null for short routes, out-of-bounds swings or reserved
+     * ground.
      */
     private static ChunkPos viaPoint(ChunkPos goal, ChunkPos center, Set<ChunkPos> reserved) {
         int dx = goal.x - center.x;
@@ -576,8 +520,7 @@ public final class HiveRouter {
                 continue; // not itself, and not a sibling door of the same/adjacent piece (a micro-loop, not a stitch)
             }
             var og = growthChunk(other);
-            // Forward half-space only: a route can only make progress ahead/sideways of its door - behind it is its
-            // own arm, and routing there is both infeasible under the progress rule and a pointless micro-loop.
+            // Forward half-space only: behind the door is its own arm, and a route there can't make progress.
             if (facing.getStepX() * (og.x - from.x) + facing.getStepZ() * (og.z - from.z) < 0) {
                 continue;
             }
@@ -601,8 +544,7 @@ public final class HiveRouter {
         Set<ChunkPos> forbidden,
         long currentTick
     ) {
-        // Build checks test STRUCTURE occupancy, never territory claims: the biomass economy claims ground
-        // without building, and claimed-but-empty ground is exactly where the hive is allowed to build.
+        // Build checks test structure occupancy, never claims: claimed-but-empty ground is buildable.
         var built = location.structurePieceByChunk().keySet();
         Predicate<ChunkPos> chunkIsFree = c -> !built.contains(c);
         for (FrontierSocket socket : new ArrayList<>(location.frontierSockets())) {
@@ -638,10 +580,8 @@ public final class HiveRouter {
     }
 
     /**
-     * As above; {@code only} restricts growth to that single socket (stitching grows FROM the door being stitched, so
-     * the door itself is consumed), and {@code plainOnly} restricts pieces to 1x1 straights/corners (no tee/cross
-     * spares) - together these make stitching strictly convergent: every stitch REDUCES the open-door count, so the
-     * phase must terminate instead of feeding itself new doors forever.
+     * As above; {@code only} restricts growth to that one socket and {@code plainOnly} to 1x1 straights/corners.
+     * Together they make stitching convergent: every stitch reduces the open-door count, so the phase terminates.
      */
     private static boolean advanceToward(
         ServerLevel level,
@@ -655,15 +595,13 @@ public final class HiveRouter {
         FrontierSocket only,
         boolean plainOnly
     ) {
-        // Build checks test STRUCTURE occupancy, never territory claims: the biomass economy claims ground
-        // without building, and claimed-but-empty ground is exactly where the hive is allowed to build.
+        // Build checks test structure occupancy, never claims: claimed-but-empty ground is buildable.
         var built = location.structurePieceByChunk().keySet();
         Predicate<ChunkPos> chunkIsFree = c -> !built.contains(c);
         var frontier = location.frontierSockets();
 
-        // How close we already get to this target; a placement must beat it or open a doorway that will. When growth
-        // is restricted to one socket (stitching), reach is measured from THAT socket - measuring globally let any
-        // unrelated door that happened to sit nearer the midpoint veto the stitch, which sealed most of them.
+        // How close we already get; a placement must beat it or open a doorway that will. When stitching, measured from
+        // that one socket so an unrelated nearer door can't veto the stitch.
         int currentReach = Integer.MAX_VALUE;
         if (only != null) {
             currentReach = cheby(growthChunk(only), goalChunk);
@@ -685,17 +623,13 @@ public final class HiveRouter {
                 if (plainOnly && !isPlainCorridor(match)) {
                     continue;
                 }
-                // Junction spacing: a routed tee/cross may not sit adjacent to an existing tee/cross - at least one
-                // plain corridor piece between junctions, so they read as deliberate nodes rather than junction spam.
-                // (Collision merges are exempt: an upgrade happens exactly where two corridors meet.)
+                // Junction spacing: a routed tee/cross may not sit next to another; collision merges are exempt.
                 if (isBrancher(match) && nearJunction(location, match)) {
                     continue;
                 }
                 int dist = distanceToGoal(match, goalChunk);
-                // Progress rule: the piece must land closer than the frontier already reaches, land ON the target
-                // chunk itself (dist 0 - the connecting piece of a gap stitch or the last piece of an exit route,
-                // where currentReach is already 0 and nothing can be "closer"), or open a doorway onto a free
-                // in-bounds chunk that is closer. Without this, a blocked route lays sideways filler forever.
+                // Progress rule: land closer than the current reach, land on the target itself, or open a doorway onto
+                // a closer free chunk. Otherwise a blocked route lays sideways filler forever.
                 if (dist != 0 && dist >= currentReach && !opensCloser(match, socket, goalChunk, currentReach, built, center)) {
                     continue;
                 }
@@ -745,9 +679,8 @@ public final class HiveRouter {
     }
 
     /**
-     * Attempts one open royal doorway: standard structure-occupancy free test, random fitting royal variant, and the
-     * ordinary {@link #place} path - the hall is COMMISSIONED as a normal drone-staffed carve site (dug, paid,
-     * resined). Returns true if a hall was commissioned this cycle.
+     * Attempts one open royal doorway with a random fitting royal variant, commissioned through {@link #place} as an
+     * ordinary carve site. Returns true if a hall was commissioned this cycle.
      */
     private static boolean placeRoyalHallways(
         ServerLevel level,
@@ -756,9 +689,8 @@ public final class HiveRouter {
         net.minecraft.util.RandomSource random,
         long currentTick
     ) {
-        // [stated] "theres only a max of 4 royal hallways allowed" - the hard ceiling, whatever the sockets say.
-        // The core authors 4 royal DOORWAYS as 8 jigsaw blocks (two per doorway, straddling the chunk seam), so
-        // socket bookkeeping alone can invite up to 8 halls; the cap is the rule the doors serve.
+        // Hard ceiling of four royal hallways: the core's four doorways are eight jigsaw blocks, so sockets alone could
+        // invite eight.
         if (countRoomsOfType(location, "hallway_royal") >= MAX_ROYAL_HALLWAYS) {
             return false;
         }
@@ -768,10 +700,8 @@ public final class HiveRouter {
             if (!isRoyalDoor(socket.doorType())) {
                 continue;
             }
-            // Royal halls attach ONLY to the queen chamber's own doors. A royal socket hosted by any other piece
-            // is a leftover from the pre-fix chain bug (worlds saved mid-runaway persist them) - HEAL it into an
-            // ordinary hive door in place, so the runaway hall's far end finally grows the tunnels and rooms it
-            // was supposed to, instead of the next royal hall.
+            // Royal halls attach only to the queen chamber's doors. A royal socket on any other piece is a leftover
+            // from an old chain bug; heal it into an ordinary hive door.
             var hostPieceId = location.structurePieceByChunk().get(socket.chunk());
             if (hostPieceId == null || !hostPieceId.contains("core")) {
                 location.frontierSockets().remove(socket);
@@ -788,9 +718,7 @@ public final class HiveRouter {
                 continue;
             }
             var matches = HivePieceMatcher.matchesFromRegistry(socket, registry, chunkIsFree, location.lineageVariantOrNull());
-            // [stated] rule 2: "royal hallways cannot be built next to eachother" - drop every candidate whose
-            // chunks touch an existing royal hall's chunks (chebyshev <= 1, diagonals included). Holds whatever
-            // the socket bookkeeping does: two halls can never stand side by side.
+            // Royal rule 2: no royal hallway may touch another (chebyshev <= 1, diagonals included).
             var standaloneMatches = new ArrayList<PieceMatch>(matches.size());
             for (PieceMatch candidate : matches) {
                 if (!touchesRoyalHall(location, candidate)) {
@@ -798,7 +726,7 @@ public final class HiveRouter {
                 }
             }
             if (standaloneMatches.isEmpty()) {
-                continue; // soft priority: no fit this cycle - ordinary growth proceeds, this door retries next cycle
+                continue; // no fit this cycle - ordinary growth proceeds, this door retries next cycle
             }
             var match = standaloneMatches.get(random.nextInt(standaloneMatches.size()));
             if (place(level, location, match, socket, currentTick)) {
@@ -808,16 +736,12 @@ public final class HiveRouter {
         return false;
     }
 
-    /** A royal door: the grand connections off the queen chamber, buildable only with royal-hallway pieces. */
-    /** [stated] raid rule 1: one raid chamber normally, a second only under empress influence. */
+    /** Raid rule 1: one raid chamber normally, a second only under empress influence. */
     private static int raidChamberCap(HiveLocation location) {
         return location.isEmpressInfluenced() ? 2 : 1;
     }
 
-    /**
-     * [stated] raid rule 2: "raid chambers can not be within 2 chunks of eachother." True when any chunk of this
-     * candidate sits within chebyshev 2 of an existing raid chamber's chunks.
-     */
+    /** Raid rule 2: true when any chunk of this candidate is within chebyshev 2 of an existing raid chamber. */
     private static boolean tooCloseToRaidChamber(HiveLocation location, PieceMatch match) {
         for (var entry : location.structurePieceByChunk().entrySet()) {
             if (!entry.getValue().contains("chamber_raid")) {
@@ -848,11 +772,9 @@ public final class HiveRouter {
     }
 
     /**
-     * The ONE chamber a special doorway may grow, by door type. Returns null for ordinary doors (no restriction).
-     * <p>
-     * Door types are shared by more than their companion chamber - a royal hallway carries a jelly door so its jelly
-     * chamber can hang off it, a raid chamber carries a scourge door for its scourge room - so matching on the door
-     * type alone lets a special socket regrow the very piece that authored it.
+     * The one chamber a special doorway may grow, by door type, or null for ordinary doors. Door types are shared
+     * (royal hallways carry jelly doors, raid chambers scourge doors), so matching on type alone would regrow the
+     * parent piece.
      */
     private static @Nullable String companionRoomFor(@Nullable String doorType) {
         if (doorType == null) {
@@ -868,12 +790,8 @@ public final class HiveRouter {
     }
 
     /**
-     * THE choke point for piece-class rules. Every placement path in this class - the goal room drop, the corridor
-     * advance, the royal hallway routine, the gap-filling bridge and the special-door attach - funnels through
-     * {@link #place}, so a rule enforced here cannot be walked around by a path that never heard of it.
-     * <p>
-     * That is exactly how the caps were beaten before: the royal ceiling lived inside placeRoyalHallways and the raid
-     * cap inside the pending-goal filter, while attachAt called place() directly with neither in scope.
+     * The choke point for piece-class rules: every placement path funnels through {@link #place}, so a rule enforced
+     * here can't be bypassed.
      */
     private static boolean allowedByPieceClassRules(
         HiveLocation location,
@@ -883,8 +801,7 @@ public final class HiveRouter {
         var path = match.piece().id().getPath();
         var doorType = socket == null ? null : socket.doorType();
         if (path.contains("hallway_royal")) {
-            // [stated] royal rule 1: a royal hallway is a grand connection off the QUEEN'S chamber. Anywhere else
-            // it is a piece that merely fits a doorway.
+            // Royal rule 1: a royal hallway only attaches to the queen chamber's royal doors.
             if (!isRoyalDoor(doorType)) {
                 return refusePlacement(match, "royal hallways grow only from a royal doorway");
             }
@@ -892,22 +809,21 @@ public final class HiveRouter {
             if (hostPieceId == null || !hostPieceId.contains("core")) {
                 return refusePlacement(match, "that royal doorway is not on the queen's chamber");
             }
-            // [stated] royal rule 3: "not two, not 5, 1 only" per direction - four doorways, four halls, full stop.
+            // Royal rule 3: one per direction, four in all.
             if (committedRoomsOfType(location, "hallway_royal") >= MAX_ROYAL_HALLWAYS) {
                 return refusePlacement(match, "hive already has its " + MAX_ROYAL_HALLWAYS + " royal hallways");
             }
-            // [stated] royal rule 2: "royal hallways cannot be built next to eachother".
+            // Royal rule 2: royal hallways can't be built next to each other.
             if (touchesRoyalHall(location, match)) {
                 return refusePlacement(match, "would stand beside an existing royal hallway");
             }
         } else if (path.contains("chamber_raid")) {
-            // [stated] raid rule 1: one raid chamber, two only under empress influence - and the cap denies the
-            // piece no matter which routine asked for it.
+            // Raid rule 1: one raid chamber, two under empress influence, whichever routine asked.
             int cap = raidChamberCap(location);
             if (committedRoomsOfType(location, "chamber_raid") >= cap) {
                 return refusePlacement(match, "hive already has its " + cap + " raid chamber(s)");
             }
-            // [stated] raid rule 2: raid chambers stay more than 2 chunks apart.
+            // Raid rule 2: raid chambers stay more than 2 chunks apart.
             if (tooCloseToRaidChamber(location, match)) {
                 return refusePlacement(match, "would stand within 2 chunks of an existing raid chamber");
             }
@@ -922,10 +838,8 @@ public final class HiveRouter {
     }
 
     /**
-     * Rooms of this type the hive has COMMITTED to: placed pieces plus the one currently being carved. A commissioned
-     * site is not in builtPlacements until its carve completes, so counting only finished rooms would let a cap be
-     * judged against a hive that is missing its newest one. Routing is gated on hasActiveCarveSite today, which closes
-     * that window by accident - the cap should not depend on it.
+     * Rooms of this type the hive has committed to: placed pieces plus the one being carved, so a cap isn't judged
+     * against a hive missing its newest room.
      */
     private static int committedRoomsOfType(HiveLocation location, String roomType) {
         int rooms = countRoomsOfType(location, roomType);
@@ -952,17 +866,16 @@ public final class HiveRouter {
         return false;
     }
 
-    /** [stated] hard limit on royal hallways per hive. */
+    /** Hard limit on royal hallways per hive. */
     private static final int MAX_ROYAL_HALLWAYS = 4;
 
+    /** A royal door: the grand connections off the queen chamber, buildable only with royal-hallway pieces. */
     private static boolean isRoyalDoor(String doorType) {
         return doorType != null && doorType.contains("royal");
     }
 
     private static boolean place(ServerLevel level, HiveLocation location, PieceMatch match, FrontierSocket socket, long tick) {
-        // Piece-class rules (royal hallway ceiling, raid chamber cap, both spacing rules) are enforced HERE and
-        // nowhere else, because this is the one function every placement path calls. It does not matter which
-        // routine wants the piece or why - an illegal one is refused before a single chunk is committed.
+        // Piece-class rules are enforced here and nowhere else: every placement path calls this function.
         if (!allowedByPieceClassRules(location, match, socket)) {
             return false;
         }
@@ -976,16 +889,13 @@ public final class HiveRouter {
         for (ChunkPos c : match.occupiedChunks()) {
             HiveLocationClaims.claim(level, location, c, tick);
         }
-        // Jelly vats grow when the CHAMBER EXISTS - at carve COMPLETION (CarveSiteWork calls growVatsIfJellyChamber
-        // then), because a freshly commissioned chamber is still a hole in the ground with no vat slots.
+        // Jelly vats grow at carve completion (CarveSiteWork calls growVatsIfJellyChamber), not at commission.
         return true;
     }
 
     /**
-     * Functional furniture, stage 1 of the egg/jelly systems: a completed jelly chamber (vault OR the royal chamber off
-     * its special door) grows its vats on its tendril-floor slots. The vats are the physical storage; the jelly FILL
-     * stays with the economy. Public because the carve tick (step 3) calls it at completion - the point where the
-     * chamber physically exists on that path.
+     * A completed jelly chamber (vault or royal jelly chamber) grows its vats on its tendril-floor slots. Called by the
+     * carve tick at completion, when the chamber physically exists.
      */
     public static void growVatsIfJellyChamber(ServerLevel level, HiveLocation location, PieceMatch match) {
         if (
@@ -993,7 +903,7 @@ public final class HiveRouter {
                 || match.piece().id().getPath().contains("chamber_scourge")
         ) {
             if (!isChunkLoaded(level, match.originChunk())) {
-                return; // Oct 23 - never grow vats into an unloaded chunk
+                return; // never grow vats into an unloaded chunk
             }
             var vats = HiveChamberSlots.vatSlots(level, location, match.originChunk());
             for (BlockPos slot : vats) {
@@ -1001,9 +911,8 @@ public final class HiveRouter {
                     continue;
                 }
                 level.setBlock(slot, AlienBlocks.JELLY_VAT.get().defaultBlockState(), 3);
-                // Strain shell: onLoad already adopts, but the ordering of block-entity registration differs
-                // between loaders - the explicit call is idempotent and guarantees the vat wears the hive's
-                // shell the tick it grows rather than the next chunk load.
+                // Explicit and idempotent: block-entity registration order differs between loaders, so this makes the
+                // vat wear the hive's shell the tick it grows.
                 if (level.getBlockEntity(slot) instanceof com.alien.common.gameplay.block.entity.jelly.JellyVatBlockEntity vat) {
                     vat.adoptHiveStrain();
                 }
@@ -1013,48 +922,19 @@ public final class HiveRouter {
     }
 
     /**
-     * COMMISSION a routed piece (construction economy step 3, design §2): create the {@code CarveSite} - the record of
-     * an in-progress build, with per-column progress over the piece's footprint - consume the frontier socket, and
-     * register the site as the hive's active build. NO world work happens here: {@code CarveSiteWork} advances the site
-     * on the loaded-location tick (dig clumps, resin patches), and {@code finalizePlacement} runs at TRUE completion -
-     * so a half-built piece exposes no doorways and the router cannot build past it (design §8.3/§8.4; enforced
-     * belt-and-braces by the {@code hasActiveCarveSite} gate at the top of {@link #route}).
-     * <p>
-     * Claims run at commission time (the {@link #place} post-step, unchanged in position but now meaning "ground
-     * reserved when work STARTS"); the ferry/defense systems treat the site's chunks as hive ground while it digs.
-     * Spawner capture and vermin eviction also already ran (the {@link #place} pre-steps) - captured BEFORE the diggers
-     * destroy them over the next ~90s. Persistence is the site's own NBT on the owning location; a save mid-build
-     * resumes where it stopped instead of wedging the consumed socket.
+     * Commissions a routed piece: creates the {@code CarveSite}, consumes the frontier socket and registers the site as
+     * the hive's active build. No world work here: {@code CarveSiteWork} advances it on the loaded tick and
+     * {@code finalizePlacement} runs at completion, so a half-built piece exposes no doorways. The site saves with the
+     * location, so a save mid-build resumes.
      */
     private static boolean commission(ServerLevel level, HiveLocation location, PieceMatch match, FrontierSocket socket) {
         var site = new com.alien.common.gameplay.hive.structure.carve.CarveSite(match, socket, location);
-        // Resin debt (design §6): claim cost is paid when ground is claimed; the resin is EXTRA, paid progressively
-        // as the fill stamps in (CarveSiteWork). Fixed at commission so a price that moves mid-build (the hive keeps
-        // claiming) can't reprice work already promised.
+        // Resin debt is extra to the claim cost, paid as the fill stamps in, and fixed now so later claims can't
+        // reprice it.
         var config = HiveLocationRegistry.INSTANCE.config();
-        // ⭐⭐ IRRADIATED HIVES REBUILD FOR FREE. [stated] "they would do this free of biomass cost but not an instant
-        // stamp - have them still work towards 'placing' the resin", and again: "irradiated xenos rebuild for free no
-        // biomass cost".
-        // <p>
-        // ⚠ FREE, NOT INSTANT. Only the DEBT is waived - the site is still commissioned, still dug, still filled at
-        // the ordinary pace by an ordinary crew. A white dwarf can still lay resin; what it cannot do is pay for it,
-        // because its biomass only ever comes from kills and its jelly never refills at all.
-        // </p>
-        // <p>
-        // ⚠ IrradiatedHiveRules was already consulted by HiveBalanceTask (1 biomass + 1 jelly promotions),
-        // JellyProduction and JellyVatDisplay - the ECONOMY - but nothing in the STRUCTURE path ever asked. So a
-        // converted hive was being charged full price to rebuild its own crater.
-        // </p>
-        // ⭐⭐ A FORCED EMPRESS'S ROYAL CHAMBER IS FREE TO CARVE — [stated] "the carving biomass for royal chamber is
-        // free for empress just to make them not be as impaitent."
-        //
-        // ⚠ THE FOUNDING CORE ONLY, not every piece she ever builds. She was conjured by a player feeding a jelly
-        // block rather than earned through a lineage that grew to four hives, so she starts with no economy at all -
-        // charging her for the one chamber she cannot exist without would stall the feature at its first step. Every
-        // hallway and chamber after it is priced normally, so the concession buys her a start, not an exemption.
-        //
-        // ⚠ Same shape as the irradiated waiver beside it: FREE, NOT INSTANT. Only the DEBT is waived - the site is
-        // still commissioned, still dug, still filled at the ordinary crew pace.
+        // Free, not instant: irradiated hives and a forced empress's founding core pay no resin debt, but the site is
+        // still dug and filled at the ordinary pace. Only the forced empress's core is free; everything after it is
+        // priced.
         var forcedCoreFree = location.isForcedEmpressFounding() && site.isFoundingCore();
         var resinCost = com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(location)
             || forcedCoreFree
@@ -1063,8 +943,8 @@ public final class HiveRouter {
                     RESIN_COST_FACTOR * BiomassIncome.claimCost(location, config) * match.occupiedChunks().size()
                 );
         site.setResinBiomassOwed(resinCost);
-        // Consume the socket NOW: the ground is committed, and a mid-build piece must expose no routable doorway in
-        // either direction. finalizePlacement re-removes it at completion (a no-op) and registers the new ones.
+        // Consume the socket now: a mid-build piece must expose no routable doorway. finalizePlacement registers the
+        // new ones.
         location.frontierSockets().remove(socket);
         location.setActiveCarveSite(site);
         Alien.LOGGER.info("Hive: commissioned {} (resin cost {})", site.describe(), resinCost);
@@ -1072,8 +952,8 @@ public final class HiveRouter {
     }
 
     /**
-     * The nearest free, in-bounds chunk to {@code goalChunk} within RELOCATE_RADIUS (the goal chunk itself if it is
-     * free), or null if every chunk around the goal is already claimed - i.e. the goal is boxed in and gets skipped.
+     * The nearest free, in-bounds chunk to {@code goalChunk} within the radius (the goal itself if free), or null when
+     * the goal is boxed in and gets skipped.
      */
     private static ChunkPos effectiveTarget(HiveLocation location, ChunkPos goalChunk, ChunkPos center, int radius) {
         var built = location.structurePieceByChunk().keySet();
@@ -1096,8 +976,8 @@ public final class HiveRouter {
     }
 
     /**
-     * Compares the blueprint's per-type goal counts against the rooms actually standing and WARNs about any shortfall.
-     * Computed directly from blueprint + world state at the finish, so no routing-flow state can hide it.
+     * Warns about any blueprint room type with fewer rooms standing than goals, computed from blueprint and world
+     * state.
      */
     private static void warnMissingRooms(HiveLocation location, HiveBlueprint blueprint, ChunkPos center) {
         var expected = new java.util.LinkedHashMap<String, Integer>();
@@ -1120,11 +1000,9 @@ public final class HiveRouter {
         }
     }
 
-    /** Routing priority class: mandatory / hard-to-place rooms first, filler last. Lower routes earlier. */
     /**
-     * A stable target chunk for a synthesized harvest-chamber goal: ring-scan outward from radius 3 in a
-     * seed-deterministic order, first spot whose 2x2 footprint holds no structure. The router's normal relocation
-     * machinery handles any later conflicts. Null when the map is unexpectedly full.
+     * A stable target chunk for a synthesized harvest-chamber goal: ring-scan outward from radius 3 in seeded order for
+     * the first free 2x2 footprint. Null when the map is full.
      */
     private static @Nullable ChunkPos harvestGoalChunk(HiveLocation location, ChunkPos center) {
         var built = location.structurePieceByChunk();
@@ -1161,20 +1039,9 @@ public final class HiveRouter {
     }
 
     /**
-     * Ordering for pending goals; lower routes first, ties broken by distance from centre.
-     * <p>
-     * THE FIRST EGG CHAMBER OUTRANKS EVERYTHING. A hive with no nursery is in a deadlock it cannot dig out of: eggs
-     * have nowhere to be hauled, so no new aliens hatch, so there are no drones to carve the egg chamber. Razorem's log
-     * shows exactly that - six commissions, all six "unstaffed - no free drones, nothing in reserve", and six "Egg haul
-     * STUCK ... has 0 egg chamber(s)" while the queen still had 40+ free clutch cells. Eggs used to sit in the LAST
-     * tier, tied with jelly, and lose the distance tiebreak every time because the blueprint deliberately spreads egg
-     * goals widest (EGG_SPACING). So the hive built jelly vaults and hubs while its own nursery never came up.
-     * <p>
-     * It jumps the raid chamber, which normally wants the emptiest map, and that is an accepted cost: an egg chamber is
-     * 1x1 with a zero-chunk reserve margin, so one of them early barely marks the footprint. The promotion applies ONLY
-     * while the count is zero - the second onward go back to the normal tier.
-     * <p>
-     * Jelly vaults also drop BELOW eggs generally, since they were the rooms winning that tie.
+     * Routing priority class for pending goals; lower routes first, ties broken by distance. The first egg chamber
+     * outranks everything: without a nursery, no eggs hatch and there are no drones to carve one. Jelly vaults sit
+     * below eggs.
      */
     private static int goalPriority(HiveLocation location, String roomType) {
         if (roomType.contains("chamber_egg") && countRoomsOfType(location, "chamber_egg") == 0) {
@@ -1193,23 +1060,18 @@ public final class HiveRouter {
             return 2; // conditional 2x2, routed with the junctions once spawners are pending
         }
         if (roomType.contains("chamber_jelly")) {
-            return 4; // demoted below eggs - jelly was winning the old shared tier on distance alone
+            return 4; // below eggs
         }
         return 3; // eggs and anything unlisted - 1x1 rooms that fit almost anywhere
     }
 
-    /** How many rooms of this type stand in the hive (chunk count over the type's footprint). */
-    /** Public so the purchase-condition system can ask "how many raid chambers does this hive have?". */
+    /** How many rooms of this type stand in the hive. Public for the purchase-condition system. */
     public static int countRoomsOfType(HiveLocation location, String roomType) {
-        // Counted from builtPlacements - ONE ENTRY PER PLACED PIECE - not from per-chunk bookkeeping divided by
-        // footprint. The old chunks/4 math undercounted whenever a single chunk of a 2x2 failed to record, and an
-        // undercounted goal re-fires: the plausible root of a hive building a SECOND raid chamber seconds after
-        // its first completed. A placement either exists or it does not.
+        // Counted from builtPlacements, one entry per placed piece, not chunks over footprint (which undercounted).
         int rooms = 0;
         for (var placement : location.builtPlacements().values()) {
             var id = placement.pieceId();
-            // The "chamber_jelly" goal means jelly VAULTS; royal-jelly chambers (special-door attachments) share the
-            // substring and must not satisfy vault goals, or shortfalls go invisible.
+            // The "chamber_jelly" goal means jelly vaults; royal-jelly chambers share the substring and mustn't count.
             if (id.contains(roomType) && !(roomType.equals("chamber_jelly") && id.contains("jelly_royal"))) {
                 rooms++;
             }
@@ -1218,9 +1080,8 @@ public final class HiveRouter {
     }
 
     /**
-     * If this door faces a FREE chunk whose far side offers a connection - an open door facing back at us, a 1x1
-     * hallway the side-merge can open, or an existing opening in that wall - place the bridging straight into the gap.
-     * The follow-up merge/aligned passes then fuse the two sides. Returns true if the bridge was placed.
+     * If this door faces a free chunk whose far side offers a connection (an open door facing back, a 1x1 hallway, or
+     * an opening in that wall), place a bridging straight into the gap. Returns true if placed.
      */
     private static boolean fillOneChunkGap(
         ServerLevel level,
@@ -1242,8 +1103,7 @@ public final class HiveRouter {
         ) {
             return true;
         }
-        // Straight-through has nothing - but a corridor may run BESIDE the gap (diagonal-forward of the stub, the
-        // most common surviving pattern). A corner placed in the gap turns the connection toward it.
+        // Nothing straight through, but a corridor may run beside the gap: a corner turns the connection toward it.
         for (Direction lateral : new Direction[] { facing.getClockWise(), facing.getCounterClockWise() }) {
             var side = new ChunkPos(gap.x + lateral.getStepX(), gap.z + lateral.getStepZ());
             if (
@@ -1332,9 +1192,8 @@ public final class HiveRouter {
     }
 
     /**
-     * The rim chunk this exit should use: the planned chunk if it's free or holds a carvable 1x1 hallway (an existing
-     * outward opening also lands here and is detected by the caller), else the nearest such chunk sliding along the rim
-     * (+/-4). Null when rooms block the whole stretch.
+     * The rim chunk this exit should use: the planned chunk if free or a carvable 1x1 hallway, else the nearest such
+     * chunk along the rim (+/-4). Null when rooms block the whole stretch.
      */
     private static ChunkPos resolveExit(HiveLocation location, ChunkPos exit, Direction side, ChunkPos center) {
         boolean northSouth = (side == Direction.NORTH || side == Direction.SOUTH);
@@ -1370,11 +1229,7 @@ public final class HiveRouter {
     }
 
     /**
-     * True if every chunk of the match stays within the footprint (Chebyshev radius activeExtent of the core centre).
-     */
-    /**
-     * ⭐ [stated] "needs to be at a minimum 1 in from the border." One ring, so the scourge companion always has a chunk
-     * to occupy on the outward side.
+     * Raid chambers sit at least one ring in from the border, so the scourge companion has room on the outward side.
      */
     private static final int RAID_PLACEMENT_RIM_MARGIN = 1;
 
@@ -1384,25 +1239,16 @@ public final class HiveRouter {
     /** The core ring goals never cross - mirrors HiveBlueprintGenerator.MIN_GOAL_DIST, which is private there. */
     private static final int MIN_GOAL_RING = 3;
 
+    /**
+     * True if every chunk of the match stays within the footprint (Chebyshev radius activeExtent of the core centre).
+     */
     private static boolean withinExtent(PieceMatch match, ChunkPos center) {
         return withinExtent(match, center, 0);
     }
 
     /**
-     * ⭐⭐ THE SAME EXTENT TEST, BUT ALLOWED TO KEEP A PIECE OFF THE RIM.
-     * <p>
-     * [stated] "any raid chamber cant be the border structure and needs to be at a minimum 1 in from the border." A
-     * raid chamber on the last ring has nowhere to hang its MANDATORY scourge companion room - the scourge door ends up
-     * facing outside the footprint and the companion becomes unplaceable, so the raid room exists and its scourge room
-     * never does. That is exactly the empress hive he found: a second raid chamber on the rim of a 23x23, with no
-     * scourge chamber beside it.
-     * </p>
-     * <p>
-     * ⚠⚠ THE BLUEPRINT ALREADY TRIED TO PREVENT THIS AND IT WAS NOT ENOUGH. `RAID_RIM_MARGIN` keeps the GOAL off the
-     * rim, but a goal is only a target - the router places the actual piece at whatever socket it can reach, and a 2x2
-     * room anchored one ring in still occupies the rim. **The margin has to be enforced where the piece lands, not
-     * where the goal was rolled.**
-     * </p>
+     * The extent test with a rim margin. Enforced where the piece lands, not where the goal was rolled: a raid chamber
+     * on the last ring has nowhere for its mandatory scourge companion.
      */
     private static boolean withinExtent(PieceMatch match, ChunkPos center, int rimMargin) {
         var limit = activeExtent - rimMargin;
@@ -1415,14 +1261,7 @@ public final class HiveRouter {
         return true;
     }
 
-    /**
-     * How far off the rim a room of this type must stay. ⚠ EVERY chunk the piece occupies is tested, so a 2x2 raid
-     * chamber with one corner on the rim is refused just as a 1x1 on the rim would be.
-     */
-    /**
-     * One ring closer to the centre, along whichever axis is currently furthest out. Null once the target reaches the
-     * core, so the caller stops rather than piling every retry onto the queen's own chunk.
-     */
+    /** One ring closer to the centre on the furthest-out axis, or null once at the core. */
     private static @Nullable ChunkPos stepTowardCenter(ChunkPos from, ChunkPos center) {
         var dx = from.x - center.x;
         var dz = from.z - center.z;
@@ -1431,8 +1270,7 @@ public final class HiveRouter {
             return null;
         }
 
-        // Move on the dominant axis so the target walks straight in rather than drifting diagonally across rooms
-        // that are already built.
+        // Move on the dominant axis so the target walks straight in.
         if (Math.abs(dx) >= Math.abs(dz)) {
             return new ChunkPos(from.x - Integer.signum(dx), from.z);
         }
@@ -1440,6 +1278,7 @@ public final class HiveRouter {
         return new ChunkPos(from.x, from.z - Integer.signum(dz));
     }
 
+    /** How far off the rim a room of this type must stay; every chunk the piece occupies is tested. */
     private static int rimMarginFor(String roomType) {
         return roomType.contains("chamber_raid") ? RAID_PLACEMENT_RIM_MARGIN : 0;
     }
@@ -1488,9 +1327,8 @@ public final class HiveRouter {
     }
 
     /**
-     * How many of the piece's new doorways would open straight into a chamber or royal-hallway wall - doors that can
-     * never connect (rooms stay intact) and would need sealing later. Routing pays 3 per doomed door, so it lays its
-     * branch pieces where the spare doors have a future instead of against room walls.
+     * How many of the piece's new doorways would open into a chamber or royal-hallway wall (doors that can never
+     * connect). Routing pays 3 per doomed door, so spare doors go where they have a future.
      */
     private static int doomedDoorways(PieceMatch match, FrontierSocket socket, HiveLocation location, ChunkPos center) {
         int cellX = socket.chunk().x + socket.facing().getStepX() - match.originChunk().x;
@@ -1507,9 +1345,7 @@ public final class HiveRouter {
     }
 
     /**
-     * Selection bias: corners cost a flat 3; straights/branchers roll 0-2; multi-chunk pieces (2x1) pay a handicap so
-     * they can't monopolise routes just by covering more ground per placement - 1x1s dominate with occasional 2x1s
-     * mixed in.
+     * Selection bias: corners cost a flat 3; straights/branchers roll 0-2; 2x1 pieces pay a handicap so 1x1s dominate.
      */
     private static int pieceBias(PieceMatch match, net.minecraft.util.RandomSource random) {
         int bias = match.piece().id().getPath().contains("corner") ? 3 : random.nextInt(3);
@@ -1520,9 +1356,8 @@ public final class HiveRouter {
     }
 
     /**
-     * Called once the blueprint is fully built: caps every leftover interior doorway (a room's unused exit, or a
-     * corridor head that stopped) so there are no open dead-end holes. Doorways facing the footprint rim stay open as
-     * entrances. Connectivity is unaffected - these doors were unused.
+     * Once the blueprint is fully built, caps every leftover interior doorway so no dead-end holes remain. Rim doorways
+     * stay open as entrances.
      */
     private static int finalizeHive(
         ServerLevel level,
@@ -1533,9 +1368,8 @@ public final class HiveRouter {
     ) {
         var frontier = location.frontierSockets();
 
-        // Gap-fill sweep: a dead-end door one FREE chunk away from something connectable - an open door facing back,
-        // a 1x1 hallway (the side-merge can open it), or an existing opening in that wall - gets its bridging straight
-        // placed instead of being sealed. Then the merge/join passes fuse everything the sweep just lined up.
+        // Gap-fill sweep: a dead-end door one free chunk from something connectable gets a bridging straight instead of
+        // a seal; the merge and join passes then fuse it.
         int filled = 0;
         int gapCandidates = 0;
         for (FrontierSocket socket : new ArrayList<>(frontier)) {
@@ -1543,7 +1377,7 @@ public final class HiveRouter {
                 continue;
             }
             if (!isSocketLoaded(level, socket)) {
-                continue; // Oct 23 - waits for its chunks
+                continue; // waits for its chunks
             }
             gapCandidates++;
             if (fillOneChunkGap(level, registry, location, socket, center)) {
@@ -1559,9 +1393,8 @@ public final class HiveRouter {
         mergeIntoHallways(level, registry, location, center);
         connectAlignedSockets(location, center);
 
-        // Redirect sweep: a 1x1 hallway whose door dead-ends but whose OTHER wall touches something connectable gets
-        // re-stamped with that door rotated to face it (the classic case: an arm-end corner pointing at open ground
-        // while a corridor runs right past its flank). The neighbour's side is opened to meet it.
+        // Redirect sweep: a 1x1 hallway whose door dead-ends but whose other wall touches something connectable is
+        // re-stamped with the door rotated to face it, and the neighbour's side opened.
         var redirectSkips = new java.util.LinkedHashMap<String, Integer>();
         int redirected = redirectDeadDoors(level, registry, location, center, redirectSkips);
         Alien.LOGGER.info(
@@ -1573,8 +1406,7 @@ public final class HiveRouter {
         mergeIntoHallways(level, registry, location, center);
         connectAlignedSockets(location, center);
 
-        // Cap the remaining interior dead-end doors. Rim doors stay open. A special door gets one last attach attempt
-        // and a loud warning if its mandatory room truly cannot fit - that should never happen with its spot reserved.
+        // Cap the remaining interior dead ends; rim doors stay open. A special door gets one last attach attempt first.
         int sealed = 0;
         var sealReasons = new java.util.HashMap<String, Integer>();
         for (FrontierSocket socket : new ArrayList<>(frontier)) {
@@ -1582,7 +1414,7 @@ public final class HiveRouter {
                 continue;
             }
             if (!isSocketLoaded(level, socket)) {
-                continue; // Oct 23 - never sealed unseen: it stays open in the frontier until its chunks load
+                continue; // never sealed unseen: it stays open in the frontier until its chunks load
             }
             if (isSpecialDoor(socket.doorType())) {
                 if (attachAt(level, registry, location, socket, center, currentTick)) {
@@ -1595,8 +1427,8 @@ public final class HiveRouter {
                     socket.chunk()
                 );
             }
-            // Never wall over a working passage: if the chunk this door faces is open toward us, the two sides
-            // already form a doorway (e.g. after a redirect) - drop the socket, keep the passage.
+            // Never wall over a working passage: if the faced chunk is open toward us, drop the socket and keep the
+            // passage.
             var facedChunk = growthChunk(socket);
             if (
                 location.structurePieceByChunk().containsKey(facedChunk)
@@ -1605,12 +1437,8 @@ public final class HiveRouter {
                 frontier.remove(socket);
                 continue;
             }
-            // ⭐⭐ A DEAD END IS SPARE NURSERY SPACE. [stated] "if they didnt build all the eggcells they can turn
-            // one of the dead ends into an eggcell cant they?" - yes, and it is a straight swap because
-            // chamber_egg_1x1 has the SAME 1x1 footprint as the hallways that dead-end. A hive that finished
-            // "WITHOUT chamber_egg (3/5)" ran out of ROUTE, not out of room; this is the last chance to spend the
-            // leftover space on the shortfall instead of walling it off.
-            // ⚠ Recount every iteration - each success changes the answer, or one dead end would authorise many.
+            // A dead end can become a missing egg chamber (same 1x1 footprint) instead of being walled off. Recount
+            // every iteration, or one dead end would authorise many.
             if (
                 countRoomsOfType(location, "chamber_egg") < HiveStructurePlanner.targetEggChambers(location)
                     && attachEggChamberAt(level, registry, location, socket, center, currentTick)
@@ -1681,10 +1509,8 @@ public final class HiveRouter {
             if (!isSpecialDoor(socket.doorType())) {
                 continue;
             }
-            // [stated] raid rule 3: each raid chamber gets ITS scourge jelly chamber - exactly one. A scourge
-            // socket whose doorway already has a scourge chamber standing beside it is the leftover TWIN jigsaw
-            // (persisted from before twin consumption existed; "the two scourge sockets were connected") - remove
-            // it instead of growing a second room. Same-doorway test: a scourge chamber within chebyshev 2.
+            // Raid rule 3: each raid chamber gets exactly one scourge chamber. A scourge socket that already has one
+            // within chebyshev 2 is a leftover twin jigsaw; remove it.
             if (
                 socket.doorType() != null && socket.doorType().contains("scourge")
                     && hasRoomOfTypeNear(location, socket.chunk(), "chamber_scourge", 2)
@@ -1718,17 +1544,13 @@ public final class HiveRouter {
         ChunkPos center,
         long currentTick
     ) {
-        // Build checks test STRUCTURE occupancy, never territory claims: the biomass economy claims ground
-        // without building, and claimed-but-empty ground is exactly where the hive is allowed to build.
+        // Build checks test structure occupancy, never claims: claimed-but-empty ground is buildable.
         var built = location.structurePieceByChunk().keySet();
         Predicate<ChunkPos> chunkIsFree = c -> !built.contains(c);
         var companion = companionRoomFor(socket.doorType());
         for (PieceMatch match : HivePieceMatcher.matchesFromRegistry(socket, registry, chunkIsFree, location.lineageVariantOrNull())) {
-            // The registry offers EVERY piece carrying this door type, and the special-door pieces are not only
-            // the chambers: hallway_royal_2x1_a/_b carry a hive_jelly_door and chamber_raid_2x2 carries a
-            // hive_scourge_door. Unfiltered, a royal hall's own jelly doorway grew a FIFTH royal hall and a raid
-            // chamber's scourge doorway grew a SECOND raid chamber. Take the companion or take nothing; the loop
-            // keeps walking, so the real chamber still gets built on the same pass.
+            // Pieces other than the companion carry this door type too (royal hallways a jelly door, raid chambers a
+            // scourge door). Take the companion or nothing, or a door regrows its own parent.
             if (companion != null && !match.piece().id().getPath().contains(companion)) {
                 continue;
             }
@@ -1740,17 +1562,8 @@ public final class HiveRouter {
     }
 
     /**
-     * Attaches an EGG CHAMBER specifically, for the dead-end conversion above.
-     * <p>
-     * Same shape as {@link #attachAt} but the match loop is filtered to {@code chamber_egg_1x1} instead of running the
-     * ordinary weighted selection - a dead end that could take any room must not become a random one; the whole point
-     * is to spend it on the shortfall. There is no companion-room rule here because an egg chamber carries only
-     * ordinary hive doors.
-     * </p>
-     * <p>
-     * ⚠ The socket may simply not fit one (extent, occupancy, a door facing that no rotation satisfies). Returning
-     * false is normal and the caller falls straight through to capping, exactly as before.
-     * </p>
+     * Attaches an egg chamber specifically, for the dead-end conversion. Like {@link #attachAt} but filtered to
+     * {@code chamber_egg_1x1}. Returning false (it doesn't fit) is normal; the caller caps the doorway instead.
      */
     private static boolean attachEggChamberAt(
         ServerLevel level,
@@ -1803,10 +1616,9 @@ public final class HiveRouter {
     }
 
     /**
-     * Side-collision merge: a corridor head whose faced chunk already holds a 1x1 hallway doesn't dead-end - the
-     * hallway is upgraded in place (straight/corner -> tee, tee -> cross) so the two join. The existing hallway's doors
-     * are read from the world (the 8x8 openings sit at fixed wall positions), the incoming face is added, and the
-     * matching piece/rotation is re-stamped over the chunk.
+     * Side-collision merge: a corridor head facing a 1x1 hallway upgrades it in place (a straight or corner becomes a
+     * tee, a tee a cross). The hallway's doors are read from the world, the incoming face added, and the piece
+     * re-stamped.
      */
     private static void mergeIntoHallways(ServerLevel level, HivePieceRegistry registry, HiveLocation location, ChunkPos center) {
         var frontier = location.frontierSockets();
@@ -1815,7 +1627,7 @@ public final class HiveRouter {
             if (cheby(faced, center) > activeExtent) {
                 continue;
             }
-            // Oct 23 - both sides of the meeting must be loaded (see isChunkLoaded); otherwise it waits.
+            // Both sides of the meeting must be loaded (see isChunkLoaded); otherwise it waits.
             if (!isChunkLoaded(level, faced) || !isChunkLoaded(level, socket.chunk())) {
                 continue;
             }
@@ -1824,8 +1636,7 @@ public final class HiveRouter {
                 continue;
             }
             if (pieceId.contains("hub")) {
-                // Hubs are the fast-travel junctions - extra doors into them are a feature, not damage. Carve the
-                // 8x8 opening in the hub's wall and the two openings form a doorway.
+                // Hubs take extra doors: carve the 8x8 opening in the hub's wall.
                 carveDoorway(level, location, faced, socket.facing().getOpposite());
                 frontier.remove(socket);
                 continue;
@@ -1843,8 +1654,8 @@ public final class HiveRouter {
                 continue;
             }
             if (pieceId.contains("2x1")) {
-                // A 2x1 hallway splits on side impact: the struck half becomes the tee/cross connector, the other
-                // half is re-stamped as a plain 1x1 straight - two proper 1x1 pieces instead of an orphaned stub.
+                // A 2x1 hallway splits on side impact: the struck half becomes the junction, the other a plain 1x1
+                // straight.
                 if (splitTwoByOne(level, registry, location, faced, existing, needed)) {
                     frontier.remove(socket);
                 }
@@ -1862,10 +1673,9 @@ public final class HiveRouter {
     }
 
     /**
-     * Redirect pass: for each remaining dead door on a plain 1x1 hallway, look at the piece's OTHER walls - if one
-     * touches a connectable neighbour, re-stamp the piece with the dead door rotated onto that wall and open the
-     * neighbour's side to meet it. Preference order: a neighbour already open toward us, then a 1x1 hallway we can
-     * upgrade, then a 2x1 we can split. Rooms/hubs without an existing opening are never punched into.
+     * Redirect pass: a dead door on a plain 1x1 hallway is rotated onto another wall that touches something
+     * connectable, and the neighbour's side is opened. Prefers a neighbour already open toward us, then an upgradeable
+     * 1x1, then a splittable 2x1. Rooms and hubs without an opening are never punched into.
      */
     private static int redirectDeadDoors(
         ServerLevel level,
@@ -1880,7 +1690,7 @@ public final class HiveRouter {
                 continue; // rim entrances aren't dead doors; not counted as a skip
             }
             if (!isSocketLoaded(level, socket)) {
-                continue; // Oct 23 - waits for its chunks
+                continue; // waits for its chunks
             }
             var pieceChunk = socket.chunk();
             String pid = location.structurePieceByChunk().get(pieceChunk);
@@ -1898,11 +1708,8 @@ public final class HiveRouter {
                 skips.merge("doors unreadable (dead face not open in world)", 1, Integer::sum);
                 continue; // can't read this piece's doors reliably - leave it alone
             }
-            // ⭐ Oct 6 - CRASH FIX (player report, 0.2.7: NoSuchElementException in restampHallway). When the dead door
-            // is the ONLY face that reads as open - the far end blocked by a player's block, a mob's block or an
-            // earlier seal - turning it leaves a one-door hallway, and no one-door hallway piece exists. Skip it here:
-            // finalizeHive sends every leftover socket on to the egg-chamber conversion or capDoorway right after this
-            // pass, so this dead end is sealed the normal way.
+            // A hallway with only one open face can't be turned (no one-door hallway piece exists). Skip it;
+            // finalizeHive converts or seals it right after this pass.
             if (faces.size() < 2) {
                 skips.merge("only open face is the dead door", 1, Integer::sum);
                 continue;
@@ -1924,8 +1731,8 @@ public final class HiveRouter {
                 }
                 int mode;
                 if (nid == null) {
-                    // Flank gap: the wall touches open ground, but one chunk beyond it sits something connectable -
-                    // the classic "corridor runs one chunk off the stub's flank". Turn the door AND bridge the gap.
+                    // Flank gap: the wall touches open ground with something connectable one chunk beyond. Turn the
+                    // door and bridge.
                     var beyond = new ChunkPos(neighbour.x + d.getStepX(), neighbour.z + d.getStepZ());
                     if (
                         cheby(beyond, center) <= activeExtent
@@ -1956,9 +1763,8 @@ public final class HiveRouter {
 
             var neighbour = new ChunkPos(pieceChunk.x + best.getStepX(), pieceChunk.z + best.getStepZ());
             if (bestMode == 3) {
-                // Flank gap: place the bridging straight FIRST (from a synthetic socket on our wall - it doesn't need
-                // our door open to stamp). Only if the bridge stands do we open our wall toward it below; if it can't
-                // be placed, bail and let this door seal normally rather than open a hole to nowhere.
+                // Flank gap: place the bridge first; only if it stands is our wall opened toward it, else this door
+                // seals.
                 var beyond = new ChunkPos(neighbour.x + best.getStepX(), neighbour.z + best.getStepZ());
                 var synth = new FrontierSocket(pieceChunk, best, socket.doorType(), 0, 0);
                 if (!placeBridgingStraight(level, registry, location, synth, beyond)) {
@@ -1997,9 +1803,8 @@ public final class HiveRouter {
     }
 
     /**
-     * Splits a 2x1 straight that a corridor head struck side-on: the struck half is re-stamped as the tee/cross the
-     * junction needs, and its partner half becomes a plain 1x1 straight along the old axis. The seam between the two
-     * halves is told apart from an end door by sampling outside the 8x8 door span - a seam is fully open there.
+     * Splits a 2x1 straight struck side-on: the struck half becomes the tee/cross, its partner a plain 1x1 straight.
+     * The seam is told from an end door by sampling outside the 8x8 door span, where a seam is fully open.
      */
     private static boolean splitTwoByOne(
         ServerLevel level,
@@ -2009,8 +1814,7 @@ public final class HiveRouter {
         EnumSet<Direction> existing,
         Direction needed
     ) {
-        // Find the seam face: an open face whose neighbour is also 2x1 and whose wall plane is open OUTSIDE the door
-        // span.
+        // Find the seam: an open face whose neighbour is also 2x1 and whose wall is open outside the door span.
         Direction seam = null;
         ChunkPos partner = null;
         for (Direction face : existing) {
@@ -2020,7 +1824,7 @@ public final class HiveRouter {
                 continue;
             }
             if (!isChunkLoaded(level, neighbour)) {
-                continue; // Oct 23 - the partner half is unloaded; the split waits for it
+                continue; // the partner half is unloaded; the split waits for it
             }
             int y = location.hiveFloorY() + 2;
             BlockPos probe = (face == Direction.NORTH || face == Direction.SOUTH)
@@ -2056,30 +1860,14 @@ public final class HiveRouter {
         return true;
     }
 
-    /** The door faces a placed 1x1 hallway actually has, read from the world (air at the 8x8 opening's centre). */
     /**
-     * Which faces of this chunk already have an open doorway.
-     * <p>
-     * ⚠⚠ A FLOODED DOORWAY IS STILL A DOORWAY. This tested {@code isAir()}, and water is NOT air - so an exit that
-     * filled with water read as CLOSED forever. The router re-stamped the hallway to "carve" a door that was already
-     * there, the water flowed straight back in, and the next pass saw it closed again: an endless re-stamp of the same
-     * chunk, 45 times in one log at [-10, 2]. [stated] "the hive seems to not be able to replace a breach if waters
-     * there. they keep repairing the same spot over and over and not building."
-     * </p>
-     * <p>
-     * ⚠ AND THE LOOP BLOCKED EVERYTHING BEHIND IT. This pass returns true on a successful re-stamp, so the router spent
-     * every tick on the same doorway and never reached the stitching pass below - which is why the hive stopped
-     * BUILDING rather than merely wasting effort.
-     * </p>
-     * <p>
-     * ⚠ THE TEST IS NOW "CAN A XENOMORPH GET THROUGH", not "is it air": anything replaceable counts, which covers
-     * water, lava, and the resin web the hive puts over its own openings. Xenomorphs already walk through all three.
-     * </p>
+     * Which faces of this chunk have an open doorway, read from the world. Open means passable (water, lava and resin
+     * web count), or a flooded doorway reads as closed and gets re-stamped forever.
      */
     private static EnumSet<Direction> openDoorFaces(ServerLevel level, HiveLocation location, ChunkPos chunk) {
         var faces = EnumSet.noneOf(Direction.class);
         if (!isChunkLoaded(level, chunk)) {
-            return faces; // Oct 23 - unreadable without loading it; every caller treats empty as "couldn't read"
+            return faces; // unreadable without loading it; every caller treats empty as "couldn't read"
         }
         int y = location.hiveFloorY() + 2;
         int cx = chunk.getMinBlockX() + 8;
@@ -2099,10 +1887,7 @@ public final class HiveRouter {
         return faces;
     }
 
-    /**
-     * ⚠ Open means PASSABLE, not empty. Air, water, lava and resin web all count - a xenomorph walks through every one
-     * of them, so treating a flooded or webbed opening as solid rock is what created the re-stamp loop.
-     */
+    /** Open means passable, not empty: air, water, lava and resin web all count. */
     private static boolean isDoorwayOpen(ServerLevel level, BlockPos pos) {
         var state = level.getBlockState(pos);
 
@@ -2118,11 +1903,9 @@ public final class HiveRouter {
         EnumSet<Direction> desired
     ) {
         if (!isChunkLoaded(level, chunk)) {
-            return false; // Oct 23 - never stamp into an unloaded chunk; every caller already handles false
+            return false; // never stamp into an unloaded chunk; every caller already handles false
         }
-        // ⭐ Oct 6 - CRASH FIX: there is no hallway piece with fewer than two doors, and the straight/corner choice
-        // below reads two directions out of the set - one door threw NoSuchElementException and took the server
-        // down, on every load of that hive. Every caller already handles false.
+        // No hallway piece has fewer than two doors; every caller handles false.
         if (desired.size() < 2) {
             return false;
         }
@@ -2200,7 +1983,7 @@ public final class HiveRouter {
      */
     private static void carveDoorway(ServerLevel level, HiveLocation location, ChunkPos chunk, Direction side) {
         if (!isChunkLoaded(level, chunk)) {
-            return; // Oct 23 - belt and braces: every caller already checks first
+            return; // belt and braces: every caller already checks first
         }
         int floorY = location.hiveFloorY();
         int start = (16 - DOOR_SIZE) / 2;
@@ -2236,7 +2019,7 @@ public final class HiveRouter {
         var resin = AlienResinBlocks.RIBBED_RESIN.get().defaultBlockState();
         var chunk = socket.chunk();
         if (!isChunkLoaded(level, chunk)) {
-            return; // Oct 23 - belt and braces: the seal pass only runs with the whole frontier loaded
+            return; // belt and braces: the seal pass only runs with the whole frontier loaded
         }
         var facing = socket.facing();
         int floorY = location.hiveFloorY();
@@ -2268,12 +2051,9 @@ public final class HiveRouter {
     }
 
     /**
-     * 🚨 Oct 23 - WHETHER THE ROUTER MAY TOUCH THIS CHUNK. The router runs while ANY ONE of the hive's claimed chunks
-     * is loaded, yet stamps, carves and caps across the whole 19x19 (23x23 under an empress) chunk footprint. Every
-     * getBlockState / setBlock / template stamp into a chunk that is not loaded made the server load it - or GENERATE
-     * it, for a rim chunk nobody had visited - synchronously, mid-tick, and the chunk was dropped again straight after.
-     * With C2ME and a heavy worldgen pack that is seconds per chunk. Work in an unloaded chunk is now skipped and left
-     * exactly as it was, so it is picked up the next time that part of the hive is loaded. hasChunk never loads.
+     * Whether the router may touch this chunk. The router runs while any one claimed chunk is loaded but works across
+     * the whole footprint; touching an unloaded chunk loads or generates it synchronously. Unloaded work is skipped
+     * until that part of the hive loads. hasChunk never loads.
      */
     private static boolean isChunkLoaded(ServerLevel level, ChunkPos chunk) {
         return level.hasChunk(chunk.x, chunk.z);
@@ -2285,14 +2065,8 @@ public final class HiveRouter {
     }
 
     /**
-     * Whether an INTERIOR doorway (one the stitch and seal passes act on) is still waiting for its chunks to load. Rim
-     * entrances are ignored: they are never stitched or sealed, so whether they are loaded does not matter.
-     * <p>
-     * ⭐ Oct 23 - this is what keeps a hive from being marked FINISHED with a doorway it skipped. Waiting doorways are
-     * left in the frontier untouched; everything that IS loaded is stitched and sealed as before; and the hive is only
-     * marked done once nothing is left waiting. Per doorway, not all-or-nothing, so a hive larger than the area any one
-     * player keeps loaded still finishes as players move around it.
-     * </p>
+     * Whether an interior doorway (one the stitch and seal passes act on) is waiting for its chunks to load. The hive
+     * is only marked finished once nothing is waiting. Rim entrances are ignored.
      */
     private static boolean hasWaitingInteriorSockets(ServerLevel level, HiveLocation location, ChunkPos center) {
         for (FrontierSocket socket : location.frontierSockets()) {

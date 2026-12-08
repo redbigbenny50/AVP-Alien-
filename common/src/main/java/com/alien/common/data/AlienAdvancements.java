@@ -41,12 +41,10 @@ public class AlienAdvancements {
 
     public static final BLibAdvancement KILL_AN_EMPRESS = create("kill_an_empress");
 
-    /** Killing an EXILED empress on her remnant - see EmpressExileService. Granted from code, not a kill criterion. */
+    /** Killing an exiled empress on her remnant - see EmpressExileService. Granted from code, not a kill criterion. */
     public static final BLibAdvancement BROKEN_THRONE = create("broken_throne");
 
-    /**
-     * Nov 7 - [stated] the hidden "If you know you know..." for meeting Cameron. Granted from code: see CameronsFolly.
-     */
+    /** The hidden "If you know you know..." advancement for meeting Cameron. Granted from code: see CameronsFolly. */
     public static final BLibAdvancement CAMERONS_FOLLY = create("camerons_folly");
 
     public static final BLibAdvancement LEAD_RAID_TO_ENEMY_HIVE = create("lead_raid_to_enemy_hive");

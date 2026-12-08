@@ -89,12 +89,9 @@ public sealed interface HiveUnitPurchaseCondition {
     }
 
     /**
-     * Count of {@code entity} must be strictly less than the hive's RAID CHAMBER count - one harbinger per chamber.
-     * <p>
-     * An ordinary hive only ever builds one raid chamber, so it gets exactly one harbinger: kill it and the hive is
-     * disabled until it grows another. A hive under EMPRESS influence may build a second, and so fields a second
-     * harbinger - which is what makes empress-backed hives able to keep raiding after you have decapitated one. That is
-     * the whole point: empress backing does not just share resources, it buys raid RESILIENCE.
+     * Count of {@code entity} must be strictly less than the hive's raid chamber count: one harbinger per chamber. A
+     * hive under empress influence may build a second chamber, so it can field a second harbinger and keep raiding
+     * after one dies.
      */
     record MaxPerRaidChamber(EntityType<?> entity) implements HiveUnitPurchaseCondition {
 

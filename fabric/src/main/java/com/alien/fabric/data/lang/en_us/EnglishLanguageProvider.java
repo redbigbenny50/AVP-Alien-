@@ -37,12 +37,9 @@ public class EnglishLanguageProvider extends FabricLanguageProvider {
         // Creative Mode Tabs
         EnUsCreativeModeTabProvider.CONSUMER.accept(builder);
 
-        // Death messages
-        // Boss bar shown while a queen is DOWN. This lived only in the generated en_us.json and would have been
-        // wiped by the next datagen run, leaving the raw key on screen.
-        // \u26a0 %s is the royal's own name, so an empress does not announce herself as a queen. The old
-        // queen-specific key is KEPT so an existing resource pack or translation does not suddenly resolve to
-        // nothing; nothing in the mod asks for it any more.
+        // Death messages.
+        // Boss bar while a queen is down; %s is the royal's own name, so an empress isn't announced as a queen. The old
+        // queen-specific key is kept for existing resource packs; nothing in the mod uses it.
         builder.add("boss.avp_alien.queen_incapacitated", "Queen \u2014 Incapacitated");
         builder.add("boss.avp_alien.royal_incapacitated", "%s \u2014 Incapacitated");
         builder.add(
@@ -50,7 +47,7 @@ public class EnglishLanguageProvider extends FabricLanguageProvider {
             "The queen isn't subdued \u2014 down her, catch her hibernating, or chain her fully"
         );
         builder.add("message.avp_alien.inhibitor.already_attached", "This queen already has an inhibitor");
-        // Oct 3 - capture-chain refusals (CaptureChainItem). [stated] "it will say anchor too far".
+        // Capture-chain refusals (CaptureChainItem).
         builder.add("message.avp_alien.capture_chain.anchor_too_far", "Anchor too far");
         builder.add("message.avp_alien.capture_chain.no_room", "She can't take any more chains");
         builder.add("message.avp_alien.capture_chain.shackles_broken", "The queen breaks her shackles");
@@ -69,7 +66,7 @@ public class EnglishLanguageProvider extends FabricLanguageProvider {
         builder.add("death.attack.ravager_special", "%1$s was eviscerated");
         builder.add("death.attack.ravager_special.player", "%1$s was eviscerated by %2$s");
         builder.add("death.attack.smothering", "%1$s was smothered to death");
-        // Nov 26 - names and death lines that were missing and showed as raw keys.
+        // Names and death lines that were missing and showed as raw keys.
         builder.add("entity.avp_alien.acid_spit", "Acid Spit");
         builder.add("effect.avp_alien.stunned", "Stunned");
         builder.add("death.attack.acid_spit", "%1$s was melted by %2$s's acid spit");
@@ -86,8 +83,7 @@ public class EnglishLanguageProvider extends FabricLanguageProvider {
         builder.add(AlienMobEffects.getMetamorphosisHolder().value(), "Metamorphosis");
         builder.add(AlienMobEffects.getScourgeHolder().value(), "Scourge");
         builder.add(AlienMobEffects.getMarkedForDeathHolder().value(), "Marked for Death");
-        // The six that were missing - tooltips showed raw keys ([stated] "the effects listed on the potion seems
-        // to have long form not the normal name").
+        // Effects whose tooltips showed raw keys.
         builder.add(AlienMobEffects.getRadiationResistanceHolder().value(), "Radiation Resistance");
         builder.add(AlienMobEffects.getGlowingTalonsHolder().value(), "Glowing Talons");
         builder.add(AlienMobEffects.getRadiationSicknessHolder().value(), "Radiation Sickness");
@@ -125,14 +121,13 @@ public class EnglishLanguageProvider extends FabricLanguageProvider {
         // Sounds
         EnUsSoundEventProvider.CONSUMER.accept(builder);
 
-        // Jukebox Sounds
-        // Oct 23 - the key was "jukebox_song.avp.alien_music_1", but the song asks for avp_alien.
+        // Jukebox sounds.
         builder.add("jukebox_song.avp_alien.alien_music_1", "Rotch Gwylt - Silver Smile");
 
         // Advancements
         EnUsAdvancementProvider.CONSUMER.accept(builder);
 
-        // Hive boss bars — per-variant title key, format must match HiveLocationBossBar.VARIANT_TITLE_KEYS.
+        // Hive boss bars - per-variant title key, format must match HiveLocationBossBar.VARIANT_TITLE_KEYS.
         for (var alienVariant : AlienVariant.values()) {
             var prefix = switch (alienVariant) {
                 case ABERRANT -> "Aberrant ";

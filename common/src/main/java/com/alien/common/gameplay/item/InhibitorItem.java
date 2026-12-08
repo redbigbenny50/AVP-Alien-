@@ -16,13 +16,10 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The inhibitor device - right-click a queen to clamp it to her crest. An inhibited queen becomes a contained breeder:
- * she is severed from her hive and holds no claim at all (Oct 3 - see {@code QueenCaptivity}), though she can still
- * fight and defend. Chaining an inhibited queen later gives her the ridable chained eggsack to lay from.
- * <p>
- * Application is gated to a queen who cannot resist - see {@link Queen#canBeInhibited()}. A refusal is NOT silent: she
- * hisses and the player gets an action-bar line naming the reason, because a quiet no-op is indistinguishable from a
- * broken item ([stated] tester confusion: "its not applying to her and im not getting a any kind of feedback").
+ * The inhibitor: right-click a queen to clamp it to her crest. She becomes a contained breeder, severed from her hive
+ * with no claim (see {@code QueenCaptivity}), though she can still fight. Chaining her later gives her the chained
+ * eggsack. Only a queen who cannot resist may be inhibited ({@link Queen#canBeInhibited()}); a refusal hisses and shows
+ * the reason on the action bar.
  */
 public class InhibitorItem extends Item {
 
@@ -45,10 +42,9 @@ public class InhibitorItem extends Item {
             return super.interactLivingEntity(stack, player, target, hand);
         }
 
-        // EVERY decision below is server-only, deliberately. The client cannot answer canBeInhibited() honestly - the
-        // bind anchors and the lifecycle phase live server-side only, and the player-placed flag is not synced - so a
-        // client-side gate would disagree with the server and swallow legitimate attaches. The client just reports
-        // SUCCESS so the arm swings, and the server rules on it.
+        // Every decision below is server-only: the client can't answer canBeInhibited() (anchors, lifecycle phase and
+        // the
+        // player-placed flag aren't synced). The client just reports SUCCESS so the arm swings.
         if (!(player.level() instanceof ServerLevel serverLevel)) {
             return InteractionResult.sidedSuccess(true);
         }
@@ -76,8 +72,7 @@ public class InhibitorItem extends Item {
         queen.setInhibited(true);
         QueenInhibitionService.onInhibited(serverLevel, queen);
 
-        // The clamp locking on. Deliberately NOT the chain sound the bind anchors use - a player should be able to
-        // tell an inhibitor attach from a shackle by ear.
+        // The clamp locking on - deliberately not the bind anchors' chain sound, so the two are distinguishable by ear.
         serverLevel.playSound(
             null,
             queen.getX(),

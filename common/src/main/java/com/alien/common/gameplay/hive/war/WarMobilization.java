@@ -19,43 +19,33 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import java.util.List;
 
 /**
- * Feeding a war. [stated] "the hive is at war it will be sending its members to fight and emptying the reserves to do
- * so even raid xenos will try to enter the fight."
- * <p>
- * THE BANK DRIPS, IT DOES NOT DUMP. [stated] "the bank doesnt fully empty it releases waves of members to fight as
- * members are lost in groups new waves come out. we dont want to crash or lag a world by having hundreds of xenos spawn
- * at once." So the hive holds a FIELD TARGET rather than a spend-everything order: each cycle tops the garrison back up
- * by at most one wave, which makes losses pull replacements out naturally without a single big materialisation.
- * <p>
- * THE QUEEN'S BANK IS HELD BACK. [stated] "They still have the queen replacement bank stored. only after no one else is
- * left to send does the bank unload these last members." A floor of reserves is untouchable while the hive still has
- * anyone in the field; it is released only in the last stand, when there is nobody else to send.
+ * Feeds a war from the reserves, raid castes included. The bank drips rather than dumps: each cycle tops the home
+ * garrison up toward {@code FIELD_TARGET} by at most one wave, so losses pull replacements without a lag spike. A floor
+ * of reserves is kept for the queen until the last stand, when nobody else is left to send.
  */
 public final class WarMobilization {
 
-    /** Cadence. Three seconds is fast enough to feel responsive and slow enough to never be the tick cost. */
+    /** Cadence: three seconds. */
     private static final long INTERVAL_TICKS = 60L;
 
     /** How many members a hive at war tries to keep standing. */
     private static final int FIELD_TARGET = 12;
 
-    /** The most that may materialise in one cycle - the anti-lag rule made concrete. */
+    /** The most that may materialise in one cycle. */
     private static final int WAVE_SIZE = 4;
 
     /** Reserves kept for the queen's own guard while anyone else is still fighting. */
     private static final int QUEEN_BANK_FLOOR = 8;
 
-    /** [stated] last stand: "increases their stats by 25% its the hives last push". */
+    /** Last-stand stat bonus when the queen falls. */
     private static final double LAST_STAND_BONUS = 0.25D;
 
     private static final ResourceLocation LAST_STAND_MODIFIER =
         ResourceLocation.fromNamespaceAndPath(Alien.MOD_ID, "last_stand");
 
     /**
-     * Heaviest first. [stated] "even raid xenos will try to enter the fight" and "they bring their heaviest hitter to
-     * hit the hardest enemies" - the raid castes are in the draw, so a war spends the raid garrison too. HARBINGERS ARE
-     * ABSENT ON PURPOSE: [stated] they are "too large to engage in hallway combat" and appear only when an enemy
-     * reaches the raid chamber or the queen's chamber, which is throne-defence work, not mobilisation.
+     * Heaviest first; the raid castes are in the draw. Harbingers are absent on purpose: too large for hallway combat,
+     * they only defend the raid and queen chambers.
      */
     private static final List<TagKey<EntityType<?>>> DRAW_ORDER = List.of(
         AlienEntityTypeTags.PRAETORIANS,
@@ -82,8 +72,7 @@ public final class WarMobilization {
         int standing = countHomeGarrison(level, location);
         boolean lastStand = location.isInLastStand();
 
-        // Everyone already out gets the last-stand bonus, not just the newly spawned - the buff is the hive's fury,
-        // not a property of how a member arrived.
+        // Everyone already out gets the last-stand bonus, not just the newly spawned.
         if (lastStand) {
             applyLastStandToField(level, location);
         }
@@ -135,9 +124,8 @@ public final class WarMobilization {
     }
 
     /**
-     * The hive's fury when the queen falls. [stated] "When the queen dies the hive gets a boost 'last stand' this
-     * increases their stats by 25% its the hives last push." Health, damage and speed together - a push, not a damage
-     * buff. Transient modifiers, so nothing has to be cleaned up if the war ends or the entity reloads.
+     * The last stand when the queen falls: health, damage and speed up by {@code LAST_STAND_BONUS}. Transient
+     * modifiers, so nothing needs cleaning up when the war ends or the entity reloads.
      */
     public static void applyLastStand(LivingEntity fighter) {
         bump(fighter.getAttribute(Attributes.ATTACK_DAMAGE));
@@ -169,11 +157,8 @@ public final class WarMobilization {
     }
 
     /**
-     * The HOME garrison - members standing on our own claimed ground.
-     * <p>
-     * Counting every loaded member instead would have quietly broken the promise that the mobilizer refills home behind
-     * an offensive: a wave that warped into the enemy hive is still a loaded member of this location, so the hive would
-     * see a full garrison while its ground stood empty and never replace anyone.
+     * The home garrison: members standing on our own claimed ground. A wave sent into the enemy hive is still a loaded
+     * member, so counting all members would never refill home behind an offensive.
      */
     private static int countHomeGarrison(ServerLevel level, HiveLocation location) {
         int standing = 0;
@@ -197,7 +182,7 @@ public final class WarMobilization {
     /** Where a wave forms up: the hive floor at its centre, the same anchor the rest of the hive spawns against. */
     private static BlockPos musterPos(net.minecraft.world.level.Level level, HiveLocation location) {
         var centre = location.centerPos();
-        // Oct 1: throneFloorY, not hiveFloorY - in build-free the latter is 24 blocks under the queen, inside rock.
+        // throneFloorY, not hiveFloorY: in build-free the latter is 24 blocks under the queen, inside rock.
         return new BlockPos(centre.getX(), location.throneFloorY(level) + 1, centre.getZ());
     }
 

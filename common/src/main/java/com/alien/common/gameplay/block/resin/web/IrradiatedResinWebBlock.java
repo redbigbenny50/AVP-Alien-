@@ -25,7 +25,6 @@ public class IrradiatedResinWebBlock extends ResinWebBlock {
         }
 
         if (HumanPredicates.canBeIrradiated(entity) && entity instanceof LivingEntity livingEntity) {
-            // Apply radiation effect.
             livingEntity.addEffect(
                 new MobEffectInstance(HumanMobEffects.getRadiationHolder(), RadiationStatusEffect.SHORT_EFFECT_DURATION_IN_TICKS, 0)
             );

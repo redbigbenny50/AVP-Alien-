@@ -31,23 +31,9 @@ public abstract class MixinPersistentEntitySectionManager_ConvoyUnload<T extends
         long chunkPos,
         CallbackInfoReturnable<Boolean> cir
     ) {
-        // \u2b50\u2b50\u2b50 NEVER VIRTUALIZE DURING SHUTDOWN. THIS IS THE FIX FOR "reloging IS killing workers".
-        //
-        // \u26a0\u26a0 THE SHUTDOWN ORDER DESTROYS BOTH COPIES OF A VIRTUALIZED MEMBER:
-        // 1. stopServer -> saveAllChunks : chunks written WITH their entities
-        // 2. BLib writes factions at the TAIL of saveEverything - the bank as it stood, WITHOUT the deposit
-        // 3. level.close() -> chunks unload -> THIS METHOD banks the member and DISCARDS the entity
-        // 4. closing re-saves the chunks - now WITHOUT the discarded entity
-        // The deposit exists only in memory that is never written again, and the entity is gone from the chunk that
-        // was rewritten. Marking the faction dirty in step 3 cannot help: BLib already wrote in step 2.
-        //
-        // Confirmed in the field: members=4 before quitting, members=1 after, banked=0 on both sides, biomass
-        // preserved across the same relog (so the location itself saves fine), and [stated] "the are genuienly gone i
-        // have the em vision on if they were still there id see em".
-        //
-        // An entity left alone simply serializes with its chunk and comes back. Queens are already exempted from
-        // virtualization for this exact reason - "she vanishes on relog and the orphaned location then decays" - so
-        // this is that same fix, applied to the one moment when it can happen to anything.
+        // Never virtualize during shutdown. BLib writes factions before level.close() unloads chunks, so a member
+        // banked here would be missing from both the rewritten chunk and the saved bank, and lost on relog. Left alone,
+        // the entity just saves with its chunk (queens are exempt from virtualization for the same reason).
         if (com.alien.Alien.isShuttingDown()) {
             return;
         }
@@ -64,16 +50,9 @@ public abstract class MixinPersistentEntitySectionManager_ConvoyUnload<T extends
                 }
             });
 
-        // ONLY discard when the convoy actually banked her - exactly what the hive branch below already does.
-        //
-        // returnToReserves refuses in three cases: the convoy no longer exists, the alien is not in its
-        // materializedMembers map, or there is no membership at all. It clears the stale membership and returns
-        // false. Discarding anyway destroyed the entity with NOTHING saved - and a founding queen who arrived with a
-        // retinue keeps a stale membership after that convoy finishes, so a chunk unload mid-carve deleted her
-        // outright. She vanished halfway through digging her claustral cell and did not come back on relog.
-        //
-        // If the convoy will not take her, she is not a convoy member any more; let her serialize like any other
-        // entity.
+        // Only discard when the convoy actually banked her. returnToReserves refuses (and clears the membership) when
+        // the convoy is gone or she isn't a materialized member; discarding then deleted her with nothing saved. If the
+        // convoy won't take her, she serializes like any other entity.
         for (var alien : convoyMembers) {
             if (ConvoyMemberTracker.returnUnloaded(alien)) {
                 alien.discard();

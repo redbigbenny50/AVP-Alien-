@@ -9,18 +9,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomModelData;
 
 /**
- * [stated] Oct 21 - "lets have textures for each metal used to make the capture chain ... so people can decorate their
- * captured queens if they want." A capture chain remembers the metal of the chain it was crafted from - avp_human's
- * steel, titanium, ferroaluminum, aluminum or composite chain - and looks like it, as an item and as the chain drawn to
- * the mob. Vanilla's chain (and any other mod's) gives today's look. [stated] With mixed chains in the recipe, "it uses
- * the metal from the top chain".
+ * The metal a capture chain was crafted from (avp_human's steel, titanium, ferroaluminum, aluminum or composite chain),
+ * so it looks like that metal as an item and when drawn. With mixed chains the top one wins; vanilla's or any other
+ * chain gives the original look. Every metal behaves the same.
  * <p>
- * The metal is a small number: 0 = the original look, 1-5 the metals. On the ITEM it rides in vanilla's
- * {@code custom_model_data}, which the item model's overrides switch on - so the item looks right with no client code,
- * and a stack of each metal stays separate. On a hold, a mob-to-mob link and an anchor it is carried alongside, so the
- * drawn chain matches and a chain that comes back off a mob comes back as the metal it went on as.
- * </p>
- * Every metal works the same for now ([stated] "maybe later we can have the metal affect break chance").
+ * 0 is the original look, 1-5 the metals. On the item it is stored in {@code custom_model_data} so model overrides pick
+ * the texture and stacks of different metals stay separate; holds, links and anchors carry it alongside.
  */
 public final class CaptureChainMetal {
 
@@ -55,7 +49,7 @@ public final class CaptureChainMetal {
         return 0;
     }
 
-    /** The metal of a CAPTURE CHAIN stack. */
+    /** The metal of a capture chain stack. */
     public static int of(ItemStack captureChain) {
         var data = captureChain.get(DataComponents.CUSTOM_MODEL_DATA);
         return data == null ? 0 : valid(data.value());
@@ -79,7 +73,7 @@ public final class CaptureChainMetal {
         return apply(new ItemStack(AlienItems.CAPTURE_CHAIN.get()), metal);
     }
 
-    /** The texture the chain is DRAWN with (between a holder, a mob and an anchor). */
+    /** The texture the chain is drawn with (between a holder, a mob and an anchor). */
     public static ResourceLocation chainTexture(int metal) {
         metal = valid(metal);
         return AlienResources.location(

@@ -10,14 +10,8 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The empress's eggsack. Bigger geo, per-strain textures, and NO chained form.
- * <p>
- * The queen's renderer carries a second model and a restraints layer for when she is a captive; the empress cannot be
- * chained or inhibited, so there is no chained version of her eggsack and none of that exists here. What it gains
- * instead is a texture per strain - unlike the queen's, which uses one sheet for every variant.
- * <p>
- * IRRADIATED HAS NO SHEET, deliberately: that strain cannot reproduce at all, so an irradiated empress never grows one
- * of these. The lookup falls back to the base texture rather than a magenta checkerboard if one ever appears anyway.
+ * The empress's eggsack: bigger geo and a texture per strain, with no chained form (the empress can't be chained).
+ * Irradiated has no sheet since that strain can't reproduce; it falls back to the base texture.
  */
 public class EmpressOvipositorRenderer extends AzEntityRenderer<EmpressOvipositor> {
 
@@ -42,13 +36,7 @@ public class EmpressOvipositorRenderer extends AzEntityRenderer<EmpressOviposito
         this.shadowRadius = 0.5F;
     }
 
-    /**
-     * The strain of the empress underneath it - an eggsack has no variant of its own to read.
-     * <p>
-     * ⚠ Same fallback as the queen's sack: the REMEMBERED strain, not the plain sheet. EmpressOvipositor extends
-     * Ovipositor, so it inherits the recording and gets the fix for free.
-     * </p>
-     */
+    /** The strain of the empress underneath. Falls back to the remembered strain, inherited from {@code Ovipositor}. */
     private static ResourceLocation textureFor(EmpressOvipositor ovipositor) {
         var variant = ovipositor.getVehicle() instanceof Empress empress
             ? empress.getVariant()

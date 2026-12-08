@@ -15,19 +15,10 @@ import net.minecraft.world.level.ChunkPos;
 import java.util.ArrayList;
 
 /**
- * A dying hive's last members can always be found ([stated] Oct 29).
- * <p>
- * When a hive that has been bigger than 10 is down to 10 or fewer (free members, captives excluded - see
- * {@code HiveCaptives}) and a player is in its territory (any game mode - this is about FINDING them, not about
- * provoking the hive):
- * <ul>
- * <li><b>The bank comes out.</b> [stated] "A yes": every member still banked in the reserves is let out through the
- * hive's vents, a few a second, so nothing that keeps the hive alive is hidden in the bank.</li>
- * <li><b>They glow.</b> [stated] "everyone in the territory": the loaded, free members are outlined through walls for
- * each player inside the claim, and only for them - sent as a list the client glow mixin reads, so nobody outside the
- * territory sees it and nothing is applied to the mobs.</li>
- * </ul>
- * Once a second per loaded hive; costs one count when the hive is above 10.
+ * Makes a dying hive's last members findable. When a hive that has been bigger than {@link #THRESHOLD} is down to that
+ * many free members (captives excluded) and a player is in its territory: banked reserves are let out through its vents
+ * a few at a time, and the loaded free members glow through walls for players inside the claim only. Runs once a second
+ * per loaded hive.
  */
 public final class LastMembersBeacon {
 
@@ -42,8 +33,7 @@ public final class LastMembersBeacon {
     public static void tick(ServerLevel level, HiveLocation location) {
         var claim = location.claimedChunks();
         var total = CastePopulation.totalReliableXenomorphPopulation(location);
-        // "Down to" 10: only a hive that has been bigger than 10. A young hive founding with a handful of drones is not
-        // dying, and lighting it up for the first player to wander past would give every new hive away.
+        // Only a hive that has been bigger than the threshold: a young hive with a handful of drones isn't dying.
         var active = total > 0 && total <= THRESHOLD && location.peakXenomorphCount() > THRESHOLD;
 
         var inTerritory = new ArrayList<ServerPlayer>();
@@ -77,10 +67,8 @@ public final class LastMembersBeacon {
             ids = String.join(",", list);
         }
 
-        // Sent every beat while it applies; the client lets the outline lapse a few seconds after the last one, so a
-        // player who walks out of the territory, logs out or changes world needs no "clear" message.
-        // [stated] Oct 30: the outline is the hiveMemberLocator game rule (on by default); the bank release above is
-        // not.
+        // Sent every beat; the client lets the outline lapse a few seconds after the last one, so no clear message is
+        // needed. The outline follows the hiveMemberLocator game rule (on by default); the bank release doesn't.
         if (active && level.getGameRules().getBoolean(com.alien.common.registry.init.AlienGameRules.HIVE_MEMBER_LOCATOR)) {
             var payload = new S2CLastMembersPayload(ids);
             for (var player : inTerritory) {
@@ -109,7 +97,7 @@ public final class LastMembersBeacon {
                 var vent = vents.get(ventIndex++ % vents.size());
                 var emergence = HiveVents.emergencePosNear(level, vent);
                 if (emergence == null || HiveLoadedSpawner.trySpawnFromReserves(level, location, type, emergence) == null) {
-                    // A blocked mouth or a refused draw: try again next beat rather than spinning here.
+                    // A blocked mouth or refused draw: try again next beat.
                     return;
                 }
                 released++;

@@ -20,25 +20,15 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Draws the anchor geo (as the item-as-block, the same path the head trophies use) oriented to its mount surface: floor
- * upright, ceiling flipped, wall tilted onto the surface, each yawed by FACING. The wall/ground transform mode is
- * toggled so the BLib template picks its {@code fixed_wall} vs {@code fixed} transform.
- * <p>
- * NOTE: the exact wall/ceiling rotations are a sensible first pass and may need a small in-game tuning tweak.
+ * Draws the anchor geo (as an item, like the head trophies) oriented to its mount surface: floor upright, ceiling
+ * flipped, wall tilted onto the surface, each yawed by FACING. All three render with the {@code FIXED} display context.
  */
 public class AnchorBlockEntityRenderer implements BlockEntityRenderer<AnchorBlockEntity> {
 
     /**
-     * Always render, even when the anchor block itself is outside the view frustum.
-     * <p>
-     * A block entity is normally culled with the chunk section it sits in, which is correct for something that only
-     * draws inside its own block - and wrong here, because the chain we draw reaches from this anchor all the way to
-     * the queen. Turn until the anchor leaves the frustum and the whole chain vanished with it, even though most of it
-     * was still on screen. [stated] "when i look away from the chains at certain angles they completely vanish this
-     * makes it hard to place and attach".
-     * <p>
-     * This is what vanilla does for the beacon beam and the structure block for the same reason. The cost is one draw
-     * call per loaded anchor inside the view distance below, which is nothing at the handful a capture site uses.
+     * Always render, even with the anchor block off screen: the chain runs from here to the queen, so culling with the
+     * anchor's chunk section made the whole chain vanish while most of it was still in view. Vanilla does the same for
+     * beacon beams.
      */
     @Override
     public boolean shouldRenderOffScreen(AnchorBlockEntity blockEntity) {
@@ -46,8 +36,8 @@ public class AnchorBlockEntityRenderer implements BlockEntityRenderer<AnchorBloc
     }
 
     /**
-     * Chains have to stay visible from further out than a normal block entity, since you are usually backing away from
-     * the queen while you place them. Vanilla default is 64.
+     * Chains stay visible further out than a normal block entity (vanilla default 64), since players usually back away
+     * from the queen while placing them.
      */
     @Override
     public int getViewDistance() {
@@ -55,10 +45,8 @@ public class AnchorBlockEntityRenderer implements BlockEntityRenderer<AnchorBloc
     }
 
     /**
-     * How far each plate is pushed into its mounting surface to seat flush, in block units (~0.43 px). Applied on the
-     * axis that points into the surface for that orientation: the floor pushes down (−Y), the ceiling up (+Y), and the
-     * wall into its face along the facing direction (so all four wall facings seat the same). One knob for all three;
-     * tune if a plate floats above or sinks into its surface.
+     * How far each plate is pushed into its mounting surface to seat flush, in blocks (~0.43 px): down on the floor, up
+     * on the ceiling, into the wall along FACING. Tune if a plate floats or sinks.
      */
     private static final double SEAT_OFFSET = 0.027;
 
@@ -102,20 +90,12 @@ public class AnchorBlockEntityRenderer implements BlockEntityRenderer<AnchorBloc
             }
         }
 
-        // SEAT CORRECTION - [stated] tester bug: "when placed it renders at the top of its block space not the
-        // bottom like a slab. ceiling and wall do the same." The item pipeline this routes through (vanilla's
-        // -0.5 centering + AzItemRenderer's re-center) lands the GEO BASE half a block up local +Y from the origin
-        // we just built, so the plate (authored y 0-8px, a bottom slab) drew as a TOP-half slab, and the same
-        // half-block error followed the rotation onto ceilings and walls. Every face's rotation above is built so
-        // local +Y points AWAY from its mount surface, so one pull-back seats all three: floor base lands at
-        // -SEAT_OFFSET (pressed into the floor), the flipped ceiling base at 1.0+SEAT_OFFSET (flush underneath),
-        // and the wall plate slides half a block onto its wall face at unchanged height. Applied in LOCAL space,
-        // after the rotations, deliberately - that is what makes it one line instead of three per-face cases.
+        // The item pipeline (vanilla's -0.5 centering plus AzItemRenderer's re-center) puts the geo base half a block
+        // up local +Y. Each rotation above points local +Y away from the mount surface, so this one pull-back in local
+        // space seats the floor, ceiling and wall plates alike.
         poseStack.translate(0.0, -0.5, 0.0);
 
-        // The BLibItemTransformOverrides wall/ground toggling that used to wrap this call is GONE, deliberately:
-        // it selected the geo-bone template's fixed_wall/fixed_ground contexts, and the anchor moved to
-        // AzItemRenderer (July 31), which never reads those overrides - the toggles were inert and misleading.
+        // No wall/ground transform toggling here: AzItemRenderer never reads BLibItemTransformOverrides.
         var mc = Minecraft.getInstance();
         mc.getItemRenderer()
             .renderStatic(
@@ -151,8 +131,8 @@ public class AnchorBlockEntityRenderer implements BlockEntityRenderer<AnchorBloc
             return;
         }
 
-        // Oct 10 - only the mob actually bound here: a network id the client was later given for another entity must
-        // not draw this anchor's chain to it.
+        // Only the mob actually bound here: a network id the client was later given for another entity must not draw
+        // this anchor's chain to it.
         var boundUuid = entity.getBoundMobId();
         if (boundUuid != null && !boundUuid.equals(mob.getUUID())) {
             return;
@@ -180,12 +160,11 @@ public class AnchorBlockEntityRenderer implements BlockEntityRenderer<AnchorBloc
         );
     }
 
-    // ---- queen shackle attach points -----------------------------------------------------------------------------
+    // ---- queen shackle attach points ----
 
     /**
-     * World attach point for a chain. For a queen shackle slot we read the live, animated bone world position that
-     * {@code ShackleAnchorLayer} publishes each frame (so the chain tracks her through movement and attacks); if she
-     * has not been rendered recently the cache is empty and we fall back to a generic body point. Non-queen mobs
+     * World attach point for a chain. A queen shackle slot uses the animated bone position {@code ShackleAnchorLayer}
+     * publishes each frame, falling back to a generic body point if she has not rendered recently. Non-queen mobs
      * ({@code slot < 0}) always use the generic point.
      */
     private static Vec3 shackleAttachPoint(LivingEntity mob, int slot, float partialTick) {
@@ -198,10 +177,7 @@ public class AnchorBlockEntityRenderer implements BlockEntityRenderer<AnchorBloc
         return mob.getPosition(partialTick).add(0.0, mob.getBbHeight() * 0.6, 0.0);
     }
 
-    /**
-     * Map a bind slot to its shackle bone, matching the reveal order and the eight-chain distribution: slots 0,4 → left
-     * arm; 1,5 → right arm; 2,3,6,7 → neck.
-     */
+    /** Maps a bind slot to its shackle bone: slots 0,4 left arm; 1,5 right arm; 2,3,6,7 neck. */
     private static int boneIndexFor(int slot) {
         return switch (slot % 4) {
             case 0 -> QueenShackleAnchorCache.LEFT_ARM;

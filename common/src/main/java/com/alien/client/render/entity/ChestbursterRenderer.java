@@ -23,7 +23,7 @@ public class ChestbursterRenderer extends AzEntityRenderer<Chestburster> {
                 .setRenderType(ChestbursterRenderer::renderType)
                 .setAnimatorProvider(ChestbursterAnimator::new)
                 .addRenderLayer(new MoltLayer<>())
-                // [stated] Oct 21 - covered in its host's blood at birth, fading over two minutes.
+                // Covered in its host's blood at birth, fading over two minutes.
                 .addRenderLayer(new com.alien.client.render.layer.ChestbursterBloodLayer<>())
                 .addRenderLayer(new com.alien.client.render.layer.ChestbursterCocoonLayer<>())
                 .build(),
@@ -55,12 +55,9 @@ public class ChestbursterRenderer extends AzEntityRenderer<Chestburster> {
     }
 
     /**
-     * [stated] Oct 19 - "when a chest burster is set to turn into a boiler use this texture instead of the normal one".
-     * A chestburster born of an irradiated host is destined to become a boiler (Alien.isBoilerDestined, now synced to
-     * clients for exactly this), and wears the boiler texture of its strain from birth: boiler_chestburster,
-     * boiler_aberrant_chestburster, boiler_nether_chestburster. Royals have no boiler texture and keep their own. (The
-     * other routes to a boiler - gene decay, acid volatility - are only rolled at the moment it grows, so nothing can
-     * show them early.)
+     * A chestburster born of an irradiated host is destined to become a boiler (synced {@code isBoilerDestined}) and
+     * wears its strain's boiler texture from birth. Royals keep their own. Other boiler routes (gene decay, acid
+     * volatility) are only rolled when it grows, so they cannot show early.
      */
     private static boolean showsBoiler(Chestburster chestburster) {
         return !chestburster.isRoyal() && chestburster.isBoilerDestined();

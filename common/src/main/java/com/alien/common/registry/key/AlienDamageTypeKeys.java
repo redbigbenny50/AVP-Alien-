@@ -14,8 +14,8 @@ public class AlienDamageTypeKeys {
     public static final ResourceKey<DamageType> CHESTBURSTING = create("chestbursting");
 
     /**
-     * Only ever dealt by our FALLBACK radiation sickness, which is inert whenever AVP: Human is installed. Their
-     * radiation is a separate type in their own namespace, so the two can never collide.
+     * Only dealt by our fallback radiation sickness, which is inert when AVP: Human is installed; theirs is a separate
+     * type in their own namespace.
      */
     public static final ResourceKey<DamageType> RADIATION_SICKNESS = create("radiation_sickness");
 

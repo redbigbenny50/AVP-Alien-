@@ -1,9 +1,7 @@
 /*
- * Ported verbatim from the dropship_transport module's FieldManualScreen - same renderer, same JSON format, same
- * chrome. Only the namespace, the mod-id constant and the two hardcoded strings changed; the layout, the nine element
- * types, the scrolling and the recipe grid are untouched, so anything authored for that manual works here unmodified.
- * The panel draws itself with filled rects (22 fill() calls, and the single blit() only serves content images), so
- * porting it needed no GUI textures at all.
+ * Ported from the dropship_transport module's FieldManualScreen: same renderer, JSON format and layout, with only the
+ * namespace and mod-id changed, so content authored for that manual works here unmodified. The panel is drawn with
+ * filled rects, so it needs no GUI textures.
  */
 package com.alien.client.screen;
 
@@ -127,8 +125,7 @@ public class FieldManualScreen extends Screen {
 
     @Override
     public void renderBackground(@NotNull GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Intentionally no-op. The manual draws its own panel and should not
-        // use Minecraft's default blurred screen background.
+        // Intentionally empty: the manual draws its own panel instead of the blurred default background.
     }
 
     @Override
@@ -570,15 +567,9 @@ public class FieldManualScreen extends Screen {
     }
 
     /**
-     * Whether a {@code required_mod} gate is satisfied.
-     * <p>
-     * Deliberately GENERIC rather than a hardcoded avp_human check: the id is looked up through BLib, so any section or
-     * page can be gated on any mod ("avp_predator", a future module) by adding one JSON field and no code. Absent,
-     * empty or blank means ungated, so every existing section keeps working untouched.
-     * <p>
-     * A section whose gate fails is dropped BEFORE the index rail is built, so it leaves no empty entry behind. If a
-     * gated section's every page is individually gated away, the section is dropped too - see the empty-pages check at
-     * the end of the section loop.
+     * Whether a {@code required_mod} gate is satisfied. Generic on purpose: any section or page can be gated on any mod
+     * id with one JSON field. Absent or blank means ungated. A failing section is dropped before the index rail is
+     * built, and a section whose pages are all gated away is dropped too.
      */
     private static boolean isModPresent(String modId) {
         if (modId == null || modId.isBlank()) {
@@ -588,8 +579,7 @@ public class FieldManualScreen extends Screen {
         try {
             return com.blib.api.BLibAPI.createMod(modId.trim()).isLoaded();
         } catch (Exception ignored) {
-            // An unresolvable id hides the content rather than crashing the screen - same defensive posture as the
-            // broken-JSON fallback below.
+            // An unresolvable id hides the content rather than crashing the screen.
             return false;
         }
     }
@@ -623,8 +613,8 @@ public class FieldManualScreen extends Screen {
                 continue;
             }
 
-            // Content about another module's gear is hidden outright when that module is absent, rather than shown
-            // and disclaimed - a reader with no avp_human installed should never see a tracker page at all.
+            // Content about another module's gear is hidden outright when that module is absent, not shown with a
+            // disclaimer.
             if (!isModPresent(sectionData.required_mod)) {
                 continue;
             }

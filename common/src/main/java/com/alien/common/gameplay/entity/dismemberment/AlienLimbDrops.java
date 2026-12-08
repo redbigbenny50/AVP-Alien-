@@ -12,10 +12,8 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Right-click drops for xenomorph limb fragments. Mapped HEAD limbs drop their matching trophy head items. Royal-class
- * xenomorphs without a trophy head drop <em>plated</em> chitin from their HEAD limbs to reflect the heavier armor on
- * those forms; everything else (and other limb categories on royals) drops the regular chitin variant matching the
- * source's affliction (irradiated/nether/aberrant/normal).
+ * Right-click drops for xenomorph limb fragments. Mapped head limbs drop their trophy head; royal heads without a
+ * trophy drop plated chitin; everything else drops regular chitin matching the source's strain.
  */
 public final class AlienLimbDrops {
 

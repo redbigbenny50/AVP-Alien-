@@ -17,37 +17,23 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * The front kick - a barrier breaker, not a fighting move.
- * <p>
- * [stated] "if theres a wall or obstical infront of him he uses the front kick to knock it down it does a block break
- * of a 5x5 area infront of him. now this is for actual walls or barricades not solid mountains or cliffs hes not using
- * this to tunnel. so it would be walls about 4 blocks in depth with an open area on the other side."
- * <p>
- * <b>The mountain test is the whole design.</b> Before the kick will even offer itself, it walks the blocks along her
- * facing and demands the obstruction be a WALL: solid for at most {@value #MAX_WALL_DEPTH_IN_BLOCKS} blocks, with open
- * space behind it. A cliff or hillside is solid for more than that and simply fails the check, so the attack never
- * becomes a tunnelling tool - she cannot chew into terrain with it, only through something built thin enough to have a
- * far side.
- * <p>
- * The scan works on her CARDINAL facing rather than a free-angle ray. Walls and barricades are built on the grid, so a
- * snapped direction measures depth honestly; a diagonal ray through a 1-block wall reads as thicker than it is and
- * would refuse perfectly good walls.
- * <p>
- * Timing from {@code attack.frontkick} (0.7917s = 16 ticks): the knee chambers high at 0.125s, then the leg pistons out
- * and the lower body braces back hard (-67.5 degrees) at 0.2917s. That brace is the stomp - tick 6.
+ * The front kick: a barrier breaker, not a fighting move. Knocks a 5x5 hole through a wall ahead, but only a real wall:
+ * solid for at most {@value #MAX_WALL_DEPTH_IN_BLOCKS} blocks with open space behind it, so it never tunnels into
+ * cliffs. The scan uses her cardinal facing, since a diagonal ray reads grid walls as thicker than they are. The stomp
+ * lands at tick 6 of the 16-tick {@code attack.frontkick}.
  */
 public final class HarbingerFrontKickAttack {
 
     /** How far ahead she will look for something to kick down. */
     private static final int WALL_SEARCH_DISTANCE_IN_BLOCKS = 3;
 
-    /** [stated] "walls about 4 blocks in depth" - anything thicker is terrain, and terrain is not hers to remove. */
+    /** Anything thicker than this is terrain, not a wall. */
     private static final int MAX_WALL_DEPTH_IN_BLOCKS = 4;
 
     /** How much clear space has to sit behind the wall before it counts as having a far side. */
     private static final int REQUIRED_OPEN_DEPTH_IN_BLOCKS = 2;
 
-    /** [stated] "a 5x5 area infront of him" - 5 wide by 5 tall, punched through the full depth of the wall. */
+    /** A 5x5 breach (5 wide by 5 tall), punched through the full depth of the wall. */
     private static final int BREACH_HALF_WIDTH = 2;
 
     private static final int BREACH_HEIGHT = 5;
@@ -57,7 +43,7 @@ public final class HarbingerFrontKickAttack {
 
     private static final int COOLDOWN_IN_TICKS = 30 * 20;
 
-    /** Contact frame: 0.2917s of a 0.7917s clip. */
+    /** Contact frame: tick 6 of the clip. */
     private static final float DAMAGE_POINT_PERCENT = 6F / HarbingerAnimationRefs.FRONT_KICK_DURATION_TICKS;
 
     public static final AttackType ATTACK = AttackType.builder("harbinger_front_kick")
@@ -76,9 +62,8 @@ public final class HarbingerFrontKickAttack {
     }
 
     /**
-     * True when something directly ahead is a wall she is allowed to knock down. Runs off the GOAP sensor, but only
-     * after the cooldown gate, so the block reads happen at most once per tick per off-cooldown harbinger and only a
-     * handful of them.
+     * True when something directly ahead is a wall she may knock down. Runs from the GOAP sensor after the cooldown
+     * gate, so the block reads are rare.
      */
     private static boolean hasBreakableBarrierAhead(Xenomorph xenomorph) {
         if (!xenomorph.level().getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
@@ -116,7 +101,7 @@ public final class HarbingerFrontKickAttack {
             depth++;
         }
 
-        // Still solid after the maximum depth: this is terrain, not a barricade. Refuse - she is not a tunnelling tool.
+        // Still solid past the maximum depth: terrain, not a barricade.
         if (isObstruction(level, sightPos.relative(facing, wallStart + depth))) {
             return 0;
         }
@@ -130,7 +115,7 @@ public final class HarbingerFrontKickAttack {
             }
         }
 
-        // Nothing in the wall may be shatterable-proof, or she would kick a bedrock-cored wall forever.
+        // Every block in the wall must be breakable, or she would kick a bedrock-cored wall forever.
         return canShatterAny(level, xenomorph, facing, wallStart, depth) ? depth : 0;
     }
 
@@ -167,17 +152,9 @@ public final class HarbingerFrontKickAttack {
     }
 
     /**
-     * THE HARBINGER BREAK RULE. Her kick goes through things ordinary xenomorph digging cannot, so it gets its own,
-     * much shorter blacklist rather than reusing {@code XENOMORPH_IMMUNE}:
-     * <ul>
-     * <li>anything with negative hardness - bedrock, barriers, end portal frames, command blocks - is unbreakable by
-     * definition and needs no listing;</li>
-     * <li>{@link AlienBlockTags#HARBINGER_UNBREAKABLE} catches the rest, the blocks that ARE breakable in principle but
-     * should never fall to a mob: reinforced deepslate and friends. That tag is the extension point - adding a block to
-     * it is a datapack edit, no code change;</li>
-     * <li>block entities are skipped outright. Chests, spawners and machines are contents rather than masonry, and
-     * vaporising someone's storage because they walled it in is not what "knock the wall down" means.</li>
-     * </ul>
+     * Her own break rule, shorter than {@code XENOMORPH_IMMUNE}: negative hardness is unbreakable,
+     * {@link AlienBlockTags#HARBINGER_UNBREAKABLE} covers the rest (a datapack edit), and block entities are always
+     * skipped so walled-in storage survives.
      */
     private static boolean canShatter(Level level, BlockPos pos) {
         var state = level.getBlockState(pos);
@@ -202,8 +179,7 @@ public final class HarbingerFrontKickAttack {
             return;
         }
 
-        // Re-measured at the contact frame, not carried from the wind-up: she may have been shoved, or the wall may
-        // have changed, in the six ticks since the kick started.
+        // Re-measured at the contact frame: she may have been shoved, or the wall changed, since the wind-up.
         var depth = measureWallDepth(xenomorph);
 
         if (depth <= 0) {
@@ -241,7 +217,7 @@ public final class HarbingerFrontKickAttack {
                         shattered = level.getBlockState(pos);
                     }
 
-                    // No drops: a 5x5x4 breach would carpet the floor in items, and the point is the hole.
+                    // No drops: the point is the hole, not a floor full of items.
                     level.destroyBlock(pos, false, xenomorph);
                 }
             }

@@ -10,17 +10,9 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Post-escape state for the host capture arc: a freed host cannot be immediately re-grabbed, and the drone that lost it
- * is stunned.
- * <p>
- * When a carried host gets free - a player fills the struggle bar, or someone kills/attacks the carrier - two things
- * happen for {@link #ESCAPE_DURATION_TICKS} (60s):
- * <ul>
- * <li>the host is <b>grab-immune</b>: no drone will try to carry it off again. Other xenomorphs still ATTACK it
- * normally - escaping a capture is not a truce, it just means the hive stops trying to take you alive.</li>
- * <li>the carrier is <b>stunned</b>: it stands idle and helpless. Hitting it wakes it early.</li>
- * </ul>
- * Both are transient (in-memory): after a restart the world has moved on and neither should persist.
+ * After a carried host gets free (struggle won, or the carrier attacked), for {@link #ESCAPE_DURATION_TICKS} the host
+ * is grab-immune (xenos still attack it, they just stop trying to take it alive) and the carrier is stunned until the
+ * timer ends or it is hit. Both are in memory only.
  */
 public final class HostGrabImmunity {
 
@@ -30,9 +22,8 @@ public final class HostGrabImmunity {
     public static final int ESCAPE_DURATION_TICKS = 60 * 20;
 
     /**
-     * A player who LOSES the struggle and is webbed into a host chamber is not finished: webbing slows but does not
-     * hold, so they can still crawl out before an egg reaches them. That escape is only real if the drones cannot
-     * simply pick them straight back up off the wall, so an embedded player gets a longer window than a normal escape.
+     * Longer grab-immunity for a player webbed into a host chamber, so crawling out before an egg arrives is a real
+     * escape rather than being picked straight back up.
      */
     public static final int EMBED_ESCAPE_DURATION_TICKS = 120 * 20;
 
@@ -42,12 +33,12 @@ public final class HostGrabImmunity {
     /** Each stunned carrier: when it recovers, and the tick the stun began. */
     private static final Map<Alien, Stun> STUNNED = new WeakHashMap<>();
 
-    /** Grant a freed host immunity from being grabbed again for a minute. */
+    /** Grants a freed host grab-immunity for {@link #ESCAPE_DURATION_TICKS}. */
     public static void grantImmunity(Entity host) {
         grantImmunity(host, ESCAPE_DURATION_TICKS);
     }
 
-    /** Grant grab-immunity for a specific duration (see {@link #EMBED_ESCAPE_DURATION_TICKS}). */
+    /** Grants grab-immunity for a specific duration (see {@link #EMBED_ESCAPE_DURATION_TICKS}). */
     public static void grantImmunity(Entity host, int durationTicks) {
         IMMUNE_UNTIL.put(host, host.level().getGameTime() + durationTicks);
     }
@@ -64,7 +55,7 @@ public final class HostGrabImmunity {
         return true;
     }
 
-    /** Stun the drone that just lost its catch: it stands idle until the timer runs out or something hits it. */
+    /** Stuns the drone that just lost its catch: idle until the timer runs out or something hits it. */
     public static void stun(Alien carrier) {
         STUNNED.put(
             carrier,
@@ -80,13 +71,8 @@ public final class HostGrabImmunity {
     }
 
     /**
-     * Called from the carrier's tick: ends the stun when the timer expires, or early if something hits it.
-     * <p>
-     * The wake-on-pain check must IGNORE the blow that caused the stun. A rescue IS a hit on the carrier:
-     * {@code Alien.hurt} calls {@link #breakCapture} (which stuns) and only then runs {@code super.hurt}, which stamps
-     * the hurt timestamp. So the stunning blow lands on the same tick the stun starts, and a naive "hurt in the last
-     * five ticks" test cancels the stun instantly - the drone never stands still for a moment and simply grabs its
-     * victim straight back. Only a hit landed STRICTLY AFTER the stun began wakes it.
+     * Called from the carrier's tick: ends the stun when it expires, or on a hit landed strictly after the stun began.
+     * The blow that freed the host lands on the stun's own tick, so it must not count.
      */
     public static void tickStun(Alien carrier) {
         var stun = STUNNED.get(carrier);
@@ -102,7 +88,7 @@ public final class HostGrabImmunity {
         }
     }
 
-    /** End a stun immediately (recovered, or hit). */
+    /** Ends a stun immediately (recovered, or hit). */
     public static void wake(Alien carrier) {
         if (STUNNED.remove(carrier) != null && carrier instanceof FreeMob freeMob) {
             freeMob.restoreFreedom();
@@ -115,8 +101,8 @@ public final class HostGrabImmunity {
     ) {}
 
     /**
-     * Release a carried host: it dismounts, regains its freedom and its grab-immunity, and the carrier is stunned. Used
-     * both when a player wins the struggle and when someone rescues a captive by hurting the carrier.
+     * Releases a carried host: it dismounts, regains its freedom and grab-immunity, and the carrier is stunned. Used
+     * for a won struggle and for a rescue by hurting the carrier.
      */
     public static void breakCapture(Alien carrier, LivingEntity host) {
         host.stopRiding();

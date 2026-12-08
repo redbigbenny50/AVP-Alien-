@@ -11,9 +11,8 @@ import net.minecraft.world.entity.player.Player;
 import java.util.ArrayList;
 
 /**
- * Server-side handler for {@link C2SRequestTrackedQueensPayload}. Snapshots the tracked-queen registry into a row list
- * and replies to the requesting player with {@link S2CTrackedQueensPayload}. No permission gate — the PDA is a normal
- * survival item, and it only ever reveals queens the player has already tagged.
+ * Server side of {@link C2SRequestTrackedQueensPayload}: replies with {@link S2CTrackedQueensPayload}, a snapshot of
+ * the server-wide tracked-queen registry. Only players carrying a Tracking PDA get an answer.
  */
 public final class TrackedQueensRequestHandler {
 
@@ -21,6 +20,12 @@ public final class TrackedQueensRequestHandler {
 
     public static void handle(C2SRequestTrackedQueensPayload payload, Player player) {
         if (!(player instanceof ServerPlayer sp)) {
+            return;
+        }
+
+        // Only someone carrying a Tracking PDA: a modified client could send this without one, and the tracker list is
+        // shared by everyone on the server.
+        if (!carriesPda(sp)) {
             return;
         }
 
@@ -33,8 +38,7 @@ public final class TrackedQueensRequestHandler {
                 var e = entry.getValue();
                 var pos = e.pos();
                 var dim = e.dimension();
-                // Use the queen's live position/dimension if she is loaded, so the PDA can update in real time; fall
-                // back to her last-seen registry snapshot when she is unloaded (and therefore not moving).
+                // Use her live position if she's loaded, so the PDA updates in real time; else her last-seen snapshot.
                 for (var lvl : sp.server.getAllLevels()) {
                     var ent = lvl.getEntity(id);
                     if (ent != null) {
@@ -54,5 +58,10 @@ public final class TrackedQueensRequestHandler {
         var data = TrackedQueenRow.packList(rows);
         TrackedQueenRow.packLostInto(data, lost);
         Alien.MOD.networking().sendToClient(sp, new S2CTrackedQueensPayload(data));
+    }
+
+    /** True when the player has a Tracking PDA anywhere in their inventory (either hand included). */
+    static boolean carriesPda(ServerPlayer player) {
+        return player.getInventory().contains(stack -> stack.is(com.alien.common.registry.init.item.AlienItems.TRACKING_PDA.get()));
     }
 }

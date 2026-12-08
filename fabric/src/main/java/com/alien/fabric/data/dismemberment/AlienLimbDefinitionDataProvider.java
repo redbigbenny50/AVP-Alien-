@@ -23,9 +23,8 @@ public final class AlienLimbDefinitionDataProvider extends LimbDefinitionDataPro
         var prefix = group.prefix();
         var parent = templateId(prefix);
         var template = template(parent);
-        // Every caste's head is fatal, not just the queen's. The old rule rested on the assumption in the comment it
-        // replaced -- that xenomorph heads are never detachable and a headshot is only bonus damage -- which the
-        // ravager's dismemberment attack has since made untrue. Taking a xenomorph's head off left it fighting on.
+        // Every caste's head is fatal: the ravager's dismemberment attack can take heads off, and a headless xenomorph
+        // kept fighting.
         var head = template.fatalLimb(limb(prefix, "head"), LimbCategories.HEAD);
 
         head

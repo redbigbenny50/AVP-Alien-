@@ -36,16 +36,7 @@ import java.util.function.BiConsumer;
 
 public class Drone extends Xenomorph implements com.alien.common.gameplay.hive.structure.carve.CarveWorker, EggCarrier, GOAPUser<Drone>, VentBuilder {
 
-    /**
-     * ⭐⭐ THE PRONE ATTACKS. [stated] "when either leg is shot off it has to crawl there should be no other
-     * alternatives... the attacks they can do are only the crawl ones."
-     * <p>
-     * ⚠⚠ THE CLIPS AND THE DISPATCHER METHODS ALREADY EXISTED - what was missing was the ATTACK TYPES, so the crawl
-     * preference in {@code XenomorphAttackConfig} had nothing to restrict to and fell through to the standing set. A
-     * one-legged drone stood up to swing because there was literally nothing prone to pick.
-     * </p>
-     */
-    /** ⚠ Slightly softer than a standing swing, matching the predalien's existing crawl claw. */
+    /** Slightly softer than a standing swing, matching the predalien's crawl claw. */
     private static final float CRAWL_DAMAGE_FRACTION = 0.8F;
 
     public static final AttackType CRAWL_CLAW = CrawlAttack.create(
@@ -55,7 +46,7 @@ public class Drone extends Xenomorph implements com.alien.common.gameplay.hive.s
         16
     );
 
-    /** ⚠ HEAD, NOT ARM - so a crawling drone that has also lost both arms still has a bite. */
+    /** Head, not arm, so a crawling drone that has also lost both arms still has a bite. */
     public static final AttackType CRAWL_BITE = CrawlAttack.create(
         "drone_crawl_bite",
         CRAWL_DAMAGE_FRACTION,
@@ -95,8 +86,8 @@ public class Drone extends Xenomorph implements com.alien.common.gameplay.hive.s
     private final DroneAnimationDispatcher animationDispatcher;
 
     /**
-     * Synced, transient: this drone's carve-crew gait (construction economy step 5). 0 = none, 1 = digger (70% walk
-     * dig), 2 = placer (50%). Set by CarveWorkers server-side; the client DroneAnimator folds it into locomotion.
+     * Synced, transient carve-crew gait: 0 none, 1 digger (70% walk dig), 2 placer (50%). Set by CarveWorkers on the
+     * server; DroneAnimator folds it into locomotion.
      */
     public final com.blib.api.common.data_sync.v1.DataAccessor<Integer> carveDigMode;
 
@@ -146,16 +137,9 @@ public class Drone extends Xenomorph implements com.alien.common.gameplay.hive.s
     }
 
     /**
-     * A drone carries eggs AND captured hosts.
-     * <p>
-     * HOSTS is not optional. {@code Alien.tick()} evicts every passenger that fails this check, and
-     * {@code HostCaptureTask.capture} mounts the host with {@code startRiding(captor, true)} - force bypasses
-     * canAddPassenger at mount time, but NOT the eviction sweep one tick later. Leaving HOSTS out means the drone grabs
-     * its captive and throws it off again every single tick: the host is dismounted to the top of the drone's bounding
-     * box, falls, is re-grabbed, and never survives long enough as a passenger to receive LivingEntity#rideTick - which
-     * is what resets fallDistance. The captive accumulates fall damage until it lands and dies. The planner also sees
-     * IS_CARRYING_HOST flicker false every tick and never commits to the delivery, and a captured PLAYER is thrown
-     * clear before the struggle bar can survive a tick.
+     * A drone carries eggs and captured hosts. HOSTS must be allowed: {@code Alien.tick()} evicts any passenger that
+     * fails this check, and the forced mount in {@code HostCaptureTask.capture} does not bypass that sweep, so the
+     * captive would be thrown off every tick (taking fall damage, and the planner would never commit to delivery).
      */
     @Override
     protected boolean canEntityRideAlien(@NotNull Entity passenger) {
@@ -172,27 +156,20 @@ public class Drone extends Xenomorph implements com.alien.common.gameplay.hive.s
 
     @Override
     protected void positionRider(@NotNull Entity passenger, @NotNull MoveFunction callback) {
-        // An egg rides on the BACK (negative Z is behind).
+        // An egg rides on the back (negative Z is behind).
         if (passenger.getType().is(AlienEntityTypeTags.OVOMORPHS)) {
             var relativePos = EntityUtil.getRelativePosition(this, 0, 0.8, -1);
             callback.accept(passenger, relativePos.x, relativePos.y, relativePos.z);
             return;
         }
 
-        // A captured host is CLUTCHED IN FRONT OF THE CHEST, not balanced on the drone's head - which is where the
-        // default passenger attachment (the top of the hitbox) was putting it.
-        //
-        // Both offsets are derived from the two bodies rather than hardcoded, because a captive can be anything from a
-        // wolf to a villager to a marine. A passenger's position is its FEET, so to centre a body of any height on the
-        // drone's chest we drop the feet by half that body's height; and we push it forward far enough to clear its own
-        // width, so a cow does not end up embedded in the drone's ribs.
+        // A captured host is clutched in front of the chest, not on the head (the default attachment). Offsets come
+        // from both bodies: feet dropped by half the captive's height, pushed forward past its own width.
         if (passenger.getType().is(AlienEntityTypeTags.HOSTS)) {
             var chestHeight = getBbHeight() * CHEST_HEIGHT_FRACTION;
             var feetOffset = chestHeight - passenger.getBbHeight() * 0.5;
-            // Held to the drone's FRONT/underside, clutched forward - not draped over its back. Every other carried
-            // passenger in the mod (drone/runner/burster eggs) sits at NEGATIVE Z on the body; the host at a positive
-            // offset rode the tail end and showed up behind the drone in testing, so the clutch offset is negative to
-            // match the convention the rest of the code carries by.
+            // Negative Z like every other carried passenger in the mod; a positive offset put the host behind the
+            // drone.
             var forward = -(CARRY_CLEARANCE + passenger.getBbWidth() * 0.5);
 
             var relativePos = EntityUtil.getRelativePosition(this, 0, feetOffset, forward);
@@ -249,7 +226,7 @@ public class Drone extends Xenomorph implements com.alien.common.gameplay.hive.s
         };
     }
 
-    /** Dec 4 - its walk and run clips are paced to its real speed, so the run clip takes over sooner (Alien). */
+    /** Its walk and run clips are paced to its real speed, so the run clip takes over sooner (see Alien). */
     @Override
     protected double runAnimationSpeedThresholdMultiplier() {
         return PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER;

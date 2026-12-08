@@ -199,9 +199,8 @@ public final class AlienXenomorphHeadItems {
     }
 
     /**
-     * Nov 4 - [stated] "burster and boiler should not get shields only head drops ... they explode so their heads as
-     * shields make no sense." A head trophy (standing and wall block) with no head shield: {@link Entry#headShield()}
-     * is null, and every reader skips it (creative tab, shield recipe, names, client renderers).
+     * A head trophy (standing and wall block) with no head shield, for castes that explode (burster, boiler):
+     * {@link Entry#headShield()} is null and every reader skips it (creative tab, shield recipe, names, renderers).
      */
     private static Entry itemWithoutShield(
         String itemPath,
@@ -324,7 +323,7 @@ public final class AlienXenomorphHeadItems {
             return itemPath + "_shield";
         }
 
-        /** Nov 4 - false for the trophy-only castes (burster, boiler), whose heads make no shield. */
+        /** False for the trophy-only castes (burster, boiler), whose heads make no shield. */
         public boolean hasShield() {
             return headShield != null;
         }

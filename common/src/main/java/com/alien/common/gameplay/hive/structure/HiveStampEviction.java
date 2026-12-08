@@ -9,21 +9,12 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.AABB;
 
 /**
- * When a hive piece stamps its footprint, any hostile mobs standing in the slab band are removed - construction changes
- * blocks, not entities, so without this the cave mobs that lived in the carved-over terrain would survive inside the
- * finished halls (and dark hive interiors would keep them alive indefinitely). The natural-spawn suppression mixin
- * prevents NEW spawns; this handles what was already there. The hive's own entities are exempt.
+ * When a hive piece stamps its footprint, removes hostile non-alien mobs in the slab band; construction changes only
+ * blocks, so cave mobs would otherwise survive inside the dark halls. The spawn-suppression mixin handles new spawns.
  */
 public final class HiveStampEviction {
 
-    /**
-     * The vertical band a hive's structure occupies.
-     * <p>
-     * PUBLIC because SpreadZoneCheck derives its minimum burial depth from it. [stated] "it should be at least 17
-     * blocks underground because the height of the structure is 16" - so that rule is SLAB_BAND_BLOCKS + 1, and
-     * deriving it means the two can never drift apart if the hive gets taller.
-     * </p>
-     */
+    /** Height of a hive's structure band. Public: SpreadZoneCheck derives its minimum burial depth from it. */
     public static final int SLAB_BAND_BLOCKS = 16;
 
     private HiveStampEviction() {}

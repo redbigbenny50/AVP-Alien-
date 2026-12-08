@@ -16,10 +16,8 @@ public class VentSensors {
 
     private static final int VENT_TARGET_SEARCH_RETRY_COOLDOWN_IN_TICKS = 10 * 20;
 
-    // Frontier-vent cap. Creation was once UNCAPPED: every builder bored a fresh vent each cooldown forever (a tester's
-    // hive reached 707), so builders never fell through to hauling and eggs piled up on the queen. Cap the count to the
-    // claimed footprint. Counts FRONTIER vents only - structure vents come free with the templates and surface vents
-    // are the surface parties' business, so neither should eat a builder's budget. Tunable.
+    // Frontier-vent cap: one per this many claimed chunks, so builders fall through to hauling. Counts frontier vents
+    // only; structure vents come with the templates and surface vents belong to surface parties.
     private static final int VENT_CLAIMED_CHUNKS_PER_VENT = 3;
 
     private static final int MIN_VENTS_PER_LOCATION = 4;
@@ -45,7 +43,7 @@ public class VentSensors {
                 return false;
             }
 
-            // Hive: only build vents while standing inside some location's territory and that location isn't angry.
+            // Only build vents inside a location's territory, and not while that location is angry.
             var chunk = new ChunkPos(xenomorph.blockPosition());
             var owningLocation = HiveLocationRegistry.INSTANCE.getByChunk(
                 xenomorph.level().dimension(),
@@ -55,17 +53,14 @@ public class VentSensors {
                 return false;
             }
 
-            // Frontier vents live OUTSIDE the built structure - out in the caves and openings beyond it. Inside the
-            // hive proper the template already provides the duct network (STRUCTURE vents), so there is nothing here
-            // for a builder to do.
+            // Frontier vents go outside the built structure; inside it the template already provides the ducts.
             if (owningLocation.structurePieceByChunk().containsKey(chunk)) {
                 return false;
             }
 
-            // Enough frontier vents already for this footprint? Stop building so builders fall through to hauling.
-            // ⚠ Oct 1: build-free vents inside the claim are STRUCTURE, which the FRONTIER cap below never counted -
-            // there was no limit at all. That mode has its own spacing rule; the exact spot is checked again where it
-            // is chosen (CreateVentAction), this is only the cheap hive-wide ceiling.
+            // Build-free vents inside the claim are structure vents, so the frontier cap never counted them; that mode
+            // has its own spacing rule. This is only the cheap hive-wide ceiling; CreateVentAction checks the exact
+            // spot.
             if (com.alien.common.gameplay.hive.vent.BuildFreeVents.applies(owningLocation)) {
                 if (!com.alien.common.gameplay.hive.vent.BuildFreeVents.underHiveCap(owningLocation)) {
                     return false;

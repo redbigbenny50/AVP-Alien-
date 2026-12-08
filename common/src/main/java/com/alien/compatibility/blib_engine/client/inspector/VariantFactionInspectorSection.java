@@ -11,7 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 import static com.alien.compatibility.blib_engine.client.inspector.HiveInspectorRender.metric;
 
 /**
- * Inspector section for AVP {@code avp_alien:variant} factions — top-level species umbrella showing variant metadata,
+ * Inspector section for AVP {@code avp_alien:variant} factions - top-level species umbrella showing variant metadata,
  * aggregates across every lineage of this variant, and a per-lineage summary list with health-at-a-glance rows.
  */
 public final class VariantFactionInspectorSection extends AbstractHiveInspectorSection {

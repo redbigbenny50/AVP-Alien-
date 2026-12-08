@@ -1,14 +1,9 @@
 package com.alien.common.gameplay.entity.living.alien.adolescent;
 
 /**
- * Clip names for the reworked adolescent skeleton.
- * <p>
- * The rework replaced a 44-clip LIMB-SPLIT set (`walk.body`, `walk.head`, ... seven tracks per action) with 13
- * WHOLE-BODY clips. The dotted names below are SUB-NAMES, not limb tracks - `attack.bite` is one clip, not a bite
- * played across seven bones - so everything dispatches on {@code AzAlienAnimationUtil.BODY}.
- * <p>
- * The royal adolescent shares these names exactly: it is the same {@link Adolescent} class on the same renderer, and
- * its own animation file was authored with an identical clip set, so one dispatcher drives both.
+ * Clip names for the adolescent skeleton. These are whole-body clips; dotted names are sub-names, not limb tracks, so
+ * everything dispatches on {@code AzAlienAnimationUtil.BODY}. The royal adolescent uses the same {@link Adolescent}
+ * class and an identical clip set, so one dispatcher drives both.
  */
 public class AdolescentAnimationRefs {
 
@@ -33,26 +28,14 @@ public class AdolescentAnimationRefs {
     /** Replaces the old per-arm claw clip: the rework animates the whole swipe in one clip. */
     public static final String ATTACK_SWIPE_ANIMATION_NAME = "attack.swipe";
 
-    /**
-     * Bite variant used while swimming - the land bite reads wrong with no ground contact.
-     * <p>
-     * ⚠ RENAMED from {@code attack.swimbite} to match every other caste's {@code swim.attack.bite}. The constant name
-     * changed with it; the old one resolved to nothing and would have failed silently on every dispatch.
-     * </p>
-     */
+    /** Bite used while swimming - the land bite reads wrong with no ground contact. */
     public static final String SWIM_ATTACK_BITE_ANIMATION_NAME = "swim.attack.bite";
 
-    // #####################
     // ## MOLT ##
-    // #####################
-    //
-    // ⭐⭐ THE ADOLESCENT'S MOLT CLIPS ARE DESTINATION-KEYED, which no other caste's are: it does not have one
-    // "wrapping up" animation, it has one PER FORM IT IS BECOMING - molt.drone.*, molt.runner.*, molt.spitter.*.
-    // Same shape as the queen's source-specific emerge (molting.prae / molting.crusher), just on the other side of
-    // the molt, so the existing per-entity SELECTOR seam on CocoonAnimationStateTracker carries it with no new API.
-    //
-    // ⚠ THE ADOLESCENT IS ONLY EVER A SOURCE. It is what other things come FROM, never what they turn into, so
-    // there is no emerge clip here and none is needed: the pair is ENTER-ORIENTED (clipIsEnterOriented = true).
+    // Molt clips are keyed by destination (molt.drone.*, molt.runner.*, ...), picked through the per-entity selector on
+    // CocoonAnimationStateTracker. The adolescent is only ever a molt source, so the pair is enter-oriented and there
+    // is
+    // no emerge clip.
 
     private static final String MOLT_PREFIX = "molt.";
 
@@ -61,22 +44,19 @@ public class AdolescentAnimationRefs {
     private static final String MOLT_LOOP_SUFFIX = ".loop";
 
     /**
-     * The forms the adolescent has authored molt clips for. ⚠ KEEP THIS IN STEP WITH THE ART - a form that is not
-     * listed falls back to the drone pair rather than resolving to nothing, because an unresolved clip name fails
-     * SILENTLY every frame (this entity is the one that produced 6,468 render-thread lookup failures once already).
+     * Forms the adolescent has molt clips for. Keep in step with the art: an unlisted form falls back to the drone
+     * pair, since an unresolved clip name fails silently every frame.
      */
     private static final java.util.Set<String> MOLT_FORMS = java.util.Set.of(
         // adolescent.animation.json
         "drone",
         "runner",
         "spitter",
-        // royal_adolescent.animation.json - THE SAME CLASS ON THE SAME ANIMATOR, only the FILE differs
-        // (AdolescentAnimator.getAnimationLocation switches on isRoyal()), which is exactly why the clip names have
-        // to agree across all three files and why this roster is shared rather than per-entity.
+        // royal_adolescent.animation.json - same class and animator, only the file differs (getAnimationLocation checks
+        // isRoyal()), so names must agree across all three files.
         "praetorian",
         "crusher",
-        // predalien_adolescent.animation.json - a different class with its own dispatcher and animator, but it
-        // reuses these names, so it reuses this roster too.
+        // predalien_adolescent.animation.json - its own dispatcher and animator, but the same names.
         "predalien"
     );
 
@@ -87,7 +67,7 @@ public class AdolescentAnimationRefs {
         return MOLT_PREFIX + resolveForm(form) + MOLT_ENTER_SUFFIX;
     }
 
-    /** The in-cocoon loop, which on this caste covers the WHOLE molt - see GrowthManager's destination collapse. */
+    /** The in-cocoon loop, which on this caste covers the whole molt - see GrowthManager's destination collapse. */
     public static String moltLoopFor(String form) {
         return MOLT_PREFIX + resolveForm(form) + MOLT_LOOP_SUFFIX;
     }

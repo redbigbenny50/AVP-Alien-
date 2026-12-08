@@ -8,15 +8,9 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 /**
- * One drone per host.
- * <p>
- * Without this, every member of a host-hunt party independently runs the same "best target" scoring and converges on
- * the same villager - three drones walk past two other viable hosts to pile onto one, and only one of them can have it.
- * <p>
- * A claim is a soft reservation, not a lock. It is <b>refreshed every tick</b> by the pursuing drone and lapses after
- * {@link #CLAIM_TTL_TICKS} on its own, so nothing has to remember to release it: a drone that dies, unloads, replans,
- * or gets dragged into a fight simply stops refreshing, and its target frees up a few seconds later. There is no path
- * where a stale claim can make a host permanently un-huntable.
+ * One drone per host: otherwise every member of a host-hunt party scores the same best target and they all pile onto
+ * one villager. A claim is a soft reservation, refreshed every tick by the pursuer and lapsing after
+ * {@link #CLAIM_TTL_TICKS}, so a drone that dies, unloads or replans frees its target a few seconds later.
  */
 public final class HostClaims {
 
@@ -38,7 +32,7 @@ public final class HostClaims {
         CLAIMS.put(host, new Claim(captor.getUUID(), host.level().getGameTime() + CLAIM_TTL_TICKS));
     }
 
-    /** True if some OTHER living drone is already on its way to this host. */
+    /** True if some other living drone is already on its way to this host. */
     public static boolean isClaimedByOther(LivingEntity host, Alien captor) {
         var claim = CLAIMS.get(host);
         if (claim == null) {
@@ -48,7 +42,7 @@ public final class HostClaims {
             return false; // our own claim
         }
         if (host.level().getGameTime() >= claim.expiresAt()) {
-            CLAIMS.remove(host); // lapsed - the pursuer stopped refreshing it
+            CLAIMS.remove(host); // lapsed: the pursuer stopped refreshing it
             return false;
         }
         return true;
@@ -60,12 +54,9 @@ public final class HostClaims {
     }
 
     /**
-     * This captor could not path to this host. Forget about it for a while and go and find another.
-     * <p>
-     * {@code CaptureHostAction} deliberately never ABORTS on a failed path - aborting made the planner drop the action,
-     * re-plan, and abort again forever. But that means an unreachable quarry pins a drone in place for good. Writing
-     * the target off instead keeps the action alive and simply makes the sensor stop offering that host, so the drone
-     * picks the next one. Per-captor, and it lapses, so nothing is ever permanently un-huntable.
+     * This captor could not path to this host: skip it for a while and find another. {@code CaptureHostAction} never
+     * aborts on a failed path (that looped the planner), so writing the target off is how the sensor stops offering it.
+     * Per-captor, and it lapses.
      */
     public static void writeOffUnreachable(LivingEntity host, Alien captor) {
         UNREACHABLE.computeIfAbsent(captor, ignored -> new WeakHashMap<>())

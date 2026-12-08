@@ -81,7 +81,7 @@ public class AlienClient {
     private static final BLibClientMod MOD = BLibClientMod.createFor(Alien.MOD);
 
     public static void initialize() {
-        // Oct 24 - JEI, REI and EMI pages (drops, infections) through BLib's viewers.
+        // JEI, REI and EMI pages (drops, infections) through BLib's viewers.
         com.alien.client.compat.AlienViewers.register();
         com.alien.client.compat.AlienFacadeInfo.register();
 
@@ -101,14 +101,14 @@ public class AlienClient {
         registerParticleProviderFactories();
         LimbHitPredictionRegistry.registerClientProvider(new PraetorianRenderedLimbPicker());
 
-        // Engine workspace: add hive-specific inspector sections under the generic faction inspector so picking an AVP
-        // faction in the FactionBrowser reveals biomass/jelly/caste/territory/leadership/vigilance data.
+        // Adds the hive sections (biomass, jelly, castes, territory, leadership, vigilance) to BLib's faction
+        // inspector.
         BLibEngine.registerInspectorSections();
 
         // ReMorphed / Walkers: animate our mobs when a player is morphed into one. Does nothing without Walkers.
         com.alien.compatibility.walkers.client.WalkersShapeAnimations.register();
 
-        // Nov 29 - the alien (cults) page of BLib's faction hub.
+        // The alien (cults) page of BLib's faction hub.
         AlienFactionHub.register(MOD);
     }
 
@@ -196,7 +196,7 @@ public class AlienClient {
     }
 
     private static void registerBlockRenderLayers() {
-        // Nov 4 - resin facades: the frame has see-through gaps (BLib's facade model draws in this layer).
+        // Resin facades: the frame has see-through gaps, so it draws in the cutout layer.
         for (var facade : com.alien.common.registry.init.block.AlienFacades.all()) {
             MOD.registries().registerBlockRenderLayer(facade, RenderType.cutout());
         }
@@ -344,14 +344,13 @@ public class AlienClient {
         AlienXenomorphHeadItems.ALL.forEach(entry -> {
             registerAsset(entry.head(), entry.itemPath());
 
-            // Nov 4 - trophy-only castes (burster, boiler) have no shield.
+            // Trophy-only castes (burster, boiler) have no shield.
             if (!entry.hasShield()) {
                 return;
             }
 
-            // Nov 1 - castes whose shield has its own Blockbench model use AzItemRenderer, so the held and blocking
-            // positions authored in Blockbench are what the game shows. The rest stay on the geo-bone templates until
-            // their models are made.
+            // Shields with their own Blockbench model use AzItemRenderer so the authored held and blocking poses show
+            // as made. The rest stay on the geo-bone templates until their models exist.
             if (OWN_MODEL_SHIELDS.contains(entry.modelPath())) {
                 var model = entry.modelPath();
                 var texture = entry.texturePath();
@@ -360,9 +359,8 @@ public class AlienClient {
                         entry.headShield(),
                         name -> () -> new com.alien.client.render.item.XenomorphHeadShieldItemRenderer(model, texture)
                     );
-                // ⚠ Nov 1: NOT entry.headShield().get() here - on NeoForge this runs while mods are being CONSTRUCTED,
-                // before any item is registered, and resolving the holder crashed the game ("Trying to access unbound
-                // value: avp_alien:drone_head_shield"). Queued instead; see registerShieldBlockingProperties.
+                // Don't call entry.headShield().get() here: on NeoForge this runs before items are registered and the
+                // unbound holder crashes. Queued for registerShieldBlockingProperties instead.
                 PENDING_BLOCKING_SHIELDS.add(entry.headShield());
             } else {
                 registerAsset(entry.headShield(), entry.shieldItemPath());
@@ -370,13 +368,9 @@ public class AlienClient {
         });
         registerAsset(AlienItems.JELLY_VAT, "jelly_vat");
 
-        // ANCHOR, INHIBITOR AND TRACKER USE AzItemRenderer INSTEAD, not the geo-bone/template path above.
-        // The template renderer replaces vanilla display handling with BLib's own transform system - block
-        // units instead of sixteenths, no implicit centring - so every Blockbench value has to be re-derived by
-        // hand, per item, per context. AzItemRenderer leaves vanilla's display block alone, so models/item/*.json
-        // is the raw Blockbench export and behaves as previewed. Animation still works through it.
-        // ⚠ THE CONTAINERS NEED AN ITEM RENDERER TOO. Their model is builtin/entity, so registering only the
-        // BlockEntityRenderer left the ITEM form with nothing to draw it - invisible in the GUI and in hand.
+        // Containers, anchor, inhibitor and tracker use AzItemRenderer, which keeps vanilla's display block so the
+        // Blockbench export in models/item/*.json works as previewed. The containers' item model is builtin/entity,
+        // so without an item renderer they are invisible in the GUI and in hand.
         MOD.registries()
             .registerItemRenderer(AlienBlockItems.RESIN_CONTAINER, name -> ResinContainerItemRenderer::new);
         MOD.registries()
@@ -395,8 +389,7 @@ public class AlienClient {
         MOD.registries().registerItemRenderer(AlienItems.ANCHOR, name -> AnchorItemRenderer::new);
         MOD.registries().registerItemRenderer(AlienItems.INHIBITOR, name -> InhibitorItemRenderer::new);
         MOD.registries().registerItemRenderer(AlienItems.TRACKER, name -> TrackerItemRenderer::new);
-        // Fabric: the items exist already, so the shields get their property now. NeoForge: not yet - a world join does
-        // it.
+        // Fabric: the items already exist, so the shields get their property now. NeoForge: a world join does it.
         registerShieldBlockingProperties();
     }
 
@@ -404,10 +397,9 @@ public class AlienClient {
     private static final java.util.List<BLibHolder<Item>> PENDING_BLOCKING_SHIELDS = new java.util.ArrayList<>();
 
     /**
-     * Gives each queued head shield its {@code blocking} property once its item is registered; does nothing for the
-     * rest and nothing once all are done. Tried at the end of client init (on Fabric the items already exist) and again
-     * when a world is joined ({@code MixinClientLevel_ShieldBlockingProperty} - on NeoForge, long after registration).
-     * Both on the render thread: vanilla's property table is a plain map.
+     * Gives each queued head shield its {@code blocking} property once its item is registered. Runs at the end of
+     * client init (Fabric) and again on world join (NeoForge, via {@code MixinClientLevel_ShieldBlockingProperty}).
+     * Render thread only: vanilla's property table is a plain map.
      */
     public static void registerShieldBlockingProperties() {
         if (PENDING_BLOCKING_SHIELDS.isEmpty()) {
@@ -424,13 +416,12 @@ public class AlienClient {
     }
 
     /** Castes whose head shield has its own model ({@code geo/item/<caste>_head_shield.geo.json}). */
-    // Nov 4 - [stated] the runner, warrior and prowler heads are like the drone's, so they take its model setup and
-    // poses.
+    // The runner, warrior and prowler heads match the drone's, so they share its model setup and poses.
     private static final java.util.Set<String> OWN_MODEL_SHIELDS = java.util.Set.of("drone", "runner", "warrior", "prowler");
 
     /**
-     * The same {@code blocking} item property vanilla gives its shield: 1 while this exact stack is being used, which
-     * switches the item model to its {@code _blocking} model through the model's {@code overrides}.
+     * The same {@code blocking} item property vanilla gives its shield: 1 while this stack is in use, which switches to
+     * the {@code _blocking} model through the model's {@code overrides}.
      */
     private static void registerBlockingProperty(Item item) {
         com.alien.mixin.client.ItemPropertiesInvoker.avp_alien$register(
@@ -445,13 +436,9 @@ public class AlienClient {
     }
 
     /**
-     * Nov 30 - fills in the sign texture lookups for our sign types, if vanilla's sign sheet didn't already pick them
-     * up.
-     * <p>
-     * Called when the sign renderers are first made, during the resource load, never while mods are still starting.
-     * Touching the sign sheet during startup made it load too early ("Sheets loaded too early" in the log), which can
-     * leave other mods' banner, pot and sign patterns without their textures. A no-op once done, and a no-op for any
-     * type vanilla already has.
+     * Fills in the sign texture lookups for our sign types if vanilla's sign sheet didn't pick them up. Called when the
+     * sign renderers are first made, never during mod startup: touching the sign sheet that early loads it too soon and
+     * can leave other mods' patterns without textures. A no-op once done.
      */
     private static void fillSignMaterials() {
         if (signMaterialsFilled) {
@@ -482,7 +469,7 @@ public class AlienClient {
     private static boolean signMaterialsFilled;
 
     private static void registerBlockEntityRenderers() {
-        // [stated] Oct 23 - the resin and chitin signs, drawn by vanilla's own sign renderers under our two types.
+        // The resin and chitin signs, drawn by vanilla's sign renderers under our two wood types.
         MOD.registries()
             .registerBlockEntityRenderer(
                 com.alien.common.registry.init.AlienSigns.SIGN_BLOCK_ENTITY,
@@ -500,8 +487,8 @@ public class AlienClient {
                 }
             );
 
-        // ⚠ ONE registration for all four strains - they share a block entity type, and the renderer picks the
-        // texture off whichever block it finds itself in.
+        // One registration for all four strains: they share a block entity type and the renderer picks the texture
+        // from the block it is in.
         MOD.registries()
             .registerBlockEntityRenderer(
                 AlienBlockEntityTypes.RESIN_CONTAINER,

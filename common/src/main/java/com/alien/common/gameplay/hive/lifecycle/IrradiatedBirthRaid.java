@@ -26,21 +26,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * What a newborn irradiated hive does two days after it wakes up.
- * <h2>Not the same thing as the aberrant retribution</h2> {@link NukeRetribution} is an EMPRESS avenging a hive she
- * LOST, a day later, from a surviving hive of her lineage, against ONE culprit. This is the hive that was CREATED
- * coming for EVERYONE involved, two days later, free and at full strength - and it can be called off by killing it
- * first. Keep them separate.
- * <h2>The rules</h2>
- * <ul>
- * <li>[stated] "a FREE max member raid party goes out and attacks the person or persons involved with the nuking" -
- * free of biomass and jelly, at the hive's maximum party size.</li>
- * <li>[stated] multiple culprits SPLIT BY DISTANCE: close together, one raid; "a good distance apart then its 2 raids
- * etc." One party per cluster.</li>
- * <li>[stated] "its on a 2 days mc time from when the hives created" - measured from CONVERSION.</li>
- * <li>[stated] "if the hive dies before then it gets cleared" - so finishing what crawled out of the crater cancels it
- * entirely. The two days are a deadline, not a countdown.</li>
- * </ul>
+ * Two Minecraft days after an irradiated hive is created by a nuke, it sends a free, max-size raid at everyone
+ * involved, one party per cluster of nearby culprits. Killing the hive before then cancels it. Separate from
+ * {@link NukeRetribution} (an empress avenging a lost hive against one culprit).
  */
 public final class IrradiatedBirthRaid extends SavedData {
 
@@ -55,13 +43,8 @@ public final class IrradiatedBirthRaid extends SavedData {
     private static final String NBT_TARGETS = "Targets";
 
     /**
-     * ⭐ THE WAVE, IN ORDER. Walked repeatedly until the party cap is reached, so the FRONT is what a small raid is made
-     * of and the tail only shows up in a large one. Warriors and prowlers are the body, the spitter gives it reach, and
-     * the heavies arrive last.
-     * <p>
-     * ⚠ CASTE TAGS, resolved to the hive's own strain at send time - never entity types. A caste a strain does not have
-     * resolves to null and is skipped.
-     * </p>
+     * The wave, in order, walked repeatedly up to the party cap: the front is a small raid, the tail only appears in a
+     * large one. Caste tags resolved to the hive's strain at send time; castes the strain lacks are skipped.
      */
     private static final List<net.minecraft.tags.TagKey<EntityType<?>>> SHAPE = List.of(
         AlienEntityTypeTags.WARRIORS,
@@ -74,7 +57,7 @@ public final class IrradiatedBirthRaid extends SavedData {
         AlienEntityTypeTags.CRUSHERS
     );
 
-    /** Two Minecraft days. */
+    /** Two Minecraft days (ticks). */
     public static final long BIRTH_RAID_DELAY_TICKS = 48000L;
 
     /** Culprits closer together than this share one raid; further apart and each gets their own. */
@@ -82,7 +65,7 @@ public final class IrradiatedBirthRaid extends SavedData {
 
     private static final double CLUSTER_RADIUS_SQUARED = CLUSTER_RADIUS_BLOCKS * CLUSTER_RADIUS_BLOCKS;
 
-    /** How far out a party materializes from its quarry. */
+    /** How far from its quarry a party materializes. */
     private static final double SPAWN_SPREAD_BLOCKS = 12.0;
 
     private final List<Pending> pending;
@@ -101,7 +84,7 @@ public final class IrradiatedBirthRaid extends SavedData {
         this.pending = pending;
     }
 
-    /** Called at conversion. Tags every player the hive holds responsible; one shot, never repeated. */
+    /** Called at conversion. Records every player the hive holds responsible; one shot. */
     public static void schedule(ServerLevel level, HiveLocation location, List<UUID> culprits) {
         if (culprits.isEmpty()) {
             return;
@@ -131,10 +114,8 @@ public final class IrradiatedBirthRaid extends SavedData {
             var now = level.getGameTime();
             var changed = false;
 
-            // [stated] "lets make it persist so player cant escape by logging out or disconnecting." So a due entry is
-            // only DISCHARGED when it is actually answered - if every target is offline it stays pending and is
-            // retried next tick, for as long as it takes them to come back. Logging out delays the reckoning; it does
-            // not cancel it. Only killing the hive does that, which answer() still handles.
+            // A due entry is only dropped once answered: if every target is offline it stays pending, so logging out
+            // delays the raid but never cancels it. Only killing the hive does.
             for (var entry : new ArrayList<>(data.pending)) {
                 if (entry.dueTick() > now) {
                     continue;
@@ -152,12 +133,15 @@ public final class IrradiatedBirthRaid extends SavedData {
         }
     }
 
-    /** @return true when this debt is settled and may be dropped; false to keep waiting. */
+    /**
+     * Answers one pending raid.
+     *
+     * @return true when this debt is settled and may be dropped; false to keep waiting
+     */
     private static boolean answer(ServerLevel level, Pending entry) {
         var location = findLocation(level, entry.locationId());
 
-        // [stated] "if the hive dies before then it gets cleared." Killing it inside the two days calls this off - and
-        // that IS a discharge, so it returns true and the entry goes.
+        // The hive died before the raid: that cancels it, and counts as settled.
         if (location == null || !location.isAlive() || !IrradiatedHiveRules.isIrradiated(location)) {
             Alien.LOGGER.info("Nuke: birth raid for {} cancelled - the hive did not survive to send it", entry.locationId());
             return true;
@@ -167,17 +151,14 @@ public final class IrradiatedBirthRaid extends SavedData {
         for (var targetId : entry.targets()) {
             var player = level.getServer().getPlayerList().getPlayer(targetId);
 
-            // A CREATIVE OR SPECTATOR CULPRIT COUNTS AS NOT HOME, NOT AS ANSWERED. The door in
-            // Alien.setTarget already refuses to aim at them, so sending the party anyway would spawn a full
-            // raid that stands around with no quarry AND mark the debt discharged - the hive would forgive a
-            // nuke because the culprit happened to be in creative when it came due. Left pending, it fires
-            // when they play again.
+            // A creative or spectator culprit counts as not home, not as answered (they can't be targeted), so it
+            // waits.
             if (player != null && player.level() == level && !player.isCreative() && !player.isSpectator()) {
                 present.add(player);
             }
         }
 
-        // Nobody raidable. The hive is still standing and still owed, so keep the entry and try again.
+        // Nobody raidable: keep the entry and retry.
         if (present.isEmpty()) {
             return false;
         }
@@ -190,11 +171,8 @@ public final class IrradiatedBirthRaid extends SavedData {
     }
 
     /**
-     * Groups culprits standing near each other so they share one party.
-     * <p>
-     * [stated] "if multiple players were involved and they are close to each other one raid attacks them. if its
-     * multiple and they are a good distant apart then its 2 raids etc." Simple greedy grouping - the first ungrouped
-     * player seeds a cluster and anyone within range joins it.
+     * Groups culprits near each other into one party: the first ungrouped player seeds a cluster and anyone in range
+     * joins it.
      */
     private static List<List<ServerPlayer>> clusterByDistance(List<ServerPlayer> players) {
         var clusters = new ArrayList<List<ServerPlayer>>();
@@ -220,21 +198,9 @@ public final class IrradiatedBirthRaid extends SavedData {
     }
 
     /**
-     * ⭐⭐ THE COMPOSITION THE HIVE DOES NOT PAY FOR. [stated] "this raid isnt meant to pull from reserves. this raid is
-     * meant to generate all of its members full seperate from the reserves for free. its a penalty to the play not a
-     * drain to the hive. The aliens in this raid come from no where and are generated for free fully stocked raid
-     * waves."
-     * <p>
-     * ⚠⚠ IT USED TO DRAIN {@code localReserves().trySpawn(type)}, WHICH INVERTED THE WHOLE POINT. A newborn hive has
-     * almost nothing banked, so the "max member" raid was whatever scraps it happened to hold - and every raider it did
-     * send was one it no longer had. The player who nuked it was effectively REWARDED: the retaliation emptied the hive
-     * that was retaliating. Now nothing is drained and nothing is checked; the roster below is conjured whole.
-     * </p>
-     * <p>
-     * ⚠ AND {@code markSpawnedFromReserves} IS DELIBERATELY NOT CALLED ON THEM. That helper skips a spawn to full
-     * maturity, but it is also the marker for units that BELONG to a reserve pool; applying it to free-conjured raiders
-     * would hand the hive a permanent windfall the first time they unloaded. Maturity is set directly instead.
-     * </p>
+     * Sends a raid conjured for free: nothing is drawn from or checked against the reserves, since it is a penalty to
+     * the player, not a cost to the hive. {@code markSpawnedFromReserves} is not used, or the raiders would be gifted
+     * to the hive's bank when they unload; maturity is set directly instead.
      */
     private static void sendRaid(ServerLevel level, HiveLocation location, List<ServerPlayer> cluster) {
         var quarry = cluster.get(0);
@@ -266,17 +232,8 @@ public final class IrradiatedBirthRaid extends SavedData {
     }
 
     /**
-     * Builds the wave out of nothing, in the hive's own strain.
-     * <p>
-     * ⚠ RESOLVED FROM CASTE TAGS, NOT FROM WHAT IS BANKED - so the roster is the same whether the hive is a day old
-     * with an empty vault or a century old and full. {@code SHAPE} is walked in order and repeated until the party cap
-     * is reached, so the front of the list is what a small raid is made of and the tail only appears in a big one:
-     * warriors and prowlers form the body, a spitter gives it reach, and the heavies show up last.
-     * </p>
-     * <p>
-     * A caste that does not exist in this strain simply resolves to null and is skipped, which is why the loop counts
-     * what it actually added rather than trusting the shape's length.
-     * </p>
+     * Builds the wave from caste tags in the hive's strain, not from what is banked. Walks {@code SHAPE} until the cap
+     * is reached, counting what was actually added since castes the strain lacks are skipped.
      */
     private static List<EntityType<?>> conjureRoster(HiveLocation location, int cap) {
         var roster = new ArrayList<EntityType<?>>();
@@ -329,15 +286,14 @@ public final class IrradiatedBirthRaid extends SavedData {
 
         level.addFreshEntityWithPassengers(entity);
 
-        // Fully grown on arrival - see the note on sendRaid for why this is done directly rather than through
-        // ReserveSpawnUtil, which would also mark them as reserve stock and gift them to the hive on unload.
+        // Fully grown on arrival, set directly rather than through ReserveSpawnUtil (see sendRaid).
         if (entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien) {
             alien.getMoltingManager().skipToFullMaturity();
         }
         return true;
     }
 
-    /** The roar carries from where they land; the line lands in everyone's chat. */
+    /** The roar plays where they land; the line goes to everyone's chat. */
     private static void announce(ServerLevel level, List<ServerPlayer> cluster, ServerPlayer quarry) {
         level.playSound(
             null,
@@ -385,10 +341,7 @@ public final class IrradiatedBirthRaid extends SavedData {
         return level.getDataStorage().computeIfAbsent(factory(), DATA_NAME);
     }
 
-    /**
-     * Cached. This is asked for on EVERY tick, per level, and a fresh Factory record each time was pure garbage - forty
-     * pointless allocations a second doing nothing. The factory is immutable, so one instance serves forever.
-     */
+    /** Cached: asked for every tick per level, and the factory is immutable. */
     private static final Factory<IrradiatedBirthRaid> FACTORY = new Factory<>(IrradiatedBirthRaid::new, IrradiatedBirthRaid::load, null);
 
     private static Factory<IrradiatedBirthRaid> factory() {

@@ -79,8 +79,7 @@ public class ItemModelProvider extends FabricModelProvider {
         generateStandardItem(generators, AlienItems.PLATED_NETHER_CHITIN);
         generateStandardItem(generators, AlienItems.RAW_ROYAL_JELLY);
         generateStandardItem(generators, AlienItems.RAW_SCOURGE_JELLY);
-        // Was missing entirely, so raw_irradiated_jelly had no item model and rendered untextured despite its
-        // png being present and correctly named. The other three jellies were all here.
+        // raw_irradiated_jelly needs its item model here too, or it renders untextured.
         generateStandardItem(generators, AlienItems.RAW_IRRADIATED_JELLY);
         generateStandardItem(generators, AlienItems.RESIN_BALL);
         generateStandardItem(generators, AlienItems.ROYALTY_POTTERY_SHERD);

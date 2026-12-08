@@ -8,9 +8,9 @@ import net.minecraft.world.entity.EntityType;
 import java.util.List;
 
 /**
- * Datapack-defined purchase for producing one {@code outputEntity} in a hive location's reserves. Inputs: a flat
- * resource cost (biomass / royal jelly / scourge jelly) and a list of prerequisite entity counts in the location's
- * local reserves that get consumed.
+ * Datapack-defined purchase that produces one {@code outputEntity} in a hive location's reserves. Costs a flat resource
+ * amount (biomass / royal jelly / scourge jelly) and consumes the listed prerequisite entities from the location's
+ * local reserves.
  */
 public record HiveUnitPurchase(
     EntityType<?> outputEntity,

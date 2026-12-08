@@ -13,20 +13,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Server-side coordinator for the hive render overlay ({@code /avp_alien debug hive render}).
- * <ul>
- * <li>{@link #handle} processes the client's {@link C2SToggleHiveRenderPayload}: op-gated, records the player as
- * wanting (or not wanting) the overlay, and sends an immediate data push on enable.</li>
- * <li>{@link #tick} re-pushes render data to every opted-in player on a slow cadence so the overlay stays current as
- * hives grow / the player moves. Call once per server tick from the hive registry tick.</li>
- * </ul>
- * <p>
- * Opt-in state is in-memory only (debug overlay, not persisted). A player who logs out is pruned on their next absence
- * from the player list.
+ * Server-side coordinator for the hive render overlay. {@link #handle} processes {@link C2SToggleHiveRenderPayload}
+ * (op-gated) and pushes data at once on enable; {@link #tick} re-pushes to opted-in players. Opt-in state is in memory
+ * only; players who log out are pruned.
  */
 public final class HiveRenderToggleHandler {
 
-    /** How often (ticks) to re-push render data to opted-in players. Slow on purpose — hive shape changes slowly. */
+    /** How often (ticks) to re-push render data to opted-in players. */
     private static final int PUSH_INTERVAL_TICKS = 20;
 
     private static final Set<UUID> ENABLED_PLAYERS = ConcurrentHashMap.newKeySet();

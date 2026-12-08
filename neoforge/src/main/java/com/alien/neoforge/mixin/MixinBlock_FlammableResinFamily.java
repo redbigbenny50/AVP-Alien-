@@ -11,9 +11,8 @@ import org.jetbrains.annotations.NotNull;
 import org.spongepowered.asm.mixin.Mixin;
 
 /**
- * Makes the entire resin family of the normal, aberrant, and irradiated strains flammable on NeoForge (bricks, smooth,
- * ribbed, decoratives, slabs, stairs, walls, nodes, vents, veins, webs), mirroring the Fabric-side
- * {@code FlammableBlockRegistry}. Nether resin is exempt and takes no fire damage.
+ * Makes the resin family flammable on NeoForge, mirroring Fabric's {@code FlammableBlockRegistry}. Nether resin is
+ * excluded and does not burn.
  */
 @Mixin(Block.class)
 public class MixinBlock_FlammableResinFamily implements IBlockExtension {

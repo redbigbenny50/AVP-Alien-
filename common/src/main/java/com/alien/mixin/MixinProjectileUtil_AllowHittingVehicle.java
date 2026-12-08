@@ -20,7 +20,7 @@ public class MixinProjectileUtil_AllowHittingVehicle {
         )
     )
     private static Entity modifyRootVehicleCheck(Entity instance, Operation<Entity> original) {
-        // Check if an entity is alien.
+        // Aliens report no root vehicle here, so a rider can still hit the alien carrying it.
         if (avp$isAlien(instance)) {
             return null;
         }

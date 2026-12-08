@@ -21,16 +21,11 @@ public class WarriorAnimationRefs {
     // ###############
     // ## ATTACKS ##
     // ###############
-    //
-    // NAMING: <context>.<action>[.<side>]. The old run-together names (fullattackclaw and friends) are GONE from the
-    // animation file - a constant left pointing at one resolves to nothing and fails silently, every frame it plays.
+    // Naming: <context>.<action>[.<side>]. A constant pointing at a name missing from the file fails silently.
 
     /**
-     * ⚠ MIRRORED PAIR - never dispatch directly, go through {@code WarriorAnimationDispatcher.clawAttack()}.
-     * <p>
-     * Both arms present ALTERNATES for variety; an arm torn off forces the survivor. Decided per swing from the
-     * dismemberment state - see {@code MirroredAttackSide}.
-     * </p>
+     * Mirrored pair: dispatch through {@code WarriorAnimationDispatcher.clawAttack()}, never directly. Alternates with
+     * both arms; a torn-off arm forces the survivor (see {@code MirroredAttackSide}).
      */
     public static final String ATTACK_CLAW_LEFT_ANIMATION_NAME = "attack.claw.left";
 
@@ -58,7 +53,7 @@ public class WarriorAnimationRefs {
     // ## GAIT ##
     // ###############
 
-    /** Laden gait - an egg on the back or a host held to the chest. The warrior had NO constant for this before. */
+    /** Laden gait: an egg on the back or a host held to the chest. */
     public static final String WALK_CARRY_ANIMATION_NAME = "walk.carry";
 
     public static final String WALK_DIG_ANIMATION_NAME = "walk.dig";
@@ -67,7 +62,7 @@ public class WarriorAnimationRefs {
     // ## CRAWL ##
     // ###############
 
-    /** Getting INTO a crawl. Blocking; a torn-off leg plays the SAME clip FASTER, not a different clip. */
+    /** Getting into a crawl. Blocking; a torn-off leg plays the same clip faster. */
     public static final String CRAWL_DROP_ANIMATION_NAME = "crawl.drop";
 
     public static final String CRAWL_RISE_ANIMATION_NAME = "crawl.rise";
@@ -80,7 +75,7 @@ public class WarriorAnimationRefs {
     // ## AIRBORNE ##
     // ###############
 
-    /** HOLDS on its last frame so one clip stretches to any time in the air - see the dispatcher. */
+    /** Holds on its last frame so one clip covers any time in the air. */
     public static final String JUMP_ANIMATION_NAME = "jump";
 
     public static final String LAND_ANIMATION_NAME = "land";
@@ -89,16 +84,9 @@ public class WarriorAnimationRefs {
     // ## MOLT ##
     // ###############
 
-    /** Wrapping up. Played FORWARDS to cocoon and BACKWARDS to emerge - there is no separate emerge clip. */
+    /** Wrapping up. Played forwards to cocoon and backwards to emerge; there is no separate emerge clip. */
     public static final String MOLT_ENTER_ANIMATION_NAME = "molt.enter";
 
-    /**
-     * The wait inside the cocoon.
-     * <p>
-     * ⚠ RENAMED from the shared {@code molting}. The tracker's DEFAULT is still {@code molting} because most castes are
-     * not renamed yet, so the warrior opts in through the loop SELECTOR rather than by changing the shared constant.
-     * When the last caste converts, flip the default and delete the selectors.
-     * </p>
-     */
+    /** The wait inside the cocoon. Passed to the tracker through its loop selector. */
     public static final String MOLT_LOOP_ANIMATION_NAME = "molt.loop";
 }

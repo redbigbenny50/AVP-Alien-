@@ -9,20 +9,16 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Renders the royal cocoon. One geo, FOUR strain textures picked by entity type (regular / aberrant / nether /
- * irradiated), mirroring the dynamic-texture pattern used by e.g. {@code AdolescentRenderer}.
+ * Renders the royal cocoon: one geo with four strain textures (regular, aberrant, nether, irradiated) picked by entity
+ * type.
  */
 public class RoyalCocoonRenderer extends AzEntityRenderer<RoyalCocoon> {
 
     private static final ResourceLocation MODEL = AlienResources.entityGeoModelLocation("royal_cocoon");
 
     /**
-     * How far {@code royal_cocoon.geo.json} hangs below the entity origin, in blocks.
-     * <p>
-     * ⚠ MEASURED FROM THE MODEL, NOT GUESSED: its lowest cube origin is Y -13.83 in model units, and 16 model units
-     * make a block. If the geo is ever re-exported with a different anchor this number has to move with it, which is
-     * why it is written down rather than inlined as a magic offset.
-     * </p>
+     * How far {@code royal_cocoon.geo.json} hangs below the entity origin, in blocks. Measured from the model (lowest
+     * cube at Y -13.83 model units); update it if the geo is re-exported with a different anchor.
      */
     private static final float MODEL_UNDERHANG_BLOCKS = 13.83409F / 16.0F;
 
@@ -46,15 +42,8 @@ public class RoyalCocoonRenderer extends AzEntityRenderer<RoyalCocoon> {
     }
 
     /**
-     * ⭐⭐ AN ADOLESCENT'S COCOON IS DRAWN AT 60%.
-     * <p>
-     * [stated] "the royal cocoon that spawns when an pred adol or royal adol is changing into a royal needs to be
-     * smaller ... 60% but only for that scenario when the adults transform into queens it can stay the current size."
-     * </p>
-     * <p>
-     * ⚠ SHADOW SCALES WITH IT. A 60% cocoon casting a full-size shadow reads as a floating model, and it is the sort of
-     * detail that gets reported as "the shrink looks wrong" without anyone being able to say why.
-     * </p>
+     * Draws an adolescent's cocoon (pred or royal adolescent turning royal) at {@link RoyalCocoon#ADOLESCENT_SCALE},
+     * with the shadow scaled to match. Adults turning into queens stay full size.
      */
     @Override
     public void render(
@@ -75,15 +64,8 @@ public class RoyalCocoonRenderer extends AzEntityRenderer<RoyalCocoon> {
 
         poseStack.pushPose();
 
-        // ⭐⭐ KEEP THE BASE PLANTED. poseStack.scale scales about the ENTITY ORIGIN, and this model hangs BELOW it -
-        // its lowest cube sits at Y -13.83 in model units, which is 0.865 blocks under the entity position. Shrinking
-        // it shrinks that overhang too, so the bottom RISES by (1 - scale) x 0.865 and the cocoon appears to float.
-        //
-        // ⚠ IT FLOATS, IT DOES NOT SINK - worth stating because the instinct is to push a shrunken model DOWN, and
-        // doing that here would bury it. Translating down by exactly the amount the base rose leaves it meeting the
-        // ground in the same place the full-size cocoon does.
-        //
-        // ⚠ TRANSLATE BEFORE SCALE, so the offset is measured in blocks rather than being scaled by 0.6 itself.
+        // The model hangs below the entity origin, so scaling about the origin lifts the base by
+        // (1 - scale) x underhang. Translate down by that amount, before scaling, so it stays on the ground.
         poseStack.translate(0.0F, -MODEL_UNDERHANG_BLOCKS * (1.0F - RoyalCocoon.ADOLESCENT_SCALE), 0.0F);
         poseStack.scale(
             RoyalCocoon.ADOLESCENT_SCALE,

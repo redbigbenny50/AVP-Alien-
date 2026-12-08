@@ -8,7 +8,7 @@ import com.blib.api.client.animation.v1.command.policy.AzDispatchMode;
 
 public class QueenAnimationDispatcher {
 
-    /** Dig loops (digging, stand_digging) play at 70% speed per design - slowed in-game, not in the model. */
+    /** Dig loops (digging, stand_digging) play at 70% speed, slowed in game rather than in the model. */
     private static final float DIG_ANIMATION_SPEED = 0.7F;
 
     private static final AzCommand<Queen> IDLE = AzCommand.<Queen>idempotent()
@@ -40,13 +40,8 @@ public class QueenAnimationDispatcher {
         .build();
 
     /**
-     * ⭐⭐ THE CHAINED SEAT. [stated] "theres a new riding eggsack animation for when she is inhibited and chained on the
-     * restrained eggsack."
-     * <p>
-     * ⚠ NO NEW STATE WAS NEEDED. `isInhibited()` is already networked (QUEEN_HAS_INHIBITOR) and `isRidingOvipositor()`
-     * already drives the seat, so the client can pick the posture itself. Adding a synced "restrained" flag would have
-     * been a third source of truth for a thing two existing flags already answer.
-     * </p>
+     * Riding the restrained eggsack while inhibited and chained. Chosen client-side from the already-synced
+     * {@code isInhibited()} and {@code isRidingOvipositor()}; no extra flag needed.
      */
     private static final AzCommand<Queen> SIT_ON_OVIPOSITOR_RESTRAINED = AzCommand.<Queen>idempotent()
         .play(
@@ -74,7 +69,7 @@ public class QueenAnimationDispatcher {
         IDLE.dispatchForEntity(queen);
     }
 
-    /** Voluntary curled sleep during the hibernation phase (Stage 3). Looping; driven while she sleeps. */
+    /** Voluntary curled sleep during hibernation. Looping; driven while she sleeps. */
     public void hibernate() {
         HIBERNATE.dispatchForEntity(queen);
     }
@@ -106,7 +101,7 @@ public class QueenAnimationDispatcher {
         RUN.dispatchForEntity(queen);
     }
 
-    /** Free on the sack, or chained to it. ⚠ IDEMPOTENT, so flipping mid-ride swaps posture without restarting. */
+    /** Free on the sack, or chained to it. Idempotent, so flipping mid-ride swaps posture without restarting. */
     public void sitOnOvipositor() {
         (queen.isInhibited() ? SIT_ON_OVIPOSITOR_RESTRAINED : SIT_ON_OVIPOSITOR).dispatchForEntity(queen);
     }
@@ -130,7 +125,7 @@ public class QueenAnimationDispatcher {
             .dispatchForEntity(queen);
     }
 
-    /** Looping vertical dig, played at 70% speed per design. Idempotent so it isn't restarted every tick. */
+    /** Looping vertical dig at 70% speed. Idempotent so it isn't restarted every tick. */
     public void digging() {
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,
@@ -159,7 +154,7 @@ public class QueenAnimationDispatcher {
             .dispatchForEntity(queen);
     }
 
-    /** Looping horizontal dig (digging outward / carving a room), played at 70% speed per design. */
+    /** Looping horizontal dig (digging outward / carving a room) at 70% speed. */
     public void standDigging() {
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,
@@ -247,7 +242,7 @@ public class QueenAnimationDispatcher {
             .dispatchForEntity(queen);
     }
 
-    /** ⚠ MIRRORED now - the side is decided HERE, once per swing, by the shared seeded helper. */
+    /** Mirrored: the side is picked here once per swing by the shared seeded helper. */
     public void crawlAttack() {
         crawlAttack(1.0F);
     }

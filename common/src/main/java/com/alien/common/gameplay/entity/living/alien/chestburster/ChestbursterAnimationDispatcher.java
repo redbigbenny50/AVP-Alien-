@@ -5,8 +5,7 @@ import com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors;
 
 public class ChestbursterAnimationDispatcher {
 
-    // setSpeed: the cocoon's grow clip slows the head track to a tenth, and a track keeps its speed - so a chestburster
-    // whose cocoon is cancelled must get its normal speed back here.
+    // setSpeed: the cocoon's grow clip slows the head track to a tenth and the track keeps that speed, so restore it.
     private static final AzCommand<Chestburster> IDLE_HEAD = AzCommand.<Chestburster>idempotent()
         .setSpeed(ChestbursterAnimationRefs.HEAD, 1.0)
         .play(ChestbursterAnimationRefs.HEAD, ChestbursterAnimationRefs.IDLE_HEAD_ANIMATION_NAME, AzPlayBehaviors.LOOP)
@@ -20,11 +19,8 @@ public class ChestbursterAnimationDispatcher {
         .play(ChestbursterAnimationRefs.TAIL, ChestbursterAnimationRefs.SLITHER_TAIL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
-    // MUST be replay(), not builder(). A play action needs a dispatch mode; builder() has none, so the AzCommand
-    // constructor throws - and because these are STATIC fields, that throw is an ExceptionInInitializerError that
-    // takes the whole class down. Every chestburster spawn then crashed the server on construction. (IDLE_TAIL gets
-    // away with builder() only because .cancel() needs no dispatch mode.) replay() is what every other one-shot
-    // attack in the mod uses - a bite should fire fresh each time, not be deduplicated.
+    // Must be replay(), not builder(): builder() has no dispatch mode, so the constructor throws and, as a static
+    // field, takes the whole class down. IDLE_TAIL gets away with builder() because cancel() needs no mode.
     private static final AzCommand<Chestburster> BITE_HEAD = AzCommand.<Chestburster>replay()
         .play(ChestbursterAnimationRefs.HEAD, ChestbursterAnimationRefs.BITE_HEAD_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
         .build();

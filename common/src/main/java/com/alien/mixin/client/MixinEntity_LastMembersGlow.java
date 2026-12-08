@@ -8,13 +8,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * [stated] Oct 29: a hive down to 10 or fewer members has them outlined through walls for everyone in its territory.
- * <p>
- * Client only, like xeno vision ({@link MixinEntity_XenoVision}): {@code Minecraft.shouldEntityAppearGlowing} asks
- * {@code Entity.isCurrentlyGlowing}, so answering yes here outlines the member in THIS player's view and nowhere else -
- * no mob effect, nothing synced, nothing written. Which members, and whether this player is in the territory, is the
- * server's call ({@code LastMembersBeacon}); this only reads the list it sent.
- * </p>
+ * A hive down to 10 or fewer members has them outlined through walls for everyone in its territory. Client only, like
+ * {@link MixinEntity_XenoVision}: answering {@code Entity.isCurrentlyGlowing} outlines the member in this player's view
+ * only. The server decides which members and who is in the territory ({@code LastMembersBeacon}).
  */
 @Mixin(Entity.class)
 public abstract class MixinEntity_LastMembersGlow {

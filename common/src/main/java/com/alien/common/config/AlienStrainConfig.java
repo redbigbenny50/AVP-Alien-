@@ -11,17 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Nov 30 - the strain and caste stat bonuses, in {@code config/avp_alien-strains.json}, set on the settings screen's
- * STRAINS page. [stated] "also any strain multipliers if not already in" - they were fixed numbers in Alien.
- * <p>
- * Each is a percent of the mob's base stat, added to its health, damage, armor and toughness. They add up rather than
- * multiply, as before: an irradiated predalien under an empress is +50 +20 +30 = +100%. The defaults are his rulings:
- * predalien +50, irradiated +20, aberrant -20, empress +30. Nether had no bonus, and still has none by default.
- * </p>
- * <p>
- * Read once at start-up and written back with every option in it (so an old file gains new ones and keeps its values);
- * read again when the settings screen changes it.
- * </p>
+ * Strain and caste stat bonuses, stored in {@code config/avp_alien-strains.json} and set on the settings screen's
+ * STRAINS page. Each is a percent of the mob's base health, damage, armor and toughness; they add rather than multiply
+ * (an irradiated predalien under an empress is +50 +20 +30 = +100%). Defaults: predalien +50, irradiated +20, aberrant
+ * -20, empress +30, nether 0. Read at start-up and when the settings screen changes it; always written back.
  */
 public final class AlienStrainConfig {
 

@@ -40,10 +40,7 @@ public final class HostActions {
         .addDesiredCondition(HostSensors.IS_CARRYING_HOST.key().asDerived(), Expressions.Boolean.isTrue())
         .build();
 
-    /**
-     * Delivering a captured host is NOT gated on having no attack target: a drone that gets jumped while carrying a
-     * villager must still finish the delivery rather than drop everything to fight.
-     */
+    /** Not gated on having no attack target: a drone jumped while carrying a host still finishes the delivery. */
     public static final Goal DELIVER_HOST_GOAL = Goal.builder("DeliverHostGoal")
         .addPrecondition(HostSensors.IS_CARRYING_HOST.key(), Expressions.Boolean.isTrue())
         .addDesiredCondition(HostSensors.IS_CARRYING_HOST.key().asDerived(), Expressions.Boolean.isFalse())

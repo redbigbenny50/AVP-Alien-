@@ -19,76 +19,36 @@ import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * ⭐⭐⭐ GIVES A CONVOY-DELIVERED DAUGHTER THE SAME FOUNDING EVERY QUEEN ON FOOT GETS. Oct 3.
- * <p>
- * [stated] "people were still complaining about daughter hives building resin floors over oceans instead of making a
- * hive and getting stuck at that phase. Make sure start to end from all start point and possibilities nothing stops
- * daughters from founding hives fully except for the daughter hive cap."
- * </p>
- * <h2>Why daughter hives stalled</h2>
- * <p>
- * {@code AbstractSpreadAttempt} mints the daughter location ON PAPER, before any queen exists: a random chunk in the
- * spread zone, centre at {@code getMiddleBlockPosition(64)} with the comment "Y is approximate; chunk-load corrects
- * later". NOTHING EVER CORRECTED IT - {@code HiveLocation.setCenterPos} had no caller anywhere in the mod. The founder
- * convoy then spawned the daughter exactly there and made her its founder, which makes her "established": she skips the
- * LOCATION dig entirely, so the site was never held to {@code SpreadZoneCheck}'s surface and depth rules. Over the
- * ocean Y 64 is one block above sea level - her founding floor was stamped on the water. And normal founding calls
- * {@code HiveStructureFounding.establishQueenChamber} right after claiming the core; the paper mint never did, so the
- * hive had no queen chamber, no founding dig and no doorway sockets to grow from - on land too.
- * </p>
- * <h2>What this does</h2>
- * <ol>
- * <li><b>Site.</b> If the location's centre breaks the founding rules a queen on foot is held to
- * ({@link SpreadZoneCheck#isUnfitFoundingSite} - not open to the world, below the sea-level depth line - plus no liquid
- * at her feet and, for a strain that needs it, no lava within two blocks), it searches the centre chunk for a site that
- * keeps them: her own weighted founding depth, a solid floor, a pocket she fits in that can be carved without touching
- * anything protected or letting any liquid in. Then it moves the centre there, carves the pocket and puts her in it. A
- * centre that already keeps the rules is never moved.</li>
- * <li><b>Chamber.</b> Outside build-free mode, if the location has no queen chamber and no dig in progress it
- * commissions one exactly as normal founding does. From then on every system is the ordinary one.</li>
- * </ol>
- * <h2>Modes and dimensions</h2>
- * <ul>
- * <li><b>Build-free:</b> sited by the same rules (a build-free queen still digs and Rule 0 still applies to her unless
- * {@code queenFoundsWherePlaced} is on - and that setting forces daughter slots to 0, so no convoy daughter exists
- * then). No chamber: build-free builds no structures. ⚠ Recognised only by the convoy's tag or an unfit centre - never
- * by a missing chamber, because NO build-free hive has one.</li>
- * <li><b>End-style:</b> skipped. End hives never spread ({@code AbstractSpreadAttempt} refuses them) and found in place
- * with no chamber by design.</li>
- * <li><b>Ceiling dimensions (the Nether):</b> the same rules through the dimension profile - "open" there means an open
- * shelf of air above her, and lava safety applies to strains that need it.</li>
- * <li><b>Flat worlds and found-where-standing:</b> the site rules are waived for every queen, so the centre is not
- * moved; the chamber is still commissioned.</li>
- * </ul>
- * <p>
- * It also heals daughters already stranded on a raft in an existing world - same state, with or without the tag. ⚠ The
- * site stays inside the centre chunk: the 3x3 claim core and the 3x3 chamber footprint are both centred on it.
- * </p>
+ * Gives a convoy-delivered daughter the same founding a queen on foot gets. Spread attempts mint the daughter location
+ * on paper at y 64, and the founder convoy makes her established, so she skips the dig and site rules (over an ocean
+ * that is the water surface) and never gets a queen chamber. This moves an unfit centre to a legal site in the centre
+ * chunk ({@link SpreadZoneCheck#isUnfitFoundingSite}, no liquid, lava-safe where needed) and, outside build-free mode,
+ * commissions the queen chamber. End hives are skipped; flat worlds and found-where-standing waive the site rules.
  */
 public final class DaughterHiveSiting {
 
-    /** How often a candidate daughter is looked at. The first look does the work; later looks are a few lookups. */
+    /** How often a candidate daughter is checked. The first check does the work; later ones are a few lookups. */
     private static final int CHECK_INTERVAL_TICKS = 40;
 
-    /** Wait between failed searches, so a chunk with no usable site cannot cost a search every two seconds. */
+    /** Wait between failed searches, in ticks, so a chunk with no usable site doesn't cost a search every check. */
     private static final long RETRY_BACKOFF_TICKS = 1200L;
 
     /**
-     * After this many failed searches she founds where she is. The same give-up the on-foot path has
-     * ({@code SpreadZoneCheck}'s surface grace): a world with no usable ground must not strand a queen forever.
+     * Failed searches logged as "retrying" before the log switches to "still looking". She never founds on the surface;
+     * she keeps searching every {@link #RETRY_BACKOFF_TICKS}.
      */
     private static final int MAX_FAILED_SEARCHES = 3;
 
-    /** Columns sampled inside the centre chunk: the middle first, then a 5x5 grid. */
+    /** Column offsets sampled in the centre chunk: the middle first, then a 5x5 grid. */
     private static final int[] COLUMN_OFFSETS = { 8, 2, 5, 11, 14 };
 
     /** How far above the rolled depth the search may climb when everything below is unusable. */
     private static final int MAX_CLIMB_BLOCKS = 24;
 
-    /** Bound on full pocket checks per search, so one awkward chunk cannot cost a tick spike. */
+    /** Cap on full pocket checks per search, to avoid tick spikes. */
     private static final int MAX_POCKET_CHECKS = 300;
 
-    /** Lava clearance for strains that need it - the radius every other lava-safe placement in the mod uses. */
+    /** Lava clearance for strains that need it, as elsewhere in the mod. */
     private static final int LAVA_SAFE_RADIUS = 2;
 
     private DaughterHiveSiting() {}
@@ -102,9 +62,7 @@ public final class DaughterHiveSiting {
         if (queen.tickCount % CHECK_INTERVAL_TICKS != 0 || queen.isDaughterSitingDone()) {
             return;
         }
-        // \u26a0 NOT gated on QueenLifecyclePhaseManager.isEnabled(): a convoy daughter never uses the lifecycle - she
-        // is
-        // made founder directly - so with the lifecycle switched off she would still be stranded at the placeholder.
+        // Not gated on the lifecycle being enabled: convoy daughters skip the lifecycle and would stay stranded.
         if (!(queen.level() instanceof ServerLevel level)) {
             return;
         }
@@ -117,7 +75,7 @@ public final class DaughterHiveSiting {
             return;
         }
         if (!level.hasChunkAt(location.centerPos())) {
-            return; // the column to search is not loaded yet - look again when it is
+            return; // column not loaded yet, look again later
         }
 
         if (!exemptFromSiteRules(level) && centreBreaksRules(level, location)) {
@@ -133,13 +91,8 @@ public final class DaughterHiveSiting {
                     );
                     return;
                 }
-                // Oct 9 - NEVER FOUND ON THE SURFACE. [stated] a daughter built a full hive on the surface above the
-                // ocean - "this shouldnt be happening". This used to give up after three searches and found wherever
-                // she
-                // stood (the surface spot she was materialised at), commissioning the whole chamber there. Now she
-                // keeps
-                // looking (every minute) instead: a slow daughter is a much smaller problem than a surface hive, and
-                // the search above now reaches every dry depth of the chunk.
+                // Never found on the surface: keep looking (every RETRY_BACKOFF_TICKS) instead of founding where she
+                // stands.
                 Alien.LOGGER.warn(
                     "Daughter siting: no usable site in the centre chunk of {} after {} searches - still looking (she will "
                         + "not found on the surface)",
@@ -152,9 +105,8 @@ public final class DaughterHiveSiting {
             }
         }
 
-        // Oct 5 - REPAIRS A WORLD ALREADY HIT BY CAUSE 2: a queen re-sited before this fix stands at her new depth
-        // while
-        // her unbuilt founding core is still waiting at the old one. Drop it and commission it where she is.
+        // Repairs worlds where a queen was re-sited while her unbuilt founding core waited at the old depth: drop it
+        // and commission it where she is.
         if (hasStaleFoundingCore(location)) {
             Alien.LOGGER.info(
                 "Daughter siting: the unbuilt queen chamber of {} was waiting at floor y={} while its centre is at {} - "
@@ -171,8 +123,7 @@ public final class DaughterHiveSiting {
             );
         }
 
-        // Normal founding commissions the queen chamber right after claiming the core; the paper mint never did.
-        // Build-free builds no structures, so it never gets one there.
+        // Commission the queen chamber normal founding would have; build-free hives never get one.
         if (needsChamber(location)) {
             com.alien.common.gameplay.hive.structure.HiveStructureFounding.establishQueenChamber(
                 level.getServer(),
@@ -195,9 +146,8 @@ public final class DaughterHiveSiting {
     }
 
     /**
-     * The location this daughter founds and that still needs attention, or null. Found through the convoy's tag first
-     * (she may have drifted off the centre chunk while swimming), then through the chunk she stands in (daughters
-     * stranded before the tag existed).
+     * The location this daughter founds that still needs attention, or null. Found by the convoy's tag first (she may
+     * have drifted while swimming), then by the chunk she stands in (daughters stranded before the tag existed).
      */
     private static @Nullable HiveLocation locationNeedingAttention(ServerLevel level, Queen queen) {
         HiveLocation tagged = null;
@@ -214,7 +164,7 @@ public final class DaughterHiveSiting {
             : HiveLocationRegistry.INSTANCE.getByChunk(level.dimension(), new ChunkPos(queen.blockPosition()));
 
         if (location == null || !queen.getUUID().equals(location.founderId())) {
-            return null; // not hers (yet) - nothing to settle
+            return null; // not hers (yet)
         }
         if (
             !location.isAlive()
@@ -223,23 +173,20 @@ public final class DaughterHiveSiting {
                 || com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(level)
                 || !location.dimension().equals(level.dimension())
         ) {
-            queen.setDaughterSitingDone(true); // established, End, or elsewhere: never needs looking at again
+            queen.setDaughterSitingDone(true); // established, End, or elsewhere: never needs checking again
             return null;
         }
         if (QueenCaptivity.isCaptive(queen)) {
-            return null; // a captive founds nothing; look again once she is free
+            return null; // a captive founds nothing; check again once free
         }
-        // Oct 5 - a hive whose queen chamber is already BUILT is never moved: moving her would walk her out of a
-        // finished home. Only a site whose core is still unbuilt (or not yet commissioned) is ever re-sited.
+        // A hive with a built queen chamber is never moved; only an unbuilt or uncommissioned core is re-sited.
         if (hasBuiltQueenChamber(location)) {
             queen.setDaughterSitingDone(true);
             return null;
         }
 
-        // Untagged: only a centre that breaks the founding rules, or (outside build-free) a hive with no chamber and no
-        // dig, marks a stranded daughter. A normally founded queen meets both, so she is left alone.
-        // Oct 5 - a carve site loaded from disk is only hydrated on the hive's first tick; until then its depth cannot
-        // be read, so wait rather than declare the queen settled.
+        // Untagged: only an unfit centre, or (outside build-free) no chamber and no dig, marks a stranded daughter.
+        // A carve site loaded from disk is hydrated on the hive's first tick; wait until its depth can be read.
         if (location.hasActiveCarveSite() && location.activeCarveSite() == null) {
             return null;
         }
@@ -255,7 +202,7 @@ public final class DaughterHiveSiting {
         return location;
     }
 
-    /** Flat worlds and found-where-standing modes waive the site rules for every queen; they do here too. */
+    /** Flat worlds and found-where-standing modes waive the site rules for every queen, and here too. */
     private static boolean exemptFromSiteRules(ServerLevel level) {
         return SpreadZoneCheck.isFlatWorld(level)
             || QueenLifecyclePhaseManager.foundsWhereStanding()
@@ -264,7 +211,7 @@ public final class DaughterHiveSiting {
 
     /** The founding rules a queen on foot is held to, asked of the hive's current centre. */
     private static boolean centreBreaksRules(ServerLevel level, HiveLocation location) {
-        // Nov 8 - a hive the poison jelly block founded where its queen stood keeps its site: that is the point of it.
+        // A hive the poison jelly block founded where its queen stood keeps its site.
         if (exemptFromSiteRules(level) || location.isFoundInPlace()) {
             return false;
         }
@@ -294,15 +241,14 @@ public final class DaughterHiveSiting {
     }
 
     /**
-     * Searches the centre chunk for a site a queen on foot would be allowed to found at. Middle column first; within a
-     * column, from her rolled founding depth DOWN (deeper is always legal), then a little UP if nothing below works.
+     * Searches the centre chunk for a site a queen on foot may found at: from her rolled founding depth down (deeper is
+     * always legal), then a little up if nothing below works.
      */
     private static @Nullable BlockPos findSite(ServerLevel level, Queen queen, HiveLocation location) {
         var chunk = new ChunkPos(location.centerPos());
         var targetY = queen.getLifecyclePhaseManager().rollFoundingTargetY();
-        // ⚠ Oct 23 - both ends measured over the TERRAIN (HiveWorldHeight / roofSafeFloorMax), not the build limits.
-        // Under Higher Heights the old ceiling answered y -1676 and the old floor y -2026, so every daughter was sited
-        // in the void two thousand blocks under the bedrock.
+        // Both ends are measured from the terrain (HiveWorldHeight / roofSafeFloorMax), not build limits, so height
+        // mods don't site daughters in the void.
         var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) + 6;
         var maxY = DimensionHiveProfiles.roofSafeFloorMax(level);
         targetY = Math.max(minY, Math.min(targetY, maxY));
@@ -311,19 +257,14 @@ public final class DaughterHiveSiting {
         var height = Math.max(2, (int) Math.ceil(queen.getBbHeight()));
         var lavaSafety = needsLavaSafety(level, location);
         var budget = new int[] { MAX_POCKET_CHECKS };
-        // Oct 5 - whether the CHAMBER band at a given floor Y is dry. The chamber spans the same 3x3 chunks for every
-        // candidate here (they are all in the centre chunk), so the answer depends on Y alone: one sweep of the
-        // footprint per search, then a lookup per candidate.
+        // Whether the chamber band at a floor Y is dry. Every candidate is in the centre chunk, so it depends on Y
+        // alone: one sweep per search, then a lookup per candidate.
         var chamberBand = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
             ? null
             : ChamberBand.scan(level, chunk, minY, Math.min(maxY, targetY + MAX_CLIMB_BLOCKS));
 
-        // Oct 9 - DEPTH FIRST, THEN COLUMNS. The chamber band depends on the floor Y alone, but the search used to walk
-        // one column from top to bottom before trying the next, spending the pocket-check budget on every Y of the
-        // first
-        // column - including all the Ys whose band is wet - so on a shore or over an ocean it could run out before ever
-        // reaching a dry depth in another column. Now a wet band Y is skipped outright (no budget spent), and every
-        // column is tried at each dry depth before going deeper.
+        // Depth first, then columns: every column is tried at each dry depth before going deeper, and wet depths are
+        // skipped without spending the pocket-check budget.
         var upperY = Math.min(maxY, targetY + MAX_CLIMB_BLOCKS);
 
         for (var step = 0;; step++) {
@@ -365,8 +306,8 @@ public final class DaughterHiveSiting {
     }
 
     /**
-     * A queen can stand here and found: the founding rules pass, there is a solid floor under her, and the pocket she
-     * occupies can be cleared without touching anything protected or letting any liquid in. Cheap tests first.
+     * A queen can stand here and found: the founding rules pass, there is a solid floor, and her pocket can be cleared
+     * without touching anything protected or letting liquid in. Cheap tests first.
      */
     private static boolean fits(
         ServerLevel level,
@@ -391,8 +332,8 @@ public final class DaughterHiveSiting {
         if (lavaSafety && !DimensionHiveProfiles.isLavaSafe(level, feet, LAVA_SAFE_RADIUS)) {
             return false;
         }
-        // The pocket (cleared) plus a one-block shell around it (left standing) must both be free of liquid; the
-        // pocket's own blocks must also be diggable - never carve through a block entity or an unbreakable block.
+        // The pocket (cleared) and a one-block shell (left standing) must be free of liquid, and the pocket must be
+        // diggable (no block entities or unbreakable blocks).
         for (var dx = -halfWidth - 1; dx <= halfWidth + 1; dx++) {
             for (var dz = -halfWidth - 1; dz <= halfWidth + 1; dz++) {
                 for (var dy = -1; dy <= height; dy++) {
@@ -410,23 +351,13 @@ public final class DaughterHiveSiting {
         return true;
     }
 
-    /** Moves the hive's centre to the site, clears her pocket and puts her in it. */
     /** Sample spacing across the chamber footprint, in blocks (48 across, so 16 samples a side). */
     private static final int BAND_SAMPLE_XZ = 3;
 
     /**
-     * ⚠⚠ Oct 5 - THE "PLATFORM IN THE MIDDLE OF NOWHERE" BUG, CAUSE 1. {@link #fits} only checked the QUEEN'S POCKET
-     * and a one-block shell - a few blocks of room. The chamber she then digs is the 3x3-chunk queen_chamber_3x3, 48
-     * blocks across and a full slab ({@link HiveLocation#SLAB_HEIGHT}) tall. A field log (Oct 5, x=-616, an unwitnessed
-     * daughter) shows her sited at y=37 under an ocean: her pocket was dry, the chamber was not - the dig opened into
-     * the water, the centre flooded, and she was re-sited 45 blocks down, leaving the half-dug core behind as a resin
-     * platform. Now the whole chamber band - its 3x3-chunk footprint, from one block under the floor to one above the
-     * slab - must be free of liquid.
-     * <p>
-     * One sweep per search: every {@value #BAND_SAMPLE_XZ}th column of the footprint, every Y in the searched range,
-     * folded into a running count so each candidate floor is a subtraction. An unloaded sample is skipped, never
-     * loaded.
-     * </p>
+     * Liquid check for the whole queen chamber band (its 3x3-chunk footprint, one below the floor to one above the
+     * slab), since a dry pocket can still sit under an ocean. Sampled every {@value #BAND_SAMPLE_XZ}th column in one
+     * sweep per search, folded into prefix counts; unloaded samples are skipped, never loaded.
      */
     private static final class ChamberBand {
 
@@ -481,8 +412,8 @@ public final class DaughterHiveSiting {
     }
 
     /**
-     * {@return whether this location's founding queen chamber is still unbuilt and commissioned at a floor other than
-     * the location's own} The orphaned-core state CAUSE 2 left behind.
+     * {@return whether this location's queen chamber is still unbuilt and commissioned at a floor other than the
+     * location's own}
      */
     private static boolean hasStaleFoundingCore(HiveLocation location) {
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() || hasBuiltQueenChamber(location)) {
@@ -509,14 +440,12 @@ public final class DaughterHiveSiting {
         return false;
     }
 
+    /** Moves the hive's centre to the site, clears her pocket and puts her in it. */
     private static void moveCentreTo(ServerLevel level, Queen queen, HiveLocation location, BlockPos site) {
         var previous = location.centerPos();
 
-        // ⚠⚠ Oct 5 - CAUSE 2. A carve site captures its floor Y when it is commissioned. Moving the centre of a
-        // location whose founding core was ALREADY commissioned left that site digging at the OLD depth while the
-        // queen was teleported to the new one: she could never work it (it was out of reach), and what had been dug
-        // stayed behind as the platform. The unbuilt core is dropped here and commissioned again at the new depth
-        // just below. (The chamber chunks do not change - the new site is in the same centre chunk.)
+        // A carve site keeps the floor Y it was commissioned at, so an unbuilt core is dropped and recommissioned at
+        // the new depth (same chamber chunks, since the site is in the centre chunk).
         var recommission = !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
             && hasQueenChamber(location)
             && !hasBuiltQueenChamber(location)

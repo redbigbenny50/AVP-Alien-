@@ -21,22 +21,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Locale;
 
 /**
- * ⭐ THE STRAIN RULES FOR RESIN FACADES ([stated] Nov 3 and Nov 4), and the block swaps that keep a facade's shape, pose
- * and disguise when its strain changes. Every swap goes through {@link #swap}: the stored disguise block is taken out
- * of the old block entity first (so the old facade's removal does not drop it) and handed to the new one.
- * <ul>
- * <li><b>Placed inside a hive:</b> the hive's strain ({@link #placementBlock}). <b>Outside:</b> neutral, until a hive's
- * territory reaches it ({@link #claimByHive}, from the neutral facade's random tick).</li>
- * <li><b>Disguised with a strain's resin:</b> that strain ({@link #matchDisguiseStrain}).</li>
- * <li><b>Hive conversions</b> (strain normalisation, irradiation): the same shape in the new strain; a resin disguise
- * converts with it ({@link #convertStrain}).</li>
- * <li><b>Burnt, or nether resin frozen:</b> [stated] Nov 4 "keep the facade shape, disguised as basalt/netherrack". It
- * becomes a NEUTRAL facade (burnt resin is no longer resin) disguised as basalt or netherrack
- * ({@link #burnOrFreeze}).</li>
- * </ul>
- * [stated] Nov 4: drones rebuild a facade "only if its part of the structures design" - which is what upkeep's re-stamp
- * already does for any authored block, and a player-placed facade is cleared from a hive's open space like any player
- * block. No hive piece contains facades today, so nothing here needs to rebuild anything.
+ * Strain rules for resin facades, and the swaps (all via {@link #swap}) that keep shape, pose and disguise when the
+ * strain changes. Placed in a hive it takes the hive's strain, outside it stays neutral until a hive's territory
+ * reaches it; a strain's resin disguise gives that strain; hive conversions keep the shape; burnt or frozen facades
+ * become neutral, disguised as basalt or netherrack.
  */
 public final class ResinFacades {
 
@@ -54,12 +42,12 @@ public final class ResinFacades {
             result = result.setValue(FacadeBlock.HALF, from.getValue(FacadeBlock.HALF));
         }
 
-        // Nov 7 - a sideways slope stays sideways when the hive converts it to another strain.
+        // A sideways slope stays sideways when converted to another strain.
         if (from.hasProperty(FacadeBlock.SIDEWAYS) && result.hasProperty(FacadeBlock.SIDEWAYS)) {
             result = result.setValue(FacadeBlock.SIDEWAYS, from.getValue(FacadeBlock.SIDEWAYS));
         }
 
-        // Dec 6 - a stair facade keeps its bend when it changes strain.
+        // A stair facade keeps its bend when it changes strain.
         if (from.hasProperty(FacadeBlock.STAIRS_SHAPE) && result.hasProperty(FacadeBlock.STAIRS_SHAPE)) {
             result = result.setValue(FacadeBlock.STAIRS_SHAPE, from.getValue(FacadeBlock.STAIRS_SHAPE));
         }
@@ -68,7 +56,7 @@ public final class ResinFacades {
             result = result.setValue(FacadeBlock.DISGUISED, from.getValue(FacadeBlock.DISGUISED));
         }
 
-        // Nov 7 - a lit disguise (a sea lantern) keeps shining when the hive converts the facade to another strain.
+        // A lit disguise (e.g. a sea lantern) keeps shining when converted to another strain.
         if (from.hasProperty(FacadeBlock.LIGHT) && result.hasProperty(FacadeBlock.LIGHT)) {
             result = result.setValue(FacadeBlock.LIGHT, from.getValue(FacadeBlock.LIGHT));
         }
@@ -96,7 +84,7 @@ public final class ResinFacades {
         }
 
         level.setBlock(pos, withPose(state, AlienFacades.block(strain, facade.getFacadeShape())), Block.UPDATE_ALL);
-        // A player put it here: the hive must never take its breaking for a breach in its own walls (Oct 9 rule).
+        // Player-placed: the hive must never take its breaking for a breach in its own walls.
         PlayerPlacedResinData.getOrCreate(level).record(pos);
     }
 
@@ -144,10 +132,9 @@ public final class ResinFacades {
     }
 
     /**
-     * Burnt (basalt) or, for nether resin, frozen (netherrack): a NEUTRAL facade of the same shape and pose, disguised
-     * as the burnt material. The burnt disguise was never a block anyone put in, so nothing is stored to give back for
-     * it; whatever block the facade held drops, both when burnt (its own removal drops it) and when frozen (dropped
-     * here).
+     * Burnt (basalt) or, for nether resin, frozen (netherrack): a neutral facade of the same shape and pose disguised
+     * as that material. Nothing is stored to give back for that disguise; the old held block drops (by the facade's own
+     * removal when burnt, here when frozen).
      */
     public static void burnOrFreeze(Level level, BlockPos pos, BlockState state, boolean frozen) {
         if (!(state.getBlock() instanceof ResinFacadeBlock facade)) {
@@ -162,7 +149,7 @@ public final class ResinFacades {
             }
         }
 
-        // Nov 7 - burnt or frozen, it wears basalt or netherrack: their light (none), not the old disguise's.
+        // Burnt or frozen, it wears basalt or netherrack, and their light (none), not the old disguise's.
         var scorched = (frozen ? Blocks.NETHERRACK : Blocks.BASALT).defaultBlockState();
         var neutral = FacadeBlock.withDisguise(withPose(state, AlienFacades.block(null, facade.getFacadeShape())), scorched);
         level.setBlock(pos, neutral, Block.UPDATE_ALL);
@@ -173,10 +160,8 @@ public final class ResinFacades {
     }
 
     /**
-     * Burning, from inside the burning facade's own removal. ⚠ NOT DONE ON THE SPOT: vanilla's removal finishes after
-     * this hook and then deletes the block entity at this position - which would be the new facade's, losing its basalt
-     * look. {@code tell} queues it for the next server task ({@code execute} would run it immediately on the server
-     * thread).
+     * Burning, from inside the burning facade's own removal. Deferred because vanilla deletes the block entity at this
+     * position after this hook, which would be the new facade's. {@code tell} queues it for the next server task.
      */
     public static void burnLater(ServerLevel level, BlockPos pos, BlockState state) {
         var server = level.getServer();
@@ -233,8 +218,8 @@ public final class ResinFacades {
     }
 
     /**
-     * The same resin block in another strain, by the naming every strain follows ({@code smooth_resin},
-     * {@code smooth_nether_resin} ...). Anything that is not one of the four strains' resin is returned unchanged.
+     * The same resin block in another strain, by the shared naming ({@code smooth_resin}, {@code smooth_nether_resin},
+     * ...). Anything that is not one of the four strains' resin comes back unchanged.
      */
     private static BlockState resinCounterpart(BlockState disguise, AlienVariant target) {
         if (AlienVariantTypes.getForOrNull(disguise) == null) {

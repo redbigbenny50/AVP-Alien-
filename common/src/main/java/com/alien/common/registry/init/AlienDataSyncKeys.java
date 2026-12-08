@@ -46,18 +46,16 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * Withered mark: wither-immune already (effect tag), black smoke aura, attacks inflict wither. NBT-persisted and
-     * deliberately NOT in {@code GrowthManager.TRANSITION_NBT_KEY_BLACKLIST}, so it rides every growth transition - a
-     * withered burster becomes a withered adult becomes, potentially, a withered queen.
+     * Withered mark: wither-immune, black smoke aura, attacks inflict wither. Saved and not in
+     * {@code GrowthManager.TRANSITION_NBT_KEY_BLACKLIST}, so it rides every growth transition.
      */
     /**
-     * Born of an irradiated host: this alien grows into a BOILER instead of the drone/runner it would otherwise become.
-     * Persistent and deliberately NOT transition-blacklisted, so the mark rides chestburster -> adolescent -> adult and
-     * is still readable at the one transition that matters. Networked since Oct 19: the chestburster shows it.
+     * Born of an irradiated host: grows into a boiler instead of a drone/runner. Saved and not transition-blacklisted,
+     * so it lasts to the transition that reads it. Networked so the chestburster can show it.
      */
     /**
-     * [stated] Oct 21 - the host's blood a chestburster comes out covered in: 0xAARRGGBB, where A = 0xFF marks GLOWING
-     * blood (yautja) and A = 0x01 ordinary; 0 = no blood. Set once at birth. See Alien.setBirthBlood.
+     * The host blood a chestburster is born covered in: 0xAARRGGBB, where A = 0xFF marks glowing blood (yautja) and A =
+     * 0x01 ordinary; 0 = none. Set once at birth. See Alien.setBirthBlood.
      */
     public static final BLibHolder<DataSyncKey<Integer>> ALIEN_BIRTH_BLOOD = create(
         "alien_birth_blood",
@@ -74,9 +72,7 @@ public class AlienDataSyncKeys {
             .build(0)
     );
 
-    /**
-     * [stated] Oct 20 - asleep in a resonator's field (client draws the side-on molt pose). Not saved: wakes on load.
-     */
+    /** Asleep in a resonator's field (the client draws the side-on molt pose). Not saved: wakes on load. */
     public static final BLibHolder<DataSyncKey<Boolean>> ALIEN_RESONANCE_ASLEEP = create(
         "alien_resonance_asleep",
         builder -> builder.networkSynchronized(StreamCodecs.BOOLEAN)
@@ -85,7 +81,7 @@ public class AlienDataSyncKeys {
 
     public static final BLibHolder<DataSyncKey<Boolean>> ALIEN_IS_BOILER_DESTINED = create(
         "alien_is_boiler_destined",
-        // [stated] Oct 19 - now sent to clients too: a boiler-destined chestburster wears the boiler texture.
+        // Also sent to clients: a boiler-destined chestburster wears the boiler texture.
         builder -> builder.networkSynchronized(StreamCodecs.BOOLEAN)
             .persistent("avpBoilerDestined", Codec.BOOL)
             .build(false)
@@ -138,8 +134,8 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * [stated] Oct 19 - what an egg is tied shut with: 0 nothing, 1 a lead, 2 avp_human's titanium capture cord. Synced
-     * so the strap overlay can be drawn; saved so a tied egg stays tied.
+     * What an egg is tied shut with: 0 nothing, 1 a lead, 2 avp_human's titanium capture cord. Synced for the strap
+     * overlay; saved so a tied egg stays tied.
      */
     /**
      * How many ticks into its cocoon a chestburster is, or -1 when it is not cocooning ({@code ChestbursterCocoon}).
@@ -197,10 +193,8 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * The SERVER'S OWN TRUTH about a parasite's attachment: the entity id of the host it is riding, or -1 when
-     * detached. Entity ids are per-session, so this is deliberately NOT persistent - it is a live wire for clients,
-     * whose passenger lists can go stale (a refused or lost dismount leaves a ghost hugger glued on). The client
-     * self-heals from this value in {@code Parasite.tick}.
+     * The server's own record of a parasite's attachment: the host's entity id, or -1 when detached. Not saved (entity
+     * ids are per session); clients self-heal stale passenger lists from it in {@code Parasite.tick}.
      */
     public static final BLibHolder<DataSyncKey<Integer>> PARASITE_ATTACHED_HOST_ID = create(
         "parasite_attached_host_id",
@@ -215,11 +209,8 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * ⭐ How far along a xenomorph's attempt to revive a downed royal is, 0 to 1.
-     * <p>
-     * ⚠ NETWORKED BUT NOT PERSISTED. It is a live gesture, not a fact about the creature - a rescuer that unloads
-     * mid-channel should come back doing nothing, not resume a bar the queen's manager has already forgotten.
-     * </p>
+     * How far a xenomorph's attempt to revive a downed royal is, 0 to 1. Networked but not saved: a rescuer that
+     * unloads mid-channel comes back doing nothing.
      */
     public static final BLibHolder<DataSyncKey<Float>> RESCUE_CHANNEL_PROGRESS = create(
         "rescue_channel_progress",
@@ -290,7 +281,7 @@ public class AlienDataSyncKeys {
             .build(false)
     );
 
-    /** ⭐ The razor claw dodge buff: ticks remaining. Networked (the animator gates the flurry on it) + persistent. */
+    /** The razor claw dodge buff: ticks remaining. Networked (the animator gates the flurry on it) and saved. */
     public static final BLibHolder<DataSyncKey<Integer>> RAZOR_CLAW_DODGE_BUFF_TICKS = create(
         "razor_claw_dodge_buff_ticks",
         builder -> builder.networkSynchronized(StreamCodecs.INT)
@@ -305,14 +296,14 @@ public class AlienDataSyncKeys {
             .build(0)
     );
 
-    /** ⭐ Bumped on every dodge so the animator can edge-detect and play the clip exactly once. */
+    /** Bumped on every dodge so the animator can edge-detect and play the clip once. */
     public static final BLibHolder<DataSyncKey<Integer>> RAZOR_CLAW_DODGE_ID = create(
         "razor_claw_dodge_id",
         builder -> builder.networkSynchronized(StreamCodecs.INT)
             .build(0)
     );
 
-    /** ⭐ The empress's scream. Her own keys, not the queen's - she is not a Queen subclass and shares no state. */
+    /** The empress's scream. Her own keys: she is not a Queen subclass and shares no state. */
     public static final BLibHolder<DataSyncKey<Integer>> EMPRESS_SCREAM_COOLDOWN_TICKS = create(
         "empress_scream_cooldown_ticks",
         builder -> builder.networkSynchronized(StreamCodecs.INT)
@@ -339,7 +330,7 @@ public class AlienDataSyncKeys {
         builder -> builder.networkSynchronized(StreamCodecs.INT).build(0)
     );
 
-    /** ⭐ The queen's scream: cooldown and the two threshold latches. Persistent so a reload cannot re-trigger it. */
+    /** The queen's scream: cooldown and the two threshold latches. Saved so a reload can't re-trigger it. */
     public static final BLibHolder<DataSyncKey<Integer>> QUEEN_SCREAM_COOLDOWN_TICKS = create(
         "queen_scream_cooldown_ticks",
         builder -> builder.networkSynchronized(StreamCodecs.INT)
@@ -361,13 +352,13 @@ public class AlienDataSyncKeys {
             .build(false)
     );
 
-    /** ⭐ Bumped on every scream so the animator can edge-detect and play the clip exactly once. */
+    /** Bumped on every scream so the animator can edge-detect and play the clip once. */
     public static final BLibHolder<DataSyncKey<Integer>> QUEEN_SCREAM_ID = create(
         "queen_scream_id",
         builder -> builder.networkSynchronized(StreamCodecs.INT).build(0)
     );
 
-    /** ⭐ The defensive curl. Networked so the animator can play the stance, persistent so it survives a reload. */
+    /** The defensive curl. Networked for the animator, saved so it survives a reload. */
     public static final BLibHolder<DataSyncKey<Boolean>> CHRYSALIS_IS_DEFENDING = create(
         "chrysalis_is_defending",
         builder -> builder.networkSynchronized(StreamCodecs.BOOLEAN)
@@ -414,17 +405,8 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * ⭐ THE SPITTER'S POSTURE. True = down on all fours, false = upright.
-     * <p>
-     * The spitter is the only caste with two standing postures, and the choice has to be visible to BOTH sides: the
-     * client picks the idle and attack clip from it, and the server replays the same attack clip every tick to work out
-     * where the limb hitboxes are. A client-only flag would put the arm hitboxes in a different posture from the arm
-     * the player can see swinging.
-     * </p>
-     * <p>
-     * NOT persisted - posture re-derives itself within a tick or two of loading, and a spitter frozen mid-charge in NBT
-     * should come back standing rather than crouched in a pose nothing is driving.
-     * </p>
+     * The spitter's posture: true = on all fours. Synced because both sides need it: the client picks clips from it and
+     * the server replays the same attack clip to place limb hitboxes. Not saved; it re-derives within a tick or two.
      */
     public static final BLibHolder<DataSyncKey<Boolean>> SPITTER_IS_QUAD_POSTURE = create(
         "spitter_is_quad_posture",
@@ -433,17 +415,8 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * Nov 13 - the entity id of what a spitter is aiming at while it holds a wall or ceiling; -1 when it is not.
-     * <p>
-     * [stated] "let spitters be able to [spit] attack while on walls and ceilings dont have them change their
-     * orientation though you might have the create a custom animation for the head while its holding onto the wall and
-     * ceiling". The body stays as the climb has it; only the head turns, and the client has to know where to. Nothing
-     * else tells it: a mob's target is not sent to clients, and the head's ordinary look is measured from the body's
-     * yaw, which means nothing for a body lying against a wall. Read by SpitterAnimator.
-     * </p>
-     * <p>
-     * NOT persisted: it is set again the next tick the spitter aims.
-     * </p>
+     * Entity id of what a spitter aims at while holding a wall or ceiling, or -1. Only its head turns, and mob targets
+     * aren't sent to clients, so this tells SpitterAnimator where to look. Not saved; set again the next tick it aims.
      */
     public static final BLibHolder<DataSyncKey<Integer>> SPITTER_SURFACE_AIM_TARGET_ID = create(
         "spitter_surface_aim_target_id",
@@ -464,10 +437,8 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * Founding-core stand-dig (construction economy step 6): true while the queen is carving her own chamber. Synced,
-     * NOT persisted - the carve site re-derives it on the first loaded tick after a reload. The client QueenAnimator
-     * drives the digStandStart / standDigging / digStandStop triptych off its edges, because animation dispatch only
-     * works client-side.
+     * True while the queen carves her founding chamber. Synced, not saved (the carve site re-derives it). QueenAnimator
+     * plays the digStandStart / standDigging / digStandStop clips off its edges.
      */
     public static final BLibHolder<DataSyncKey<Boolean>> QUEEN_IS_STAND_DIGGING = create(
         "queen_is_stand_digging",
@@ -476,9 +447,8 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * Carve-crew dig gait (construction economy step 5): 0 = not on a carve crew, 1 = digger (walk dig at 70%), 2 =
-     * placer (walk dig at 50%). Synced, NOT persisted - crews are transient and re-sourced after a reload. The client
-     * DroneAnimator folds it into the locomotion selection, because animation dispatch only works client-side.
+     * Carve-crew dig gait: 0 = not on a crew, 1 = digger, 2 = placer. Synced, not saved (crews are re-sourced after a
+     * reload). DroneAnimator folds it into locomotion.
      */
     public static final BLibHolder<DataSyncKey<Integer>> DRONE_CARVE_DIG_MODE = create(
         "drone_carve_dig_mode",
@@ -518,17 +488,9 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * ⭐ The STRAIN OF THE ROYAL an eggsack grew out of, as an {@link AlienVariant} id.
-     * <p>
-     * An ovipositor has no variant of its own - there is one entity type for every strain - so the renderer read the
-     * strain off the queen it rides. That breaks the moment she is knocked off it: the sack deliberately LINGERS as
-     * scenery with no vehicle, and with nothing to read it fell back to the plain sheet. An aberrant hive's eggsack
-     * turned black the instant its queen stood up.
-     * </p>
-     * <p>
-     * ⚠ NETWORK-SYNCHRONIZED AND PERSISTENT both. Synchronized because the texture is resolved client-side; persistent
-     * so an abandoned sack still remembers its strain after a reload, which is exactly when nothing else can tell it.
-     * </p>
+     * The strain of the royal an eggsack grew from, as an {@link AlienVariant} id. There is one ovipositor type for all
+     * strains, and an abandoned sack has no queen to read the strain from. Synced for the client texture and saved so
+     * an abandoned sack keeps it after a reload.
      */
     public static final BLibHolder<DataSyncKey<Integer>> OVIPOSITOR_ROYAL_VARIANT_ID = create(
         "ovipositor_royal_variant_id",

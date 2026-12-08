@@ -14,24 +14,14 @@ import net.neoforged.neoforge.common.NeoForge;
 public class AlienNeoForgeClient {
 
     /**
-     * ⚠⚠ THE {@code ModContainer} PARAMETER IS NEW HERE. NeoForge injects it into a {@code @Mod} constructor, and it is
-     * the only way to register an extension point - which is what makes the "Config" button in the mod list (and in
-     * Configured, and in anything else that reads the same hook) do something.
-     * </p>
+     * NeoForge injects the {@code ModContainer}, which is needed to register the mod-list "Config" button.
      */
     public AlienNeoForgeClient(IEventBus modBus, net.neoforged.fml.ModContainer container) {
-        // ⭐⭐ THE MOD-LIST CONFIG BUTTON.
-        //
-        // ⚠ Configured and friends only read NeoForge's own ModConfigSpec, which this mod deliberately does not use -
-        // ModConfigSpec is NeoForge-only and avp_alien is multiloader, so its config is one JSON file that behaves
-        // identically on both loaders. That is why those mods show nothing for us.
-        //
-        // ⚠ Registering a screen factory is the supported way to say "I have a config, here is how to edit it"
-        // WITHOUT pretending to be a ModConfigSpec. The screen it opens redirects into /avp hive config gui, so the
-        // button and the command are the same path rather than two.
+        // The mod-list config button. avp_alien doesn't use NeoForge's ModConfigSpec (its config is one JSON file
+        // shared by both loaders), so it registers a screen factory instead.
         container.registerExtensionPoint(
             net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
-            // Nov 30 - now the shared settings screen (/avp alien settings) rather than the old hive config screen.
+            // Opens the shared settings screen (/avp alien settings).
             (ignoredContainer, parent) -> com.blib.api.client.settings.v1.SettingsScreen.forConfigButton("alien", parent)
         );
 

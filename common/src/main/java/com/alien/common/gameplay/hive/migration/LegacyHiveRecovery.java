@@ -70,20 +70,17 @@ public final class LegacyHiveRecovery {
     private LegacyHiveRecovery() {}
 
     /**
-     * @return true when the pass actually repaired something - the caller uses this to decide whether the registry
-     *         rebuild needs a second run. A clean world (no legacy data, or already recovered) returns false, which is
-     *         what stops the byte-identical double rebuild that used to run on every load.
+     * Recovers legacy (pre-lifecycle) hives.
+     *
+     * @return true when the pass repaired something, so the caller knows to rebuild the registry again; a clean world
+     *         returns false
      */
     public static boolean detectAndRecover(MinecraftServer server) {
         var repairedAnything = new boolean[1];
         LegacyHiveRecoveryData.getOrCreate(server)
             .ifSome(data -> {
-                // 🚨🚨 A PURGED WORLD STAYS PURGED. This must come before anything else touches legacyDetected.
-                //
-                // ⚠⚠ THE LINE BELOW SETS IT UNCONDITIONALLY whenever the old hive_data.dat is on disk - which it
-                // always is, because recovery never deletes it. So a player who wiped his world got eighteen dormant
-                // queens re-minted on the very next load, reserving ground on a world he had just emptied, and the
-                // "old echoes" refusal came straight back with nothing left to own it.
+                // A purged world stays purged: check this before anything else, because the line below sets
+                // legacyDetected whenever the old hive_data.dat exists, and recovery never deletes it.
                 if (data.legacyPurged()) {
                     return;
                 }
@@ -179,19 +176,9 @@ public final class LegacyHiveRecovery {
     }
 
     /**
-     * Whether a queen came out of a pre-lifecycle save and should be handed to the legacy recovery path.
-     * <p>
-     * <b>An ovipositor with no live hive behind it used to be enough on its own, and that was wrong.</b> A queen this
-     * world created can be in exactly that state for entirely healthy reasons - most importantly WHILE SHE IS FOUNDING,
-     * when her location exists but she has not joined its faction yet, and again if her hive later dies and leaves her
-     * orphaned. Once {@code killAllLegacyQueens} has been armed by an admin sweep (it persists in NBT so unloaded
-     * legacy queens are caught as they load), matching that test means she is DISCARDED - a founding queen would simply
-     * vanish mid-dig and never come back. Without the flag armed she was instead frozen dormant, which stops the carve
-     * just as dead.
-     * <p>
-     * So identification now needs the one signal only a genuinely old save can produce: arriving with NO lifecycle
-     * state at all. A queen already recorded as legacy stays recorded, so she is still recognised on later loads once
-     * that state has been written for her.
+     * Whether a queen came from a pre-lifecycle save: she arrived with no lifecycle state, or is already recorded as
+     * legacy. An orphaned ovipositor alone isn't enough, since a founding queen is in that state too and would be
+     * discarded or frozen mid-dig.
      */
     private static boolean shouldTreatAsLegacyQueen(LegacyHiveRecoveryData data, Queen queen) {
         return data.isAwakenedLegacyQueen(queen.getUUID())
@@ -243,10 +230,8 @@ public final class LegacyHiveRecovery {
                     awakened[0]++;
                 }
                 recoverLoadedAlien(queen);
-                // Unconditional, and that is the fix: this used to run only in the ELSE branch, so the queens that
-                // were ACTUALLY dormant - the only ones this method exists for - woke up without ever claiming their
-                // founding area. A hive with zero claimed chunks is reaped by LocationDormancyTask rule 1 on the very
-                // next tick, so waking her deleted her hive.
+                // Always claim the founding area on wake: a hive with no claimed chunks is reaped by
+                // LocationDormancyTask rule 1 on the next tick.
                 onLegacyQueenAwakened(queen);
             }
         }
@@ -270,8 +255,8 @@ public final class LegacyHiveRecovery {
                 awakened[0] = true;
             });
 
-        // Outside the Option block: onLegacyQueenAwakened opens its own. Without this the single-queen wake never
-        // claimed her founding area, so she woke into a hive that rule 1 killed on the next tick.
+        // Outside the Option block (onLegacyQueenAwakened opens its own), so the single-queen wake also claims her
+        // area.
         if (awakened[0]) {
             onLegacyQueenAwakened(queen);
         }
@@ -279,14 +264,9 @@ public final class LegacyHiveRecovery {
     }
 
     /**
-     * Whether this location is a recovered legacy hive still waiting to be woken, and must therefore be left alone by
-     * natural decay.
-     * <p>
-     * [stated] "the intent is these old queens hibernate until awoken directly by the player or turned back on with the
-     * commands." Territory is claimed at WAKE time ({@link #onLegacyQueenAwakened}), never at recovery time - a
-     * hibernating hive should not hold ground. But {@code LocationDormancyTask} rule 1 kills any location with zero
-     * claimed chunks, per tick and immediately, so every recovered hive was executed about two seconds after load and
-     * its queen never got the chance to be woken. This is the exemption that lets her sleep.
+     * Whether this location is a recovered legacy hive still waiting to be woken, so natural decay leaves it alone.
+     * Territory is only claimed at wake time, and {@code LocationDormancyTask} rule 1 would otherwise kill the
+     * unclaimed location straight away.
      */
     public static boolean isAwaitingLegacyWake(@Nullable MinecraftServer server, HiveLocation location) {
         if (server == null) {
@@ -331,10 +311,8 @@ public final class LegacyHiveRecovery {
     }
 
     /**
-     * Legacy queens in {@code box} that the recovery would accept as kill targets.
-     * <p>
-     * Deliberately NOT the same set as {@link #dormantLegacyQueensIn}: a legacy queen who has already been woken is
-     * still a legacy queen and should still be cullable, so this asks the recovery data rather than the dormant flag.
+     * Legacy queens in {@code box} the recovery accepts as kill targets. Unlike {@link #dormantLegacyQueensIn} this
+     * includes already-woken legacy queens.
      */
     public static java.util.List<Queen> legacyQueensIn(ServerLevel level, net.minecraft.world.phys.AABB box) {
         var server = level.getServer();
@@ -351,11 +329,8 @@ public final class LegacyHiveRecovery {
     }
 
     /**
-     * Wake every sleeping legacy queen inside {@code box}.
-     * <p>
-     * [stated] "i think an area command to wake up queens would be good." Unlike the server-wide sweep this does NOT
-     * arm the persisted wake-all flag - an area wake must stay bounded to the area, or it would silently become a
-     * server-wide one the moment an untouched sleeper elsewhere loaded.
+     * Wakes every sleeping legacy queen inside {@code box}. Doesn't arm the persisted wake-all flag, so it stays
+     * bounded to the area.
      */
     public static int awakenLegacyQueensIn(ServerLevel level, net.minecraft.world.phys.AABB box) {
         var awakened = 0;
@@ -420,9 +395,8 @@ public final class LegacyHiveRecovery {
     }
 
     /**
-     * A legacy queen was killed or discarded while her hive still waited for her to wake: that wait is over. Recorded
-     * as "no longer asleep" so {@link #isAwaitingLegacyWake} stops shielding her hive from natural decay - it then dies
-     * with her, and its boss bar goes with it. Called from {@code Queen.remove} for KILLED and DISCARDED only.
+     * A legacy queen was killed or discarded while her hive waited: stop shielding the hive from natural decay so it
+     * dies with her. Called from {@code Queen.remove} for KILLED and DISCARDED only.
      */
     public static void onLegacyQueenGone(Queen queen) {
         var server = queen.level().getServer();

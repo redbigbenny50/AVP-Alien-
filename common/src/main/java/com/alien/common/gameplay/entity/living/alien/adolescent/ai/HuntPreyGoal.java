@@ -9,24 +9,15 @@ import org.jetbrains.annotations.Nullable;
 import java.util.EnumSet;
 
 /**
- * ⭐ HUNTING FOR FOOD, which is the only reason a child picks a fight on purpose.
- * <p>
- * Deliberately NOT {@code NearestAttackableTargetGoal}: that one acquires by class and hostility, and would have a
- * juvenile lock onto anything it is allowed to hate. The whole point of {@link JuvenilePrey} is that eligibility is
- * about SIZE and edibility, so the search is written around that predicate instead.
- * </p>
- * <p>
- * ⚠ IT YIELDS TO SELF-DEFENCE. If something is actively hurting the child, hunting stops: a cornered juvenile has a
- * more pressing target than lunch, and letting a hunt hold the target slot would keep it chewing a chicken while a
- * marine shot it in the back.
- * </p>
+ * Hunts for food, the only reason a juvenile picks a fight. Not {@code NearestAttackableTargetGoal}, which acquires by
+ * class and hostility; eligibility here is {@link JuvenilePrey}. Yields while something is hurting the juvenile.
  */
 public class HuntPreyGoal extends Goal {
 
-    /** ⭐ How far a child will look for a meal. Kept short - it is grazing, not patrolling. */
+    /** How far a juvenile looks for a meal, in blocks. */
     private static final double SEARCH_RANGE = 12.0D;
 
-    /** How often it looks. A hunt is not urgent and this runs on every juvenile in the world. */
+    /** Search interval in ticks; this runs on every juvenile in the world. */
     private static final int SEARCH_INTERVAL_TICKS = 40;
 
     private final Xenomorph xenomorph;

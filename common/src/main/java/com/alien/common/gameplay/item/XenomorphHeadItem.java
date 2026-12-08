@@ -7,9 +7,7 @@ import net.minecraft.world.item.StandingAndWallBlockItem;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.NotNull;
 
-/**
- * Wearable and placeable xenomorph head trophy.
- */
+/** Wearable and placeable xenomorph head trophy. */
 public class XenomorphHeadItem extends StandingAndWallBlockItem implements Equipable {
 
     public XenomorphHeadItem(Block standingBlock, Block wallBlock, Properties properties) {

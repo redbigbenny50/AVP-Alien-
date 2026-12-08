@@ -14,10 +14,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-// TODO(refactor): the static REGISTRY is keyed by id only — multiple xenomorphs that declare attacks with
-// the same id (e.g. "claw") overwrite each other. The codec round-trip resolves to whichever instance
-// registered last, which works only because all instances of a given id currently agree on their fields.
-// A proper fix is per-xenomorph namespacing or a global registry that rejects conflicts.
+// TODO(refactor): REGISTRY is keyed by id only, so attacks sharing an id (e.g. "claw") overwrite each other and the
+// codec resolves to the last one. Fine while they all agree; fix with per-xenomorph namespacing or conflict checks.
 public record AttackType(
     String id,
     int defaultDurationInTicks,
@@ -53,43 +51,20 @@ public record AttackType(
     }
 
     public boolean canUse(Xenomorph xenomorph) {
-        // POSTURE GATE - DELIBERATELY HALF-STRENGTH FOR NOW (Aug 1 decision). The full rule is "a crawling
-        // xenomorph may use ONLY crawl attacks", but crawl-attack clips exist for just three castes (ravager,
-        // harbinger, queen), so the strict gate would leave every other caste unable to attack while crawling -
-        // and the rule-3 retreat behaviour that is supposed to catch a disarmed crawler is not built yet. Until
-        // the missing clips are authored, only the SAFE half is enforced:
-        // - a crawl attack can never be used while standing (nothing plays a prone clip upright);
-        // - a crawling caste WITH no crawl attacks still falls through to its standing attacks, i.e. today's
-        // live behaviour of standing up to strike. The ravager is unaffected: its selectAttack crawl branch
-        // picks CRAWL_ATTACK before the standing set is ever considered.
-        // TO RESTORE THE FULL RULE once every caste has crawl attacks + retreat exists, change this back to:
-        // if (xenomorph.getCrawlingManager().isCrawling() != crawlAttack) return false;
-        // Nov 9 - prone includes holding a wall or ceiling: [stated] attacks from a wall "use crawl attack".
+        // Crawl attacks are only usable while prone (crawling or holding a wall/ceiling). On the ground a crawling
+        // caste may still use standing attacks.
         if (crawlAttack && !xenomorph.isProne()) {
             return false;
         }
 
-        // 🚨 Nov 13 - ON A WALL OR CEILING, THE FULL RULE. [stated] "we've been over this all xenos have crawl attacks
-        // ... when on the wall and ceiling they should never stand up to attack cooldown or not."
-        // Every caste's animation file has crawl.attack.left, crawl.attack.right and crawl.attack.bite (checked, all
-        // sixteen), so the reason given above for the half-strength gate is gone - for a body holding a surface.
-        // Read from the code, what could still stand a body up off a wall: (1) a SPECIAL attack - the razor claw's
-        // spin and charge, the ravager's cleave, the crusher's charge, the harbinger's slam and kicks - which the
-        // crawl preference in XenomorphAttackConfig.selectRegular never saw, because it only sorts the regular
-        // attacks; (2) a standing swing already under way when the body took hold. (Regular attacks were already kept
-        // to the crawl set while prone: no crawl attack has a cooldown, so one is always ready.)
-        // Holding a wall or ceiling an attack may be used only if it is drawn prone: a crawl attack, or one this
-        // caste's animator draws with a crawl clip when prone (Xenomorph.isAttackDrawnProne - the razor claw,
-        // chrysalis, crusher and ravager swap clips rather than having separate crawl attack types). Nothing else
-        // starts, whatever is or is not on cooldown, and Xenomorph.tick ends a standing attack already running the
-        // tick the body takes hold. A crawl on the GROUND is unchanged.
+        // Holding a wall or ceiling, only attacks drawn prone may start: crawl attacks, or ones the animator swaps to a
+        // crawl clip (Xenomorph.isAttackDrawnProne). This also covers special attacks, which the crawl preference in
+        // XenomorphAttackConfig.selectRegular doesn't sort.
         if (!crawlAttack && xenomorph.isClimbingSurface() && !xenomorph.isAttackDrawnProne(this)) {
             return false;
         }
 
-        // POSTURE TRANSITION GATE. While a drop/rise clip plays (CrawlingManager's block window) no attack of any
-        // kind may start - [stated] the transitions are "blocking while they play". Attacks already running when
-        // the posture flips are not cancelled; this only stops NEW ones from starting mid-clip.
+        // No new attack may start while a posture transition clip plays; running attacks are not cancelled.
         if (xenomorph.getCrawlingManager().isPostureTransitioning()) {
             return false;
         }
@@ -179,7 +154,9 @@ public record AttackType(
             return this;
         }
 
-        /** Usable ONLY while crawling. Everything else is a standing attack and is barred while prone. */
+        /**
+         * Usable only while prone. Other attacks are standing attacks and are barred while holding a wall or ceiling.
+         */
         public Builder crawlAttack() {
             this.crawlAttack = true;
             return this;

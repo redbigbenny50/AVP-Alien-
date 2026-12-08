@@ -15,10 +15,10 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public class AlienNeoForge {
 
     public AlienNeoForge(net.neoforged.bus.api.IEventBus modBus) {
-        // Nov 1 - item access for this mod's containers on NeoForge (hoppers, storage mods, pipes).
+        // Item access for this mod's containers on NeoForge (hoppers, storage mods, pipes).
         modBus.addListener(com.alien.neoforge.storage.NeoForgeContainerItemHandlers::register);
         Alien.initialize();
-        // Oct 24 - the pottery sherds in suspicious gravel/sand, as Fabric already has them (NeoForgeArchaeologyLoot).
+        // The pottery sherds in suspicious gravel/sand, as Fabric already has them (NeoForgeArchaeologyLoot).
         com.alien.neoforge.loot.NeoForgeArchaeologyLoot.register();
 
         // Capture-chain hold tether (server-side reel-in for player-held mobs).
@@ -29,8 +29,8 @@ public class AlienNeoForge {
             (ServerTickEvent.Post event) -> MobChainManager.tick(event.getServer())
         );
 
-        // Capture chain grabs a mob before its own right-click (e.g. villager trade) can consume the interaction.
-        // Field manual on first join - see the Fabric side; the grant itself is shared and idempotent.
+        // Field manual on first join (the grant is shared and idempotent). After it, the capture chain listener grabs a
+        // mob before its own right-click (e.g. a villager trade) can use the interaction.
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
             if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                 FieldManualGrant.grantIfNeeded(serverPlayer);

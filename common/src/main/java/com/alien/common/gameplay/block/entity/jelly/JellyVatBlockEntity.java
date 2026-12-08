@@ -23,13 +23,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A jelly vat: a floor block that visibly fills with royal or scourge jelly. The fill level (0..{@link #MAX_FILL})
- * lives here in the block entity because it changes often at runtime (the hive's bank trickles jelly in; the hive
- * drains it when needed); the jelly TYPE lives on the block state ({@link JellyVatBlock#JELLY_TYPE}) because it is
- * fixed for the vat's lifetime and must be readable from a structure piece's palette.
- * <p>
- * Raising the level plays a slime-block place sound; lowering it plays a slime-block break sound. The level is synced
- * to clients so the {@code AzBlockEntityRenderer} can show the matching fill-stage bone.
+ * A jelly vat: a floor block that visibly fills with jelly. The fill level (0..{@link #MAX_FILL}) lives here because it
+ * changes often; the jelly type is a block-state property ({@link JellyVatBlock#JELLY_TYPE}) so structure palettes can
+ * read it. Rising plays a slime place sound, falling a slime break sound; the level syncs to clients for the renderer.
  */
 public class JellyVatBlockEntity extends BlockEntity {
 
@@ -46,23 +42,17 @@ public class JellyVatBlockEntity extends BlockEntity {
     private int fillLevel;
 
     /**
-     * Whether this vat's jelly type is locked in. A freshly player-placed vat starts uncommitted and accepts either
-     * royal or scourge on its first fill; that first fill commits the type. Emptying the vat (player withdrawal) clears
-     * the commitment so it can be re-typed. Structure-placed vats are committed the moment they hold jelly.
+     * Whether the jelly type is locked in. A player-placed vat starts uncommitted and its first fill commits the type;
+     * emptying it clears the commitment. Structure-placed vats commit once they hold jelly.
      */
     private boolean typeCommitted;
 
-    /**
-     * Whether the hive may see this vat as jelly storage. Set for player-placed vats; consumed by the (future) economy.
-     */
+    /** Whether the hive may see this vat as jelly storage. Set for player-placed vats; nothing reads it yet. */
     private boolean hiveVisible;
 
     /**
-     * Which strain of hive this vat belongs to. Purely cosmetic - it selects the vat's shell texture, since every
-     * strain grows its own - and it is SYNCED, unlike the two flags above, because only the client needs it.
-     * <p>
-     * Adopted from the owning hive the moment the vat first holds jelly, which is also when a structure-placed vat
-     * commits its type. A vat outside any hive (a player's, sitting in a basement) stays NORMAL.
+     * Which hive strain this vat belongs to; cosmetic only (picks the shell texture), so unlike the flags above it is
+     * synced. Adopted from the owning hive's chunk; a vat outside any hive stays NORMAL.
      */
     private AlienVariant strain = AlienVariant.NORMAL;
 
@@ -82,7 +72,7 @@ public class JellyVatBlockEntity extends BlockEntity {
         return hiveVisible;
     }
 
-    /** Marks this vat as hive-visible storage (groundwork; the jelly economy will consume this later). */
+    /** Marks this vat as hive-visible storage (groundwork for the jelly economy). */
     public void setHiveVisible(boolean hiveVisible) {
         this.hiveVisible = hiveVisible;
         setChanged();
@@ -113,12 +103,12 @@ public class JellyVatBlockEntity extends BlockEntity {
         }
     }
 
-    /** Convenience: raise the fill by one level (the bank-trickle step). */
+    /** Raises the fill by one level (the bank-trickle step). */
     public void addOneLevel() {
         setFillLevel(fillLevel + 1);
     }
 
-    /** Convenience: lower the fill by one level (the drain step). */
+    /** Lowers the fill by one level (the drain step). */
     public void removeOneLevel() {
         setFillLevel(fillLevel - 1);
     }
@@ -153,20 +143,9 @@ public class JellyVatBlockEntity extends BlockEntity {
     }
 
     /**
-     * THE WIRING THAT WAS NEVER CONNECTED: the strain field, the sync, and the renderer's four shells all existed, but
-     * nothing ever CALLED {@link #adoptHiveStrain()}, so every vat stayed NORMAL and every hive's vats rendered the
-     * normal shell until its first FILL committed a jelly type (commitType is the one caller) - so freshly grown,
-     * still-empty vats sat in nether/aberrant/irradiated rooms wearing the normal skin ([stated] "nether hive vats dont
-     * use the nether texture when spawning in the rooms"). Adopting when the block entity joins a level covers every
-     * path at once: freshly grown vats, player-placed vats inside a hive, AND every already-placed vat in existing
-     * worlds - they self-heal the next time their chunk loads. Outside any hive the lookup resolves NORMAL, the correct
-     * fallback; adoptHiveStrain early-outs when nothing changed; and a hive CONVERTED to another strain (nuke)
-     * re-adopts on its next chunk load the same way.
-     * <p>
-     * setLevel rather than onLoad: onLoad is a NeoForge patch and does not exist in the multiloader common module.
-     * setLevel is vanilla, runs on the main thread as the block entity joins the level (fresh placement and chunk load
-     * alike), and the position is already set - everything adoptHiveStrain needs. The client-side call falls out of
-     * adoptHiveStrain's own ServerLevel guard.
+     * Adopts the hive strain whenever the block entity joins a level, so fresh, player-placed and existing vats all
+     * pick up the right shell (and re-adopt after a hive is converted). setLevel rather than onLoad: onLoad is a
+     * NeoForge patch and is not available in the common module.
      */
     @Override
     public void setLevel(net.minecraft.world.level.Level level) {
@@ -176,21 +155,11 @@ public class JellyVatBlockEntity extends BlockEntity {
     }
 
     /**
-     * Finishes a strain conversion this vat slept through because its chunk was unloaded when the hive changed hands.
-     * <p>
-     * {@code NukeConversion.convertVats} can only reach LOADED chunks - it skips the rest outright - so a vat sitting
-     * outside render distance when the nuke landed kept its old jelly type and its full jelly forever. Adopting the
-     * shell strain on load fixed how it LOOKED but not what it HELD. This closes that: on load, a vat that now belongs
-     * to an irradiated hive but is still committed to another jelly type performs the conversion it missed.
-     * <p>
-     * IDEMPOTENT BY CONSTRUCTION - the halving only runs on the pass that actually retypes the vat, and after that the
-     * committed type IS irradiated, so reloading the chunk can never drain it a second time.
-     * <p>
-     * DEFERRED to the next server tick rather than run inline, via {@code tell(new TickTask(...))} -- see the note at
-     * the call itself for why {@code execute()} cannot do this. setLevel fires while the block entity is still joining
-     * the chunk, and {@link #commitType} writes a block state - doing that mid-load risks re-entrancy for no benefit.
-     * The delay also gives {@link HiveLocationRegistry} time to be fully populated, so the strain is re-adopted inside
-     * the deferred body: if the lookup missed during load, this is the second chance.
+     * Finishes a conversion this vat missed while unloaded: {@code NukeConversion.convertVats} only reaches loaded
+     * chunks. A vat now in an irradiated hive but still committed to another type halves its fill and becomes
+     * irradiated, which makes a second run a no-op. Deferred to the next tick, since {@link #commitType} writes a block
+     * state and the vat is still joining the chunk; the strain is re-adopted there in case the lookup missed during
+     * load.
      */
     private void catchUpOnStrainConversion() {
         if (!(level instanceof ServerLevel serverLevel) || serverLevel.getServer() == null) {
@@ -199,11 +168,8 @@ public class JellyVatBlockEntity extends BlockEntity {
 
         var server = serverLevel.getServer();
 
-        // tell(), NOT execute(). execute() only queues when it is called from OFF the server thread; called from ON it,
-        // it runs the task inline -- and setLevel is on the server thread. So the deferral described above never
-        // happened: the body ran while the vat was still mid-registration, getBlockEntity below found nothing in the
-        // chunk yet, built a SECOND vat to satisfy the lookup, and that one's setLevel started the whole thing again.
-        // A StackOverflowError in the server tick loop, from the guard that was meant to prevent exactly this.
+        // tell(), not execute(): execute() runs inline when called on the server thread, which re-entered setLevel
+        // mid-load and recursed into a StackOverflowError.
         server.tell(new TickTask(server.getTickCount() + 1, () -> {
             // Re-check everything: between scheduling and running, the vat may have been broken or replaced.
             if (isRemoved() || !(this.level instanceof ServerLevel liveLevel)) {

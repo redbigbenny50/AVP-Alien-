@@ -24,10 +24,9 @@ public final class AzAlienHeadAnimationUtil {
     }
 
     /**
-     * Nov 13 - the same head look, for a caller that already knows the two angles: the half of
-     * {@link #applyHeadLookFromBindPose} that does the turning, split off unchanged. That method works the angles out
-     * from the entity's own head and body yaw; a spitter aiming from a wall works them out from where its target is
-     * (SpitterAnimator), because a body lying against a wall has no yaw that means anything.
+     * The head look for a caller that already knows the two angles: the turning half of
+     * {@link #applyHeadLookFromBindPose}. A spitter aiming from a wall computes them from its target (SpitterAnimator),
+     * since a body against a wall has no meaningful yaw.
      *
      * @param context      the animation context
      * @param headBoneName the bone that turns
@@ -41,10 +40,8 @@ public final class AzAlienHeadAnimationUtil {
             return;
         }
 
-        // Walk parents once, computing two accumulators in AzureLib's Rz*Ry*Rx order:
-        // parentBind: artistic posture only (used in the target — what the head SHOULD look like)
-        // parentCurrent: includes animation deltas (used in the inverse — cancels parent animation
-        // so the head stays locked to entity look direction, vanilla-MC style)
+        // Walk parents once, in AzureLib's Rz*Ry*Rx order: parentBind is the bind posture only (for the target),
+        // parentCurrent includes animation (for the inverse, so parent animation doesn't move the head's look).
         var parentBind = new Quaternionf();
         var parentCurrent = new Quaternionf();
 
@@ -63,11 +60,8 @@ public final class AzAlienHeadAnimationUtil {
             parentCurrent = pqCurrent.mul(parentCurrent);
         }
 
-        // Read the head bone's pose from the animation snapshot rather than the bone itself.
-        // The bone's live rotation can include our own previous-frame write (because the engine's
-        // cached-reset path skips bones whose rotationChanged flag is set, and our writes set it),
-        // which causes look-tracking to compound across frames into a 360° drift. The snapshot is
-        // only updated by the animation pipeline, so it stays clean.
+        // Read the head's pose from the animation snapshot, not the bone: the bone can hold our own last-frame write,
+        // which would compound the look into a drift.
         var snapshot = context.boneCache().getBoneSnapshotsByName().get(headBoneName);
         var headPose = snapshot != null ? snapshot : head.getInitialAzSnapshot();
         var headCurrent = new Quaternionf()
@@ -75,20 +69,17 @@ public final class AzAlienHeadAnimationUtil {
             .rotateY(headPose.getRotY())
             .rotateX(headPose.getRotX());
 
-        // Target world rotation in body frame: yaw + pitch composed on top of the bone's current
-        // pose plus the artistic bind chain above it.
+        // Target rotation in body frame: yaw and pitch on top of the bone's pose and the bind chain above it.
         var target = new Quaternionf()
             .rotateY(netHeadYaw)
             .rotateX(headPitch)
             .mul(parentBind)
             .mul(headCurrent);
 
-        // Solve for L such that engine's parentCurrent * L equals target. parentCurrent absorbs any
-        // parent animation deltas so they don't leak into the head's final world orientation.
+        // Solve for L with parentCurrent * L = target, so parent animation doesn't leak into the head.
         var local = new Quaternionf(parentCurrent).invert().mul(target);
 
-        // Decompose into Euler angles matching AzureLib's render order Rz*Ry*Rx
-        // (poseStack.mulPose Z, then Y, then X; right-multiplication => Rx applied to vertex first).
+        // Decompose to Euler angles in AzureLib's render order Rz*Ry*Rx.
         var euler = local.getEulerAnglesZYX(new Vector3f());
 
         head.setRotX(euler.x);

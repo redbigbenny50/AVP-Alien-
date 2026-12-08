@@ -7,22 +7,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 
 /**
- * BUILD-FREE VENT SPACING - the rule a structureless hive uses instead of template ducts.
- * <p>
- * 🚨 WHY (Oct 1 audit). Build-free has no template vents, so drones make them all. A drone vent inside the claim and
- * band is classed STRUCTURE, but the only cap ({@code VentSensors.CAN_CREATE_VENT}) counts FRONTIER vents - so in this
- * mode there was no cap at all, and every drone placed a vent on every cooldown. [stated] the fear was the old mod's
- * "30 vents in a chunk all over the floor and walls".
- * </p>
- * <p>
- * THE RULE, [stated]: "max 3 vents IN a chunk, and a 1-chunk gap between CHUNKS that contain vents" - applied per
- * STOREY of the band ({@code buildFreeVentVerticalGap} blocks tall), so a hive with several floors gets doors on each,
- * plus a hard per-hive ceiling. All four numbers are config fields.
- * </p>
- * <p>
- * ⚠ Only ever REFUSES a placement. It never removes or reclassifies a vent that already exists, so turning the mode on
- * over an existing hive changes nothing that is already in the world.
- * </p>
+ * Build-free vent spacing. Build-free has no template vents, so drones make them all, and the frontier vent cap doesn't
+ * cover them. Rule: at most N vents in a chunk and a one-chunk gap between vent chunks, per storey of the band
+ * ({@code buildFreeVentVerticalGap} blocks), plus a per-hive ceiling; all are config fields. Only refuses placements;
+ * existing vents are never removed or reclassified.
  */
 public final class BuildFreeVents {
 

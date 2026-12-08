@@ -11,23 +11,10 @@ import org.joml.Vector3f;
 import java.util.Arrays;
 
 /**
- * Nov 2 - the xenomorph tail spring, reacting ONLY to the body moving.
- * <p>
- * [stated] Nov 2: "lets do your recommended fix" - the tail keeps every keyframe exactly as animated, and the spring
- * adds lag and overshoot only when the xeno itself moves, turns or stops.
- * </p>
- * <h2>WHY NOT BLib's AzSpringBone AS IT IS</h2> AzSpringBone aims at the CLIP's joints and reaches them late through
- * its spring. The xeno tail clips all sway the tail themselves (every one of the drone's 27 clips keyframes it), so the
- * spring chased each of those sways late and overshot it - the tail was moved twice, once by the keyframes and once by
- * the spring reacting to them. That was the whipping at speed. (AzureDoom, Nov 2: "it's being added on top of the
- * keyframes".)
- * <h2>THE ONE CHANGE</h2> This is AzSpringBone's simulation step reproduced exactly - same spring, damping,
- * segment-length hold and velocity derivation, same entity-space frame - with one addition: before each step, every
- * particle is CARRIED by how far the clip moved its joint this frame, turned into the world-aligned simulation space.
- * So the clip's own motion passes through with no lag and no overshoot, while the body's movement (the inertia shift)
- * and turning (the frame rotating with the body's yaw, which is NOT carried) still knock the tail off its pose for the
- * spring to settle. Only the options the tails use are here: a tip, stiffness, damping, inertia - no colliders,
- * constraints, gravity or ground.
+ * Xenomorph tail spring that reacts only to the body moving. It is AzSpringBone's simulation step with one change: each
+ * particle is first carried by how far the clip moved its joint this frame, so keyframed sway passes through with no
+ * lag or overshoot (plain AzSpringBone chases the clip's own sway and whips). Body movement and turning still knock the
+ * tail off its pose for the spring to settle. Only tip, stiffness, damping and inertia are supported.
  */
 public final class AzAlienTailSpring<T> implements AzPoseModifier<T> {
 
@@ -44,9 +31,8 @@ public final class AzAlienTailSpring<T> implements AzPoseModifier<T> {
     private final AzEntityModelSpace space = AzEntityModelSpace.DEFAULT;
 
     /**
-     * Nov 2 - [stated] "tail physics are all over the place". However the spring is excited, a joint may sit at most
-     * this fraction of its distance along the tail (from the root) away from where the clip puts it - about 17 degrees
-     * of bend. Follow-through stays; a wild swing cannot happen.
+     * However the spring is excited, a joint may sit at most this fraction of its distance along the tail away from
+     * where the clip puts it (about 17 degrees of bend), so follow-through stays but wild swings can't happen.
      */
     private static final float MAX_LAG = 0.3F;
 
@@ -123,8 +109,9 @@ public final class AzAlienTailSpring<T> implements AzPoseModifier<T> {
 
             for (int j = 1; j < points; j++) {
                 int o = j * 3;
-                // ⭐ THE CHANGE: carry each particle by the clip's own motion of its joint, so keyframed sway is never
-                // chased. modelToEntity is linear (a turn and a scale), so it maps the motion as well as a point.
+                // Carry each particle by the clip's motion of its joint, so keyframed sway is never chased.
+                // modelToEntity is linear
+                // (a turn and a scale), so it maps motion as well as points.
                 scratch.set(
                     state.model[o] - state.lastModel[o],
                     state.model[o + 1] - state.lastModel[o + 1],
@@ -193,7 +180,7 @@ public final class AzAlienTailSpring<T> implements AzPoseModifier<T> {
                 p[o] = t[o] + dx * k;
                 p[o + 1] = t[o + 1] + dy * k;
                 p[o + 2] = t[o + 2] + dz * k;
-                // drop the outward part of the velocity (along the offset)
+                // Drop the outward part of the velocity (along the offset).
                 float nx = dx / off, ny = dy / off, nz = dz / off;
                 float out = v[o] * nx + v[o + 1] * ny + v[o + 2] * nz;
                 if (out > 0) {

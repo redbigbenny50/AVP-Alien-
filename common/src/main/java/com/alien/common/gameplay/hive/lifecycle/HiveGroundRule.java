@@ -8,30 +8,10 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * ⭐⭐⭐ A HIVE IS NEVER FOUNDED ABOVE THE GROUND. Hives only ever go DOWN.
- * <p>
- * [stated] Oct 24 - "no one should be able to lift off the ground to make hives only down", after a daughter hive on a
- * superflat world was built at y 64 - the ground is y -60 - and stood on 124-block resin pillars. Every royal (queen,
- * empress, daughter) and every route that creates or builds a hive (founding, the paper mint of an unloaded daughter,
- * forced foundings, commands, recovery, migration) answers to this one rule.
- * </p>
- * <h2>The rule</h2> A hive's centre may sit AT the ground (standing on it, the flat-world case) or anywhere BELOW it.
- * Anything higher - a centre in open air over the surface - is lowered to the ground at that column. It never raises a
- * centre.
- * <p>
- * "The ground" is the top of the column's solid blocks with leaves, logs and fluids not counted, so a queen standing in
- * a tree, or a centre over a lake, is not treated as being on the ground. Unloaded columns are measured from the world
- * generator's own terrain height, so nothing is ever loaded or generated to answer.
- * </p>
- * <h2>Where it does not apply</h2>
- * <ul>
- * <li><b>Ceiling dimensions</b> (the Nether and its like): the height map reports the bedrock roof there, and hives in
- * those dimensions build on cavern shelves over open drops by design - that is what their support pillars are for.</li>
- * <li><b>End-style dimensions:</b> the hive is a fortress on an island over the void; there is no ground to
- * measure.</li>
- * <li><b>Build-free mode:</b> a mapmaker places the queen exactly where the map wants her - a tower top is a legitimate
- * answer there.</li>
- * </ul>
+ * A hive is never founded above the ground: its centre may sit at the ground or below it, and anything higher is
+ * lowered to the ground at that column (never raised). Applies to every royal and every route that creates a hive.
+ * "Ground" ignores leaves, logs and fluids; unloaded columns use the generator's terrain height. Not applied in ceiling
+ * dimensions (shelves over drops are by design), End-style dimensions, or build-free mode.
  */
 public final class HiveGroundRule {
 
@@ -55,8 +35,9 @@ public final class HiveGroundRule {
                 .getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, source.randomState());
         }
 
-        // OCEAN_FLOOR already skips fluids; trees are walked down through by hand (leaves block motion, so the height
-        // map counts a canopy as ground).
+        // OCEAN_FLOOR already skips fluids; trees are walked down by hand (leaves block motion, so the heightmap counts
+        // a
+        // canopy as ground).
         var y = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
         var pos = new BlockPos.MutableBlockPos(x, y - 1, z);
         var bottom = level.getMinBuildHeight();

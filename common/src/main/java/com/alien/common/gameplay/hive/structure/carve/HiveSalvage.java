@@ -17,25 +17,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Keeps what the hive would otherwise delete.
- * <p>
- * [stated] "when the hive is carving its structures and stamping its deleting alot of ores and inventories from
- * dungeons or other loot chests. So we want to put those ores and contents into these chests. each queen chamber will
- * have 8 of them."
- * </p>
- * <h2>⚠⚠ THIS RUNS ON EVERY CLEARED BLOCK, SO THE FIRST LINE DECIDES THE COST</h2> A dig step clears hundreds of cells
- * a tick. The tag test is a single flag read on the block state and rejects stone, dirt and resin immediately -
- * everything expensive is behind it, and the overwhelming majority of calls never get past the first branch.
- * <h2>⚠ NO PERSISTED POOL, AND THAT IS DELIBERATE</h2> Salvage is deposited into the chamber's containers AT THE MOMENT
- * OF CAPTURE, not queued. A pending pool would need NBT on the location, a drain schedule, and a decision about what
- * happens when a hive is destroyed holding one - all to solve a problem that does not exist, because the queen chamber
- * is always built before the carving that follows it.
+ * Keeps what the hive would otherwise delete: ores and chest contents cleared by carving or stamping go into the resin
+ * containers in the queen chamber. Runs on every cleared block, so the first check is a single tag test that rejects
+ * almost everything. Nothing is queued or persisted: salvage is deposited at the moment of capture.
  */
 public final class HiveSalvage {
 
     /**
-     * ⚠ A CACHE, NOT STATE. Rebuilt on demand and safe to lose - it holds container positions per location so a dig
-     * step does not rescan the chamber for every ore it finds. Nothing here needs saving.
+     * A cache, not state: container positions per location, so a dig step doesn't rescan the chamber per ore. Safe to
+     * lose.
      */
     private static final Map<CacheKey, CachedContainers> CONTAINER_CACHE = new HashMap<>();
 
@@ -45,11 +35,8 @@ public final class HiveSalvage {
     private HiveSalvage() {}
 
     /**
-     * Offer a block that is about to be cleared. Anything worth keeping is moved into the hive's containers.
-     * <p>
-     * ⚠ CALL THIS BEFORE {@code setBlock(AIR)}, never after - it reads the block entity for chest contents, and by the
-     * time the block is air that is gone.
-     * </p>
+     * Offers a block about to be cleared; anything worth keeping moves into the hive's containers. Call this before
+     * {@code setBlock(AIR)}: it reads the block entity for chest contents.
      */
     public static void capture(ServerLevel level, HiveLocation location, BlockPos pos, BlockState state) {
         var salvageable = state.is(AlienBlockTags.HIVE_SALVAGE);
@@ -63,9 +50,8 @@ public final class HiveSalvage {
         var haul = new ArrayList<ItemStack>();
 
         if (salvageable) {
-            // ⚠ THE BLOCK'S OWN ITEM, NOT ITS LOOT TABLE. [stated] "its storing the ore blocks themselves not the raw
-            // items so it would store say iron ore not raw iron." This also sidesteps fortune, silk touch and any
-            // randomness in the drop table entirely - a deepslate iron ore stores as deepslate iron ore.
+            // Store the block's own item, not its loot table (iron ore, not raw iron), which also sidesteps fortune and
+            // silk touch.
             var item = state.getBlock().asItem();
 
             if (item != net.minecraft.world.item.Items.AIR) {
@@ -85,18 +71,9 @@ public final class HiveSalvage {
     }
 
     /**
-     * ⭐⭐ THE STAMP'S SALVAGE PASS. The carve clears cell by cell and can be hooked per block; the STAMP does not -
-     * {@code placeInWorld} overwrites the whole footprint in one call with no per-block callback. So the box is swept
-     * once, immediately before, and anything worth keeping is taken out of the world first.
-     * <p>
-     * ⚠ BOUNDED AND ONE-SHOT. This is a piece-sized box scanned once per stamp, not a per-tick cost - and the tag test
-     * rejects the overwhelming majority of cells on a single flag read.
-     * </p>
-     * <p>
-     * ⚠ IT DOES NOT CLEAR WHAT IT TAKES. The stamp is about to overwrite every one of these cells anyway, so removing
-     * the block here would be wasted work - except for CONTAINERS, whose contents {@code capture} drains so the same
-     * items cannot also spill out when the block is replaced.
-     * </p>
+     * The stamp's salvage pass: {@code placeInWorld} overwrites the whole footprint with no per-block hook, so the box
+     * is swept once just before. Bounded and one-shot. It does not clear what it takes (the stamp overwrites it
+     * anyway), but containers are drained by {@code capture} so their items cannot spill as well.
      */
     public static void sweepBeforeStamp(ServerLevel level, HiveLocation location, BoundingBox box) {
         var pos = new BlockPos.MutableBlockPos();
@@ -119,8 +96,8 @@ public final class HiveSalvage {
     }
 
     /**
-     * ⚠ EMPTIES THE SOURCE AS IT READS IT. If the deposit later fails and the overflow is voided, the chest must not
-     * ALSO drop its contents when the block is cleared - that would duplicate everything the hive failed to store.
+     * Empties the source as it reads it, so a failed deposit cannot also leave the chest to drop its contents
+     * (duplication).
      */
     private static void drain(Container container, List<ItemStack> haul) {
         for (var slot = 0; slot < container.getContainerSize(); slot++) {
@@ -136,18 +113,14 @@ public final class HiveSalvage {
     }
 
     /**
-     * Push a haul into the hive's containers, in order, until it fits or runs out of room.
-     * <p>
-     * ⚠ OVERFLOW IS VOIDED, per [stated] "I would say void it 8 doublechests of loot should be enough". It is dropped
-     * on the floor by NOBODY: a carve that scattered items into a half-dug tunnel would litter the hive with entities
-     * and, worse, put them somewhere a hopper could farm.
-     * </p>
+     * Pushes a haul into the hive's containers in order until it fits or runs out of room. Overflow is voided, not
+     * dropped, so carving never litters tunnels with item entities.
      */
     private static void deposit(ServerLevel level, HiveLocation location, List<ItemStack> haul) {
         var containers = containersFor(level, location);
 
         if (containers.isEmpty()) {
-            return; // no chamber, no containers, nothing to do - the haul is voided
+            return; // no chamber, no containers: the haul is voided
         }
 
         for (var stack : haul) {
@@ -162,17 +135,13 @@ public final class HiveSalvage {
                     remainder = container.offerSalvage(remainder);
                 }
             }
-            // Whatever is left over falls out of scope here - voided, deliberately.
+            // Whatever is left over is voided, deliberately.
         }
     }
 
     /**
-     * The location's resin containers, cached.
-     * <p>
-     * ⚠ ONLY LOADED CHUNKS ARE SCANNED. Forcing a chunk load to find a container would drag the queen chamber into
-     * memory every time a distant dig turned up an ore, which is the opposite of what a cache is for. An unloaded
-     * chamber simply means this dig's salvage is voided.
-     * </p>
+     * The location's resin containers, cached. Only loaded chunks are scanned; an unloaded chamber means this salvage
+     * is voided rather than forcing a chunk load.
      */
     private static List<BlockPos> containersFor(ServerLevel level, HiveLocation location) {
         var key = CacheKey.of(location);
@@ -190,23 +159,9 @@ public final class HiveSalvage {
     }
 
     /**
-     * The hive's deposit chests: the resin containers in its core chamber.
-     * <p>
-     * ⚠⚠ THE QUEEN CHAMBER ONLY - THE **OUTPUT** SIDE IS NARROW ON PURPOSE. [stated] "the input chests are only in the
-     * core chamber." Do not confuse this with the capture side: what the hive SALVAGES is already hive-wide, every ore
-     * and every loot chest the carve or the stamp destroys anywhere in the footprint. This is only about where the haul
-     * is DEPOSITED, and the answer is the eight chests in the core.
-     * </p>
-     * <p>
-     * ⚠ THAT ALSO MEANS A CONTAINER A PLAYER PLACES ELSEWHERE IN THE HIVE IS THEIRS. The hive will not post dungeon
-     * loot into a chest someone stashed in a corridor, which is the behaviour you want the moment a player starts
-     * building inside a hive they have cleared.
-     * </p>
-     * <p>
-     * ⚠ THE SLAB CHECK IS KEPT even though the chamber filter mostly subsumes it. A hive claims a COLUMN, not a plane,
-     * so a queen-chamber chunk still extends from bedrock to sky - without it, a chest a player puts on the surface
-     * directly above the core, or in a mine beneath it, would start receiving the hive's loot.
-     * </p>
+     * The hive's deposit chests: the resin containers in its core chamber only, so a container a player places
+     * elsewhere in the hive stays theirs. The slab check is kept because a claim is a column: without it a chest above
+     * or below the core would receive the hive's loot.
      */
     private static List<BlockPos> findContainers(ServerLevel level, HiveLocation location) {
         var positions = new ArrayList<BlockPos>();
@@ -239,7 +194,7 @@ public final class HiveSalvage {
                 continue;
             }
 
-            // ⚠ INSIDE THE HIVE'S OWN VERTICAL BAND ONLY - see findContainers.
+            // Inside the hive's own vertical band only; see findContainers.
             if (!location.withinSlab(blockEntity.getBlockPos().getY())) {
                 continue;
             }
@@ -258,10 +213,7 @@ public final class HiveSalvage {
         long builtAtTick
     ) {}
 
-    /**
-     * ⚠ DIMENSION + CENTRE, because HiveLocation exposes no id of its own. Two locations cannot share a centre in a
-     * dimension, so this is as unique as an id would be - and it costs nothing to derive.
-     */
+    /** Dimension plus centre, as HiveLocation has no id; two locations cannot share a centre in one dimension. */
     private record CacheKey(
         net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
         BlockPos center

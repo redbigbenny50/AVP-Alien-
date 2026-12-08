@@ -7,13 +7,9 @@ import com.blib.api.client.animation.v1.command.AzCommand;
 import com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors;
 
 /**
- * The chestburster cocoon's clips ({@link ChestbursterCocoon}), shared by the chestburster (and its royal) and the
- * predalien chestburster - every one of their animation files carries the same three clips.
- * <p>
- * All three play on the HEAD track with the tail track cancelled, so the slither can never pull the tail out of the
- * cocoon. The track's speed is part of each command: {@code cocoon.grow} runs at a tenth ([stated] "slowed to 10%"),
- * and BLib keeps a track's speed until it is told otherwise, so the others set it back to normal.
- * </p>
+ * The chestburster cocoon's clips ({@link ChestbursterCocoon}), shared by the chestburster, its royal and the predalien
+ * chestburster. All play on the head track with the tail track cancelled so the slither cannot pull the tail out.
+ * {@code cocoon.grow} runs at a tenth speed; BLib keeps a track's speed until told otherwise, so the others reset it.
  */
 public final class ChestbursterCocoonAnimations {
 

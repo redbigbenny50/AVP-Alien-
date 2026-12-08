@@ -9,13 +9,10 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * Shared "grab a mob with the capture chain" logic, invoked from the loader interaction events (Fabric
- * {@code UseEntityCallback}, NeoForge {@code PlayerInteractEvent.EntityInteract}). These fire <em>before</em> the mob's
- * own right-click, so a held capture chain grabs the mob before something like a villager's trade window can consume
- * the interaction. Returns a consuming result when the chain handled the click (so the caller cancels the vanilla
- * interaction), or {@link InteractionResult#PASS} to let the normal behaviour proceed.
- * <p>
- * Behaviour mirrors {@link CaptureChainItem}: grab an un-held mob, or let go of one this player is already holding.
+ * Shared "grab a mob with the capture chain" logic, called from the loader interaction events (Fabric
+ * {@code UseEntityCallback}, NeoForge {@code PlayerInteractEvent.EntityInteract}), which fire before the mob's own
+ * right-click so a trade window cannot swallow it. Returns a consuming result when handled, else
+ * {@link InteractionResult#PASS}. Mirrors {@link CaptureChainItem}: grab an un-held mob or let go of your own.
  */
 public final class CaptureChainInteraction {
 
@@ -39,15 +36,15 @@ public final class CaptureChainInteraction {
         if (!player.level().isClientSide && player.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
             // Sneak on a chained mob: break the chain and drop the capture chain back (lead-style release).
             if (player.isShiftKeyDown() && MobChainManager.isLinked(mob)) {
-                // Oct 22 - it comes back as the metal it went on as.
+                // It comes back as the metal it went on as.
                 var linkMetal = MobChainManager.metalOf(mob);
                 MobChainManager.unlink(mob);
                 net.minecraft.world.level.block.Block.popResource(serverLevel, mob.blockPosition(), CaptureChainMetal.stack(linkMetal));
                 return InteractionResult.SUCCESS;
             }
-            // Nov 30 - BLib's shared capture rules ([stated] only the shackles catch a yautja: the chain says "This
-            // binding is too weak", unless the yautja is shackled or frozen solid) before this mob is taken hold of or
-            // chained. Letting go of your own hold is never stopped. The reason shows above the hotbar.
+            // BLib's shared capture rules (e.g. only shackles hold a yautja unless shackled or frozen solid) apply
+            // before this mob is held or chained; letting go of your own hold is never blocked. The reason shows above
+            // the hotbar.
             if (
                 !CaptureHoldManager.isHeldBy(mob, player)
                     && !com.blib.api.common.capture.v1.CaptureRules.allow(
@@ -66,8 +63,7 @@ public final class CaptureChainInteraction {
                     && !MobChainManager.isLinked(mob)
                     && !MobChainManager.isLinked(heldOther)
             ) {
-                // \u2b50 Oct 3 - [stated] "the chain breaks when shes attached to another mob." A queen is never
-                // chained to another mob: the chain is spent and snaps, and a queen who was being held goes free.
+                // A queen is never chained to another mob: the chain is spent and snaps, and a held queen goes free.
                 var queen = heldOther instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen q
                     ? q
                     : mob instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen q2 ? q2 : null;
@@ -79,7 +75,7 @@ public final class CaptureChainInteraction {
                     }
                     return InteractionResult.SUCCESS;
                 }
-                // Oct 22 - the chain in hand is the one that joins them, so the link takes its metal.
+                // The chain in hand is the one that joins them, so the link takes its metal.
                 MobChainManager.link(heldOther, mob, CaptureChainMetal.of(player.getItemInHand(hand)));
                 CaptureHoldManager.release(heldOther);
                 if (!player.getAbilities().instabuild) {
@@ -89,9 +85,9 @@ public final class CaptureChainInteraction {
             }
             // Otherwise toggle the simple hold.
             if (CaptureHoldManager.isHeldBy(mob, player)) {
-                CaptureHoldManager.release(mob); // toggle off — let the mob go
+                CaptureHoldManager.release(mob);
             } else {
-                CaptureHoldManager.hold(mob, player, CaptureChainMetal.of(player.getItemInHand(hand))); // grab
+                CaptureHoldManager.hold(mob, player, CaptureChainMetal.of(player.getItemInHand(hand)));
             }
         }
         return InteractionResult.sidedSuccess(player.level().isClientSide);

@@ -11,28 +11,10 @@ import net.minecraft.world.entity.player.Player;
 import java.util.ArrayList;
 
 /**
- * When a host - anything carrying an embryo - stops being spared by the hive.
- * <p>
- * The hive leaves its incubators alone: a host carries the next generation. But that mercy was unconditional, so a host
- * could fight with impunity. Oct 17 - [stated] "right now once a predator is infected with an embryo the aliens
- * completely ignore it even when it whoops their ass. so any host that hits an alien gets attacked. any host that
- * attacks an alien queen their ignore is lifted and the whole hive attacks."
- * <h2>The two rules</h2>
- * <ol>
- * <li><b>Hit an alien, that alien fights back.</b> For the same 10 s grudge every alien already keeps against whatever
- * last hurt it (AlienPredicates' retaliation override), using vanilla's own last-attacker record. Nothing is
- * stored.</li>
- * <li><b>Attack a royal (queen, empress or harbinger), lose the mercy for good</b> - for as long as the embryo stays
- * in. Every alien of HER lineage (her hive and its daughters) may then target the host, so her whole hive turns on it
- * through its ordinary threat rules: inside a hive a player or a yautja in reach is a target the moment validity
- * allows. ⚠ A royal with no recorded lineage (a legacy queen) marks the host for every alien instead, so the rule never
- * silently does nothing.</li>
- * </ol>
- * <h2>⚠ Stored as an entity TAG, not mixin data</h2> Vanilla saves an entity's tags with it, so the mark survives a
- * reload with no new save field and no mixin. Cleared by Host.removeEmbryo - every way an embryo leaves the body goes
- * through it - so a host who is cured and later re-infected starts spared again.
- * <h2>What still protects a host</h2> Everything else in the target rules: a captured host on a drone's back is cargo,
- * a host with a parasite still attached is left alone, a host carrying a RIVAL strain's embryo was never spared at all.
+ * When the hive stops sparing a host (anything carrying an embryo). Hit an alien and that alien fights back for the
+ * usual retaliation grudge. Attack a royal (queen, empress or harbinger) and every alien of her lineage may target the
+ * host until the embryo leaves; a royal with no lineage marks it for every alien. Stored as an entity tag so it saves
+ * with the entity; cleared by Host.removeEmbryo.
  */
 public final class HostMercy {
 
@@ -47,8 +29,8 @@ public final class HostMercy {
     }
 
     /**
-     * Called at the top of a royal's {@code hurt}, before anything can absorb the blow - a downed empress's finisher
-     * bar returns early, and the mark must not depend on whether the hit "counted". Server side.
+     * Called at the top of a royal's {@code hurt}, before anything can absorb the blow, so the mark doesn't depend on
+     * whether the hit counted. Server side.
      */
     public static void onRoyalStruck(Alien royal, DamageSource source) {
         if (royal.level().isClientSide || !isRoyal(royal)) {
@@ -59,7 +41,7 @@ public final class HostMercy {
             return;
         }
 
-        // ⚠ Creative and spectator players never count - same as for aggro and claiming everywhere else.
+        // Creative and spectator players never count.
         if (attacker instanceof Player player && (player.isCreative() || player.isSpectator())) {
             return;
         }
@@ -69,8 +51,8 @@ public final class HostMercy {
     }
 
     /**
-     * {@return whether this counts as a royal for the mercy rule} Oct 17 - [stated] "when i say queen i mean empress
-     * too and harbinger". The QUEENS tag already holds #empresses; the harbinger has its own tag (every strain).
+     * {@return whether this counts as a royal for the mercy rule} The QUEENS tag includes empresses; harbingers have
+     * their own tag.
      */
     private static boolean isRoyal(Alien alien) {
         return alien.getType().is(AlienEntityTypeTags.QUEENS) || alien.getType().is(AlienEntityTypeTags.HARBINGERS);
@@ -81,7 +63,7 @@ public final class HostMercy {
      * same-strain embryo - the rival-strain case was never spared.
      */
     public static boolean isLifted(Alien alien, LivingEntity host) {
-        // Rule 1: it hit THIS alien, recently.
+        // Rule 1: it hit this alien recently.
         if (host == alien.getLastHurtByMob() && alien.tickCount - alien.getLastHurtByMobTimestamp() < STRUCK_GRUDGE_TICKS) {
             return true;
         }

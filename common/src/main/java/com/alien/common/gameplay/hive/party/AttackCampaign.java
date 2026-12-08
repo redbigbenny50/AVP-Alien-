@@ -6,22 +6,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Per-player retribution campaign state for {@link HiveParty.AttackParty}, driven by the territorial-intrusion model: a
- * player who breaches a hive location's claim, fights its members, and lingers past a dwell threshold earns a fixed
- * two-wave offense response — wave 1 a full MC day after the intrusion, wave 2 one cooldown period after wave 1.
- * <p>
- * Lifecycle:
- * <ul>
- * <li>Created / reset when {@code dwellTicks} crosses the intrusion threshold in {@code HiveTerritoryAggroTask} — a
- * re-intrusion after a prior campaign cleared wipes the old state and starts fresh.</li>
- * <li>{@code wavesSent} advances 0 → 1 → 2 as {@code AttackPartyDispatch} fires each wave on schedule.</li>
- * <li>{@code cleared} is set when either wave's party kills the player, or the player survives wave 2's full duration
- * ({@code AttackPartyLifecycleTask}). A cleared campaign dispatches nothing further; the hive leaves the player alone
- * until they intrude again.</li>
- * </ul>
- * <p>
- * {@code dwellTicks} is the accrued in-claim-while-recently-hostile time used only <em>before</em> a campaign begins;
- * once {@code intrusionTick >= 0} the campaign is active and dwell is no longer accumulated (it resets on clear).
+ * Per-player retribution campaign for {@link HiveParty.AttackParty}. A player who breaches a location's claim, fights
+ * its members and lingers past a dwell threshold earns two waves: wave 1 one MC day after the intrusion, wave 2 one
+ * cooldown after that. Created or reset by {@code HiveTerritoryAggroTask}; {@code wavesSent} counts 0, 1, 2 as
+ * {@code AttackPartyDispatch} fires; {@code cleared} is set when a wave kills the player or they survive wave 2, after
+ * which nothing more is sent until they intrude again. {@code dwellTicks} accrues only before the campaign starts.
  */
 public final class AttackCampaign {
 
@@ -72,16 +61,12 @@ public final class AttackCampaign {
     }
 
     /**
-     * Stamp a hostile act against a hive. Dwell only accrues for a player who is BOTH inside the claim and recently
-     * hostile ({@code HiveTerritoryAggroTask.HOSTILE_RECENCY_TICKS}) - that is what tells "fighting the hive" apart
-     * from "walking through it". Until now the only thing that counted as hostile was hitting a member, so a player
-     * could stroll into a host chamber, cut the hive's larder loose, and stroll out again without the hive ever
-     * noticing. Freeing a captive is theft, and the hive treats it as a blow.
+     * Stamps a hostile act against a hive. Dwell only accrues for a player both inside the claim and recently hostile
+     * ({@code HiveTerritoryAggroTask.HOSTILE_RECENCY_TICKS}). Freeing a captive counts as hostile, not just hitting a
+     * member.
      */
     public static void recordHostileAct(ServerLevel level, HiveLocation location, ServerPlayer player) {
-        // ⚠ Oct 2 - creative and spectator players are never recorded as hostile. Breaking a host's web in creative
-        // used
-        // to open a campaign against the builder; that entry then also named them as a nuke culprit later.
+        // Creative and spectator players are never recorded as hostile (isIgnoredByHive).
         if (!location.isAlive() || com.alien.common.util.AlienPredicates.isIgnoredByHive(player)) {
             return;
         }

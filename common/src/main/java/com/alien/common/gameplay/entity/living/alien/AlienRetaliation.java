@@ -5,30 +5,18 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 
 /**
- * Makes a hive answer an attack it is not expecting.
- * <h2>The problem this solves</h2> ⭐ [stated] Sep 28, on another mod's xenomorphs mauling ours: "they getting hit and
- * not responding to it. We shouldn't need to add every single possible mob to the list in order for them to attack it."
+ * Makes a hive answer an attack it is not expecting, e.g. another mod's mobs that sit in no threat tier.
  * <p>
- * Retaliation already worked, but only in the narrowest possible way. {@code isTargetThreatAllowed} lets an alien fight
- * back against whatever hurt it whatever the threat tiers say - and that override is correct - but it is PER INDIVIDUAL
- * and lasts 200 ticks. So one drone flails for ten seconds while five of its sisters stand next to it hauling eggs, and
- * the moment line of sight breaks the grudge lapses and nothing re-acquires the attacker, because a mod we have never
- * heard of is in no threat tier. From the outside that reads exactly as "they don't fight back".
- * </p>
- * <h2>⭐⭐ THE MECHANISM IS DELIBERATELY THE EXISTING ONE</h2> Both halves below work by calling {@code setLastHurtByMob}
- * on aliens. That is the very field the retaliation override already tests, so this adds NO new predicate, NO new tag
- * and NO new target path - every ally rule, captive rule and validity check keeps applying exactly as before. Anything
- * the hive already refuses to attack it still refuses to attack.
+ * An alien already fights back against whatever hurt it, but only that one alien, and only for 200 ticks. Both halves
+ * here work by calling {@code setLastHurtByMob} on aliens, the same field that override tests, so every ally, captive
+ * and validity rule still applies. Nothing the hive refuses to attack becomes attackable.
  */
 public final class AlienRetaliation {
 
     /** How far a cry for help carries. Deliberately short: the hall you are standing in, not the whole hive. */
     private static final double SHARE_RADIUS = 16.0D;
 
-    /**
-     * ⚠ A CAP, BECAUSE THIS RUNS ON EVERY HIT. A xenomorph under sustained fire is hurt many times a second, and an
-     * unbounded query in that path is how a fight turns into a tick spike.
-     */
+    /** Cap per hit: a xenomorph under sustained fire is hurt many times a second, so this query must stay bounded. */
     private static final int MAX_SHARED = 8;
 
     /** Within this, an attacker still in reach keeps the grudge alive rather than letting it time out. */
@@ -37,19 +25,17 @@ public final class AlienRetaliation {
     private AlienRetaliation() {}
 
     /**
-     * A hive member was hurt: everyone nearby takes the same attacker personally.
+     * A hive member was hurt: nearby allies take the same attacker personally.
      * <p>
-     * ⚠ NOT A FREE-FOR-ALL. A neighbour only adopts the attacker if it would independently accept it as a target once
-     * the grudge is set - {@code canContinueTargeting} is consulted first, so friendly fire, captives and anything the
-     * hive protects are all still excluded. This widens WHO responds, never WHAT is attackable.
-     * </p>
+     * A neighbour only adopts the attacker if {@code canContinueTargeting} accepts it, so friendly fire, captives and
+     * anything the hive protects stay excluded. This widens who responds, never what is attackable.
      */
     public static void shareGrudge(Alien victim, LivingEntity attacker) {
         if (victim.level().isClientSide || !attacker.isAlive() || AlienPredicates.isIgnoredByHive(attacker)) {
             return;
         }
 
-        // ⚠ An alien hurt by its own side must never turn the hall on itself.
+        // An alien hurt by its own side must never turn the hall on itself.
         if (attacker instanceof Alien attackingAlien && !AlienPredicates.areAliensEnemies(victim, attackingAlien)) {
             return;
         }
@@ -71,7 +57,7 @@ public final class AlienRetaliation {
                 continue;
             }
 
-            // Only aliens of the same side answer the call - a rival hive's drone does not come running to help.
+            // Only aliens of the same side answer; a rival hive's drone does not come running.
             if (AlienPredicates.areAliensEnemies(victim, neighbour)) {
                 continue;
             }
@@ -92,12 +78,9 @@ public final class AlienRetaliation {
     /**
      * Keeps a grudge alive while the attacker is still present.
      * <p>
-     * ⭐ THIS IS WHY THE 200-TICK WINDOW CAN STAY AS IT IS. The window is the right length for "it hit me and ran" - the
-     * alien gives up and goes back to work. It is the wrong length for "it is still standing in front of me", which is
-     * the case that made the hive look passive. Re-stamping the timestamp while the attacker is alive and within
-     * {@value #PERSIST_RADIUS} blocks turns the window into a LEASH rather than a countdown, and the moment the
-     * attacker dies or leaves, the existing timeout does its job untouched.
-     * </p>
+     * The 200-tick window suits "it hit me and ran". Re-stamping it while the attacker is alive and within
+     * {@value #PERSIST_RADIUS} blocks turns it into a leash; once the attacker dies or leaves, the normal timeout
+     * applies.
      */
     public static void refreshGrudge(Alien alien) {
         if (alien.level().isClientSide) {
@@ -114,8 +97,8 @@ public final class AlienRetaliation {
             return;
         }
 
-        // ⚠ Re-stamps through setLastHurtByMob rather than writing the timestamp directly, so any vanilla or mixin
-        // bookkeeping attached to that call still happens.
+        // Re-stamp through setLastHurtByMob rather than writing the timestamp, so any vanilla or mixin bookkeeping
+        // still runs.
         alien.setLastHurtByMob(attacker);
     }
 }

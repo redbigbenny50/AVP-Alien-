@@ -10,10 +10,9 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Server → client: the tracked-queen list for the PDA, sent in reply to {@link C2SRequestTrackedQueensPayload}. The
- * {@code data} tag holds the row list packed by
- * {@link com.alien.common.gameplay.level.saveddata.TrackedQueenRow#packList}. Consumed by
- * {@code AlienClientPacketListener#handleTrackedQueens}.
+ * Server to client: the tracked-queen list for the PDA, in reply to {@link C2SRequestTrackedQueensPayload}. The
+ * {@code data} tag holds rows packed by {@link com.alien.common.gameplay.level.saveddata.TrackedQueenRow#packList}.
+ * Consumed by {@code AlienClientPacketListener#handleTrackedQueens}.
  */
 public record S2CTrackedQueensPayload(CompoundTag data) implements CustomPacketPayload {
 

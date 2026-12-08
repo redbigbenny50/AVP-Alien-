@@ -60,7 +60,7 @@ public class BursterAnimationDispatcher {
         )
         .build();
 
-    /** ⚠ HOLD_ON_LAST_FRAME - the jump freezes on its final frame until the ground is regained. */
+    /** HOLD_ON_LAST_FRAME: the jump freezes on its final frame until the ground is regained. */
     private static final AzCommand<Burster> JUMP = AzCommand.<Burster>replay()
         .play(AzAlienAnimationUtil.BODY, BursterAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
         .build();
@@ -84,10 +84,8 @@ public class BursterAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the walk clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens
-     * it to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The walk clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * actually covered (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -104,10 +102,8 @@ public class BursterAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the run clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens it
-     * to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The run clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * actually covered (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -133,7 +129,7 @@ public class BursterAnimationDispatcher {
         ).dispatchForEntity(burster);
     }
 
-    /** ⭐ Now the REAL crawl.idle loop, not the crawl gait frozen on its last frame. */
+    /** The real crawl.idle loop, not the crawl gait frozen on its last frame. */
     public void crawlHold() {
         CRAWL_IDLE.dispatchForEntity(burster);
     }
@@ -146,7 +142,7 @@ public class BursterAnimationDispatcher {
         SWIM.dispatchForEntity(burster);
     }
 
-    /** ⚠ MIRRORED. The side is decided HERE, once per swing, by the shared seeded helper. */
+    /** Mirrored: the side is picked here, once per swing, by the shared seeded helper. */
     public void clawAttack() {
         clawAttack(1.0F);
     }
@@ -194,7 +190,7 @@ public class BursterAnimationDispatcher {
         ).dispatchForEntity(burster);
     }
 
-    /** ⚠ Bite-only in the water - there is no mirrored swim pair. */
+    /** Bite only in water; there is no mirrored swim pair. */
     public void swimAttack() {
         SWIM_ATTACK.dispatchForEntity(burster);
     }

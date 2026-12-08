@@ -17,35 +17,26 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * A converted hive turning its own walls irradiated, a bit at a time.
- * <h2>Why a swap and not a re-stamp</h2> The irradiated structure pieces are PURE RE-SKINS - identical geometry,
- * identical piece names, only the block palette differs. {@code queen_chamber_3x3} is 815,214 bytes normal and 815,389
- * irradiated, the difference being longer block IDs. So the conversion is a block swap IN PLACE: layout, contents and
- * anything the players built into the rooms all survive, and there is no NBT to re-place.
- * <h2>The mapping is derived, not written down</h2> Strip any {@code nether_} or {@code aberrant_} token, then insert
- * {@code irradiated_} immediately before {@code resin} or {@code chitin}. That resolves 133 of the 139 strain blocks
- * straight out of the registry, and the six it missed turned out to be a TAG gap rather than a naming exception -
- * {@code irradiated_resin_slab} and {@code irradiated_resin_stairs} existed but had never been listed. A hand-written
- * table would have hidden that. Anything genuinely unmapped is left alone rather than guessed at.
- * <h2>Pacing</h2> [stated] "sweep with workers animating nearby" - not a worker walking to each block. A budget of
- * blocks per pass, moving through the hive's own chunks, so a big hive takes visible minutes to finish changing colour.
- * Free of biomass either way: a converted hive is not paying to become what the blast already made it.
+ * A converted hive turning its own walls irradiated, a bit at a time. Irradiated pieces are pure re-skins of the normal
+ * ones, so this swaps blocks in place, keeping layout and anything players built. The mapping is derived from names
+ * (strip {@code nether_}/{@code aberrant_}, insert {@code irradiated_} before resin/chitin); unmapped blocks are left
+ * alone. A fixed block budget per pass means a big hive visibly changes over minutes. No biomass cost.
  */
 public final class IrradiatedConversionSweep {
 
-    /** How often a pass runs. Slow enough to watch, frequent enough to finish. */
+    /** How often a pass runs, in ticks. */
     private static final int INTERVAL_TICKS = 20;
 
-    /** Blocks EXAMINED per pass, per hive - a hard ceiling on this task's cost whatever state the hive is in. */
+    /** Blocks examined per pass per hive: a hard ceiling on cost whatever state the hive is in. */
     private static final int BUDGET_PER_PASS = 512;
 
     /** Where each hive's last pass stopped, so the next one resumes rather than restarting. */
     private static final Map<net.minecraft.resources.ResourceLocation, Integer> CURSORS = new HashMap<>();
 
-    /** Only walk the registry to prune once the cursor map has grown past any plausible live hive count. */
+    /** Only prune the cursor map against the registry once it grows past this. */
     private static final int CURSOR_PRUNE_THRESHOLD = 256;
 
-    /** Cached name mapping, built lazily - the registry lookup is not free and the answers never change. */
+    /** Cached name mapping, built lazily. */
     private static final Map<Block, Block> IRRADIATED_EQUIVALENT = new HashMap<>();
 
     private static long tickCounter;
@@ -87,16 +78,9 @@ public final class IrradiatedConversionSweep {
     }
 
     /**
-     * One pass, bounded by blocks EXAMINED rather than blocks changed, resuming where the last pass stopped.
-     * <p>
-     * THIS IS THE WHOLE PERFORMANCE STORY OF THE CLASS. The first version decremented the budget only on an actual
-     * conversion, which meant that once a hive was fully converted nothing decremented it and the loop ran to
-     * completion over every block in the hive EVERY SECOND, FOREVER - 40,000 block reads a second for a small hive and
-     * a quarter of a million for a large one, permanently, long after there was anything left to do.
-     * <p>
-     * Counting examined blocks bounds the cost absolutely: {@link #BUDGET_PER_PASS} reads per second per hive, no
-     * matter how much or how little is left. The cursor is what keeps it making progress - each pass picks up at the
-     * chunk the last one stopped on, so a full circuit still completes, it just takes as long as it takes.
+     * One pass, bounded by blocks examined (not changed) so a fully converted hive costs no more than
+     * {@link #BUDGET_PER_PASS} reads; the cursor resumes where the last pass stopped, so a full circuit still
+     * completes.
      */
     private static void sweep(ServerLevel level, HiveLocation location) {
         var built = new java.util.ArrayList<>(location.structureRoleByChunk().keySet());
@@ -106,8 +90,7 @@ public final class IrradiatedConversionSweep {
             return;
         }
 
-        // Sorted so the cursor means the same thing from one pass to the next - a HashSet's iteration order is
-        // stable in practice but not promised, and a cursor into a shifting list would skip and repeat chunks.
+        // Sorted so the cursor means the same thing between passes.
         built.sort(java.util.Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong));
 
         var start = CURSORS.getOrDefault(location.id().value(), 0) % built.size();
@@ -125,9 +108,7 @@ public final class IrradiatedConversionSweep {
             index = (index + 1) % built.size();
         } while (budget > 0 && index != start);
 
-        // ⚠ DROP CURSORS FOR HIVES THAT NO LONGER EXIST. Keyed by location id and never cleaned, so every hive that
-        // was ever swept left a boxed int behind permanently. Only pruned when the map has actually grown, so the
-        // registry walk is rare rather than per sweep.
+        // Drop cursors for hives that no longer exist, only once the map has grown so the registry walk stays rare.
         if (CURSORS.size() > CURSOR_PRUNE_THRESHOLD) {
             var live = new java.util.HashSet<net.minecraft.resources.ResourceLocation>();
             for (var known : com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.all()) {
@@ -170,14 +151,8 @@ public final class IrradiatedConversionSweep {
     }
 
     /**
-     * Puts the floor back where the blast took it.
-     * <p>
-     * [stated] "the hive should repair as much of the crater as they can in relation to the hive." Only the FLOOR PLANE
-     * is restored - a nuke digs {@code withRadius(DOWN, 32)}, and the hole below the hive was never hive to begin with.
-     * What matters is that the rooms have ground again; the pit underneath stays as scenery.
-     * <p>
-     * Deliberately not a re-stamp. Restoring the rooms themselves would need the piece NBT to say what belongs where,
-     * and would undo anything the players have built into the ruin since. Ground only.
+     * Restores the floor plane where a blast took it, so rooms have ground again; the pit below stays. Not a re-stamp,
+     * so anything players built in the ruin survives.
      */
     private static void repairIfCrater(ServerLevel level, HiveLocation location, BlockPos pos, int y) {
         if (y != location.hiveFloorY()) {
@@ -199,7 +174,7 @@ public final class IrradiatedConversionSweep {
             return false;
         }
 
-        // Nov 4 - a resin facade irradiates in its own shape, keeping its pose and disguise.
+        // A resin facade irradiates in its own shape, keeping its pose and disguise.
         if (state.getBlock() instanceof com.alien.common.gameplay.block.resin.facade.ResinFacadeBlock) {
             com.alien.common.gameplay.block.resin.facade.ResinFacades.convertStrain(
                 level,
@@ -215,7 +190,7 @@ public final class IrradiatedConversionSweep {
             return false;
         }
 
-        // Carry the state across so slabs keep their half, stairs their facing, and so on.
+        // Carry the state across so slabs keep their half, stairs their facing, etc.
         level.setBlockAndUpdate(pos, copyState(state, target.defaultBlockState()));
         return true;
     }

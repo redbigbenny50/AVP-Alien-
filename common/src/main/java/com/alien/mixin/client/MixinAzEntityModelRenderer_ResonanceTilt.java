@@ -11,10 +11,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * [stated] Oct 20 - a xeno asleep in a resonator's field lies on its side: "rotate them on their side and onto the
- * ground", rolling over across a second as it goes down (while its molt enter plays) and back up as it wakes (while its
- * emerge plays). After the body's own turn, so it rolls about its own length; lifted by half its width so it lies ON
- * the ground rather than half through it. Nothing at all for an alien that is upright.
+ * A xeno asleep in a resonator's field lies on its side, rolling over across a second as it goes down (during its molt
+ * enter) and back up as it wakes (during its emerge). Applied after the body's own turn and lifted by half its width so
+ * it lies on the ground. Nothing for an upright alien.
  */
 @Mixin(value = AzEntityModelRenderer.class, remap = false)
 public abstract class MixinAzEntityModelRenderer_ResonanceTilt {

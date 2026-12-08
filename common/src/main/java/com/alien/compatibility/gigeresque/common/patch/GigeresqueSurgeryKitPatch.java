@@ -15,25 +15,20 @@ public class GigeresqueSurgeryKitPatch {
 
     public static void removeParasite(Player player, LivingEntity livingEntity, ItemStack itemStack) {
         if (
-            // Entity is NOT a host...
+            // Not a host, client side, no embryo, or not a Gigeresque surgery kit.
             !(livingEntity instanceof Host host)
-                // OR level is client side...
                 || player.level().isClientSide()
-                // OR the host doesn't have an embryo...
                 || !AlienPredicates.hasEmbryo(livingEntity)
-                // OR this item is not a Gigeresque surgery kit...
                 || !itemStack.is(GigItems.SURGERY_KIT.get())
         ) {
-            // Then return.
             return;
         }
 
         var embryos = AlienEmbryoUtil.birthEmbryos(livingEntity);
 
         if (!embryos.isEmpty()) {
-            // Removes the embryo without any side effects.
+            // Remove the embryo without side effects, then apply the surgery kit's own behaviour.
             host.removeEmbryo();
-            // Apply surgery kit behavior after embryo is removed.
             applySurgeryKitBehavior(player, livingEntity, itemStack);
         }
     }

@@ -19,29 +19,15 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * [stated] Oct 19 - carrying eggs by hand, "a carryon like ability to pick up ovomorphs ... the method the player can
- * move eggs outside of boats and minecarts".
- * <ul>
- * <li><b>Pick up</b>: crouch and right-click an egg with an empty hand. Only a loose, closed egg (not rooted, not
- * opening) - the same eggs a hauler xenomorph may pick up.</li>
- * <li><b>Carried</b>: the egg rides you, held in front of you at chest height, facing the way you face. You move a
- * little slower and cannot use items or attack (the two {@code MixinItemStack/Player_EggCarrying} mixins).</li>
- * <li><b>Put down</b> (Nov 22 - three ways, because the first proved unreliable on a live server): press your DROP key
- * (it lets go of the egg instead of the item in your hand); or crouch and right-click any block, and it goes on that
- * block; or crouch and right-click the egg itself. It is left behind if you die or log out (a passenger is let
- * go).</li>
- * <li><b>The risk</b>: every block you walk, an egg that is not tied shut or frozen has a {@value #OPEN_CHANCE} chance
- * to open in your arms - the egg drops at your feet and its hugger goes straight onto you. Not if you already carry an
- * embryo, wear a helmet in {@code avp_alien:facehugger_resistant_helmets}, are in your post-escape grace, or are in
- * creative or spectator. Irradiated eggs never open (they are ordnance; damage sets them off instead).</li>
- * <li><b>Carry On</b>: [stated] "have ours take over for the eggs" - every egg is in Carry On's own blacklist
- * ({@code carryon:entity_blacklist}), so with Carry On installed it is always this that carries eggs.</li>
- * </ul>
- * ⚡ Server cost: one distance check a tick per carried egg; the roll only on a whole block walked.
+ * Carrying eggs by hand. Crouch and right-click a loose, closed egg with an empty hand to pick it up; it rides you at
+ * chest height, slows you and blocks items and attacks. Put it down with the Drop key, by crouch-clicking a block or
+ * the egg itself; it is let go if you die or log out. Each block walked, an egg that is not tied or frozen has an
+ * {@link #OPEN_CHANCE} chance to open onto you (irradiated eggs never do). Eggs are in Carry On's blacklist, so this
+ * always handles them.
  */
 public final class EggCarrying {
 
-    /** [stated] "the egg has a 10% chance of opening each step". */
+    /** Chance per block walked that a carried egg opens. */
     public static final float OPEN_CHANCE = 0.10F;
 
     private static final ResourceLocation SLOW_ID = ResourceLocation.fromNamespaceAndPath("avp_alien", "carrying_egg");
@@ -89,8 +75,7 @@ public final class EggCarrying {
 
     /**
      * Why a crouching, empty-handed player can't pick this egg up, for the action bar; null when nothing explains it.
-     * The commonest case by far: the egg is ROOTED (every egg spawned, laid on resin or placed by a hive starts
-     * rooted), and shears cut it loose.
+     * Most often the egg is rooted (spawned, laid or hive-placed eggs start rooted) and shears cut it loose.
      */
     public static net.minecraft.network.chat.@Nullable Component whyNot(Player player, Ovomorph egg) {
         if (isCarrying(player)) {
@@ -124,7 +109,7 @@ public final class EggCarrying {
     }
 
     public static void pickUp(Player player, Ovomorph egg) {
-        // See Ovomorph.clearBoardingCooldown - without this an egg lifted within 3 s of being set down drops again.
+        // See Ovomorph.clearBoardingCooldown: without this an egg lifted within 3 s of being set down drops again.
         egg.clearBoardingCooldown();
         var mounted = egg.startRiding(player, true);
 
@@ -132,8 +117,7 @@ public final class EggCarrying {
             egg.markCarryToggled();
             syncCarrier(player);
             applySlow(player);
-            // Nov 22 - nothing told a carrier how to let go, and it is not Carry On's gesture. The keybind component
-            // shows whatever key the player has bound to Drop.
+            // Tell the carrier how to let go; the keybind component shows whatever key they have bound to Drop.
             player.displayClientMessage(
                 net.minecraft.network.chat.Component.literal("Press ")
                     .append(net.minecraft.network.chat.Component.keybind("key.drop"))
@@ -145,11 +129,9 @@ public final class EggCarrying {
     }
 
     /**
-     * Nov 10 - uses the block the carrier is looking at, past the egg in their arms. A carried egg can be aimed at
-     * (MixinProjectileUtil_AllowHittingVehicle - that is how a crouch-click puts it down), and it sits in front of the
-     * carrier's eyes, so a plain right-click aimed at a door, a button or the ovomorph pedestal behind it lands on the
-     * egg instead. This passes it on to the block, within the player's normal reach, exactly as an empty-handed click.
-     * [stated] "you carry a egg bound with a lead or capture cord and right click on an empty pedestal".
+     * Uses the block the carrier is looking at, past the egg in their arms. The carried egg can be aimed at and sits in
+     * front of their eyes, so clicks on a door, button or pedestal behind it would hit the egg; this passes them to the
+     * block within normal reach, as an empty-handed click.
      *
      * @param player the carrier
      * @return the block's result, or PASS when no block is in reach
@@ -172,15 +154,9 @@ public final class EggCarrying {
     }
 
     /**
-     * 🚨 Nov 22 BUG FIX - a field report from the live server: a carrier "couldn't place it down, they have to relog to
-     * drop it", with or without an item in hand. The only way to put an egg down was to crouch and right-click THE EGG
-     * ITSELF, which needs two things outside this mod's control: the carrier's own client has to be able to aim at an
-     * entity riding them, and no other mod may cancel the entity right-click first (claim protection does exactly that,
-     * and an admin tool on the same gesture was found doing it too). When either fails the server never hears about it
-     * and the egg is stuck in their arms.
-     * <p>
-     * This puts the egg on the face of the block the carrier crouch-clicked - a block click always reaches the server,
-     * empty hand or not, and is hooked ahead of every protection event (MixinServerPlayerGameMode_EggCarryingPlace).
+     * Puts the egg on the face of the block the carrier crouch-clicked. Clicking the egg itself can fail (the client
+     * may not aim at its own passenger, and protection mods cancel entity clicks), but a block click always reaches the
+     * server and is hooked ahead of protection events (MixinServerPlayerGameMode_EggCarryingPlace).
      */
     public static void putDownOn(Player player, Ovomorph egg, net.minecraft.world.phys.BlockHitResult hit) {
         var spot = hit.getBlockPos().relative(hit.getDirection()).getBottomCenter();
@@ -213,8 +189,7 @@ public final class EggCarrying {
             }
         }
 
-        // Nov 22 - nothing in reach to set it on. It used to land on the carrier's own position, inside them, where
-        // it looked as if nothing had happened. A step in front of them instead, when that is free.
+        // Nothing in reach to set it on: a step in front of the carrier when that is free, not inside them.
         var yaw = Math.toRadians(player.getYRot());
         var ahead = new Vec3(player.getX() - Math.sin(yaw), player.getY(), player.getZ() + Math.cos(yaw));
 
@@ -225,14 +200,9 @@ public final class EggCarrying {
         return player.position();
     }
 
-    /** Called every tick the egg rides a player, on both sides: holds it in front of them. */
     /**
-     * Nov 2 - tells the CARRYING player's own client who is riding them. Field report: on a server the egg "picks up
-     * ... but doesnt show them holding it and it places back down so it looks like it hops". Vanilla only ever sends
-     * passenger changes to OTHER players (ServerEntity.sendChanges hands ClientboundSetPassengersPacket to
-     * ChunkMap.TrackedEntity::broadcast, which skips the entity itself - checked in the 1.21.1 bytecode), because
-     * nothing in vanilla rides a player. So everyone else saw the egg carried while the carrier's own client never
-     * knew: no egg in their arms, and on put-down it jumped to where the server had it.
+     * Tells the carrying player's own client who is riding them. Vanilla only sends passenger changes to other players
+     * (nothing vanilla rides a player), so without this the carrier never sees the egg in their arms.
      */
     public static void syncCarrier(Player player) {
         if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {

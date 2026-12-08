@@ -19,26 +19,11 @@ import net.minecraft.world.entity.EntityType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Queenless lineage → matured queen pipeline. Runs on the slow-scan cadence (5 min) inside
- * {@link com.alien.common.gameplay.hive.faction.LineageInvariantTask#scanAllWithLifecycle}.
- * <p>
- * For each lineage with no empress and no pending empress emergence, walks every location and:
- * <ul>
- * <li>Reads the location's current leader via
- * {@link com.alien.common.gameplay.hive.location.HiveLocationLeadership}.</li>
- * <li>If the leader UUID has changed since the last advance — either first time or because a cocoon transition produced
- * a fresh entity — resets {@code queenlessLeaderSnapshot} and {@code queenlessMaturationLastAdvanceTick}, then waits
- * one full interval before advancing.</li>
- * <li>Otherwise, when {@code currentTick - lastAdvanceTick >= protoHiveStageInterval}, picks the queen-track growth
- * stage and calls {@link com.alien.common.gameplay.entity.living.alien.GrowthManager#forceGrow} on the leader.</li>
- * <li>Skips while the leader is currently cocooning (let the in-flight molt finish).</li>
- * <li>Skips when the leader is already a queen or empress (nothing more to mature; the
- * {@link com.alien.common.gameplay.hive.empress.EmpressEmergenceTask} handles empress promotion in multi-location
- * lineages).</li>
- * </ul>
- * <p>
- * Bypasses the metamorphosis-effect requirement that the JSON growth stages declare — the requirement here is the
- * hive's social state ("there is no queen and you are the leader of the cluster"), not a player-applied potion.
+ * Matures a queenless location's leader toward queen. Runs on the slow scan inside
+ * {@link com.alien.common.gameplay.hive.faction.LineageInvariantTask#scanAllWithLifecycle}. Waits one interval after
+ * the leader changes, then calls {@link com.alien.common.gameplay.entity.living.alien.GrowthManager#forceGrow} with the
+ * queen-track stage every {@code protoHiveStageInterval}. Skips cocooning, juvenile, queen and empress leaders, and
+ * ignores the metamorphosis-effect requirement: the trigger is the hive's social state.
  */
 public final class QueenlessMaturationTask {
 
@@ -67,7 +52,7 @@ public final class QueenlessMaturationTask {
 
             for (var location : new java.util.ArrayList<>(lineage.locationsById().values())) {
                 if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
-                    continue; // END-STYLE: maturation is the firewall economy - the End's succession is the regent
+                    continue; // End-style: the End's succession is the regent
                               // praetorian
                 }
                 if (!location.isAlive()) {
@@ -94,7 +79,7 @@ public final class QueenlessMaturationTask {
         var advanced = 0;
         for (var location : new java.util.ArrayList<>(lineage.locationsById().values())) {
             if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
-                continue; // END-STYLE: maturation is the firewall economy - the End's succession is the regent
+                continue; // End-style: the End's succession is the regent
                           // praetorian
             }
             if (!location.isAlive()) {
@@ -130,20 +115,17 @@ public final class QueenlessMaturationTask {
             return;
         }
 
-        // Oct 10 - A QUEEN SAVED IN AN UNLOADED CHUNK IS STILL THE QUEEN. countCaste only sees LOADED queens (plus the
-        // bank), so with her chamber unloaded and the leader standing in a loaded edge chunk, this read the hive as
-        // queenless and began maturing a replacement - a second queen for a hive that already has one. founderId is
-        // the hive's own record of a living queen (cleared the moment she dies), so it is trusted over the headcount.
+        // A queen saved in an unloaded chunk is still the queen: countCaste only sees loaded queens, so trust
+        // founderId.
         if (location.founderId() != null) {
             return;
         }
 
-        // Leader UUID changed since last observation — either first tag or post-transition. Reset and wait.
+        // Leader UUID changed since last observation (first time or after a molt). Reset and wait.
         if (!leaderId.equals(location.queenlessLeaderSnapshot())) {
             location.setQueenlessLeaderSnapshot(leaderId);
             location.setQueenlessMaturationLastAdvanceTick(currentTick);
-            // After a transition, idempotently re-add the new entity to the lineage's BLib membership — the cocoon
-            // produces a fresh UUID that's not yet a member.
+            // After a molt, re-add the new entity (a fresh UUID) to the lineage's membership. Idempotent.
             var entity = serverLevel.getEntity(leaderId);
             if (entity != null && !faction.membership().hasMember(com.blib.api.common.faction.v1.FactionMember.entity(entity))) {
                 faction.membership().addEntity(entity);
@@ -160,11 +142,8 @@ public final class QueenlessMaturationTask {
         if (!(entity instanceof Xenomorph xenomorph) || !entity.isAlive()) {
             return;
         }
-        // Already a queen / empress — nothing to mature. (EmpressEmergenceTask handles empress promotion if 2+
-        // locations.)
-        // ⚠ A CHILD CANNOT BE PROMOTED, AND MUST NOT BLOCK THE PROMOTION. An adolescent leader would walk its growth
-        // chain looking for the queen track, find only drone/runner/spitter, and quietly return - leaving a queenless
-        // hive with nothing maturing. Skipping it lets the task look past a juvenile leader instead of stalling on one.
+        // Already a queen or empress: nothing to mature (EmpressEmergenceTask handles empresses). A juvenile leader
+        // can't be promoted, so skip it rather than stall the hive.
         if (AlienPredicates.isJuvenile(entity)) {
             return;
         }
@@ -188,19 +167,12 @@ public final class QueenlessMaturationTask {
         }
 
         if (stage.to().is(AlienEntityTypeTags.QUEENS)) {
-            // This is the crowning molt itself — gated behind the firewall fund (per
-            // AVP_Queen_Lifecycle_Design.md § 6). A fresh location's fund starts available, so a location's first-ever
-            // queen loss always crowns normally; only a second loss before the fund refills gets denied here. Earlier,
-            // non-queen growth stages toward queen-track (drone→warrior→praetorian, etc.) are never gated — only the
-            // final step is.
+            // The crowning molt itself is gated; earlier queen-track stages never are. A fresh location's fund starts
+            // available, so only a second loss before the fund refills is denied.
             var config = HiveLocationRegistry.INSTANCE.config();
 
-            // Rescue hold: while this location has an unresolved rescue campaign for its captured queen, the hive
-            // holds out hope and won't crown a replacement. RescueCampaignTask clears the campaign on success, on
-            // conversion (queen died), or on exhaustion (3 failed attempts) — only then does crowning proceed.
-            // [stated] no ordinary queen replacement while two empires are at war: the hive that loses its queen has
-            // lost, and the crown counts it. Sits ABOVE the fund and rescue checks so it holds whether or not the
-            // firewall still has anything in it.
+            // No crowning while at war or after losing one. Then the rescue hold: no replacement while a rescue
+            // campaign for the captured queen is still running.
             if (com.alien.common.gameplay.hive.war.AlienTerritoryWarSystem.isExcludedFromQueenReplacement(location)) {
                 Alien.LOGGER.info(
                     "Hive: crowning denied for leader {} (lineage {}) — {}",
@@ -222,9 +194,7 @@ public final class QueenlessMaturationTask {
                 return;
             }
 
-            // An empress will refill a spent fund from a healthy sibling's rather than let the hive be written off.
-            // Reallocation, not immunity: the donor surrenders its own safety net. Bounded per hive and
-            // network-wide, and the second rescue into one hive gives her position away.
+            // An empress may refill a spent fund from a healthy sibling's (see EmpressRescueService).
             if (!location.firewallFundAvailable()) {
                 com.alien.common.gameplay.hive.empress.EmpressRescueService.tryRescue(
                     serverLevel,
@@ -246,7 +216,7 @@ public final class QueenlessMaturationTask {
             }
 
             var jellyCost = config.firewallCrowningJellyCost();
-            // Crowning may tap the vat stores when the bank alone can't cover it (vats are the last resort).
+            // Crowning may tap the vat stores when the bank alone can't cover it.
             com.alien.common.gameplay.hive.economy.JellyVatDisplay.coverShortfall(serverLevel, location, jellyCost);
             if (location.royalJelly() < jellyCost) {
                 Alien.LOGGER.info(
@@ -279,9 +249,8 @@ public final class QueenlessMaturationTask {
     }
 
     /**
-     * Picks the growth stage closest to queen for {@code from}. Queen-track preference: queens > praetorians/crushers >
-     * warriors/prowlers. Other paths (drone → carrier, drone → razor_claw, warrior → ravager, praetorian → harbinger)
-     * are dead-ends for queen maturation and only get picked if no queen-track candidate is available.
+     * Picks the growth stage closest to queen for {@code from}: queens, then praetorians/crushers, then
+     * warriors/prowlers. Other paths are dead ends and only picked if nothing on the queen track is available.
      */
     private static @Nullable GrowthStage pickQueenTrackStage(EntityType<?> from) {
         var candidates = GrowthStageRegistry.getCandidates(null, from);

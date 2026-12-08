@@ -29,7 +29,7 @@ public class AlienBlockEntityTypes {
 
     private static final BLibRegistry<BlockEntityType<?>> REGISTRY = Alien.MOD.registries().create(BuiltInRegistries.BLOCK_ENTITY_TYPE);
 
-    /** ⚠ ONE block entity type for all four strains - they differ only in art, never in behaviour. */
+    /** One block entity type for all four strains - they differ only in art. */
     public static final BLibHolder<BlockEntityType<ResinContainerBlockEntity>> RESIN_CONTAINER = create(
         "resin_container",
         () -> BlockEntityType.Builder.of(

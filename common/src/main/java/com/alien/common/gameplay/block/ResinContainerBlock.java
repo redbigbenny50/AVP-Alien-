@@ -26,33 +26,19 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Map;
 
 /**
- * A resin-and-chitin strongbox with the capacity of a double chest.
+ * A resin-and-chitin strongbox with the capacity of a double chest, made in its strain's resin. Acid and explosion
+ * proof; mounts on floors, walls and ceilings with its top facing the placer.
  * <p>
- * [stated] "this is a chest that has the inventory space of a double chest. it is made from resin and chitin of its
- * strain type... the containers are acid proof and explosion proof. they can be places on the floor ceiling and walls
- * with the top of the chest facing you when you place it."
- * </p>
- * <h2>⚠⚠ SHULKER RULES: IT KEEPS ITS CONTENTS WHEN BROKEN</h2> [stated] "keep like shulker box". That is why this does
- * NOT extend a chest base class - every vanilla chest drops its inventory on break. The contents ride out on the
- * dropped item's {@code CONTAINER} component instead, which is what makes a full container a haul worth carrying rather
- * than a mess on the floor.
- * <h2>⚠ SIX-WAY FACING, NOT HORIZONTAL</h2> Floors, walls and ceilings all mount it, and
- * {@code getNearestLookingDirection().getOpposite()} is what turns "the top of the chest faces you when you place it"
- * into a blockstate. A HorizontalDirectionalBlock could not express the ceiling case at all.
+ * Keeps its contents when broken, like a shulker box: that is why it does not extend a chest base class. The contents
+ * ride out on the dropped item's {@code CONTAINER} component.
  */
 public class ResinContainerBlock extends FaceAttachedHorizontalDirectionalBlock implements EntityBlock {
 
     public static final MapCodec<ResinContainerBlock> CODEC = simpleCodec(ResinContainerBlock::new);
 
     /**
-     * ⭐⭐ THE ANCHOR'S PLACEMENT MODEL, NOT A 6-WAY FACING. [stated] "the placement of this thing is exactly like the
-     * anchor. cant you do the same settings for that when it comes to placement here?"
-     * <p>
-     * ⚠⚠ THIS IS BETTER THAN WHAT I HAD, AND NOT ONLY BECAUSE IT IS ALREADY PROVEN. A single 6-way {@code FACING}
-     * cannot express ROTATION: a container on the floor could only ever face straight up, with no way to turn it to
-     * suit the room. {@code AttachFace} (FLOOR/WALL/CEILING) plus a HORIZONTAL {@code FACING} gives the mount AND the
-     * yaw, which is exactly how a grindstone - and the anchor - behave.
-     * </p>
+     * Uses the anchor's (and grindstone's) placement model: {@code AttachFace} for the mount plus a horizontal
+     * {@code FACING} for yaw. A single 6-way facing could not turn a floor container to suit the room.
      */
     public ResinContainerBlock(Properties properties) {
         super(properties);
@@ -74,10 +60,9 @@ public class ResinContainerBlock extends FaceAttachedHorizontalDirectionalBlock 
     }
 
     /**
-     * ⚠ THE ANCHOR'S EXACT PLACEMENT LOOP. Walks {@code getNearestLookingDirections()} and takes the FIRST candidate
-     * that {@code canSurvive}, so a face the container cannot attach to is skipped rather than placed and left broken.
-     * A vertical hit becomes FLOOR or CEILING with the player's horizontal facing for yaw; a horizontal hit becomes
-     * WALL facing out of that wall.
+     * Walks {@code getNearestLookingDirections()} and takes the first candidate that can survive, so an unusable face
+     * is skipped. A vertical hit gives FLOOR or CEILING with the player's horizontal facing; a horizontal one gives
+     * WALL.
      */
     @Override
     public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
@@ -108,15 +93,8 @@ public class ResinContainerBlock extends FaceAttachedHorizontalDirectionalBlock 
     }
 
     /**
-     * ⚠ MODEL, NOT INVISIBLE. The animated renderer draws the ribs opening and closing, but the block still needs a
-     * baked model for the item form and for the static case - see the renderer note in ResinContainerBlockEntity.
-     */
-    /**
-     * ⭐ 14 UNITS DEEP OUT FROM THE MOUNTING FACE. [stated] "it is not a full 16x16x16 cube its 14 tall."
-     * <p>
-     * ⚠ Same structure as the anchor's, which is why the wall case is a map keyed on FACING - on a wall the depth runs
-     * along the horizontal facing, so each of the four walls needs its own box.
-     * </p>
+     * 14 pixels deep out from the mounting face. On a wall the depth runs along the horizontal facing, so each wall
+     * direction has its own box.
      */
     private static final VoxelShape FLOOR_SHAPE = Block.box(0.0, 0.0, 0.0, 16.0, 14.0, 16.0);
 
@@ -149,6 +127,7 @@ public class ResinContainerBlock extends FaceAttachedHorizontalDirectionalBlock 
         };
     }
 
+    /** A baked model is still needed for the item form and the static case; the renderer animates the ribs. */
     @Override
     protected @NotNull RenderShape getRenderShape(@NotNull BlockState state) {
         return RenderShape.MODEL;
@@ -166,7 +145,7 @@ public class ResinContainerBlock extends FaceAttachedHorizontalDirectionalBlock 
             return InteractionResult.SUCCESS;
         }
 
-        // [stated] "player can open" - the hive itself never spends what is in here, so there is no ownership check.
+        // Anyone can open it: the hive never spends what is in here, so there is no ownership check.
         if (level.getBlockEntity(pos) instanceof ResinContainerBlockEntity container) {
             player.openMenu(container);
         }
@@ -175,18 +154,8 @@ public class ResinContainerBlock extends FaceAttachedHorizontalDirectionalBlock 
     }
 
     /**
-     * ⚠⚠ THE CONTENTS LEAVE WITH THE BLOCK, NOT ON THE FLOOR - and this is the half that makes it work.
-     * <p>
-     * Vanilla's container teardown empties a block entity into the world when the block goes. A shulker box avoids that
-     * by writing its inventory onto the DROPPED ITEM here, and its loot table then copies the component across. Both
-     * halves are required: without this the item is empty, without the loot table's copy_components the component never
-     * reaches the stack.
-     * </p>
-     */
-    /**
-     * ⚠⚠ WITHOUT THIS THE LID NEVER MOVES FOR ANYONE ELSE. Vanilla routes block events to the BLOCK first and drops
-     * them unless the block forwards them; the block entity never sees the packet on its own. Same reason ChestBlock
-     * overrides it.
+     * Forwards block events to the block entity; without this the lid never moves for other players. Vanilla only
+     * delivers block events to the block, which is why ChestBlock overrides this too.
      */
     @Override
     protected boolean triggerEvent(@NotNull BlockState state, Level level, @NotNull BlockPos pos, int id, int param) {
@@ -205,8 +174,8 @@ public class ResinContainerBlock extends FaceAttachedHorizontalDirectionalBlock 
         @NotNull Player player
     ) {
         if (level.getBlockEntity(pos) instanceof ResinContainerBlockEntity container) {
-            // ⚠ setChanged is what commits the inventory into the block entity's saved components before the loot
-            // table reads them. Skipping it drops a container that LOOKS full and comes back empty.
+            // setChanged commits the inventory into the block entity's saved components before the loot table copies
+            // them onto the drop; skipping it drops a container that comes back empty.
             container.setChanged();
         }
 

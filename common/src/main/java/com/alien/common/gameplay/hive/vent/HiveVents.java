@@ -19,10 +19,9 @@ import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
- * Vent travel for hive AI: the resin vents (tracked per-location by {@link HiveVentManager}) form the hive's duct
- * network. An alien near one vent can duct to another - used by the egg haulers to shortcut long deliveries, and
- * generic enough for any future vent traversal. Travel is a hop: reach the entry vent, squelch, emerge at a standable
- * spot beside the exit vent, squelch. Riders (a carried egg) come along.
+ * Duct travel between the hive's resin vents (tracked per location by {@link HiveVentManager}): reach the entry vent,
+ * squelch, emerge beside the exit vent, squelch. Riders (a carried egg) come along. Used by any hive job crossing the
+ * hive.
  */
 public final class HiveVents {
 
@@ -60,15 +59,11 @@ public final class HiveVents {
         return found;
     }
 
-    /** Whether this vent sits in the surface band (at/above terrain height minus {@code band}) - a surface vent. */
+    /** Whether this vent sits in the surface band (at or above terrain height minus {@code band}). */
     public static boolean isNearSurface(Level level, BlockPos vent, int band) {
-        // Ceiled dimensions have no sky surface - the heightmap reports the bedrock ROOF, so the old test asked
-        // whether a nether vent sat within a few blocks of Y ~127 and branded every shelf vent FRONTIER. And
-        // classification is write-once, so the wrong answer was then PERSISTED ([stated] "none of the vents they
-        // have placed are registering as surface vents"). In shelf dimensions "the surface" is the open shelf the
-        // vent stands on: resolve the nearest shelf floor through the dimension profile (sturdy footing plus the
-        // profile's air clearance above - a tight rock pocket has no shelf and correctly stays FRONTIER) and
-        // measure against THAT.
+        // Ceiling dimensions have no sky surface (the heightmap reports the bedrock roof), so measure against the
+        // nearest open shelf floor from the dimension profile instead; a tight rock pocket has no shelf and stays
+        // FRONTIER. Classification is saved once, so getting this wrong sticks.
         if (level.dimensionType().hasCeiling() && level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
             var profile = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.get(serverLevel);
             int shelfY = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.surfaceY(
@@ -86,15 +81,9 @@ public final class HiveVents {
     }
 
     /**
-     * Work out what an untagged vent is for, ONCE. Two kinds of vent reach us with no recorded kind:
-     * <ul>
-     * <li><b>Template-stamped vents.</b> The hive structures write plain blocks with no NBT, so a structure vent can
-     * never carry a flag from placement - it has to be recognised by where it sits.</li>
-     * <li><b>Vents from before kinds existed.</b> The one-time migration: an old world's vents get classified on first
-     * load by the rule that used to be applied on the fly, and the answer is then persisted.</li>
-     * </ul>
-     * Inside a built structure chunk and within the slab, it is part of the hive proper. Otherwise, if it is up at the
-     * surface it is a front door; anything else is an outpost in the rock.
+     * Works out, once, what an untagged vent is for: template-stamped vents carry no NBT, and old worlds' vents predate
+     * kinds. Inside a built structure chunk and within the slab it is STRUCTURE; otherwise SURFACE if it is up at the
+     * surface, else FRONTIER.
      */
     public static VentKind classifyUntagged(
         Level level,
@@ -104,17 +93,8 @@ public final class HiveVents {
     ) {
         var chunk = new net.minecraft.world.level.ChunkPos(vent);
 
-        // \u2b50\u2b50\u2b50 BUILD-FREE: INSIDE THE SLAB IS STRUCTURE. THE SLAB *IS* THE HIVE WHEN NOTHING IS BUILT.
-        //
-        // \u26a0\u26a0 structurePieceByChunk is EMPTY in this mode, so the ordinary test can never pass and EVERY vent
-        // would fall through to SURFACE or FRONTIER. Inside a prebuilt base that is badly wrong twice over: the
-        // heightmap reports the ROOF, so top-floor vents would read SURFACE, and with surface parties switched off
-        // (which is what an indoor map wants) those doors would belong to a party type that never runs. Defenders
-        // would have almost nowhere legal to emerge from.
-        //
-        // \u2b50 THIS ALSO DELIVERS [stated] "allow player place vents to also count if they are in the slab" for
-        // free, because classification is by POSITION and not by placer - a mapmaker's hand-placed vent in the
-        // reactor corridor is indistinguishable from one a drone made, which is exactly what he asked for.
+        // Build-free: no pieces are built, so the slab is the hive. Inside the claim and slab is STRUCTURE, which also
+        // covers mapmakers' hand-placed vents; otherwise a prebuilt base's roof would make top-floor vents SURFACE.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
             return location.claimedChunks().contains(chunk) && location.withinSlab(vent.getY())
                 ? VentKind.STRUCTURE
@@ -131,17 +111,14 @@ public final class HiveVents {
     }
 
     /**
-     * The spot an alien pops out at: 1-2 blocks IN FRONT of the vent. Vents carry no facing state, so "front" is the
-     * template convention - the horizontal direction from the vent toward its chunk's centre (chamber vents sit on
-     * walls facing the room). Webbing counts as open space: the templates web most vent mouths, and xenomorphs walk
-     * through resin web like it isn't there. Falls back to any standable neighbour, then below the vent.
+     * Where an alien pops out: 1-2 blocks in front of the vent, "front" being toward its chunk's centre (chamber vents
+     * sit on walls facing the room). Webs and veins count as open. Falls back to any standable neighbour, then below
+     * the vent.
      */
     @Nullable
     public static BlockPos emergencePosNear(Level level, BlockPos vent) {
-        // 🚨 Oct 23 - A VENT IN AN UNLOADED CHUNK HAS NO EXIT. Duct travel, egg drop-off, host delivery and the breach
-        // reserves all ask this for a vent anywhere in the hive, and reading the ~40 blocks around it loaded (or
-        // generated) its chunk synchronously - then teleported a xenomorph into a chunk the server was not running.
-        // Every caller already handles null.
+        // A vent in an unloaded chunk has no exit: reading around it would load the chunk synchronously. Every caller
+        // handles null.
         if (!level.hasChunkAt(vent)) {
             return null;
         }
@@ -157,8 +134,8 @@ public final class HiveVents {
             candidates.add(vent.relative(dir));
             candidates.add(vent.relative(dir).below());
         }
-        // Surface-vent geometry (party-dropped vents sit ON the ground at the chunk centre, ringed by a resin
-        // collar): pop out the TOP, stand atop the collar, or land on the ground just beyond it.
+        // Surface vents sit on the ground at the chunk centre in a resin collar: pop out the top, onto the collar, or
+        // just beyond it.
         candidates.add(vent.above());
         for (var dir : Direction.Plane.HORIZONTAL) {
             candidates.add(vent.relative(dir).above());
@@ -169,7 +146,7 @@ public final class HiveVents {
             candidates.add(vent.below(down));
         }
         for (var pos : candidates) {
-            // The ring around the vent can cross into the next chunk; a cell there is skipped, never loaded.
+            // The ring can cross into the next chunk; a cell there is skipped, never loaded.
             if (!level.hasChunkAt(pos) || !level.hasChunkAt(pos.below())) {
                 continue;
             }
@@ -184,19 +161,15 @@ public final class HiveVents {
         return null;
     }
 
-    /** Open space for a xenomorph: air, or resin web (aliens pass through webbing unaffected). */
+    /** Open space for a xenomorph: air, resin web or resin vein (aliens pass through their own resin). */
     private static boolean passable(Level level, BlockPos pos) {
         var state = level.getBlockState(pos);
-        // Resin VEINS grow over vents just like webs do. A vein must not seal a vent shut - xenomorphs pass
-        // straight through their own resin.
         return state.isAir()
             || state.is(com.alien.common.registry.tag.AlienBlockTags.RESIN_WEBS)
             || state.is(com.alien.common.registry.tag.AlienBlockTags.RESIN_VEINS);
     }
 
-    /**
-     * The vent's "front": the horizontal direction toward its chunk's centre, null when it sits on the centre column.
-     */
+    /** The vent's "front": the horizontal direction toward its chunk's centre, or null on the centre column. */
     @Nullable
     private static Direction towardChunkCenter(BlockPos vent) {
         var chunk = new ChunkPos(vent);
@@ -210,40 +183,23 @@ public final class HiveVents {
             : (dz > 0 ? Direction.SOUTH : Direction.NORTH);
     }
 
-    /**
-     * Executes the duct hop: squelch at the entry, teleport {@code traveller} (re-seating any riders, e.g. a carried
-     * egg) to the emergence spot at {@code exitVent}, squelch there. Returns false - and moves nothing - when the exit
-     * has no standable spot.
-     */
-       /** One shortcut through the interior duct network: which vent to enter by, and which to come out of. */
+    /** One shortcut through the interior duct network: which vent to enter by, and which to come out of. */
     public record DuctLeg(
         BlockPos entry,
         BlockPos exit
     ) {}
 
     /**
-     * Below this, walking is simply quicker than finding a vent, going in and coming out.
-     * <p>
-     * Overridable by callers that have ALREADY FAILED to walk somewhere - at that point the duct is not an
-     * optimisation, it is the only route left, and distance stops being the right question.
-     * </p>
+     * Below this, walking is quicker than using a vent. Callers whose walk already failed can skip the test.
      */
     public static final double LEG_WORTHWHILE_DIST_SQUARED = 32.0 * 32.0;
 
     private static final int LEG_SEARCH_RADIUS_CHUNKS = 1;
 
     /**
-     * Plans a shortcut through the hive's INTERIOR ducts, or returns empty if walking is the better answer.
-     * <p>
-     * This was written three times: privately inside {@code PickUpEggAction}, again inside {@code DropOffEggAction},
-     * and not at all anywhere else - which is why egg hauling was the only job in the mod that could cross a hive
-     * quickly while repair crews walked the whole way. It lives here now so any hive job can take a duct.
-     * </p>
-     * <p>
-     * ⚠ STRUCTURE VENTS ONLY. Surface and frontier vents are the hive's MOUTHS - the ones parties, defenders and host
-     * hunters use to get OUT. Ducting through those to cross a room would post workers into open cave, so the two
-     * networks stay separate: this is the inside, {@code PartyVentUtil.findSurfaceVents} is the outside.
-     * </p>
+     * Plans a shortcut through the hive's interior ducts, or empty if walking is better. Structure vents only: surface
+     * and frontier vents are the hive's mouths (see {@code PartyVentUtil.findSurfaceVents}), and using them to cross a
+     * room would put workers out into open cave.
      *
      * @param ignoreProximity skip the worthwhile-distance test, for a caller whose walk has already failed
      */
@@ -269,13 +225,12 @@ public final class HiveVents {
         if (entry == null || exit == null || entry.equals(exit)) {
             return Optional.empty();
         }
-        // Oct 23 - no leg out through a vent in an unloaded chunk: it has no exit (see emergencePosNear), so the
-        // traveller would walk to the entry for nothing. It walks the whole way instead, as it does with no vents.
+        // No leg out through a vent in an unloaded chunk (it has no exit); walk instead.
         if (!traveller.level().hasChunkAt(exit)) {
             return Optional.empty();
         }
 
-        // A duct that drops you no closer than you already were is a detour, not a shortcut.
+        // A duct that leaves you no closer is a detour, not a shortcut.
         if (exit.distSqr(target) >= traveller.blockPosition().distSqr(target)) {
             return Optional.empty();
         }
@@ -284,21 +239,12 @@ public final class HiveVents {
     }
 
     /**
-     * ⭐ Oct 2 - "CLOSE" MEANS CLOSE ON FOOT, NOT AS THE CROW FLIES.
-     * <p>
-     * [stated] the case the ducts exist for: room D "on the other side of a hallway they have to snake around to". The
-     * old gate measured a straight line, so room D 15 blocks away through the wall but 60 blocks round the corridor was
-     * "too close for a duct" and the drone walked the long way. Below the straight-line threshold the WALK is now
-     * measured: walking stays the answer only when it reaches the target and its route is no more than
-     * {@link #DETOUR_FACTOR} times the straight line. A partial path, no path, or a long detour all take the duct.
-     * </p>
-     * <p>
-     * One path search per leg PLAN, not per tick - callers plan once per job (and {@code DuctRouting} throttles).
-     * </p>
+     * Whether the walk is short on foot, not as the crow flies: walking wins only if a path reaches the target within
+     * {@link #DETOUR_FACTOR} times the straight line. One path search per plan; callers plan once per job.
      */
     private static boolean isShortWalk(LivingEntity traveller, BlockPos target) {
         if (!(traveller instanceof net.minecraft.world.entity.Mob mob)) {
-            return true; // nothing to measure with - keep the old behaviour
+            return true; // nothing to measure with; treat as short
         }
         var path = mob.getNavigation().createPath(target, 1);
         if (path == null || !path.canReach()) {
@@ -308,9 +254,13 @@ public final class HiveVents {
         return path.getNodeCount() <= straight * DETOUR_FACTOR + 4;
     }
 
-    /** How much longer than the straight line a walk may be before the duct is taken instead. */
+    /** How much longer than the straight line a walk may be before the duct wins. */
     private static final double DETOUR_FACTOR = 1.6;
 
+    /**
+     * Executes the duct hop: squelch at the entry, teleport {@code traveller} (re-seating riders such as a carried egg)
+     * beside {@code exitVent}, squelch there. Returns false, moving nothing, when the exit has no standable spot.
+     */
     public static boolean ductTravel(LivingEntity traveller, BlockPos entryVent, BlockPos exitVent) {
         var level = traveller.level();
         var emergence = emergencePosNear(level, exitVent);
@@ -329,39 +279,9 @@ public final class HiveVents {
     }
 
     /**
-     * ⭐⭐ RE-LABEL EXISTING FRONTIER VENTS THAT ARE ACTUALLY ON THE SURFACE.
-     * <p>
-     * ⚠⚠ THIS EXISTS BECAUSE CLASSIFICATION IS WRITE-ONCE AND PERSISTED. `CreateVentAction` used to hardcode FRONTIER
-     * outside ceiled dimensions, so every vent a xenomorph dug up onto grass was stamped FRONTIER and STAYED FRONTIER.
-     * Fixing the classifier only helps vents dug from now on - [stated] "there was clearly a vent on the surface but it
-     * kept acting like it wasnt" describes vents that are ALREADY WRONG in his world, and no amount of new digging
-     * repairs them.
-     * </p>
-     * <p>
-     * ⚠ ONLY EVER PROMOTES FRONTIER → SURFACE. It never touches STRUCTURE (the hive's own doors, deliberately
-     * classified) and never demotes a SURFACE vent, so a hive cannot lose a door it already has. The worst case is that
-     * it does nothing.
-     * </p>
-     *
-     * @return how many vents were promoted
-     */
-    /**
-     * ⭐⭐ RE-MARKS VENTS THAT ARE SITTING IN SOMEBODY ELSE'S TERRITORY AS INVADER DOORS.
-     * <p>
-     * ⚠⚠ EXISTING WORLDS NEED THIS. {@code VentKind.INVADER} was declared but never assigned, so every assault vent
-     * ever dug is currently labelled SURFACE - indistinguishable from the defending hive's own emergence points. New
-     * placements are handled at the choke point in {@code VentPlacement}; this is what fixes the ones already in the
-     * ground.
-     * </p>
-     * <p>
-     * ⚠ ONLY SURFACE AND FRONTIER ARE CONSIDERED. An INTERIOR or STRUCTURE vent inside foreign territory is a vent
-     * whose hive lost the ground around it, not an invader's door - re-marking those would turn every conquered hive's
-     * own tunnels into assault entrances.
-     * </p>
-     * <p>
-     * ⚠ NOT AN INFERENCE FROM POSITION - this is the same placement-time fact, applied late. {@code classifyUntagged}
-     * still must never return INVADER, and does not.
-     * </p>
+     * Re-marks surface and frontier vents standing in another hive's territory as INVADER doors, for worlds dug before
+     * INVADER was assigned at placement ({@code VentPlacement}). Interior and structure vents are left alone: they
+     * belong to a hive that lost the ground around them. {@code classifyUntagged} still never returns INVADER.
      */
     public static int remarkInvaderVents(
         net.minecraft.server.level.ServerLevel level,
@@ -370,8 +290,7 @@ public final class HiveVents {
         var remarked = 0;
         for (var kind : new VentKind[] { VentKind.SURFACE, VentKind.FRONTIER }) {
             for (var vent : new java.util.ArrayList<>(location.ventManager().ventsOfKind(kind))) {
-                // ⚠ No chunk load just to relabel - the territory test reads the registry, but the block entity
-                // update below needs the chunk. Skipped ones are picked up next time the area is loaded.
+                // No chunk load just to relabel; skipped vents are picked up when the area loads.
                 if (!level.hasChunk(vent.getX() >> 4, vent.getZ() >> 4)) {
                     continue;
                 }
@@ -391,6 +310,12 @@ public final class HiveVents {
         return remarked;
     }
 
+    /**
+     * Promotes FRONTIER vents that are really on the surface to SURFACE, since classification is saved once and older
+     * code stamped surface vents FRONTIER. Never touches STRUCTURE or demotes SURFACE.
+     *
+     * @return how many vents were promoted
+     */
     public static int reclassifyStaleFrontierVents(
         net.minecraft.server.level.ServerLevel level,
         com.alien.common.gameplay.hive.location.HiveLocation location,
@@ -399,8 +324,7 @@ public final class HiveVents {
         var promoted = 0;
 
         for (var vent : new java.util.ArrayList<>(location.ventManager().ventsOfKind(VentKind.FRONTIER))) {
-            // ⚠ SKIP UNLOADED CHUNKS. isNearSurface reads the heightmap and the world; forcing a load to relabel a
-            // vent would drag half the hive into memory. They are picked up next time the area is loaded.
+            // Skip unloaded chunks; isNearSurface reads the world, and a forced load would pull in half the hive.
             if (!level.hasChunk(vent.getX() >> 4, vent.getZ() >> 4)) {
                 continue;
             }

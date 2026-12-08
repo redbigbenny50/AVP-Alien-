@@ -4,9 +4,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Client copy of the last-members outline list (plain data, beside the packet handler). Read per frame by the glow
- * mixin. The server resends it every second while it applies; it lapses {@link #LAPSE_MILLIS} after the last one, so
- * leaving the territory, logging out or changing world clears it without a message.
+ * Client copy of the last-members outline list, read per frame by the glow mixin. The server resends it every second
+ * while it applies; it lapses {@link #LAPSE_MILLIS} after the last one, so leaving or logging out clears it.
  */
 public final class ClientLastMembers {
 

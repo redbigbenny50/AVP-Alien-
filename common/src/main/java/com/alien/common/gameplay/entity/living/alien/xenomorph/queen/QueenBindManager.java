@@ -18,48 +18,12 @@ import java.util.Map;
 import java.util.OptionalInt;
 
 /**
- * Layer 2 - queen-side capture bind state. Tracks up to 8 capture chains (anchor block positions, in attach order) and
- * drives the restraint they put on her.
- * <p>
- * This is the source of truth for a queen's restraint; the per-anchor Layer 1 clamp is suppressed for queens (see
- * {@code AnchorBlockEntity.serverTick}). Attach/detach are fired from {@code AnchorBlockEntity.bind/release}, the
- * single choke points every chain attach/release flows through.
- * </p>
- * <p>
- * ⭐⭐⭐ Oct 3 - THE CHUNK-CENTRE TETHER IS GONE. [stated] testers asked that a chained queen not be locked into the
- * centre of a chunk. That tether only existed because the inhibitor gave her a one-chunk claim that had to stay put;
- * captive queens no longer hold ANY claim (see {@link QueenCaptivity}), so nothing needs her in a particular chunk.
- * </p>
- * <p>
- * THE NEW RULES, all [stated]:
- * </p>
- * <ul>
- * <li><b>Each chain is 24 blocks long and that is the end of it</b> - "she cant get past 24 thats the end of the chain
- * link". Measured from the anchor's handle to the nearest point of her hitbox, so a tall queen hanging under her rig is
- * not penalised for her own height.</li>
- * <li><b>Hitting the end is a tug of war - while she is on 1 to 3 chains</b> - "each time it hits 24 theres the chance
- * to break with a 2s cooldown": {@value #CHAIN_SNAP_CHANCE} per roll, at most one roll per chain every
- * {@value #CHAIN_SNAP_COOLDOWN_TICKS} ticks. A snapped chain frees that anchor (the block survives) and nothing drops.
- * [stated] "only at 1-3 once the 4th chain is in place she will be trapped" - from four chains the end of a chain is a
- * hard stop and never rolls.</li>
- * <li><b>Every chain she breaks herself is announced</b> - "The queen breaks her shackles" (see
- * {@link QueenCaptivity#announceShacklesBroken}).</li>
- * <li><b>On load</b> - [stated] a queen inside every chain's 24 stays exactly where she is; one outside any of them is
- * moved to the centre of her anchors; any chain she still cannot reach from there breaks. See
- * {@link #reconcileAfterLoad}.</li>
- * <li><b>More chains, more resistance</b> - "the more chains you add the more resistance there is to her pulling
- * against them": any motion AWAY from the centre is damped harder per chain.</li>
- * <li><b>Two or more chains pull her to a dynamic centre between their anchors</b>. One chain is a plain leash.</li>
- * <li><b>A captive seated on her chained sack is the exception</b> - she is moved (by fishing rod), not pulling: she
- * stays wherever she is put, feels no resistance, and the 24-block end is a hard stop with no snap roll.</li>
- * <li>Still four chains to bind ({@link #FULLY_BOUND_CHAINS}); still four anchors above her sharing a Y to hang
- * ({@link #suspensionAnchorY()}).</li>
- * </ul>
- * <p>
- * ⚠ EVERY CORRECTION GOES THROUGH {@code move()}, NEVER {@code setPos}. The old fully-bound pin teleported her onto the
- * chunk centre every tick - a centre inside a wall put her inside the wall. Moving with collision means a wall between
- * her and the centre simply stops her, and a chain held past its length by a wall just keeps rolling to snap.
- * </p>
+ * Queen-side capture bind state: up to 8 chains (anchor positions, attach order) and the restraint they apply. The
+ * source of truth for her restraint (the anchor's own clamp is off for queens); attach/detach come from
+ * {@code AnchorBlockEntity.bind/release}. Each chain is {@value #CHAIN_LENGTH} blocks to the nearest point of her
+ * hitbox; on 1-3 chains reaching the end rolls a {@value #CHAIN_SNAP_CHANCE} snap per chain every
+ * {@value #CHAIN_SNAP_COOLDOWN_TICKS} ticks, from 4 it is a hard stop. More chains damp outward motion harder, 2+ pull
+ * her toward their centre. All corrections go through {@code move()}, never {@code setPos}, so walls stop her.
  */
 public class QueenBindManager {
 
@@ -69,13 +33,13 @@ public class QueenBindManager {
     /** Chains needed to count as fully bound / contained (the captive-breeder threshold). */
     public static final int FULLY_BOUND_CHAINS = 4;
 
-    /** [stated] "each anchor can be pulled out to 24". The end of the chain - she cannot get further. */
+    /** The end of each chain, in blocks; she cannot get further. */
     public static final double CHAIN_LENGTH = 24.0;
 
-    /** [stated] "if she manages to pull out to 24 theres a 10% chance the chain can break". */
+    /** Chance a chain snaps each time she strains against its end (1-3 chains only). */
     public static final double CHAIN_SNAP_CHANCE = 0.10;
 
-    /** [stated] "with a 2s cooldown" - per chain, so two straining chains roll independently. */
+    /** Per-chain snap cooldown (2 s), so two straining chains roll independently. */
     public static final int CHAIN_SNAP_COOLDOWN_TICKS = 40;
 
     /** Slack for the load check, so a queen saved pressed against the end of a chain is not "outside" it. */
@@ -85,8 +49,8 @@ public class QueenBindManager {
     private static final double STRAIN_EPSILON = 0.01;
 
     /**
-     * Resistance per chain to motion AWAY from the centre: the outward part of her velocity is multiplied by
-     * {@code 1 / (1 + RESISTANCE_PER_CHAIN * chains)} every tick - 1 chain keeps ~74%, 2 ~59%, 4 ~42%, 8 ~26%.
+     * Resistance per chain to motion away from the centre: the outward velocity is multiplied by
+     * {@code 1 / (1 + RESISTANCE_PER_CHAIN * chains)} each tick (1 chain keeps ~74%, 2 ~59%, 4 ~42%, 8 ~26%).
      */
     private static final double RESISTANCE_PER_CHAIN = 0.35;
 
@@ -96,24 +60,23 @@ public class QueenBindManager {
     /** Centring pull for a queen walking under her own AI, per block off-centre per chain (velocity, blocks/tick). */
     private static final double PULL_PER_BLOCK_PER_CHAIN = 0.004;
 
-    /** Cap on the centring pull added per tick - roughly a slow walk once friction settles it. */
+    /** Cap on the centring pull added per tick; roughly a slow walk once friction settles it. */
     private static final double MAX_PULL = 0.06;
 
     /**
-     * A body with no AI of its own is DRAGGED toward the centre at this pace (blocks/tick), like the hand-hold drag.
+     * A body with no AI of its own is dragged toward the centre at this pace (blocks/tick), like the hand-hold drag.
      */
     private static final double LIMP_DRAG_SPEED = 0.12;
 
     private static final String TAG_ANCHORS = "BindAnchors";
 
     /**
-     * Written on every save. Its ABSENCE on load is what marks a rig built under the old chunk-centre tether, and only
-     * such a rig gets {@link #reconcileAfterLoad}. [stated] "thats only to count for times she starts with a longer
-     * reach of then 24" - a rig built under the 24-block rules is never touched by it, however she was moved.
+     * Written on every save. Its absence on load marks a rig built under the old chunk-centre tether, and only such a
+     * rig gets {@link #reconcileAfterLoad}.
      */
     private static final String TAG_RULES_V2 = "BindRulesV2";
 
-    /** Read and discarded - the old chunk-centre tether's lock. Kept as a name so old saves are recognised. */
+    /** The old chunk-centre tether's tag: read and discarded, kept so old saves are recognised. */
     private static final String LEGACY_TAG_BIND_CHUNK = "BindChunk";
 
     private final Queen queen;
@@ -121,7 +84,7 @@ public class QueenBindManager {
     /** Anchor block positions in attach order. Index doubles as the shackle slot for the geo/render slices. */
     private final List<BlockPos> anchors = new ArrayList<>();
 
-    /** Per-chain snap cooldown: earliest game tick each anchor may roll again. Transient - a reload just re-arms. */
+    /** Per-chain snap cooldown: earliest game tick each anchor may roll again. Transient; a reload re-arms. */
     private final Map<BlockPos, Long> nextSnapRollTick = new HashMap<>();
 
     /** This tick's chain handle per anchor (see {@link #refreshChainPoints}). */
@@ -145,12 +108,8 @@ public class QueenBindManager {
     }
 
     /**
-     * ⭐⭐⭐ THE Y SHE HANGS FROM, or empty if she cannot hang.
-     * <p>
-     * [stated] "if all 4 are the same y she can hang if they arent she cant if theres less than 4 she cant", and
-     * [stated] any four of them sharing a Y is enough. COUNT, NOT ARRANGEMENT; the row must be ABOVE her; the HIGHEST
-     * qualifying row wins so the result does not depend on attach order. Unchanged by the Oct 3 tether rewrite.
-     * </p>
+     * The Y she hangs from, or empty if she can't hang: any four anchors sharing a Y above her. The highest qualifying
+     * row wins, so the result doesn't depend on attach order.
      */
     public OptionalInt suspensionAnchorY() {
         var size = anchors.size();
@@ -158,8 +117,7 @@ public class QueenBindManager {
             return OptionalInt.empty();
         }
 
-        // At most 8 anchors, so a plain count-per-anchor is cheaper than building a map every tick (this runs twice a
-        // tick for a chained queen: once for the suspension, once for the restraint centre).
+        // At most 8 anchors, so counting per anchor is cheaper than building a map (this runs twice a tick).
         var queenY = queen.blockPosition().getY();
         var best = Integer.MIN_VALUE;
         for (int i = 0; i < size; i++) {
@@ -192,8 +150,8 @@ public class QueenBindManager {
     // ---- attach / detach ----
 
     /**
-     * Chance that securing THIS chain jolts a downed queen awake. Escalating - the final securing chain is by far the
-     * riskiest, so the closer you are to owning her, the more likely you are to lose her.
+     * Chance that securing this chain jolts a downed queen awake. Escalates, so the final securing chain is the
+     * riskiest.
      */
     private static double wakeChanceForChain(int chainNumber) {
         return switch (chainNumber) {
@@ -201,19 +159,13 @@ public class QueenBindManager {
             case 2 -> 0.10;
             case 3 -> 0.20;
             case 4 -> 0.40;
-            default -> 0.0; // chains 5-8 are belt-and-braces on an already-secured queen
+            default -> 0.0; // chains 5-8 are extra on an already-secured queen
         };
     }
 
     /**
-     * ⭐ [stated] "if you try to place a chain on an anchor thats detected as farther than 24 from the center it will
-     * say anchor too far. if youre adding additional after shes caught same rule cant be further than 24 from the
-     * established center."
-     * <p>
-     * The FIRST chain has no established centre yet, so it is measured to her. Every later chain is measured to the
-     * centre of the chains already on her. ⚠ BOTH ALSO HAVE TO REACH HER: a chain that starts out longer than its own
-     * length would be straining - and rolling to snap - from the moment it went on.
-     * </p>
+     * Whether a chain from this anchor may go on: the first is measured to her, later ones to the centre of the chains
+     * already on her, and both must also reach her, or the new chain would start out straining.
      */
     public boolean canAttachFrom(BlockPos anchorPos) {
         if (anchors.contains(anchorPos)) {
@@ -235,7 +187,7 @@ public class QueenBindManager {
     }
 
     /**
-     * Register a chain from {@code anchorPos}. The FIRST chain severs her from any hive (see {@link QueenCaptivity}).
+     * Registers a chain from {@code anchorPos}. The first chain severs her from any hive (see {@link QueenCaptivity}).
      */
     public void attach(BlockPos anchorPos) {
         if (anchors.size() >= MAX_CHAINS || anchors.contains(anchorPos)) {
@@ -247,13 +199,13 @@ public class QueenBindManager {
         // A player putting chains back on her wipes any kin-rescue credit for an earlier, half-finished rescue.
         queen.clearFreedByKin();
 
-        // ⭐ [stated] "chaining should severe her like the inhibitor does". The first chain is the moment of capture.
+        // The first chain is the moment of capture: sever her from her hive, like the inhibitor.
         if (firstChain && queen.level() instanceof ServerLevel serverLevel) {
             QueenCaptivity.onCaptured(serverLevel, queen);
         }
 
-        // Chaining a DOWNED queen is the capture race: every chain you fit is another roll that she comes round
-        // in your hands. Waking here does not undo the chains already on her - she simply wakes up wearing them.
+        // Chaining a downed queen is a race: each chain is another roll that she wakes, still wearing the chains on
+        // her.
         if (queen.isIncapacitated()) {
             var chance = wakeChanceForChain(anchors.size());
             if (chance > 0.0 && queen.getRandom().nextDouble() < chance) {
@@ -262,7 +214,7 @@ public class QueenBindManager {
         }
     }
 
-    /** Drop the chain from {@code anchorPos}. */
+    /** Drops the chain from {@code anchorPos}. */
     public void detach(BlockPos anchorPos) {
         anchors.remove(anchorPos);
         nextSnapRollTick.remove(anchorPos);
@@ -270,8 +222,8 @@ public class QueenBindManager {
     }
 
     /**
-     * Push each bound anchor's slot index to its block entity so the client knows which shackle bone its chain attaches
-     * to. Re-run every tick (the setter is change-gated, so this is a no-op once stable).
+     * Pushes each anchor's slot index to its block entity so the client knows which shackle bone its chain attaches to.
+     * Re-run every tick; the setter is change-gated.
      */
     private void resyncShackleSlots() {
         for (int i = 0; i < anchors.size(); i++) {
@@ -284,9 +236,8 @@ public class QueenBindManager {
     // ---- break-on-attack ----
 
     /**
-     * One break roll per attack the queen makes. While she can still fight (1-3 chains) each swing has a chance to snap
-     * the most-recently-attached chain; at 4+ chains she is locked (0%). Server-only. Unchanged by the Oct 3 rewrite -
-     * it sits alongside the new strain roll rather than replacing it.
+     * One break roll per attack she makes: on 1-3 chains each swing may snap the most recently attached chain; at 4+
+     * she is locked. Server-only; separate from the strain roll.
      */
     public void onQueenAttack() {
         if (queen.level().isClientSide() || anchors.isEmpty()) {
@@ -333,7 +284,7 @@ public class QueenBindManager {
         if (queen.bindChainCount.get() != anchors.size()) {
             queen.bindChainCount.set(anchors.size());
         }
-        // Nov 23 - before anything below asks the world about an anchor: see onLoaded.
+        // Before anything below asks the world about an anchor; see onLoaded.
         verifyLoadedAnchors();
         resyncShackleSlots();
         if (anchors.isEmpty()) {
@@ -354,9 +305,7 @@ public class QueenBindManager {
     }
 
     /**
-     * Looks every anchor's chain handle up ONCE per tick. The restraint needs each handle two or three times (the
-     * centre, the chain-length check, the load check); asking the level for the block entity each time was up to ~24
-     * lookups a tick for a fully rigged queen.
+     * Looks up every anchor's chain handle once per tick; the restraint needs each handle several times.
      */
     private void refreshChainPoints() {
         chainPoints.clear();
@@ -372,24 +321,18 @@ public class QueenBindManager {
     }
 
     /**
-     * \u2b50 [stated] "if she is in the bounds of the 24 rull she will stay inplace as if she was moved there. If she
-     * is outside that rule on one of the anchors she will be snapped to the center of the 4 anchors. if she is still
-     * not able to be between any of the 4 anchors she will break the chain of the one too far".
-     * <p>
-     * \u26a0 ONE-TIME OLD-WORLD UPGRADE ONLY - [stated] "thats only the first time loading an old world ... thats only
-     * to count for times she starts with a longer reach of then 24". It runs on the first tick after a queen saved by
-     * an older version loads (block entities are not reliably there yet when her NBT is read), then never again: her
-     * next save carries {@link #TAG_RULES_V2}. Queens moved around under the new rules are never snapped or broken by
-     * it.
-     * </p>
+     * One-time upgrade for a queen saved under the old tether, run on her first tick (block entities may not exist when
+     * her NBT is read). Inside every chain's reach she stays put; otherwise she is moved to the centre of her anchors,
+     * and any chain still out of reach breaks. Her next save carries {@link #TAG_RULES_V2}.
      */
     private void reconcileAfterLoad() {
         if (!anyChainOverLength()) {
             return; // within every chain: she stays exactly where she is
         }
 
-        // Move her to the centre of her anchors (horizontally - height stays hers, or the hanging code's). A spot she
-        // would be stuck in is refused; a few blocks up or down are tried before giving up and leaving her in place.
+        // Move her to the centre of her anchors horizontally. A spot she'd be stuck in is refused; a few blocks up or
+        // down
+        // are tried before leaving her in place.
         var centre = centre3d(anchors);
         var moved = false;
         for (var dy : new int[] { 0, 1, -1, 2, -2, 3, -3 }) {
@@ -433,21 +376,12 @@ public class QueenBindManager {
         var level = queen.level();
         var chains = anchors.size();
 
-        // 1. RESISTANCE + CENTRING. Damp motion away from the centre (harder per chain), and with 2+ chains pull her
+        // 1. Resistance and centring: damp motion away from the centre (harder per chain), and with 2+ chains pull her
         // in.
         var moved = false;
 
-        // \u2b50 Oct 3 - A CAPTIVE SEATED ON HER CHAINED SACK IS MOVED, SHE DOES NOT PULL. [stated] "if the queen is
-        // moved
-        // after being chained she stays in that position. she cant be pulled past 24 no break chance she just cant go
-        // past it and the other chains adjust their length accordingly." She never walks - the only thing that moves
-        // her
-        // is a player's fishing rod - so for her:
-        // - no centring pull: wherever she is put, she stays;
-        // - no resistance: that is HER struggling against the chains, and she is not struggling;
-        // - each chain is still a hard 24, but reaching it never rolls a snap.
-        // "The other chains adjust their length" needs no code: a chain is drawn from its anchor to her wherever she
-        // is.
+        // A captive seated on her chained sack is moved (by fishing rod), she doesn't pull: no centring, no resistance,
+        // and each chain is a hard stop with no snap roll. Other chains need no code; each is drawn from anchor to her.
         var seatedCaptive = queen.isInhibited() && queen.isRidingOvipositor();
 
         var centre = restraintCentre();
@@ -462,16 +396,16 @@ public class QueenBindManager {
             var velocity = queen.getDeltaMovement();
             var inward = velocity.x * towardX + velocity.z * towardZ;
             if (inward < 0.0 && !seatedCaptive) {
-                // Moving outward: keep only a fraction of that outward component.
+                // Moving outward: keep only a fraction of that component.
                 var keep = 1.0 / (1.0 + RESISTANCE_PER_CHAIN * chains);
                 var removed = -inward * (1.0 - keep);
                 queen.setDeltaMovement(velocity.x + towardX * removed, velocity.y, velocity.z + towardZ * removed);
                 moved = true;
             }
 
-            // [stated] "anchors will now try to pull the queen to a dynamic center between them" - from two chains up.
-            // One chain is a leash: its "centre" is the anchor itself, and dragging her onto it would be wrong.
-            // Not for a seated captive - see the top of this method.
+            // From two chains up, pull her to the centre between them. One chain is a leash whose "centre" is the
+            // anchor.
+            // Not for a seated captive.
             if (chains >= 2 && !seatedCaptive && horizontal > CENTRE_SETTLE_RADIUS) {
                 if (isLimp()) {
                     var step = Math.min(LIMP_DRAG_SPEED, horizontal - CENTRE_SETTLE_RADIUS);
@@ -490,9 +424,9 @@ public class QueenBindManager {
             }
         }
 
-        // 2. THE END OF EACH CHAIN. Hard stop at 24, and every time she is pressed against it, a snap roll.
+        // 2. The end of each chain: a hard stop, and a snap roll each time she presses against it.
         var now = level.getGameTime();
-        // [stated] "only at 1-3 once the 4th chain is in place she will be trapped".
+        // Only 1-3 chains can snap; from the 4th she is trapped.
         var canSnap = !seatedCaptive && chains < FULLY_BOUND_CHAINS;
         BlockPos toSnap = null;
         for (var anchorPos : new ArrayList<>(anchors)) {
@@ -517,17 +451,14 @@ public class QueenBindManager {
             breakOwnChain(toSnap);
         }
         if (moved) {
-            queen.hurtMarked = true; // only when something actually changed - not a velocity packet every tick
+            queen.hurtMarked = true; // only when something changed, not a velocity packet every tick
         }
     }
 
     /**
-     * Pulls her back to the end of one chain if she is past it, and returns how far past it she WAS (0 if she was
-     * inside). The return is what decides whether that chain is straining.
-     * <p>
-     * An anchor ABOVE her pulls her back along the chain, up included, and stops her fall - she hangs at the end of it.
-     * An anchor level with or below her corrects horizontally only, leaving height to gravity.
-     * </p>
+     * Pulls her back to the end of one chain if she is past it and returns how far past she was (0 if inside), which
+     * decides whether the chain is straining. An anchor above her pulls along the chain and stops her fall; one level
+     * or below corrects horizontally only.
      */
     private double enforceChainLength(BlockPos anchorPos) {
         var anchorPoint = cachedPoint(anchorPos);
@@ -539,10 +470,9 @@ public class QueenBindManager {
 
         var dy = anchorPoint.y - nearest.y;
 
-        // ⭐ ANCHOR ABOVE HER: SHE HANGS AT THE END OF THE CHAIN. [stated] if the ground is taken out from under her
-        // "she would stop at the maximum length so she would hang at the end of the chains." Pulled straight back along
-        // the chain - up as well as across - and her fall stopped, so she swings under the anchor instead of dropping
-        // past it. (A hanging rig never gets here: she hangs only 4 blocks under her anchors.)
+        // Anchor above her: she hangs at the end of the chain, pulled back along it (up as well as across) with her
+        // fall
+        // stopped.
         if (dy > 0.0) {
             var toAnchor = anchorPoint.subtract(nearest);
             var length = toAnchor.length();
@@ -550,7 +480,7 @@ public class QueenBindManager {
                 var direction = toAnchor.scale(1.0 / length);
                 queen.move(MoverType.SELF, direction.scale(length - CHAIN_LENGTH));
 
-                // The chain is taut: nothing of her motion may carry on away from the anchor, and she is not falling.
+                // The chain is taut: no motion may continue away from the anchor, and she is not falling.
                 var v = queen.getDeltaMovement();
                 var away = -(v.x * direction.x + v.y * direction.y + v.z * direction.z);
                 if (away > 0.0) {
@@ -562,8 +492,9 @@ public class QueenBindManager {
             return distance - CHAIN_LENGTH;
         }
 
-        // Anchor level with or below her: horizontal only. Height belongs to gravity, which already pulls her toward a
-        // low anchor; if the vertical gap alone is past 24 the chain just strains (and, on 1-3 chains, rolls).
+        // Anchor level with or below her: horizontal only, height is left to gravity. If the vertical gap alone exceeds
+        // the
+        // chain, it just strains.
         var allowedHorizontal = Math.sqrt(Math.max(0.0, CHAIN_LENGTH * CHAIN_LENGTH - dy * dy));
         var hx = anchorPoint.x - nearest.x;
         var hz = anchorPoint.z - nearest.z;
@@ -575,7 +506,7 @@ public class QueenBindManager {
             var correction = currentHorizontal - allowedHorizontal;
             queen.move(MoverType.SELF, new Vec3(towardX * correction, 0.0, towardZ * correction));
 
-            // Cancel what is left of her outward motion along that chain - the chain is taut.
+            // Cancel what is left of her outward motion along that chain.
             var v = queen.getDeltaMovement();
             var outward = -(v.x * towardX + v.z * towardZ);
             if (outward > 0.0) {
@@ -586,8 +517,8 @@ public class QueenBindManager {
     }
 
     /**
-     * Where the chains pull her: the horizontal centre of all her anchors - or, while she hangs, of the row she hangs
-     * from, so a second tier of anchors at another height does not drag her sideways off her gallows.
+     * Where the chains pull her: the horizontal centre of all her anchors, or while she hangs, of the row she hangs
+     * from, so a second tier of anchors doesn't drag her sideways.
      */
     private Vec3 restraintCentre() {
         var hangY = suspensionAnchorY();
@@ -642,9 +573,8 @@ public class QueenBindManager {
     }
 
     /**
-     * A body that cannot walk is DRAGGED rather than nudged. Velocity nudges assume the mob's own travel carries it; a
-     * downed queen (no AI) has her velocity damped away before travel runs, and a captive breeder seated on her chained
-     * sack has her horizontal travel frozen by {@code Queen.travel}. Same reasoning as the hand-hold drag.
+     * A body that can't walk is dragged rather than nudged: a downed queen's velocity is damped away, and a captive on
+     * her chained sack has horizontal travel frozen by {@code Queen.travel}.
      */
     private boolean isLimp() {
         return !queen.isEffectiveAi() || queen.isIncapacitated() || (queen.isInhibited() && queen.isRidingOvipositor());
@@ -662,27 +592,17 @@ public class QueenBindManager {
                 anchors.add(BlockPos.of(packed));
             }
         }
-        // LEGACY_TAG_BIND_CHUNK is deliberately ignored: there is no chunk tether any more, and save() no longer
-        // writes it, so it falls out of the save the first time she is written.
+        // LEGACY_TAG_BIND_CHUNK is ignored and no longer written, so it drops out of the save.
     }
 
     /**
-     * Reconcile persisted chains against the world once, after load. An anchor broken while the queen was UNLOADED
-     * never ran its release() -> detach() (that resolves the queen via getEntity, which returns null for an unloaded
-     * entity), so she can reload still bound to an anchor block that no longer exists. Drop any anchor whose block is
-     * no longer a live AnchorBlockEntity bound to HER.
+     * Marks persisted chains for a check against the world after load: an anchor broken while she was unloaded never
+     * ran its release(), so she can reload bound to a missing anchor. See verifyLoadedAnchors.
      */
     public void onLoaded() {
-        // 🚨 Nov 23 BUG FIX - a field report: a captive queen "had a broken chain ... and no one seems to have caused
-        // it". This method used to look every anchor up IN THE WORLD right here, and silently drop any it could not
-        // find - but it is called from readAdditionalSaveData, while she is still being read from disk. Her anchors
-        // can be 24 blocks away, in chunks that are not loaded yet, and the note on reconcileAfterLoad above already
-        // says block entities "are not reliably there yet when her NBT is read". An anchor that simply had not loaded
-        // was treated as an anchor that had been broken: the chain was dropped with no message and no log line, every
-        // time that happened on a restart or a chunk reload.
-        //
-        // Nothing is looked up here any more. Each anchor is marked unverified and checked from her tick, and ONLY
-        // once its own chunk is loaded - see verifyLoadedAnchors.
+        // Nothing is looked up here: this runs while she is read from disk, when her anchors' chunks may not be loaded,
+        // and
+        // a missing anchor would be wrongly dropped. Each anchor is checked from her tick once its chunk is loaded.
         unverifiedAnchors.clear();
         if (!queen.level().isClientSide()) {
             unverifiedAnchors.addAll(anchors);
@@ -693,9 +613,8 @@ public class QueenBindManager {
     private final java.util.Set<BlockPos> unverifiedAnchors = new java.util.HashSet<>();
 
     /**
-     * Checks each unverified anchor once ITS chunk is loaded, and drops a chain only when the block there really is no
-     * longer an anchor bound to her (broken while she was unloaded). An anchor whose chunk is not loaded yet is left
-     * alone and checked again next tick. ⚡ A handful of set lookups a tick, and nothing once all are verified.
+     * Checks each unverified anchor once its chunk is loaded and drops the chain only if the block is no longer an
+     * anchor bound to her. Unloaded ones are retried next tick.
      */
     private void verifyLoadedAnchors() {
         if (unverifiedAnchors.isEmpty()) {

@@ -38,9 +38,8 @@ public final class AdultXenomorphHitboxCatalog {
     public static final List<String> HARBINGER_EXTRA_REGIONS = List.of("torso", "left_back_whip", "right_back_whip");
 
     /**
-     * Registers every adult AVP Xenomorph entity id against its authored model. Variant ids use the same geometry as
-     * their base form. A harmless registration for a currently unused variant is preferable to silently losing limb
-     * targeting when that variant is enabled later.
+     * Registers every adult xenomorph entity id against its model. Variant ids share their base form's geometry; unused
+     * variants are registered too so they keep limb targeting if enabled later.
      */
     static void registerRuntimeHitboxes() {
         for (var model : STANDARD_MODELS) {
@@ -56,7 +55,7 @@ public final class AdultXenomorphHitboxCatalog {
                 StandardXenomorphLimbHitboxes.register(AlienResources.location(variantPrefix + model), model);
             }
         }
-        // Oct 31 - plated limbs turn aside listed melee weapons and projectiles too, not only bullets.
+        // Plated limbs turn aside listed melee weapons and projectiles too, not only bullets.
         PlatedLimbImpacts.register();
     }
 

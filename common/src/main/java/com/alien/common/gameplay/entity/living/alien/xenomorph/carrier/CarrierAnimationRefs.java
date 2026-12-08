@@ -12,7 +12,7 @@ public class CarrierAnimationRefs {
 
     public static final String ATTACKBITE_ANIMATION_NAME = "attack.bite";
 
-    /** ⚠ MIRRORED PAIR - the side is chosen at dispatch by MirroredAttackSide, never baked into a caller. */
+    /** Mirrored pair - the side is chosen at dispatch by MirroredAttackSide, never baked into a caller. */
     public static final String ATTACK_CLAW_LEFT_ANIMATION_NAME = "attack.claw.left";
 
     public static final String ATTACK_CLAW_RIGHT_ANIMATION_NAME = "attack.claw.right";
@@ -20,8 +20,8 @@ public class CarrierAnimationRefs {
     public static final String ATTACKTAIL_ANIMATION_NAME = "attack.tail";
 
     /**
-     * ⚠⚠ THE THROW IS MIRRORED TOO, which no other caste's special attack is. It throws a facehugger with an ARM, so it
-     * obeys the same limb rule as the claw - lose the left arm and it must throw right.
+     * The throw is mirrored too, unlike other castes' special attacks: it throws with an arm, so it follows the claw's
+     * limb rule (lose the left arm and it throws right).
      */
     public static final String SPECIAL_ATTACK_THROW_LEFT_ANIMATION_NAME = "special.attack.throwleft";
 
@@ -33,44 +33,32 @@ public class CarrierAnimationRefs {
 
     public static final String HOLD_WAITING_ANIMATION_NAME = "hold.waiting";
 
-    /** ⚠ Its own clip at last - CRAWL and CRAWL_HOLD were both playing the SWIM animation. */
+    /** Its own crawl clip. */
     public static final String CRAWL_ANIMATION_NAME = "crawl";
 
     public static final String CRAWL_IDLE_ANIMATION_NAME = "crawl.idle";
 
-    /** ⚠ BLOCKING transition clips - the carrier used to SNAP between postures. */
+    /** Blocking transition clips. */
     public static final String CRAWL_DROP_ANIMATION_NAME = "crawl.drop";
 
     public static final String CRAWL_RISE_ANIMATION_NAME = "crawl.rise";
 
-    /** ⚠ MIRRORED PAIR. */
+    /** Mirrored pair. */
     public static final String CRAWL_ATTACK_LEFT_ANIMATION_NAME = "crawl.attack.left";
 
     public static final String CRAWL_ATTACK_RIGHT_ANIMATION_NAME = "crawl.attack.right";
 
     public static final String CRAWL_ATTACK_BITE_ANIMATION_NAME = "crawl.attack.bite";
 
-    /**
-     * ⚠ MIRRORED IN THE WATER, unlike the runner and prowler which are bite-only there. Never assume a caste has the
-     * same swim set as its neighbours.
-     */
+    /** Mirrored in the water, unlike the runner and prowler, which only bite there. */
     public static final String SWIM_ATTACK_LEFT_ANIMATION_NAME = "swim.attack.left";
 
     public static final String SWIM_ATTACK_RIGHT_ANIMATION_NAME = "swim.attack.right";
 
     /**
-     * ⭐ THE DEATH COLLAPSE, one clip PER POSTURE. `Carrier.die` calls `releaseAllFacehuggers`, and this is the body
-     * dropping as they scatter. [stated] "changed name for trigger to include standing so it plays if its not in a
-     * crawling stance and added another that plays when its crawling and it dies."
-     * <p>
-     * ⚠ POSTURE IS READ ONCE, AT THE MOMENT OF DEATH, and latched. Reading it live would let a body that settles out of
-     * its crawl mid-death swap clips halfway through collapsing.
-     * </p>
-     * <p>
-     * ⚠ Held on the last frame, not looped and not played once: the carrier keeps rendering for the whole 20-tick
-     * vanilla death window, and a PLAY_ONCE clip would finish early and let the gait or idle take the body back over
-     * mid-death - it would stand up again while dying.
-     * </p>
+     * The death collapse, one clip per posture, played as {@code Carrier.die} releases its facehuggers. Posture is
+     * latched at the moment of death so a body settling mid-collapse can't swap clips. Held on the last frame for the
+     * 20-tick vanilla death window, so the gait can't take the body back over.
      */
     public static final String COLLAPSE_TRIGGER_STANDING_ANIMATION_NAME = "collapse.trigger.standing";
 
@@ -80,12 +68,9 @@ public class CarrierAnimationRefs {
 
     public static final String LAND_ANIMATION_NAME = "land";
 
-    /**
-     * ⚠⚠ THE LOOP IS `molt.loop`, NOT `molting`. The animator used to pass the literal "molting", which this art has
-     * never contained - so the loop half of every carrier molt was bind-posing silently.
-     */
+    /** The loop is {@code molt.loop}; the art has no "molting" clip. */
     public static final String MOLT_LOOP_ANIMATION_NAME = "molt.loop";
 
-    /** Emerge-oriented: the carrier is a molt DESTINATION only, so there is no enter clip and none is needed. */
+    /** Emerge-oriented: the carrier is only a molt destination, so there is no enter clip. */
     public static final String MOLT_EMERGE_ANIMATION_NAME = "molt.emerge";
 }

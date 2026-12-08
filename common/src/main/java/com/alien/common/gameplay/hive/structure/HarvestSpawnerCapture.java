@@ -13,11 +13,9 @@ import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import java.util.ArrayList;
 
 /**
- * Pre-stamp spawner discovery for the harvest chamber: just BEFORE a hive piece stamps its footprint (which would
- * destroy anything inside it), the slab band of each footprint chunk is checked for vanilla mob spawners. Any found are
- * captured - removed from the terrain, their monster type resolved (zombie/skeleton kept; anything else becomes a
- * random one of the two) - and held on the location's persisted pending list until a harvest chamber with a free slot
- * exists to remake them. Scans the chunk's block-entity map, not blocks, so the cost is negligible.
+ * Saves vanilla mob spawners before a hive piece stamps over them. The slab band of each footprint chunk is scanned
+ * (block-entity map only, so it's cheap); spawners found are removed, their mob converted to zombie or skeleton, and
+ * held on the location's pending list until a harvest chamber has a free slot to rebuild them.
  */
 public final class HarvestSpawnerCapture {
 

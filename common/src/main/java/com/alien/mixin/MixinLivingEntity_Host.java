@@ -76,7 +76,7 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
     @Unique
     private static final String NBT_EMBRYO_IRRADIATED = "embryoIrradiated";
 
-    /** Jelly Sickness IV - the wither-grade lethal tier (amplifier 3 = tier IV). */
+    /** Jelly Sickness IV, the lethal tier (amplifier 3). */
     @Unique
     private static final int LETHAL_JELLY_SICKNESS_AMPLIFIER = 3;
 
@@ -91,15 +91,9 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
     }
 
     /**
-     * A webbed host does not suffocate.
-     * <p>
-     * Hosts are stored embedded in resin webbing, and anything taller or wider than one block ends up with part of
-     * itself inside a solid - which vanilla reads as being buried and applies IN_WALL damage for. The hive was quietly
-     * killing its own larder: small mobs kept fine, anything bigger died in the chamber. Cargo in storage is not buried
-     * alive, so suffocation is refused for as long as it is parked.
-     * <p>
-     * Scoped to {@link HostParking#isParked} (noAi AND carrying the hive's embed stamp), so it cannot be abused to make
-     * an ordinary mob suffocation-proof - a host that is cut loose starts suffocating again like anything else.
+     * Hosts can't deal damage, and don't suffocate while parked in webbing or carried home. Hosts larger than a block
+     * clip into resin and walls and would die of IN_WALL damage. Scoped to {@link HostParking#isParked} (noAi plus the
+     * hive's embed stamp) and the captor's recorded cargo, so it can't make an ordinary mob suffocation-proof.
      */
     @Inject(at = @At("HEAD"), method = "hurt", cancellable = true)
     public void avp_alien$parkedHostsDoNotSuffocate(
@@ -108,16 +102,8 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
         CallbackInfoReturnable<Boolean> callbackInfo
     ) {
         var self = LivingEntity.class.cast(this);
-        // A carried host cannot HARM anyone: the serverAiStep suspension in MixinMob_IncapacitateHost stops it
-        // acting, and this victim-side guard voids whatever slips past that - an arrow it loosed just before the
-        // grab, or an AI that deals damage outside the suspended tick ([stated] "i just watched a piglin kill a
-        // drone while being carried"). getEntity() is the CAUSING entity (the shooter for a projectile), so ranged
-        // and melee both resolve to the carried host.
-        // ⭐ Oct 2 - AND A PARKED (WEBBED) HOST CANNOT HARM ANYONE EITHER. [stated] marines and predators grabbed as
-        // hosts must not attack. The carry leg was covered; the webbed leg relied only on setNoAi(true), which stops
-        // vanilla goals and brains but not an attack a mod drives from its own entity tick - a marine's gun logic or a
-        // predator's shoulder caster. Voiding by the CAUSING entity covers melee, projectiles and hitscan alike, from
-        // any mod, without needing to know how each one fires. Same victim-side rule as the carry case.
+        // A carried or parked host can't harm anyone. Checked by the causing entity (the shooter for projectiles), so
+        // melee, projectiles and hitscan from any mod are all covered, including attacks a mod drives outside the AI.
         if (
             source.getEntity() instanceof LivingEntity attacker
                 && attacker != self
@@ -134,13 +120,8 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
             callbackInfo.setReturnValue(false); // no damage dealt
             return;
         }
-        // THE CARRY LEG OF THE SAME RULE ([stated] "carried hosts dont suffocate. large hosts are suffocating in
-        // walls if the xeno walks them around"): a xenomorph hauling a captive home drags it through corridors and
-        // web gaps sized for the xeno, not the cargo - a villager clears them, an iron golem clips the wall the
-        // whole way and arrives dead. While the hive's own carry bookkeeping says this entity IS the captor's
-        // recorded cargo, wall damage is waived. Same anti-abuse scoping as the parked case: merely riding an alien
-        // is not enough - HostCaptureTask.carriedHost must name this exact entity - and the exemption ends the
-        // moment it is dropped or parked (parking then takes over above).
+        // Carried home: the captor drags it through gaps sized for itself. Only while HostCaptureTask names this exact
+        // entity as the cargo; parking takes over once it is set down.
         if (com.alien.common.gameplay.hive.party.HostCaptureTask.isBeingCarriedHome(self)) {
             callbackInfo.setReturnValue(false); // no damage dealt
         }
@@ -152,9 +133,8 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
         AlienEmbryoUtil.runAlienEmbryoRoutines(self);
     }
 
-    // Oct 13 - after the entity's own tick (which is where mods like MineColonies run their AI), hold a webbed host on
-    // its
-    // spot. See HostParking#holdInPlace.
+    // After the entity's own tick (where mods like MineColonies run their AI), hold a webbed host in place; see
+    // HostParking#holdInPlace.
     @Inject(at = @At("TAIL"), method = "tick")
     public void avp_alien$holdParkedHost(CallbackInfo callbackInfo) {
         com.alien.common.gameplay.hive.structure.HostParking.holdInPlace(LivingEntity.class.cast(this));
@@ -166,7 +146,7 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
 
         if (compoundTag.contains(NBT_EMBRYO_TYPE)) {
             var resourceLocationString = compoundTag.getString(NBT_EMBRYO_TYPE);
-            // Dec 6 - tryParse: a broken name must not stop the mob loading
+            // tryParse: a broken name must not stop the mob loading.
             var resourceLocation = ResourceLocation.tryParse(resourceLocationString);
 
             if (resourceLocation != null) {
@@ -214,15 +194,9 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
     }
 
     /**
-     * "You die and the burster appears." Poisoning the host is never a way to cheat the birth: a marked embryo
-     * chest-bursts on its host's death, whatever killed them, instead of going to the grave. Three marks qualify:
-     * <ul>
-     * <li>the jelly DEATH SENTENCE ({@code embryoWithered}) - the burster emerges withered;</li>
-     * <li>JELLY SICKNESS IV, the lethal tier - a host who dies mid-sickness marks the embryo withered here, so dying
-     * early to the sickness still produces the demon rather than a clean escape;</li>
-     * <li>RADIATION ({@code embryoIrradiated}) - a host who dies early to the rads still gives birth, and the burster
-     * carries its boiler destiny out of the corpse.</li>
-     * </ul>
+     * A marked embryo bursts on its host's death, whatever killed them, so poisoning the host never cheats the birth.
+     * Marks: the jelly death sentence ({@code embryoWithered}), Jelly Sickness IV (marks the embryo withered here), and
+     * radiation ({@code embryoIrradiated}, the burster keeps its boiler destiny).
      */
     @Inject(at = @At("HEAD"), method = "die")
     public void avp_alien$witheredEmbryoDeathBurst(DamageSource damageSource, CallbackInfo callbackInfo) {
@@ -262,14 +236,14 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
         infectionOption.ifSome(infection -> {
             setEmbryoType(infection.embryoType());
 
-            // Assign the active genes from the parasite to the embryo's gene container.
+            // Give the embryo the parasite's active genes.
             parasite.getGeneManager()
                 .transfer(getOrCreateParasiteGeneContainer(), false);
 
             var self = LivingEntity.class.cast(this);
 
             if (self instanceof Mob mob) {
-                // Set persistence required since we don't want this mob to despawn while it is carrying an embryo.
+                // Don't let a mob carrying an embryo despawn.
                 mob.setPersistenceRequired();
             }
         });

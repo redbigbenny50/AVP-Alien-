@@ -89,10 +89,8 @@ public class WarriorAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the run clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens it
-     * to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The run clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -113,10 +111,8 @@ public class WarriorAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the walk clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens
-     * it to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The walk clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -141,12 +137,8 @@ public class WarriorAnimationDispatcher {
     }
 
     /**
-     * A claw swing on whichever arm the warrior still has.
-     * <p>
-     * ⚠ THE METHOD NAME IS HISTORICAL - kept so no caller has to change, but it is NO LONGER always the right arm.
-     * {@link MirroredAttackSide} decides per swing. There is no mirror op at dispatch, so left and right are separate
-     * authored clips.
-     * </p>
+     * A claw swing on whichever arm the warrior still has. The name is historical: {@link MirroredAttackSide} picks the
+     * side per swing, and left and right are separate authored clips.
      */
     public void rightClawAttack() {
         clawAttack();
@@ -209,7 +201,7 @@ public class WarriorAnimationDispatcher {
             .dispatchForEntity(warrior);
     }
 
-    /** Laden gait. Oct 3: now actually called - the dispatcher existed, but {@code WarriorAnimator} never used it. */
+    /** Laden gait. */
     public void walkCarry() {
         AzCommand.<Warrior>idempotent()
             .play(AzAlienAnimationUtil.BODY, WarriorAnimationRefs.WALK_CARRY_ANIMATION_NAME, AzPlayBehaviors.LOOP)
@@ -218,10 +210,8 @@ public class WarriorAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the walk carry clip at a given speed (1 is as authored). With planted feet on, the animator slows or
-     * quickens it to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The walk carry clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the
+     * ground covered (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -241,7 +231,7 @@ public class WarriorAnimationDispatcher {
             .dispatchForEntity(warrior);
     }
 
-    /** Getting INTO a crawl. A torn-off leg plays the SAME clip faster - speed, not a different clip. */
+    /** Getting into a crawl. A torn-off leg plays the same clip faster. */
     public void crawlDrop(float speed) {
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,
@@ -259,10 +249,7 @@ public class WarriorAnimationDispatcher {
             .dispatchForEntity(warrior);
     }
 
-    /**
-     * Leaving the ground. HOLD_ON_LAST_FRAME is the point - one clip stretches to any airborne duration, so a hop, a
-     * running leap and a cliff fall all use it.
-     */
+    /** Leaving the ground. Holds on its last frame, so one clip covers a hop, a leap or a fall. */
     public void jump() {
         AzCommand.<Warrior>replay()
             .play(AzAlienAnimationUtil.BODY, WarriorAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)

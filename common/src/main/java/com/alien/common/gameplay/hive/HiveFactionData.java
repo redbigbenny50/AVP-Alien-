@@ -15,19 +15,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 /**
- * Minimal legacy-hive faction data. Kept around solely to let the Phase 12 {@code OldHiveMigrator} read existing
- * worlds; the live behavior (leadership, reserves, space, vents) is no longer wired through this class. Once a world
- * has been migrated, {@code OldHiveMigrator.run} drops the {@code avp_alien:hive/*} factions entirely; on the
- * subsequent server start there are no more {@link HiveFactionData} instances to load.
- * <p>
- * Only the fields the migrator needs are loaded:
- * <ul>
- * <li>{@code variant} — drives the new lineage's variant</li>
- * <li>{@code dimension} — drives the new lineage's + location's dimension</li>
- * <li>{@code centerPos} — becomes the new location's center</li>
- * <li>{@code leaderId} — becomes the new lineage's founder</li>
- * <li>{@code reserves} — copied verbatim into the new location's local reserves</li>
- * </ul>
+ * Minimal legacy-hive faction data, kept only so {@code OldHiveMigrator} can read old worlds; once migrated, the
+ * {@code avp_alien:hive/*} factions are dropped. Loads only what the migrator needs: variant, dimension, centerPos,
+ * leaderId and reserves.
  */
 public class HiveFactionData extends FactionData {
 
@@ -112,7 +102,6 @@ public class HiveFactionData extends FactionData {
 
     @Override
     public void save(CompoundTag tag) {
-        // Read-only: the migrator drops the faction after running, so we never need to persist anything new here.
-        // Keep an empty save() so BLib's faction tick doesn't NPE on dirty flush.
+        // Read-only: the migrator drops the faction after running. An empty save() keeps BLib's dirty flush happy.
     }
 }

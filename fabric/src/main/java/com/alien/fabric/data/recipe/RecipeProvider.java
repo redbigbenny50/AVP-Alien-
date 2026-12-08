@@ -28,9 +28,9 @@ public class RecipeProvider extends FabricRecipeProvider {
         ChitinRecipeProvider.provide(builder);
         ResinRecipeProvider.provide(builder);
         ResinContainerRecipeProvider.provide(builder);
-        // [stated] Oct 20 - basalt/netherrack stairs, slabs and walls.
+        // Basalt/netherrack stairs, slabs and walls.
         com.alien.fabric.data.recipe.impl.BurntResinRecipeProvider.provide(builder);
-        // [stated] Oct 23 - resin and chitin signs.
+        // Resin and chitin signs.
         com.alien.fabric.data.recipe.impl.SignRecipeProvider.provide(builder);
     }
 

@@ -18,18 +18,10 @@ public record CocooningConfig(
     );
 
     /**
-     * ⭐ THE SAME MOLT, ALL OF IT SPENT ON THE SOURCE.
-     * <p>
-     * A molt normally runs in two halves and the entity is REPLACED between them: the source wraps itself up for
-     * {@code sourceTimeInTicks}, then the destination stands there in its own in-cocoon loop for
-     * {@code destinationTimeInTicks} before emerging. That works when both forms have a loop clip.
-     * </p>
-     * <p>
-     * It does not work when only the source does. [stated] "it emerges from the previous forms loop ... it never
-     * changes form" - the spitter has an emerge clip and nothing else, deliberately, because it is terminal. So for
-     * those molts the destination window collapses to a single tick: the source's loop covers the whole wrap-up and the
-     * new form appears only to emerge. Total duration is unchanged - the time moves, it is not removed.
-     * </p>
+     * The same molt with all of it spent on the source. Normally the entity is replaced halfway and the destination
+     * plays its own in-cocoon loop; when only the source has a loop clip (e.g. the terminal spitter has just an
+     * emerge), the destination window collapses to one tick and the source's loop covers the rest. Total duration is
+     * unchanged.
      */
     public CocooningConfig withoutDestinationWindow() {
         return new CocooningConfig(sourceTimeInTicks + destinationTimeInTicks, 1);

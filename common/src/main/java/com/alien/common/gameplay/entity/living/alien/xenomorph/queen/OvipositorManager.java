@@ -23,19 +23,10 @@ import java.util.List;
 public class OvipositorManager implements NBTSerializable {
 
     /**
-     * Yaw applied to the eggsack on top of the royal's own facing. **ZERO ON PURPOSE.**
-     * <p>
-     * This was 25 degrees, added to answer "it needs to rotate more to the right". That was the wrong tool and it broke
-     * the placement: the sack rides at a DERIVED offset - `positionRider` uses `EntityUtil.getRelativePosition(this, 3,
-     * 0.01, 5.25)`, and those numbers come from the seat cube in the model (`gFullSack`'s first cube, centre x -2.969 z
-     * -4.805 blocks) so that the seat lands under her. The seat sits 5.65 blocks from the sack's own origin, so yawing
-     * the whole model about that origin swings the seat through an arc - 2.44 blocks sideways at 25 degrees. That is
-     * why the sack drifted off centre.
-     * <p>
-     * [stated] "lets not rotate it and just leave it at the default positioning i can adjust rotations in the model
-     * itself. the important part is it sits under her." So the dial stays at zero and orientation is an ART decision.
-     * If it is ever set non-zero again the ride offsets in `Queen.positionRider` and the empress's
-     * OVIPOSITOR_RIDE_LATERAL / _DISTANCE must be rotated to match, or the seat walks off her again.
+     * Yaw applied to the eggsack on top of the royal's facing. Zero on purpose: the sack rides at an offset derived
+     * from the seat cube (see {@code Queen.positionRider}), and yawing the model about its origin swings the seat off
+     * centre. Orientation is an art decision; if this is ever non-zero, the ride offsets in Queen.positionRider and the
+     * empress's OVIPOSITOR_RIDE_LATERAL / _DISTANCE must be rotated to match.
      */
     public static final float OVIPOSITOR_YAW_OFFSET_DEGREES = 0.0F;
 
@@ -81,15 +72,15 @@ public class OvipositorManager implements NBTSerializable {
             return;
         }
 
-        // Nov 8 - an arena queen grows no egg sack and carves no founding chamber (see ArenaMobs).
+        // An arena queen grows no egg sack and carves no founding chamber (see ArenaMobs).
         if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(queen)) {
             return;
         }
 
-        // ⚠ Oct 23 - A SLEEPING LEGACY QUEEN GROWS NOTHING. Her lifecycle sets her old eggsack down and holds her
-        // asleep (QueenLifecyclePhaseManager.holdLegacyDormant), but a recovered legacy hive seats her as its founder,
-        // so every gate below would pass: she would carve a founding chamber, pay biomass for a new sack, and have it
-        // set down again the next tick - over and over, draining her hive. Nothing here runs until she is woken.
+        // A sleeping legacy queen grows nothing. A recovered legacy hive seats her as founder, so every gate below
+        // would
+        // pass and she would carve, pay for a sack and have it set down again each tick. Nothing runs until she is
+        // woken.
         if (queen.isLegacyDormant()) {
             return;
         }
@@ -109,40 +100,34 @@ public class OvipositorManager implements NBTSerializable {
         this.hadOvipositorLastTick = hasOvipositor;
 
         if (hasOvipositor) {
-            // ⚠ A queen on her eggsack never fights. The narrow graph she runs there has no combat actions, but a
-            // target can still be handed to her from outside (hive alerts, kin retaliation, a hit that did not rouse
-            // her). Anything that legitimately makes her fight rouses her off the sack FIRST (Queen.hurt ->
-            // abandonOvipositor), so while she is still on it a target is always stale. Field report Sep 22: "the queen
-            // still attacks things while on her sack and moves around with it."
+            // A queen on her eggsack never fights. Anything that should make her fight rouses her off the sack first
+            // (Queen.hurt -> abandonOvipositor), so a target held while still on it is always stale.
             if (queen.getTarget() != null) {
                 queen.setTarget(null);
                 queen.setLastHurtByMob(null);
             }
 
-            // Released: a chained eggsack on a queen who is no longer inhibited (inhibitor pried off) is dropped —
-            // she's
-            // free again, not a captive breeder.
+            // Released: a chained eggsack on a queen no longer inhibited (inhibitor pried off) is dropped.
             if (!queen.isInhibited() && getOvipositor().isSomeAnd(Ovipositor::isChainedEggsack)) {
                 logEggsackRemoval("chained eggsack on a no-longer-inhibited queen");
                 getOvipositor().ifSome(ovipositor -> ovipositor.discard());
                 return;
             }
 
-            // Captured-queen eggsack handling. Reads the AUTHORITATIVE anchor count (isFullyBound), not the synced
-            // isContained(): the bind-chain-count sync key isn't persisted, so just after a reload it reads 0 for one
-            // tick (this manager ticks before the bind manager re-syncs it). The persisted anchors are correct
-            // immediately, so this avoids tearing the eggsack down on every reload.
+            // Captured-queen eggsack handling. Reads the persisted anchor count (isFullyBound), not the synced
+            // isContained(),
+            // which reads 0 for a tick after reload and would tear the eggsack down on every reload.
             if (queen.isInhibited()) {
-                // Inhibited but not contained (chains stripped) — "inhibited but loose" produces nothing per design.
+                // Inhibited but not contained (chains stripped) produces nothing.
                 if (!queen.getBindManager().isFullyBound()) {
                     logEggsackRemoval("inhibited but not fully bound (chains stripped)");
                     getOvipositor().ifSome(ovipositor -> ovipositor.discard());
                     return;
                 }
 
-                // Inhibited AND contained: she belongs on the CHAINED eggsack. If she's still riding her founding
-                // ovipositor (captured after she'd already founded), drop it so canCreateChainedEggsack below grows the
-                // chained one in its place — otherwise she stays stuck on the founding eggsack forever.
+                // Inhibited and contained: she belongs on the chained eggsack. If still riding a founding ovipositor,
+                // drop it so
+                // canCreateChainedEggsack below grows the chained one in its place.
                 if (!getOvipositor().isSomeAnd(Ovipositor::isChainedEggsack)) {
                     logEggsackRemoval("captured queen still on her founding eggsack");
                     getOvipositor().ifSome(ovipositor -> ovipositor.discard());
@@ -150,37 +135,29 @@ public class OvipositorManager implements NBTSerializable {
                 }
             }
             getOvipositor().ifSome(ovipositor -> {
-                // Per-tick rotation glue - MUST carry the same model offset as the attach sites, or this line
-                // overwrites the creation-time offset one tick after attach and the sack snaps back off-center.
+                // Per-tick rotation must use the same model offset as the attach sites, or the sack snaps off-centre a
+                // tick later.
                 ovipositor.setYRot(queen.getYRot() + OVIPOSITOR_YAW_OFFSET_DEGREES);
                 ovipositor.setXRot(queen.getXRot());
-                // Body rotation.
                 ovipositor.yBodyRot = queen.yBodyRot + OVIPOSITOR_YAW_OFFSET_DEGREES;
-                // Head rotation.
                 ovipositor.yHeadRot = queen.yHeadRot + OVIPOSITOR_YAW_OFFSET_DEGREES;
             });
             return;
         }
 
-        // Contained-captive path: an inhibited, contained queen (four capture chains now; a titanium enclosure
-        // later) grows a chained eggsack instead of a founding ovipositor — no resin, no biomass, no founding chamber.
-        // The existing egg-laying GOAP lays from it afterwards (her genome rides the eggs). Runs before the founding
-        // prep + normal gate below, both of which are meaningless for a captive and are disabled for inhibited queens.
+        // Contained captive (four capture chains): grows a chained eggsack instead of a founding ovipositor - no resin,
+        // biomass or founding chamber. Runs before the founding prep and normal gate, which don't apply to captives.
         if (canCreateChainedEggsack()) {
             createChainedEggsack();
             ovipositorCreationCooldown.reset();
             return;
         }
 
-        // Founding preparation: a founding queen with a full biomass tank, standing near her center, prepares her
-        // chamber BEFORE the creation gate - carve the room and stamp the resin floor. This must happen before
-        // canCreateOvipositor() because that gate REQUIRES resin underfoot and clear space, which the prep provides.
-        // Without this the queen deadlocks: she can't create (no resin/no room) but the resin/room only came from
-        // create. Prep runs once; afterwards the gates pass and the normal flow below creates the ovipositor.
+        // Founding prep: with a full biomass tank near her center, she prepares the chamber before the creation gate,
+        // because canCreateOvipositor() requires the resin floor and room that this prep provides. Runs once.
         prepareFoundingChamberIfNeeded();
 
-        // Belt-and-braces on the same §7b rule: even if every creation gate passes (resin underfoot, room clear),
-        // the eggsack does not form while her founding core is still being excavated.
+        // Same core-carve rule: the eggsack does not form while her founding core is still being excavated.
         if (foundingCoreStillExcavating()) {
             return;
         }
@@ -198,10 +175,8 @@ public class OvipositorManager implements NBTSerializable {
     }
 
     /**
-     * If the queen is founding (location founded, not yet reproductive), has filled her founding biomass tank, and is
-     * near her center, carve the founding chamber and stamp the resin floor - ONCE. This prepares the space the
-     * ovipositor-creation gate requires (resin underfoot, clear room). Spends the resin-floor share of the biomass.
-     * No-op if already prepared (resin already underfoot), not founding, not full, or not near center.
+     * If she is founding, near her center and her founding biomass tank is full, prepares the space the creation gate
+     * needs (resin underfoot, clear room) - once - and spends the resin-floor share of the biomass.
      */
     private void prepareFoundingChamberIfNeeded() {
         var location = currentLocation();
@@ -215,14 +190,14 @@ public class OvipositorManager implements NBTSerializable {
         ) {
             return;
         }
-        // Construction economy step 6 (design §7b): "the eggsack cannot form until the core is carved." This gate
-        // sits ABOVE the standing-on-resin check on purpose: any resin that ends up under her mid-dig (spread creep,
-        // pre-existing hive ground) must not read as "already prepared" while she is still excavating.
+        // The eggsack cannot form until the core is carved. Checked before the standing-on-resin test so resin that
+        // ends up
+        // under her mid-dig doesn't read as "already prepared".
         if (foundingCoreStillExcavating()) {
             return;
         }
 
-        // Already prepared? (resin already under her - don't re-carve/re-stamp every tick)
+        // Already prepared? (resin already under her)
         if (isStandingOnVariantResin()) {
             return;
         }
@@ -230,33 +205,22 @@ public class OvipositorManager implements NBTSerializable {
         var target = com.alien.common.gameplay.hive.growth.BiomassIncome.foundingBiomassTarget(
             HiveLocationRegistry.INSTANCE.config()
         );
-        // END-STYLE: the biomass tank is WAIVED - biomass generation is off in end-style dimensions (anything that
-        // accumulates unused is off), so the tank would never fill and she would never grow her eggsack, which the
-        // design explicitly keeps ("her making an eggsack and eggs should still work"). The player brought her;
-        // the fortress does not farm for the privilege.
+        // End-style dimensions have no biomass generation, so the tank requirement is waived or she would never grow a
+        // sack.
         if (!location.isEndStyleHive() && location.biomass() < target) {
             return;
         }
 
-        // 🚨🚨 BUILD-FREE: RESIN UNDER HER OWN FEET, AND SHE STAYS WHERE SHE IS.
-        //
-        // The path below stamps the pad at hiveFloorY() and moves her onto it. In build-free hiveFloorY() is the BOTTOM
-        // of a 48-block band, 24 blocks under her, so she was stamped a pad inside solid rock and teleported into it -
-        // a fresh build-free hive could never grow a sack (Oct 1 audit). She founded where she stands, so that is
-        // where the pad goes.
+        // Build-free: stamp resin under her own feet and leave her there. hiveFloorY() is the bottom of the band, deep
+        // in
+        // rock, so the normal path below would bury her.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()) {
             stampBuildFreeResinGround(location);
             return;
         }
 
-        // NO HOLLOWING HERE. This used to carve the whole slab of her centre chunk out to air before stamping the
-        // floor - a leftover from when the queen cleared her own chunk to make room for the eggsack. The carve
-        // system now builds the core properly, so by the time she is ready to grow the sack the chamber and its
-        // dome already exist; re-hollowing simply deleted a chunk-sized hole through the roof she had just built.
-        // Only the floor pad is stamped now.
-        //
-        // The floor stamp still REPLACES the floor layer, so spawners are harvested first - the founding core does
-        // not go through HiveRouter.place(), which is where every routed piece does this.
+        // No hollowing: the carve system has already built the chamber and dome, so only the floor pad is stamped.
+        // The stamp replaces the floor layer, so spawners are harvested first (the core skips HiveRouter.place()).
         if (queen.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
             com.alien.common.gameplay.hive.structure.HarvestSpawnerCapture.captureBeforeStamp(
                 serverLevel,
@@ -266,10 +230,8 @@ public class OvipositorManager implements NBTSerializable {
         }
         stampFoundingResinFloor();
 
-        // Place the queen at the chunk center on top of the fresh bone floor, so she's standing on resin at the middle
-        // of the carved chamber. This makes the resin / fit gates pass deterministically regardless of where exactly
-        // she
-        // wandered within the center area. (A light position correction - full navigate-to-center is Option B.)
+        // Put her at the chunk center on the fresh bone floor so the resin and fit gates pass regardless of where she
+        // wandered within the center area.
         var centerChunk = new ChunkPos(location.centerPos());
         queen.moveTo(
             centerChunk.getMiddleBlockX() + 0.5,
@@ -287,17 +249,9 @@ public class OvipositorManager implements NBTSerializable {
     private static final double CHAINED_EGG_LAY_BACKWARD = 2.21;
 
     /**
-     * Where her egg emerges.
-     * <p>
-     * ⭐⭐ A CAPTIVE LAYS FROM HER CHAINED SACK, WHICH IS A DIFFERENT SHAPE. Measured from the {@code gEggHole} marker
-     * cube in chained_eggsack.geo.json, walked through its full bone chain: the hole sits 5.44 blocks to her left and
-     * 2.21 behind, against the free ovipositor's 6.0 and 2.5.
-     * </p>
-     * <p>
-     * ⚠ HEIGHT IS DELIBERATELY 0. The marker's Y is the one axis that shifts with Blockbench's rotation order, and it
-     * does not need to be exact: [stated] "if theres nothing under her then it falls". Laying at her own foot level and
-     * letting the egg drop is both simpler and what he described.
-     * </p>
+     * Where her egg emerges. A captive lays from her chained sack, which has a different shape: the {@code gEggHole}
+     * marker in chained_eggsack.geo.json sits 5.44 blocks left and 2.21 behind, against the free ovipositor's 6.0 and
+     * 2.5. Height is 0: the egg is laid at her foot level and drops if there's nothing under it.
      */
     public Vec3 getEggLayingPosition() {
         if (queen.isInhibited()) {
@@ -324,15 +278,9 @@ public class OvipositorManager implements NBTSerializable {
     }
 
     /**
-     * The eggsack has just attached. Drop whatever she was doing.
-     * <p>
-     * ⚠⚠ THE GRAPH SWAP ALONE DOES NOT STOP A RUNNING PLAN. {@code Queen.blib$getGOAPGraphOrNull} hands the agent the
-     * narrow egg-laying graph from this tick on, but {@code Agent.update(graph)} (read from just-goap 0.4.0 bytecode)
-     * only prepares world state, supplies a plan IF NONE IS RUNNING, and executes what it has - it never compares the
-     * graph to last tick's. A combat plan built on the wide graph therefore keeps executing on the sack for as long as
-     * its runtime preconditions hold, and since the sensors those preconditions read WERE registered on the narrow
-     * graph (to silence the "no sensor exists" warnings), they now hold. That is the queen walking around and swinging
-     * with the eggsack attached. The plan is abandoned here, explicitly, at the moment of mounting.
+     * The eggsack has just attached: drop whatever she was doing. The graph swap alone doesn't stop a running plan -
+     * {@code Agent.update(graph)} only supplies a plan when none is running - so a combat plan from the wide graph
+     * would keep executing on the sack. The plan is abandoned here explicitly.
      */
     private void onMounted() {
         var agent = queen.blib$getGOAPAgentOrNull();
@@ -347,23 +295,13 @@ public class OvipositorManager implements NBTSerializable {
     }
 
     /**
-     * She stands up and leaves the eggsack behind.
-     * <p>
-     * Dismount only — no discard. The sack rots on its own timer once it has no royal (see
-     * {@link Ovipositor#ABANDONED_LINGER_TICKS}), so what a player sees is the thing she was tending still lying where
-     * she left it rather than blinking out of existence the moment she rises. It yields nothing when it goes.
-     * <p>
-     * The three discards in {@link #tick} are deliberately NOT routed through here: those are state corrections for a
-     * captured queen (chains stripped, inhibitor pried off, wrong sack type), where the sack is being replaced rather
-     * than abandoned and a lingering husk would just be in the way.
+     * She stands up and leaves the eggsack behind. Dismount only: the sack rots on its own timer
+     * ({@link Ovipositor#ABANDONED_LINGER_TICKS}) and yields nothing. The discards in {@link #tick} are captive-state
+     * corrections where the sack is being replaced, so they don't go through here.
      */
     /**
-     * Diagnostic for "the queen got off her eggsack".
-     * <p>
-     * Every server-side path that ends a ride now names itself. Three rounds were lost to theories because NOTHING
-     * logged: if none of these lines appears and she still appears to stand, the sack never actually left her and the
-     * problem is client-side presentation, not the eggsack logic. Rare events only - these fire once per removal.
-     * </p>
+     * Diagnostic for "the queen got off her eggsack": every server path that ends a ride logs itself. If none logs and
+     * she still appears to stand, the problem is client-side. Fires once per removal.
      */
     private void logEggsackRemoval(String reason) {
         Alien.LOGGER.info(
@@ -378,16 +316,9 @@ public class OvipositorManager implements NBTSerializable {
     }
 
     public void abandonOvipositor() {
-        // \u2b50\u2b50 NOTHING TO ABANDON, NOTHING TO DO. This is called from the rouse path, which fires on EVERY HIT
-        // - so an inhibited or suppressed queen being beaten down ran the whole method once per point of damage.
-        //
-        // \u26a0 A live log showed it FIFTEEN TIMES as one queen went from 233 health to 19, each line claiming she
-        // "lost her ability to reproduce" when she had had no eggsack the entire time. That is noise in a log
-        // someone will later read to diagnose something real, and each pass also ran an eight-block entity query.
-        //
-        // \u26a0 THE ORPHAN SWEEP BELOW IS STILL REACHED whenever she actually has a sack or is carrying passengers,
-        // which is the only situation that can leave one behind. Skipping it when she has neither cannot strand
-        // anything, because there was nothing riding her to strand.
+        // Nothing to abandon: this is called on every hit from the rouse path, so skip the log and entity query when
+        // she
+        // has no sack and no passengers. The orphan sweep below still runs whenever she does.
         if (!queen.hasOvipositor() && queen.getPassengers().isEmpty()) {
             return;
         }
@@ -412,17 +343,15 @@ public class OvipositorManager implements NBTSerializable {
     }
 
     /**
-     * Debug-only: runs each ovipositor-creation gate independently and returns a human-readable pass/fail report. Used
-     * by {@code /avp_alien debug hive inspect_ovipositor} to pinpoint exactly which condition is blocking egg-laying,
-     * instead of the single opaque "unsatisfied" the GOAP inspector shows. Does not create anything or pay any cost.
+     * Debug-only: runs each ovipositor-creation gate separately and returns a readable pass/fail report for
+     * {@code /avp_alien debug hive inspect_ovipositor}. Creates nothing and spends nothing.
      */
     public String debugReport() {
         if (hasOvipositor()) {
             return "Queen ALREADY HAS an ovipositor (should be laying).";
         }
-        // Nov 22 - a CAPTIVE grows the chained eggsack through different gates (canCreateChainedEggsack), and this
-        // report only ever listed the founding ones: for a chained queen it showed "on variant resin: false" and
-        // "TOO POOR", neither of which applies to her, and hid the gates that do.
+        // A captive grows the chained eggsack through different gates (canCreateChainedEggsack), so report those
+        // instead.
         if (queen.isInhibited() || queen.getBindManager().chainCount() > 0) {
             var chains = queen.getBindManager().chainCount();
             var target = queen.getTarget();
@@ -481,8 +410,9 @@ public class OvipositorManager implements NBTSerializable {
     }
 
     private void createOvipositor() {
-        // The founding chamber and resin floor were prepared before the gate (see prepareFoundingChamberIfNeeded), so
-        // by here the space is carved and resin is underfoot. This just creates the ovipositor entity and finalizes.
+        // The chamber and floor were prepared before the gate (see prepareFoundingChamberIfNeeded); this just creates
+        // the
+        // ovipositor and finalizes.
         var ovipositor = AlienEntityTypes.OVIPOSITOR.get().create(queen.level());
 
         if (ovipositor != null) {
@@ -500,14 +430,13 @@ public class OvipositorManager implements NBTSerializable {
 
             queen.level().addFreshEntity(ovipositor);
 
-            // Fresh sitting, fresh bar. The disturbance threshold is "health lost since she settled" - without this it
-            // carried her whole life's damage, and a queen who had already been fought once stood up to the very next
-            // scratch. See QueenLifecyclePhaseManager.resetDisturbance for why regeneration cannot be relied on to
-            // clear it while a player is stood next to her.
+            // Fresh sitting, fresh disturbance bar (health lost since she settled). See
+            // QueenLifecyclePhaseManager.resetDisturbance for why regeneration can't be relied on to clear it.
             queen.getLifecyclePhaseManager().resetDisturbance();
 
-            // The hive is now reproductive - founding mode ends. Cap reverts to the normal formula and the location may
-            // resume expansion (claims), resin spread, and spawning. See founding-priority design.
+            // The hive is now reproductive: founding mode ends, the cap reverts to the normal formula and the location
+            // may
+            // resume claims, resin spread and spawning.
             var loc = currentLocation();
             if (loc != null) {
                 loc.setReproductiveEstablished(true);
@@ -516,27 +445,17 @@ public class OvipositorManager implements NBTSerializable {
     }
 
     /**
-     * Carves the founding chamber: clears the center chunk's slab band ABOVE the floor to air (solids and fluids alike,
-     * so water/lava drain), leaving a hollow room for the eggsack. The bottom floor layer is left for
-     * {@link #stampFoundingResinFloor()} to surface with resin, so she doesn't fall through. Instant block-deletion for
-     * now; animated excavation comes with the structure system (same carve primitive). See carve-contract design.
-     */
-    /**
-     * The §7b founding order gate: TRUE while this queen's founding-core carve site is still excavating (or is a
-     * loaded-but-unhydrated site whose state is unknown for another tick). Everything eggsack-shaped waits on this.
+     * True while this queen's founding-core carve site is still excavating (or is loaded but not yet hydrated).
+     * Everything eggsack-shaped waits on this.
      */
     private boolean foundingCoreStillExcavating() {
         var location = currentLocation();
         if (location == null || location.founderId() == null || location.reproductiveEstablished()) {
             return false;
         }
-        // \u2b50\u2b50\u2b50 BUILD-FREE: NOTHING IS EVER EXCAVATED, SO NOTHING MAY WAIT ON EXCAVATION.
-        //
-        // \u26a0\u26a0 THIS IS THE GATE THE WHOLE MODE HANGS ON. setReproductiveEstablished(true) is set in exactly
-        // ONE place - when the ovipositor is created - and founding mode does not end until it is. A build-free queen
-        // who waited for a carve that never happens would stay in founding FOREVER: no eggs, so no drones (a drone
-        // costs one ovomorph), so no workers, so nothing builds and nothing defends. Every other part of this mode is
-        // dead code until this returns false.
+        // Build-free: nothing is ever excavated, so nothing may wait on excavation. Founding only ends when the
+        // ovipositor
+        // is created, so a build-free queen waiting on a carve would never lay, and the hive would never get workers.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
             return false;
         }
@@ -549,9 +468,8 @@ public class OvipositorManager implements NBTSerializable {
     }
 
     /**
-     * Stamps a small resin floor patch centered on the queen's feet, in her variant's resin, spending the resin-floor
-     * share of the founding biomass. Gives her ovipositor support points a valid resin surface (fixes the chronic "on
-     * variant resin: false" for a queen who founded on bare stone). Instant stamp - no wandering, no partial floors.
+     * Stamps a resin-bone floor disc at the center chunk's slab floor, in her strain's resin, and spends the
+     * resin-floor share of the founding biomass. Gives the ovipositor support points a valid resin surface.
      */
     private void stampFoundingResinFloor() {
         var location = currentLocation();
@@ -559,23 +477,18 @@ public class OvipositorManager implements NBTSerializable {
             return;
         }
         var level = queen.level();
-        // Resin bone is a distinct, bone-like pad for the founding floor - and it MUST be her own strain's.
-        // This was hardcoded to the NORMAL block, whose only tag is NORMAL_RESIN, so a nether/aberrant/irradiated
-        // queen laid a floor that failed her own "on variant resin" and support-point gates: she would carpet her
-        // chamber and then be unable to use it.
+        // Resin bone in her own strain's resin; a normal-strain floor would fail a nether/aberrant/irradiated queen's
+        // "on variant resin" and support-point gates.
         var floorState = strainResinBone(queen).defaultBlockState();
 
-        // Anchor the disc to the CENTER CHUNK's middle at the slab floor Y, NOT under the queen - so the floor is
-        // deterministic and aligned with the built chamber regardless of exactly where she's standing. FILL every
-        // cell in the circle (including air/gaps from caves) so the chamber has a complete, hole-free floor for the
-        // ovipositor support points.
+        // Anchor the disc to the center chunk's middle at the slab floor, not under the queen, and fill every cell
+        // (including cave gaps) so the floor is complete.
         var centerChunk = new ChunkPos(location.centerPos());
         var centerX = centerChunk.getMiddleBlockX();
         var centerZ = centerChunk.getMiddleBlockZ();
         var floorY = location.hiveFloorY();
 
-        // Circular pad, radius 6 (12-block diameter). Circle = dx^2 + dz^2 <= radius^2. Sized to cover the ovipositor
-        // support-point reach (~8 back / 6 side) so the "ovipositor fits" gate passes.
+        // Circular pad, radius 6, sized to cover the ovipositor support-point reach (~8 back / 6 side).
         var radius = 6;
         var radiusSq = radius * radius;
         var resinTag = AlienVariantTypes.getFor(queen.getVariant()).resinBlockTag();
@@ -586,30 +499,23 @@ public class OvipositorManager implements NBTSerializable {
                     continue; // outside the circle
                 }
                 pos.set(centerX + dx, floorY, centerZ + dz);
-                // Fill any cell that isn't already this variant's resin - convert solid ground AND fill air gaps, so
-                // the
-                // floor is complete. (Don't overwrite existing variant resin so we don't churn already-valid floor.)
+                // Fill any cell that isn't already this strain's resin, solid or air; leave existing strain resin
+                // alone.
                 if (!level.getBlockState(pos).is(resinTag)) {
                     level.setBlock(pos, floorState, 3);
                 }
             }
         }
 
-        // Spend the resin-floor share of the founding biomass (mirrors the ovipositor cost so total founding cost is
-        // 2x).
+        // Spend the resin-floor share of the founding biomass (same as the ovipositor cost, so founding costs 2x).
         var floorCost = HiveLocationRegistry.INSTANCE.config().ovipositorCreationBiomassCost();
         location.setBiomass(Math.max(0, location.biomass() - floorCost));
     }
 
     /**
-     * Build-free founding pad: paints the queen's strain resin onto the EXISTING ground around her, out to
-     * {@link #BUILD_FREE_PAD_RADIUS} - far enough to reach every eggsack support point ({@code canOvipositorFit} probes
-     * up to ~10 blocks behind her and looks up to 4 blocks down for resin).
-     * <p>
-     * ⚠ NOTHING IS CARVED, FILLED OR FLOATED. Per column it finds the top solid block within a few blocks of her feet
-     * that has open space above it, and re-skins only that block. Empty columns (a drop, a pit) are left alone, which
-     * is the whole point of the mode - the hive is the terrain as it was.
-     * </p>
+     * Build-free founding pad: re-skins the existing ground around her with her strain's resin out to
+     * {@link #BUILD_FREE_PAD_RADIUS}, enough to reach every eggsack support point. Nothing is carved, filled or
+     * floated: per column only the top solid block with open space above is changed, and empty columns are left alone.
      */
     private void stampBuildFreeResinGround(HiveLocation location) {
         var level = queen.level();
@@ -655,10 +561,8 @@ public class OvipositorManager implements NBTSerializable {
     private static final int BUILD_FREE_PAD_RADIUS = 10;
 
     /**
-     * Contained-captive eggsack gate: an inhibited, contained queen with no combat target may grow a chained eggsack.
-     * Deliberately omits the founding gates (resin underfoot, hive-center, biomass) — a captive isn't founding; the
-     * eggsack hangs from her restraints. Egg-laying spacing is still enforced downstream by the egg-laying GOAP: since
-     * Oct 3 she holds no claim, so she lays into her single slot and ignores any hive she is standing over.
+     * Captive eggsack gate: an inhibited, contained queen with no combat target may grow a chained eggsack. Skips the
+     * founding gates (resin, hive center, biomass). She holds no claim, so she lays into her single slot.
      */
     private boolean canCreateChainedEggsack() {
         return queen.isInhibited()
@@ -669,24 +573,19 @@ public class OvipositorManager implements NBTSerializable {
     }
 
     /**
-     * Creates the chained eggsack: the same ovipositor entity riding the queen, but minted free — no biomass spend and
-     * no {@code reproductiveEstablished} flip, since a captive breeder is not founding a hive. The chained presentation
-     * (geo + iron restraints) is a render-time choice driven by her contained+inhibited state.
+     * Creates the chained eggsack: the same ovipositor entity, minted free - no biomass spend and no
+     * {@code reproductiveEstablished} flip. The chained look is chosen at render time from her captive state.
      */
     private void createChainedEggsack() {
-        // FINISH HER GROWTH FIRST ([stated] "when she forms the chained eggsack have her fully grown"). Nothing in
-        // the ovipositor code scales with the queen - the ride offsets and support probes are fixed block figures
-        // - so an eggsack seated on an 0.85 queen would sit wrong and stay wrong. Now that a still-growing queen
-        // is inhibitable, that pairing is reachable in normal play, not a corner case. Maturing her here rather
-        // than at inhibit time keeps his rule intact: the growth only ends when she actually becomes a breeder.
+        // Finish her growth first: ride offsets and support probes are fixed block figures, so a sack on an undersized
+        // queen would sit wrong for good.
         queen.getMoltingManager().matureImmediately();
 
         var ovipositor = AlienEntityTypes.OVIPOSITOR.get().create(queen.level());
         if (ovipositor != null) {
-            // Settle her facing authoritatively BEFORE attaching the eggsack: unify yRot / yBodyRot / yHeadRot to
-            // one value so the eggsack (which copies her rotation) and the client-side contained-rotation lock
-            // agree exactly. Without this, yRot and yBodyRot can differ by a few degrees at the capture instant
-            // and the eggsack ends up locked a hair off from her body.
+            // Unify yRot / yBodyRot / yHeadRot before attaching, so the eggsack (which copies her rotation) and the
+            // client's
+            // contained-rotation lock agree exactly.
             var settledYaw = queen.yBodyRot;
             queen.setYRot(settledYaw);
             queen.yBodyRot = settledYaw;
@@ -697,11 +596,9 @@ public class OvipositorManager implements NBTSerializable {
                 settledYaw + OVIPOSITOR_YAW_OFFSET_DEGREES,
                 queen.getXRot()
             );
-            // 🚨 Nov 23 - a live server log showed a captive queen's eggsack "lost its royal (vehicle=none)" SIX times,
-            // three minutes apart, with no removal logged: she grew it every time the wait ran out and it was never
-            // on her. The result of this mount was thrown away, so a refused mount put a loose eggsack in the world
-            // and restarted her three-minute wait without a word. A forced mount can only be refused by another
-            // mod cancelling the loader's mount event, so that is what is said - and nothing is spawned.
+            // The mount result must be checked: a refused mount left a loose eggsack and silently restarted her wait. A
+            // forced
+            // mount can only be refused by another mod cancelling the mount event, so log that and spawn nothing.
             var mounted = ovipositor.startRiding(queen, true);
             if (!mounted) {
                 com.alien.Alien.LOGGER.warn(
@@ -714,20 +611,18 @@ public class OvipositorManager implements NBTSerializable {
             }
             ovipositor.yBodyRot = settledYaw + OVIPOSITOR_YAW_OFFSET_DEGREES;
             ovipositor.yHeadRot = settledYaw;
-            // A captive breeder's eggsack must not vanish to far-away despawn while she's contained; the teardown above
-            // is the only thing that removes it.
+            // A captive's eggsack must not despawn while she's contained; the teardown above is the only thing that
+            // removes it.
             ovipositor.setPersistenceRequired();
             ovipositor.setChainedEggsack(true);
             queen.level().addFreshEntity(ovipositor);
 
-            // Fresh sitting, fresh bar. The disturbance threshold is "health lost since she settled" - without this it
-            // carried her whole life's damage, and a queen who had already been fought once stood up to the very next
-            // scratch. See QueenLifecyclePhaseManager.resetDisturbance for why regeneration cannot be relied on to
-            // clear it while a player is stood next to her.
+            // Fresh sitting, fresh disturbance bar. See QueenLifecyclePhaseManager.resetDisturbance.
             queen.getLifecyclePhaseManager().resetDisturbance();
 
-            // Nov 22 - if something refused the new entity (another mod's spawn limit, a cancelled join), say so:
-            // the regrow wait has just restarted, so otherwise she silently tries again every three minutes.
+            // If something refused the new entity (a spawn limit, a cancelled join), say so; otherwise she silently
+            // retries
+            // every three minutes.
             if (!hasOvipositor()) {
                 com.alien.Alien.LOGGER.warn(
                     "Captive queen {} at {} tried to grow her chained eggsack but it did not attach - something refused the eggsack entity",
@@ -754,26 +649,15 @@ public class OvipositorManager implements NBTSerializable {
             .is(AlienVariantTypes.getFor(queen.getVariant()).resinBlockTag());
     }
 
-    /**
-     * Hive: the queen needs to be standing near the center of an alive, calm hive location.
-     */
+    /** The queen must be the seated founder of an alive, calm hive location and standing near its center. */
     private boolean hasSuitableHiveLocation() {
         var location = currentLocation();
         if (location == null || !location.isAlive()) {
             return false;
         }
-        // ⭐⭐ SHE MUST BE THE SEATED FOUNDER OF THIS LOCATION. NOT "not someone else's" - HERS.
-        //
-        // ⚠⚠ THE NULL CASE USED TO PASS, AND THAT WAS THE HOLE. A queen standing in a claim whose founder seat is
-        // VACANT adopted it on the spot and grew a sack where she stood. [stated] a tester drank a metamorphosis
-        // potion onto a crusher: it matured straight into a queen inside an existing claim, skipped the whole
-        // found-a-new-hive arc, and laid there instead. "once the tester killed the eggsack the queen dug like
-        // normal to found a true hive" - the founding path was never broken, this gate simply got to her first.
-        //
-        // ⚠ REQUIRING THE SEAT IS SAFE because every legitimate laying queen is explicitly seated by one of:
-        // HiveLocationFoundingService (settlement and inhibition's personal claim), ConvoyArrival (a founder
-        // queen reaching a daughter claim), HiveLoadedSpawner, or LegacyHiveRecovery. A queen who owns no seat
-        // has not founded yet - and founding is precisely what she should be doing instead of laying.
+        // She must be the seated founder of this location, not just in an unowned one: a queen in a claim with a vacant
+        // seat would otherwise lay there instead of founding. Every legitimate laying queen is seated by
+        // HiveLocationFoundingService, ConvoyArrival, HiveLoadedSpawner or LegacyHiveRecovery.
         var founderId = location.founderId();
         if (founderId == null || !founderId.equals(queen.getUUID())) {
             return false;

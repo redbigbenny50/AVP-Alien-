@@ -62,18 +62,9 @@ public final class LegacyHiveRecoveryData extends SavedData {
     private LegacyHiveRecoveryData() {}
 
     /**
-     * ⭐⭐⭐ THE PLAYER HAS DELIBERATELY WIPED THIS WORLD'S HIVES. NEVER RECOVER LEGACY DATA AGAIN.
-     * <p>
-     * ⚠⚠ WITHOUT THIS, A WIPE CANNOT STICK. {@code detectAndRecover} calls {@code setLegacyDetected(true)}
-     * UNCONDITIONALLY at the top of every world load whenever the old {@code hive_data.dat} is still on disk - before
-     * the recoveryApplied gate is reached. So clearing the flag during a wipe was undone by the very next load, and
-     * eighteen dormant queens were re-minted to reserve ground on a world the player had just emptied. He wiped,
-     * restarted, and got "old echoes" again with nothing left to own it.
-     * </p>
-     * <p>
-     * ⚠ PERSISTED, and deliberately one-way. The save file is not deleted - it stays untouched on disk - so this flag
-     * is the only thing standing between an emptied world and a full re-import.
-     * </p>
+     * True once the player has wiped this world's hives: legacy data is never recovered again. Needed because
+     * {@code detectAndRecover} sets the detected flag on every load while the old {@code hive_data.dat} is on disk.
+     * Persisted and one-way; the old file is left untouched.
      */
     public boolean legacyPurged() {
         return legacyPurged;
@@ -143,22 +134,9 @@ public final class LegacyHiveRecoveryData extends SavedData {
     }
 
     /**
-     * Drops every legacy record for an id, because the thing wearing it is no longer legacy.
-     * <h2>⚠⚠ WHY THIS IS NEEDED AT ALL: A MOLT KEEPS THE UUID</h2> [stated] Sep 28, on a praetorian promoted to queen:
-     * "the royal cocoon vanishes which should be signs she changed but she stands in place and doesnt move ... shes in
-     * the molt pose loop again with no cocoon", and "something about her being classified as legacy even though shes a
-     * new queen made after the legacy cutoff".
-     * <p>
-     * ⭐ {@code CocoonManager} deliberately carries the old body's UUID onto the new one - the forced-id transition
-     * exists so the hive remembers who she was. But the legacy tables here are keyed by UUID, so a praetorian whose id
-     * was ever recorded as legacy hands that record to the QUEEN she becomes: she matches {@link #isLegacyQueen}, gets
-     * parked legacy-dormant, and legacy-dormant means STANDS STILL AND DOES NOTHING. The cocoon is gone because the
-     * molt genuinely finished; nothing then advances her, so a relog drops her back into the molt pose.
-     * </p>
-     * <p>
-     * ⚠ A queen that has just emerged from a cocoon was made under the current lifecycle by definition. Any legacy
-     * record for her id is stale the moment she is created, whatever it meant for the body she grew out of.
-     * </p>
+     * Drops every legacy record for an id whose owner is no longer legacy. A molt keeps the UUID ({@code
+     * CocoonManager}), so a praetorian recorded as legacy would hand that record to the queen it becomes, parking her
+     * dormant. A queen just out of a cocoon is never legacy.
      */
     public void forgetLegacyQueen(UUID queenId) {
         var changed = legacyQueens.remove(queenId);

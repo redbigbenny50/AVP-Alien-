@@ -12,16 +12,10 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * avp_alien's handle on BLib's {@link GeoHitboxProfile}.
- * <p>
- * ⭐ The evaluator itself MOVED INTO BLIB (so yautja and marines can use it too), and gained Blockbench
- * {@code hitbox_<limb>} groups and the {@code data/avp_alien/blib_hitboxes/<model>.json} tuning files. This class only
- * keeps the old package-private API so the drone, praetorian and standard adapters did not have to change. The math is
- * the same code, moved, so with no hitbox groups and no data file the volumes are identical to before.
- * </p>
- * <p>
- * The profile id is {@code avp_alien:<model>}, which is also the name of that model's data file.
- * </p>
+ * avp_alien's handle on BLib's {@link GeoHitboxProfile}, which now holds the evaluator (with Blockbench
+ * {@code hitbox_<limb>} groups and {@code data/avp_alien/blib_hitboxes/<model>.json} tuning). This keeps the old
+ * package-private API for the drone, praetorian and standard adapters. The profile id is {@code avp_alien:<model>},
+ * also the name of its data file.
  */
 final class AnimatedGeoHitboxProfile {
 
@@ -37,8 +31,8 @@ final class AnimatedGeoHitboxProfile {
         for (var entry : limbRoots.entrySet()) {
             converted.put(entry.getKey(), entry.getValue().toBLib());
         }
-        // ⚠ Loaded through THIS class so the resources are read from avp_alien's own jar. Under NeoForge's module
-        // layer a BLib class cannot be relied on to see another mod's resources.
+        // Loaded through this class so resources come from avp_alien's own jar; under NeoForge's module layer a BLib
+        // class cannot be relied on to see another mod's resources.
         return new AnimatedGeoHitboxProfile(
             GeoHitboxProfile.load(
                 AlienResources.location(modelName),

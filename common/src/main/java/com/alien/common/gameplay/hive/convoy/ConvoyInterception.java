@@ -8,9 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
-/**
- * Materializes abstract convoy members when a player gets close enough to intercept the convoy.
- */
+/** Materializes abstract convoy members when a player gets close enough to intercept the convoy. */
 public final class ConvoyInterception {
 
     private ConvoyInterception() {}

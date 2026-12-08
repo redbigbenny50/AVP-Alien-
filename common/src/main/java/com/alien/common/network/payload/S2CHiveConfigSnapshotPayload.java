@@ -10,17 +10,9 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * ⭐⭐ Server → client: the whole live hive config, so the client can draw a screen for it.
- * <p>
- * ⚠⚠ THE CONFIG LIVES ON THE SERVER AND ONLY ON THE SERVER. On a dedicated server the client has never seen a single
- * one of these values — it does not read the JSON file and has no registry of its own. A config screen that rendered
- * from client-side state would show defaults to every player on every server and let them "change" nothing.
- * </p>
- * <p>
- * ⭐ The payload is just {@code HiveConfigSchema.toTag(config)}. The schema already knows how to serialise every field
- * for the SavedData path, so the screen costs no new serialisation code and picks up new fields automatically — the
- * same reason the JSON file needed none.
- * </p>
+ * Server to client: the whole live hive config, so the client can draw its screen. The config exists only on the
+ * server; a dedicated-server client has none of these values. The payload is {@code HiveConfigSchema.toTag(config)}, so
+ * new fields come through automatically.
  */
 public record S2CHiveConfigSnapshotPayload(CompoundTag data) implements CustomPacketPayload {
 

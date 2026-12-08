@@ -11,23 +11,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Per-dimension record of chunks a hive once BUILT in, and the Y band it built at, kept after the hive itself is gone.
- * <p>
- * <b>Why this exists.</b> {@code LocationRemovalHelper.remove} releases every claimed chunk and unregisters the
- * location, but it demolishes nothing: the resin, the chambers and the trophy walls stay standing. A hive that dies of
- * {@code natural_decay} - queen killed, population zero, no-contact timeout - or that migrates away therefore leaves a
- * fully built, sealed, pitch-dark ruin whose chunks no longer resolve to any {@code HiveLocation}. The natural-spawn
- * deny mixin used to bail at its {@code location == null} guard and hand that ruin straight back to the vanilla
- * spawner, which is what a dark 12-block-tall room is for. This index is the memory the registry deliberately throws
- * away, and it is what makes the deny hold over the WHOLE room - the bare stone the stamp never wrote, the bone-block
- * trophy plinths, everything - rather than only over the blocks that happen to be resin.
- * <p>
- * <b>Self-healing.</b> Worlds that already contain derelict hives have no recorded ruins, because those hives died
- * before this index existed. {@link #recordObservedBand(ChunkPos, int)} lets the spawn check backfill an entry the
- * first time it catches a spawn standing on hive material in an unrecorded chunk: one denial teaches the index the
- * chunk and its band, and from then on the whole band in that chunk is covered. No migration step, no world reset.
- * <p>
- * Entries are permanent by design. A ruin does not "heal" back into spawnable ground - the room is still there.
+ * Per-dimension record of chunks a dead or departed hive had built in, and its Y band. Removing a location releases its
+ * claims but leaves the dark ruin standing, so the natural-spawn deny uses this to keep covering the whole room.
+ * {@link #recordObservedBand(ChunkPos, int)} backfills ruins from before this existed the first time a spawn is denied
+ * on hive material there. Entries are permanent.
  */
 public class HiveRuinsData extends SavedData {
 
@@ -37,10 +24,7 @@ public class HiveRuinsData extends SavedData {
 
     private static final String NBT_BANDS = "ruinBands";
 
-    /**
-     * Mirrors {@code HiveLocation.SLAB_HEIGHT}. Used only when reconstructing a band from an observed spawn Y, where
-     * the floor is known and the ceiling is not.
-     */
+    /** Mirrors {@code HiveLocation.SLAB_HEIGHT}; used when rebuilding a band from an observed floor Y. */
     private static final int RUIN_BAND_HEIGHT = 16;
 
     /** Mirrors {@code HiveLocation.SLAB_TOLERANCE} - the same small padding {@code withinSlab} applies. */
@@ -67,7 +51,7 @@ public class HiveRuinsData extends SavedData {
     }
 
     /**
-     * Records a chunk a dying location had BUILT into, using that location's own slab band. Call once per built chunk
+     * Records a chunk a dying location had built into, using that location's own slab band. Call once per built chunk
      * as the location is removed - before the registry forgets it.
      *
      * @param floorY   the location's {@code hiveFloorY()}
@@ -78,8 +62,8 @@ public class HiveRuinsData extends SavedData {
     }
 
     /**
-     * Backfills a chunk from a single observed floor Y - the self-healing path for hives that died before this index
-     * existed. The observed Y is treated as the ruin's floor, since a natural spawn candidate stands on one.
+     * Backfills a chunk from one observed floor Y, for hives that died before this index existed. A natural spawn
+     * candidate stands on the floor.
      */
     public void recordObservedBand(ChunkPos chunk, int observedFloorY) {
         put(

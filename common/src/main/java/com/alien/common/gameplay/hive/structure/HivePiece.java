@@ -6,12 +6,8 @@ import net.minecraft.world.level.block.Rotation;
 import java.util.List;
 
 /**
- * A fully parsed hive structure piece - the loader's output for one template NBT. Immutable; computed once at load and
- * reused for every placement decision.
- * <p>
- * Holds the piece's footprint (in chunks), its typed doorway sockets, and its functional positions (egg beds, jelly
- * vats, vents). The assembler queries {@link #socketsRotated} to test each of the four orientations against a frontier
- * when deciding whether and how this piece can attach.
+ * A parsed hive structure piece: the loader's immutable output for one template NBT. Holds the footprint in chunks, the
+ * typed doorway sockets and the functional positions; the assembler tests orientations with {@link #socketsRotated}.
  *
  * @param id               the piece's resource id (e.g. avp_alien:hive/hallway/hallway_corner_1x1)
  * @param footprintChunksX footprint width in chunks (blockSizeX / 16)

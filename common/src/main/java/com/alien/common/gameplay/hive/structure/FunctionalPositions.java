@@ -5,18 +5,14 @@ import net.minecraft.core.BlockPos;
 import java.util.List;
 
 /**
- * The functional (non-connection) positions found inside a hive structure piece, located by the loader in one pass over
- * the piece's blocks. These drive the runtime systems that populate a placed room.
- * <p>
- * All positions are piece-relative (block coordinates within the unrotated template). The assembler rotates/translates
- * them to world coordinates when a piece is placed.
+ * The functional (non-connection) positions in a hive structure piece, found by the loader in one pass, which drive the
+ * systems that populate a placed room. Piece-relative (unrotated template coordinates); the assembler converts them to
+ * world positions on placement. Vent facing is derived at runtime from the room centre, so isn't stored.
  *
- * @param eggBeds     floor-row {@code resin_tendril} positions; eggs are placed on top of these (up to the per-room
- *                    cap)
- * @param royalVats   positions of royal-jelly vats (fill from the hive's royal jelly bank)
- * @param scourgeVats positions of scourge-jelly vats (fill from the scourge bank)
- * @param vents       {@code resin_vent} positions; emergence/travel nodes. Facing (into the room) is derived at runtime
- *                    from the vent's position relative to the room center, so it is NOT stored here.
+ * @param eggBeds     floor-row {@code resin_tendril} positions; eggs sit on top (up to the per-room cap)
+ * @param royalVats   royal-jelly vat positions (filled from the hive's royal jelly bank)
+ * @param scourgeVats scourge-jelly vat positions (filled from the scourge bank)
+ * @param vents       {@code resin_vent} positions: emergence and travel nodes
  */
 public record FunctionalPositions(
     List<BlockPos> eggBeds,

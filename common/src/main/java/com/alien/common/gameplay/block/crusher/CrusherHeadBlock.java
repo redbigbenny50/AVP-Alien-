@@ -22,13 +22,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Floor-placed crusher head. Holds a {@link BlockStateProperties#ROTATION_16} state so the head can spin to match the
- * player's facing on placement (16 yaw segments — same precision as vanilla skulls). Rendered via a block-entity
- * renderer that reuses the existing crusher-head item geo, so this block defines no visible cube model itself; the
- * blockstate JSON points at the empty {@code builtin/entity} parent.
- * <p>
- * The collision shape is the half-cube vanilla skulls use ({@code Block.box(4, 0, 4, 12, 8, 12)}) — small enough to
- * walk past, big enough that a placed head doesn't pass through the floor visually.
+ * Floor-placed crusher head with a {@link BlockStateProperties#ROTATION_16} rotation (16 yaw steps, like vanilla
+ * skulls). A block-entity renderer draws the crusher-head item geo, so the blockstate points at {@code builtin/entity}.
+ * The collision box is the skull-sized {@code Block.box(4, 0, 4, 12, 8, 12)}.
  */
 public class CrusherHeadBlock extends BaseEntityBlock {
 
@@ -52,9 +48,8 @@ public class CrusherHeadBlock extends BaseEntityBlock {
 
     @Override
     protected @NotNull MapCodec<? extends BaseEntityBlock> codec() {
-        // Codec is only used for command/structure-block serialization; crusher heads aren't expected to
-        // round-trip through those paths in normal gameplay, so the simplest stub that returns this block
-        // is sufficient. Override with a real codec later if needed for save migrations.
+        // Codec is only used for command/structure-block serialization, which crusher heads don't round-trip in normal
+        // play, so a simple stub is enough.
         return simpleCodec(properties -> new CrusherHeadBlock(variant, properties));
     }
 

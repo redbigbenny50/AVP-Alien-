@@ -27,13 +27,12 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * The tracking PDA's readout, drawn over a Weyland-Yutani mobile-data-unit frame texture. A green CRT screen lists
- * tagged queens with distance and last-seen location; the three physical buttons on the frame's bottom-right scroll the
- * list and (when a tracker has gone dark) raise a hazard button that opens a "lost communications" drawer. Does not
- * pause the world and draws its own dimmed backdrop (no vanilla blur).
+ * The tracking PDA's readout, drawn over a Weyland-Yutani data-unit frame texture. A green CRT lists tagged queens with
+ * distance and last-seen location; the frame's buttons scroll the list and, when a tracker has gone dark, open a "lost
+ * communications" drawer. Does not pause the world and draws its own dimmed backdrop.
  * <p>
- * Design space is the frame texture at quarter scale (340x440 for a 1360x1760 texture), so the font stays legible and
- * the whole unit is scaled to fit the window. Screen-area and button-slot rectangles are the texture pixels / 4.
+ * Design space is the frame texture at quarter scale (340x440), scaled to fit the window; rectangles are texture px /
+ * 4.
  */
 public class TrackingPdaScreen extends Screen {
 
@@ -846,8 +845,8 @@ public class TrackingPdaScreen extends Screen {
     }
 
     private void drawRenameOverlay(GuiGraphics g) {
-        // Lift above the drawer so its fills AND text fully occlude what is behind (text batches otherwise bleed on
-        // top).
+        // Lift above the drawer so its fills and text fully cover what is behind (text batches otherwise bleed
+        // through).
         g.pose().pushPose();
         g.pose().translate(0.0F, 0.0F, 300.0F);
         g.fill(SX, SY, SX + SW, SY + SH, 0xFF04100A);

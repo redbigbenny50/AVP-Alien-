@@ -34,13 +34,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * ⭐⭐ A XENOMORPH, for the same single reason the normal {@code Adolescent} is one: {@code GrowthManager} routes a
- * growth into the COCOON pipeline only for xenomorphs, so while this extended {@link Alien} it popped straight into a
- * predalien and its authored {@code molt.predalien.*} clips never played.
- * <p>
- * Everything said on {@code Adolescent} applies here unchanged: no attack config, goals untouched, out of the
- * {@code avp_alien:xenomorphs} tag, and {@link #setTarget} refuses anything the hive tries to point it at.
- * </p>
+ * A {@link Xenomorph}, like {@code Adolescent}, because {@code GrowthManager} only routes xenomorphs through the cocoon
+ * pipeline (so its {@code molt.predalien.*} clips play). As with {@code Adolescent}: no hive attack config, outside the
+ * {@code avp_alien:xenomorphs} tag, and {@link #setTarget} refuses anything but prey or whatever corners it.
  */
 public class PredalienAdolescent extends Xenomorph implements GOAPUser<PredalienAdolescent> {
 
@@ -58,7 +54,7 @@ public class PredalienAdolescent extends Xenomorph implements GOAPUser<Predalien
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
         .build();
 
-    /** Mirrors {@code Adolescent.CONFIG} - see there for why each of these is what it is. */
+    /** Mirrors {@code Adolescent.CONFIG}; see there for the reasoning. */
     private static final XenomorphConfig CONFIG = XenomorphConfig
         .builder(XenomorphPathConfig.SMALL_DOOR, PredalienAdolescent::getType)
         .attackConfig(
@@ -93,12 +89,11 @@ public class PredalienAdolescent extends Xenomorph implements GOAPUser<Predalien
 
         this.animationDispatcher = new PredalienAdolescentAnimationDispatcher(this);
 
-        // ⚠⚠ THE INHERITED GrowthManager, NOT A SECOND ONE - Xenomorph already builds, ticks, saves and loads it.
-        // Keeping the old private field would have grown this entity at DOUBLE SPEED and written its NBT twice.
+        // Use the inherited GrowthManager; Xenomorph already ticks and saves it, so a second one would double growth.
         getGrowthManager().setGrowOverTime(true);
     }
 
-    /** Prey, or the thing that cornered it. Nothing else - see {@code Adolescent.setTarget} for the reasoning. */
+    /** Prey, or whatever has it cornered; see {@code Adolescent.setTarget}. */
     @Override
     public void setTarget(@Nullable LivingEntity livingEntity) {
         if (livingEntity != null && !mayTarget(livingEntity)) {
@@ -142,7 +137,7 @@ public class PredalienAdolescent extends Xenomorph implements GOAPUser<Predalien
 
     @Override
     protected void registerGoals() {
-        // Melee ABOVE avoid - see Adolescent.registerGoals. A target only exists if it is prey or has it cornered.
+        // Melee above avoid (see Adolescent.registerGoals); a target only exists if it is prey or has it cornered.
         goalSelector.addGoal(2, new JuvenileMeleeGoal(this, 1.1D));
         this.goalSelector.addGoal(
             3,
@@ -162,17 +157,8 @@ public class PredalienAdolescent extends Xenomorph implements GOAPUser<Predalien
     }
 
     /**
-     * ⭐⭐ A KILL IS A MEAL. [stated] "if the adol eats anything it jumps ahead its growth time."
-     * <p>
-     * This is the payoff for the whole hunting behaviour: a juvenile that works its way through the chickens grows up
-     * measurably sooner than one that stands in a corridor. The size of the jump is a fraction of the stage rather than
-     * a flat number of ticks - see {@code GrowthManager.feedOnMeal}.
-     * </p>
-     * <p>
-     * ⚠ NOT RESTRICTED TO PREY, DELIBERATELY. A cornered child that kills the thing attacking it has still got a corpse
-     * in front of it, and refusing to feed it there would punish the one fight it is allowed to have. What it CANNOT do
-     * is go looking for that fight - {@code setTarget} still admits only prey and whatever has it trapped.
-     * </p>
+     * A kill is a meal: it advances growth ({@code GrowthManager.feedOnMeal}). Not limited to prey, so a cornered
+     * juvenile that kills its attacker still feeds; {@code setTarget} stops it from seeking such fights.
      */
     @Override
     public boolean killedEntity(@NotNull ServerLevel level, @NotNull LivingEntity killed) {
@@ -214,13 +200,8 @@ public class PredalienAdolescent extends Xenomorph implements GOAPUser<Predalien
     }
 
     /**
-     * ⭐ THE JUVENILE IS A GOAP AGENT — see {@link JuvenileGOAP} for why this is load-bearing rather than cosmetic.
-     * <p>
-     * {@code getActiveGOAPGraph} is the inherited swap every adult caste uses: it hands back {@code CocoonGOAP.GRAPH}
-     * while {@code cocoonManager.shouldRunCocoonAction()} is true, and the juvenile's own graph otherwise. Without an
-     * agent on this entity that swap had nothing to run, so a prepared cocoon sat in PENDING forever and the juvenile
-     * froze mid-molt.
-     * </p>
+     * Juveniles are GOAP agents (see {@link JuvenileGOAP}) so {@code getActiveGOAPGraph} can swap in
+     * {@code CocoonGOAP.GRAPH} while cocooning; without an agent the cocoon would never start.
      */
     @Override
     public Agent.Builder<PredalienAdolescent> blib$applyGOAPAgentProperties(Agent.Builder<PredalienAdolescent> agentBuilder) {

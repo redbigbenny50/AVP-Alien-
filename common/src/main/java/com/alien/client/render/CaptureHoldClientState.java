@@ -9,30 +9,16 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Client-side mirror of {@code CaptureHoldManager}: which mobs are currently held, and by whom. Populated from
- * {@code S2CCaptureHoldPayload} (grab/release) and read by the draw-only render inject to draw the capture chain.
- * <p>
- * Keyed by network entity id rather than UUID because that is what the payload ships and what the client level can
- * resolve cheaply. Stale entries are self-healing: a hold that ends sends a release, and {@link #holderOf} only returns
- * a holder that still resolves to a {@code Player}, so a recycled id can never draw a chain to the wrong entity.
+ * Client-side mirror of {@code CaptureHoldManager}: which mobs are held, and by whom. Filled from
+ * {@code S2CCaptureHoldPayload} and read by the render inject that draws the capture chain. Keyed by network entity id,
+ * which is what the payload ships.
  */
 public final class CaptureHoldClientState {
 
     /**
-     * Oct 10 - A HOLD IS TIED TO THE MOB IT WAS MADE ON, AND EXPIRES WHEN THE SERVER STOPS VOUCHING FOR IT.
-     * <p>
-     * [tester screenshot] "somehow at certain angles the capture chain can go past the player holding it" - a second
-     * chain ran from the player out to a distant mob. Entries were keyed by NETWORK id only, and the server's release
-     * is only sent while the mob is alive and near: a held mob that died, unloaded or wandered out of sync range left
-     * its entry behind, and the next entity the client was handed that same id (ids are reused) was drawn chained to
-     * the player - visible only when that entity was on screen, hence "at certain angles". The old note said a recycled
-     * id could not do this; it only checked the HOLDER, never that the MOB was still the same one.
-     * <ul>
-     * <li>Each hold now remembers the mob's UUID (bound the first time the mob is seen) and is dropped the moment the
-     * id resolves to a different entity.</li>
-     * <li>The server re-announces every live hold once a second, so a hold not re-announced for {@link #EXPIRY_MILLIS}
-     * is over and is dropped - whatever release packet was missed.</li>
-     * </ul>
+     * A hold not re-announced for this long is dropped; the server re-announces live holds once a second. Each hold
+     * also remembers its mob's UUID and is dropped if the id later resolves to a different entity, since network ids
+     * are reused and a missed release would otherwise chain the player to an unrelated mob.
      */
     private static final long EXPIRY_MILLIS = 3000L;
 
@@ -90,7 +76,7 @@ public final class CaptureHoldClientState {
         METAL.clear();
     }
 
-    /** Oct 22 - the metal of the chain on each held mob, so it is drawn in that metal (see CaptureChainMetal). */
+    /** The chain metal on each held mob, so it is drawn in that metal (see CaptureChainMetal). */
     private static final Map<Integer, Integer> METAL = new ConcurrentHashMap<>();
 
     public static void putMetal(int mobId, int metal) {

@@ -43,11 +43,8 @@ public class Praetorian extends Xenomorph implements GOAPUser<Praetorian> {
         .build();
 
     /**
-     * ⭐ [stated] "a praetorians back hand is light-medium damage with a 4-5 block knock back".
-     * <p>
-     * **THE DIALS.** 0.6 of its own base 9 damage = ~5.4, clearly under its 9-damage claw; 0.5 blocks/tick lands around
-     * 4-5 blocks with the shared vertical lift. Both are meant to be tuned from playtest.
-     * </p>
+     * Backhand: light-medium damage with a 4-5 block knockback. 0.6 of its base 9 damage is about 5.4; 0.5 blocks/tick
+     * with the shared vertical lift lands around 4-5 blocks. Tune from playtest.
      */
     private static final float BACKHAND_DAMAGE_FRACTION = 0.6F;
 
@@ -61,14 +58,9 @@ public class Praetorian extends Xenomorph implements GOAPUser<Praetorian> {
     );
 
     /**
-     * ⭐ THE CRAWL SET. [stated] "they should be the same as arm/claw attacks but maybe a bit weaker because of the
-     * posture." Same limb requirements and the same mirrored art as standing, at 80% damage.
-     * <p>
-     * `.crawlAttack()` is what makes these usable while crawling AND, via the config's crawl preference, what makes
-     * them the ONLY picks once the caste is on the ground. ⚠ That preference is DERIVED, not a flag - the moment a
-     * usable crawl attack exists in the regular list the standing set stops being offered while crawling. Which is
-     * exactly why these two had to ship together with nothing in between.
-     * </p>
+     * Crawl set: the standing claw's limb rules and mirrored art at 80% damage. {@code crawlAttack()} makes these
+     * usable while crawling, and the crawl preference is derived: once a usable crawl attack exists, standing attacks
+     * stop being offered while crawling.
      */
     private static final float CRAWL_DAMAGE_FRACTION = 0.8F;
 
@@ -79,7 +71,7 @@ public class Praetorian extends Xenomorph implements GOAPUser<Praetorian> {
         18
     );
 
-    /** ⚠ PRAETORIAN-ONLY: the predalien has no `crawl.attack.bite` clip. */
+    /** Praetorian-only: the predalien has no {@code crawl.attack.bite} clip. */
     public static final AttackType CRAWL_BITE = CrawlAttack.create(
         "praetorian_crawl_bite",
         CRAWL_DAMAGE_FRACTION,
@@ -143,7 +135,7 @@ public class Praetorian extends Xenomorph implements GOAPUser<Praetorian> {
         };
     }
 
-    /** Dec 4 - its walk and run clips are paced to its real speed, so the run clip takes over sooner (Alien). */
+    /** Its walk and run clips are paced to its real speed, so the run clip takes over sooner (see Alien). */
     @Override
     protected double runAnimationSpeedThresholdMultiplier() {
         return PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER;

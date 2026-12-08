@@ -11,12 +11,8 @@ import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
 
 /**
- * A crusher drops what a praetorian drops. Both are royal-jelly promotions off the same tier - a crusher comes from a
- * prowler, a praetorian from a warrior - so it is royalty by the same measure, and it goes through {@link JellyLoot}
- * like the rest of them: an irradiated crusher hands over irradiated jelly with no extra work.
- * <p>
- * Crushers previously had NO loot table registered at all, in any strain, so they dropped nothing whatsoever - not even
- * the chitin every other adult caste gives up.
+ * A crusher drops what a praetorian drops: both are royal-jelly promotions of the same tier (crusher from prowler,
+ * praetorian from warrior). Goes through {@link JellyLoot}, so an irradiated crusher drops irradiated jelly.
  */
 public class CrusherLootTable {
 

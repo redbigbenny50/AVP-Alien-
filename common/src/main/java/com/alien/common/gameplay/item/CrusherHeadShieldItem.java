@@ -28,10 +28,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The shield variant crafted from a {@link CrusherHeadItem} + vanilla shield. Pure shield behavior — held to block,
- * takes durability damage on block, can be disabled by axes / explosions / shield-disabling attacks. Not wearable (no
- * head slot) and not placeable (no block form). Conversion is one-way: there's no recipe to revert this back into a
- * wearable {@link CrusherHeadItem}.
+ * The shield crafted from a {@link CrusherHeadItem} and a vanilla shield: blocks, takes durability, can be disabled by
+ * axes and the like. Not wearable or placeable, and there is no recipe back.
  */
 public class CrusherHeadShieldItem extends Item implements BLibShieldItem, ShieldAbilityItem {
 
@@ -76,7 +74,7 @@ public class CrusherHeadShieldItem extends Item implements BLibShieldItem, Shiel
 
     @Override
     public BlockResult onBlocked(LivingEntity user, ItemStack stack, DamageSource source, float damage) {
-        // Xenomorph shields resist acid spit for free with no damage applied.
+        // Xenomorph shields block acid spit fully, at no durability cost.
         if (source.is(AlienDamageTypeKeys.ACID_SPIT)) {
             grantSpitBlockAdvancement(user, source);
             return BlockResult.fullBlock();

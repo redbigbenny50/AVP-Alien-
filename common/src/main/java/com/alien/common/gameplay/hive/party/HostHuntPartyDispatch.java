@@ -15,27 +15,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Dispatch for {@link HiveParty.HostHunt}. Unlike {@link SurfacePartyDispatch}, this party needs an existing
- * near-surface vent to spawn from at all (see {@code AVP_Party_System_Design.md} § 3) — if the hive has none yet
- * (general surface spawn hasn't seeded any), dispatch simply fails and retries next cycle. Runs from the same 20-tick
- * cadence as the other party dispatchers.
+ * Dispatch for {@link HiveParty.HostHunt}. Needs a surface vent to launch from; if the hive has none, dispatch fails
+ * and retries next cycle. Runs on the same 20-tick cadence as the other party dispatchers.
  */
 public final class HostHuntPartyDispatch {
 
     private HostHuntPartyDispatch() {}
 
     public static void tryRun(MinecraftServer server, HiveLocation location, HiveConfig config) {
-        // ⚠ BUILD-FREE TOGGLE. Host hunts leave the hive by the surface door; with no real surface they walk onto a
-        // roof.
-        //
-        // Gated at the DISPATCH entry rather than deeper in, so a switched-off party type costs nothing at
-        // all - no scan, no vent lookup, no composition drain that has to be refunded.
+        // Build-free toggle: host hunts leave by the surface door, which a prebuilt interior doesn't have. Gated at
+        // entry so a switched-off party costs nothing.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !config.buildFreeHostSurfacePartiesEnabled()) {
             return;
         }
-        // Three-day cooldown: a party of this kind is an EVENT, not a conveyor belt. Back-to-back dispatches
-        // drained the reserves as fast as the hive could breed them, so the population never settled and
-        // never got promoted into warriors or prowlers.
+        // Three-day cooldown (PARTY_COOLDOWN_TICKS): a party is an event, not a conveyor belt that drains the reserves.
         var world = server.getLevel(location.dimension());
         if (world == null) {
             return;
@@ -56,26 +49,20 @@ public final class HostHuntPartyDispatch {
             }
         }
 
-        // No point hunting hosts we have nowhere to put: require a free host-chamber spot.
-        // Nov 13 - and one that no carrier is already bringing a host to (a hunt that just ended can leave carriers
-        // still on their way in). The same count the hunters themselves ask before every quarry - see HostLarder.
+        // Only hunt with a free host-chamber spot that no carrier is already bringing a host to (see HostLarder).
         if (!HostLarder.hasRoomFor(serverLevel, location, null)) {
             return;
         }
 
-        // Host hunts go out the FRONT DOOR and come back through it. Surface vents only - a captive is carried back
-        // here, and a frontier vent in a cave is not somewhere a drone can drag a struggling villager to.
+        // Surface vents only: a captive is carried back through here, and a cave frontier vent isn't reachable with
+        // one.
         var surfaceVents = PartyVentUtil.findSurfaceVents(serverLevel, location);
         if (surfaceVents.isEmpty()) {
             return;
         }
-        // HOST-SEEKING TIER PICK ([stated]): instead of a random front door, spawn from the vent nearest the
-        // loaded hosts - and when every vent is a TIER away from them (the nether's stacked shelves; the tester
-        // case was piglins one level below the whole vent network), the party digs its own door first: a fresh
-        // SURFACE vent planted on the hosts' shelf, guaranteed, the same idiom as the bastion structure vent.
-        // ⚠ Oct 5 audit - THE PARTY IS DRAWN BEFORE ANY VENT IS DUG. This used to plant a vent on the prey's tier
-        // first and only then discover the reserve had no drones to send, leaving a new surface vent in the world for a
-        // party that never left. The cooldown is only set on a successful dispatch, so the next run could try again.
+        // Launch from the vent nearest the loaded hosts; if every vent is a tier away (Nether shelves), plant a surface
+        // vent on the hosts' shelf. The party is drawn before any vent is dug, so an empty reserve leaves no stray
+        // vent.
         var hostCap = com.alien.common.gameplay.hive.empress.EmpressCaps.scale(location, config.hostHuntPartyMaxSize());
         var desiredSize = Math.min(
             hostCap,
@@ -116,7 +103,7 @@ public final class HostHuntPartyDispatch {
             }
         }
 
-        // Size scales with claims but is CAPPED (bonus spitters ride on top of this budget).
+        // Size scales with claims but is capped (bonus spitters ride on top).
         var currentTick = serverLevel.getGameTime();
         var party = new HiveParty.HostHunt(
             HivePartyId.fresh(),
@@ -143,7 +130,7 @@ public final class HostHuntPartyDispatch {
         );
     }
 
-    /** Host parties are DRONES: they carry hosts, they do not fight for sport. */
+    /** Host parties are drones: they carry hosts, they don't fight for sport. */
     private static EntityReserves drainComposition(HiveLocation location, int desiredCount, int bonusSpitterCount) {
         var reserves = location.localReserves();
         var composition = new EntityReserves();
@@ -207,13 +194,12 @@ public final class HostHuntPartyDispatch {
                 if (entity == null) {
                     continue;
                 }
-                // The vent is a BEACON for its chunk, not a doorway. Surface anywhere standable in that chunk so it
-                // no longer matters that the vent itself is buried: members used to materialise INSIDE SOLID
-                // GROUND at the vent's own Y and could never path a single step.
+                // The vent marks its chunk, not a doorway: surface anywhere standable in that chunk, since vents are
+                // often buried.
                 var emergePos = PartyVentUtil.surfaceEmergeSpot(level, spawnPos);
                 if (emergePos == null) {
-                    // Nowhere dry to surface (an ocean vent). Do NOT fall back to the vent block - that buries
-                    // them again. Skip: the member stays in the composition and is refunded at resolution.
+                    // Nowhere dry to surface (an ocean vent). Don't fall back to the vent block; skip, and the member
+                    // is refunded.
                     entity.discard();
                     continue;
                 }
@@ -237,7 +223,7 @@ public final class HostHuntPartyDispatch {
         return spawnedCount;
     }
 
-    /** Vents this much above/below the prey are a different shelf - the party can see dinner but not reach it. */
+    /** Vents this far above or below the prey are on a different shelf: the party can see it but not reach it. */
     private static final int TIER_GAP_BLOCKS = 10;
 
     /** How far around the hive centre the dispatcher looks for loaded prey (full column height - tiers matter). */

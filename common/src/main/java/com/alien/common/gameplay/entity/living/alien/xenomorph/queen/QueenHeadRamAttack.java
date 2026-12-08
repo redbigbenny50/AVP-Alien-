@@ -16,34 +16,25 @@ import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * THE QUEEN'S HEAD RAM - an area shove that also punches a hole in a wall.
- * <p>
- * [stated] "its a knock back if it hits mobs or a player an aoe knockback to anything 5x5x3 infront of her so up to 3
- * blocks out. also if she rams a wall she breaks blocks in that pattern if its in the xeno break list. it does medium
- * damage if hit has a cool down of 120s."
- * </p>
- * <h2>⚠⚠ IT IS AN AREA ATTACK, NOT A TARGETED ONE</h2> The AttackType's own {@code target} is only what she aimed at;
- * everything in the box is hit whether she was aiming at it or not. So this deliberately IGNORES the passed target and
- * re-scans, which is also what makes it work when she connects with nothing but stone - the wall break has to happen on
- * a swing that hit no entity at all.
- * <h2>⚠ THE TWO EFFECTS ARE INDEPENDENT</h2> A ram can shove a crowd, shatter a wall, both, or neither. Gating the
- * break on having hit something (or the reverse) would make her unable to open a wall while anything stood near her.
+ * The queen's head ram: medium damage and knockback to everything in front of her, and it breaks a 5 wide, 5 tall, 3
+ * deep hole in breakable walls. It ignores the aimed target and scans its own area, and the shove and the wall break
+ * are independent, so she can open a wall even when nothing is hit.
  */
 public final class QueenHeadRamAttack {
 
-    /** 5 wide, 5 tall, 3 deep in front of her - [stated] "5x5x3 infront of her so up to 3 blocks out". */
+    /** The 5 wide x 5 tall x 3 deep area in front of her. */
     private static final int RAM_HALF_WIDTH = 2;
 
     private static final int RAM_HEIGHT = 5;
 
     private static final int RAM_DEPTH = 3;
 
-    /** Medium: below her downward swipe, above nothing. The shove is the point, not the number. */
+    /** Medium damage, below her downward swipe; the shove matters more than the number. */
     private static final float RAM_DAMAGE_FRACTION = 0.65F;
 
     private static final double RAM_KNOCKBACK_STRENGTH = 1.15;
 
-    /** ⚠ Enough lift to break ground friction and no more - this is a SHOVE, not the crusher's throw. */
+    /** Just enough lift to break ground friction: a shove, not a throw. */
     private static final double RAM_VERTICAL_BOOST = 0.34;
 
     private QueenHeadRamAttack() {}
@@ -69,7 +60,8 @@ public final class QueenHeadRamAttack {
         var facing = Direction.fromYRot(xenomorph.getYRot());
         var origin = xenomorph.blockPosition();
 
-        // The far corner of the box, measured out along her facing and across it.
+        // Box from one to three blocks out, inflated by RAM_HALF_WIDTH on both horizontal axes (so it also reaches
+        // two blocks further along her facing each way).
         var near = origin.relative(facing);
         var far = origin.relative(facing, RAM_DEPTH);
         var box = new AABB(near).minmax(new AABB(far))
@@ -78,13 +70,12 @@ public final class QueenHeadRamAttack {
             .setMaxY(origin.getY() + RAM_HEIGHT);
 
         for (var victim : xenomorph.level().getEntitiesOfClass(LivingEntity.class, box)) {
-            // ⚠ HER OWN KIND ARE NOT SHOVED. A 5x5x3 shove in a corridor would scatter her own escort every time she
-            // opened a wall, and the hive already refuses to damage its own everywhere else.
+            // Her own kind aren't shoved, or opening a wall would scatter her escort.
             if (victim == xenomorph || xenomorph.isAlliedTo(victim) || victim instanceof Xenomorph) {
                 continue;
             }
 
-            // ⚠ NO HIT, NO SHOVE - blocked, immune or in i-frames should not still be thrown across the room.
+            // No hit, no shove: blocked, immune or invulnerable targets aren't thrown.
             if (!ScaledDamage.hurtScaled(xenomorph, victim, RAM_DAMAGE_FRACTION)) {
                 continue;
             }
@@ -94,29 +85,24 @@ public final class QueenHeadRamAttack {
             var length = Math.sqrt(dx * dx + dz * dz);
 
             if (length < 1.0E-4) {
-                // Exactly overlapping - shove along her facing rather than dividing by zero.
+                // Exactly overlapping: shove along her facing instead of dividing by zero.
                 dx = facing.getStepX();
                 dz = facing.getStepZ();
                 length = 1.0;
             }
 
-            // ⚠ NEGATED: LivingEntity.knockback SUBTRACTS the direction it is given, so the away-vector is negated to
-            // throw the victim outward rather than drag it in. Same convention as every other knockback in the mod.
+            // knockback() pushes opposite to the direction given, so negate the away-vector to throw outward.
             victim.knockback(RAM_KNOCKBACK_STRENGTH, -(dx / length), -(dz / length));
 
             var motion = victim.getDeltaMovement();
             victim.setDeltaMovement(motion.x, Math.max(motion.y, 0.0) + RAM_VERTICAL_BOOST, motion.z);
-            victim.hurtMarked = true; // server-side shove; without this the client never sees the movement
+            victim.hurtMarked = true; // server-side shove; makes the client see the movement
         }
     }
 
     /**
-     * Punches the same 5x5x3 out of whatever she rammed.
-     * <p>
-     * ⚠ REUSES THE HARBINGER'S BREAK BLACKLIST ({@code AlienBlockTags.HARBINGER_UNBREAKABLE}) rather than inventing a
-     * second list. Two "what can a big xenomorph smash" tags would drift apart the first time either was edited, and
-     * anything a harbinger cannot kick through a queen has no business ramming either.
-     * </p>
+     * Breaks the same 5x5x3 in front of her (mob griefing on). Uses the harbinger's blacklist
+     * ({@code AlienBlockTags.HARBINGER_UNBREAKABLE}) so there is one list of what big xenos can't smash.
      */
     private static void breachWall(Xenomorph xenomorph) {
         if (!(xenomorph.level() instanceof ServerLevel level)) {
@@ -141,7 +127,7 @@ public final class QueenHeadRamAttack {
                         continue;
                     }
 
-                    // No drops: a 5x5x3 breach would carpet the floor in items, and the point is the hole.
+                    // No drops: the point is the hole, not a carpet of items.
                     level.destroyBlock(pos, false, xenomorph);
                 }
             }
@@ -155,7 +141,7 @@ public final class QueenHeadRamAttack {
             return false;
         }
 
-        // Bedrock and friends report a negative destroy speed - never breakable, by anything.
+        // Negative destroy speed (bedrock and the like): never breakable.
         if (state.getDestroySpeed(level, pos) < 0.0F) {
             return false;
         }

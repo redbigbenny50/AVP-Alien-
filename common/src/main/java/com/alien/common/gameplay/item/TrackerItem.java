@@ -13,10 +13,8 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The tracker tag — right-click a queen to clamp a tracking device to her, revealing the {@code gTracker} bone and
- * flagging her as tracked. A handheld tracking PDA can then list every tagged queen and point you to her (the PDA and
- * its readout are their own slice). Unlike the inhibitor, tracking has no helpless-state gate — any queen can be
- * tagged, though tagging an active queen up close is its own risk.
+ * The tracker tag: right-click a queen to clamp a tracker to her, showing the {@code gTracker} bone and flagging her as
+ * tracked for the tracking PDA. Unlike the inhibitor, any queen can be tagged.
  */
 public class TrackerItem extends Item {
 

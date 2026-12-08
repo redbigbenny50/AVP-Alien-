@@ -28,17 +28,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Nov 30 - avp_alien's pages on the shared settings screen ({@code /avp alien settings}): game rules, mob stats, strain
- * bonuses, and every hive config option, grouped as the config file groups them.
- * <p>
- * The hive options are read and written through HiveConfigSchema, exactly as {@code /avp hive config set} does, and
- * saved to {@code avp_alien-hive.json} at once. The two master switches of Structureless Mode wait for a restart:
- * switching a running world's hives between modes would leave them half in each.
- * </p>
+ * avp_alien's pages on the shared settings screen ({@code /avp alien settings}): game rules, mob stats, strain bonuses
+ * and every hive config option, grouped as the config file groups them. Hive options go through HiveConfigSchema, like
+ * {@code /avp hive config set}, and save to {@code avp_alien-hive.json} at once; the two Structureless Mode master
+ * switches wait for a restart.
  */
 public final class AlienSettings {
 
-    /** [stated] short names that fit their rows - "reword, never shrink". The long name is in the description. */
+    /** Short names that fit their rows; the long name is in the description. */
     private static final Map<String, String> NAMES = new HashMap<>();
 
     /** The file's groups, as section buttons, in the order shown. */

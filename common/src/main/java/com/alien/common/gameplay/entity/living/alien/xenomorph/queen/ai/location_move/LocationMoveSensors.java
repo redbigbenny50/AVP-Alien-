@@ -11,16 +11,10 @@ import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Sensors for the location-phase dig-to-anchor behaviour (Stage 2b). Mirrors {@code FoundingMoveSensors}, but operates
- * <em>before</em> founding: where founding-move resolves a live {@code HiveLocation} by founder UUID, this resolves the
- * queen's committed anchor straight off her {@link QueenLifecyclePhaseManager}, since no location exists yet.
- * <ul>
- * <li>{@link #IS_LOCATING} — true while she is a never-founded queen in {@link QueenLifecyclePhase#LOCATION} with a
- * committed anchor. The single on/off switch for the package: false ⇒ goal/action can never be selected. Also false
- * when the whole front-end is disabled (the manager never reaches LOCATION), so this package drops out with it.</li>
- * <li>{@link #IS_AT_ANCHOR} — true once she is within a small radius of the committed anchor (3D, since the anchor has
- * a specific target Y she dug down to).</li>
- * </ul>
+ * Sensors for the location-phase dig to the anchor. Like {@code FoundingMoveSensors}, but before founding, so the
+ * anchor comes from the queen's {@link QueenLifecyclePhaseManager} rather than a {@code HiveLocation}.
+ * {@link #IS_LOCATING} is the on/off switch (a never-founded queen in {@link QueenLifecyclePhase#LOCATION} with an
+ * anchor); {@link #IS_AT_ANCHOR} is true within a small 3D radius of it.
  */
 public final class LocationMoveSensors {
 
@@ -40,17 +34,16 @@ public final class LocationMoveSensors {
     );
 
     /**
-     * The committed location-phase anchor for this entity, or null if it isn't a queen actively in the LOCATION phase
-     * (or the front-end is disabled). Resolved off the queen's phase manager — there is no {@code HiveLocation} yet.
+     * The queen's committed location-phase anchor, or null if it isn't a queen in the LOCATION phase (or the front-end
+     * is disabled).
      */
     public static @Nullable BlockPos locationAnchorOrNull(Xenomorph xenomorph) {
         if (!QueenLifecyclePhaseManager.isEnabled() || !(xenomorph instanceof Queen queen)) {
             return null;
         }
 
-        // A bound OR inhibited queen does not locate or dig — her front-end is frozen while she is chained or carries
-        // an inhibitor, so a captured queen whose chains are broken waits (to be freed) instead of re-locating.
-        // Oct 3: and during her release/arrival grace outside a hive's slab ([stated] no digging for 5 minutes).
+        // A bound or inhibited queen does not locate or dig, nor during her release grace outside a hive's slab (5
+        // minutes; QueenCaptivity).
         if (com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.blocksFrontEnd(queen)) {
             return null;
         }

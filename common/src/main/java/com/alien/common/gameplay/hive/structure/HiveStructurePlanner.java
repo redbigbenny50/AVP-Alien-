@@ -17,49 +17,23 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Drives hive structure growth. On a coarse cadence (called from the loaded-location tick) it takes the open frontier
- * sockets, asks the matcher which catalog pieces fit each one in free chunks, and grows a single piece.
- * <p>
- * Growth rules (Phase A of the planner brain):
- * <ul>
- * <li><b>Royal halls stay on the core, and never chain.</b> A royal hallway may only attach to a royal socket, and the
- * only royal sockets exist on the queen chamber (the core has no general door). Each royal hall spends its single royal
- * door connecting to the core and exposes only general doors, so no royal can attach to another. This structurally
- * guarantees the core is framed by (at most four) royal halls and the warren hangs off those halls - in any placement
- * order - so no explicit "royal ring first" gate is needed.</li>
- * <li><b>Extent cap.</b> The hive fills a fixed square around its core (BuildPlan.maxExtentChunks) and grows no
- * further.</li>
- * <li><b>Weighted variety.</b> Survivors are chosen weighted-random by piece type: corners rare (curbs winding),
- * branchers/rooms favoured. Royal variants are equal-weighted, so the four slots are any-mix, repeats allowed.</li>
- * </ul>
- * Not yet layered on (later phases): a hard corner-run cap and arm termination (needs per-socket arm history), the
- * needs-driven chamber caps (jelly floor/ceiling, per-type maxima), and biomass/claim-cost gating.
+ * Drives hive structure growth: on a coarse cadence it takes the open frontier sockets, asks the matcher which pieces
+ * fit in free chunks, and grows one piece. Royal halls only attach to the core's royal sockets and expose only general
+ * doors, so they can't chain. Growth stops at the build plan's extent square, pieces are weighted by type, corner and
+ * straight runs are capped, and chambers follow the plan's caps and floors.
  */
 public final class HiveStructurePlanner {
 
     /**
-     * Update flags for bulk hive placement: clients only, NO neighbour updates.
-     * <p>
-     * 🚨🚨 NEIGHBOUR UPDATES ARE WHAT KILLED A DEDICATED SERVER. Flag 3 includes UPDATE_NEIGHBORS, so every block the
-     * hive carved or stamped told its neighbours to re-evaluate - and vanilla blocks respond by SCHEDULING A TICK:
-     * leaves check decay, sand checks support, water checks flow. A hive spreading through terrain therefore queued a
-     * scheduled tick per disturbed neighbour, and a crash report showed block_ticks: 498,053 pending with the server
-     * stuck in LevelTicks.sortContainersToTick.
-     * </p>
-     * <p>
-     * ⭐ This is what VANILLA STRUCTURE GENERATION uses for the same reason. The hive is placing terrain in bulk, not
-     * operating a redstone contraption - it does not need the cascade.
-     * </p>
-     * <p>
-     * ⚠ TRADE-OFF, AND IT IS THE ONE WE WANT: water and lava no longer flow into freshly carved space and sand no
-     * longer falls into it. Interactive single placements - jelly vats, spawners, harvest capture - keep flag 3 and are
-     * untouched.
-     * </p>
+     * Update flags for bulk hive placement: clients only, no neighbour updates (as vanilla structure generation does).
+     * Neighbour updates made every disturbed leaf, sand and water block schedule a tick, which flooded a dedicated
+     * server with hundreds of thousands of pending block ticks. Trade-off: fluids and sand don't flow into freshly
+     * carved space. Interactive single placements (jelly vats, spawners, harvest capture) still use flag 3.
      */
     private static final int BULK_HIVE_BLOCK_FLAGS = net.minecraft.world.level.block.Block.UPDATE_CLIENTS;
 
-    // Corridor selection weights (balanced feel): corners + straights carry the snaking, tees are the occasional
-    // branch, and 4-way pieces (cross, hub) are present but uncommon so the hive doesn't read as a grid.
+    // Corridor weights: corners and straights carry the snaking, tees are the occasional branch, and 4-way pieces
+    // (cross, hub) are uncommon so the hive doesn't read as a grid.
     private static final int WEIGHT_CORNER = 6;
 
     private static final int WEIGHT_STRAIGHT = 6;
@@ -76,22 +50,19 @@ public final class HiveStructurePlanner {
 
     private static final int WEIGHT_DEFAULT = 4;
 
-    // Corner-run cap: at most this many corner pieces may chain back-to-back before a non-corner must break the run.
+    // At most this many corner pieces back-to-back before a non-corner must break the run.
     private static final int MAX_CORNER_RUN = 3;
 
-    // Straight-run cap: at most this many straights in a row before a corridor must turn, branch, or hit a room.
+    // At most this many straights in a row before a corridor must turn, branch or hit a room.
     private static final int MAX_STRAIGHT_RUN = 2;
 
-    // Hive doors are a fixed square opening, centred on the chunk's wall, from floor level up (used by the cap).
+    // Hive doors are a fixed square opening centred on the chunk's wall, from floor level up (used by the cap).
     private static final int DOOR_SIZE = 8;
 
     /**
-     * A hive's build plan: how big it grows and how many of each room it targets. Kept in one place so a future empress
-     * tier can expand a hive - bigger extent, higher room budgets, even new room types - by returning a different plan
-     * from {@link #planFor}. Egg / host / jelly-vault / raid are hive_door chamber CAPS; minHost, minRaid and
-     * minJunctions are FLOORS the hive is guaranteed to reach; roomSpacing keeps every room (hub or chamber) from
-     * sitting next to another room, so rooms disperse across the footprint. Jelly-royal and scourge aren't listed -
-     * they hang off their own special doors and are limited by those.
+     * A hive's build plan: extent and room targets, kept in one place so a bigger hive could return a different plan
+     * from {@link #planFor}. Egg / host / jelly-vault / raid targets are caps; minHost, minRaid and minJunctions are
+     * guaranteed floors; roomSpacing keeps rooms apart. Jelly-royal and scourge rooms are limited by their own doors.
      */
     private record BuildPlan(
         int maxExtentChunks,
@@ -106,22 +77,18 @@ public final class HiveStructurePlanner {
         int targetRaid
     ) {}
 
-    // 3-chunk core + maxExtentChunks out per side -> (2 * maxExtentChunks + 1) square: 9 -> 19x19.
+    // 3-chunk core plus maxExtentChunks per side gives a (2 * maxExtentChunks + 1) square: 9 -> 19x19.
     private static final BuildPlan BASE_PLAN = new BuildPlan(9, 3, 4, 1, 1, 0.25f, 4, 2, 5, 1);
 
     /**
-     * The build plan for a hive. Hook: once the empress system is wired, detect an empress here and return an expanded
-     * plan (larger extent, higher targets, additional room types). For now every hive uses the base plan.
-     */
-    /**
-     * How many egg chambers this hive is planned to end up with. Exposed so {@code HiveRouter} can decide, at the
-     * moment it would otherwise SEAL a dead end, whether the nursery is still short and the dead end should become an
-     * egg cell instead. Reads the same plan the placer uses, so the two can never disagree.
+     * How many egg chambers this hive is planned to have. {@code HiveRouter} uses it to decide whether a dead end it
+     * would seal should become an egg cell instead; it reads the same plan the placer uses.
      */
     public static int targetEggChambers(HiveLocation location) {
         return planFor(location).targetEgg();
     }
 
+    /** The build plan for a hive. Every hive uses the base plan for now; this is the hook for an expanded one. */
     private static BuildPlan planFor(HiveLocation location) {
         return BASE_PLAN;
     }
@@ -149,8 +116,7 @@ public final class HiveStructurePlanner {
         var random = level.getRandom();
         var plan = planFor(location);
 
-        // Before growing, resolve dead-end sockets: connect two openings that meet, or wall off a doorway that
-        // can't lead anywhere - so every doorway ends up either connected or sealed, never an open hole.
+        // Resolve dead-end sockets first, so every doorway ends up connected or sealed, never an open hole.
         resolveDeadEnds(level, location, centerChunk, claimed, plan);
         if (frontier.isEmpty()) {
             return false;
@@ -173,8 +139,8 @@ public final class HiveStructurePlanner {
             var eligible = new ArrayList<PieceMatch>(matches.size());
             var viable = new ArrayList<PieceMatch>(matches.size());
             for (PieceMatch match : matches) {
-                // Royal hallways are grand entrances: only ever off a royal socket (which only the core has), never on
-                // the general corridor network. This caps them at the four core exits and stops royal-to-royal chains.
+                // Royal hallways only attach to a royal socket (only the core has them), which caps them at the four
+                // core exits.
                 if (!royalSocket && isRoyalHallway(match)) {
                     continue;
                 }
@@ -186,14 +152,14 @@ public final class HiveStructurePlanner {
                 if (straightCapped && isStraight(match)) {
                     continue;
                 }
-                // Extent cap: drop any candidate that would place a chunk outside the hive's allowed square.
+                // Extent cap: drop any candidate that would place a chunk outside the allowed square.
                 if (!withinExtent(match, centerChunk, plan.maxExtentChunks())) {
                     continue;
                 }
                 eligible.add(match);
-                // Look-ahead: a viable piece is one whose new doorways don't open straight into a claimed chunk (an
-                // immediate dead end). Preferring these stops multi-door pieces like hubs being placed where they
-                // strand doors, and stops arms growing into each other.
+                // Look-ahead: prefer pieces whose new doorways don't open straight into a claimed chunk, so hubs don't
+                // strand
+                // doors and arms don't grow into each other.
                 if (!createsDeadEnd(match, socket, claimed, centerChunk, plan.maxExtentChunks())) {
                     viable.add(match);
                 }
@@ -206,9 +172,8 @@ public final class HiveStructurePlanner {
             var chosen = selectPiece(viable.isEmpty() ? eligible : viable, location, plan, random);
             boolean placed = HiveStructurePlacer.place(level, location, chosen, socket);
             if (placed) {
-                // Claim the newly occupied chunks through HiveLocationClaims so all three sources of truth stay
-                // in sync (location set, registry chunk index, and the BLib territory map the UI reads) - a direct
-                // claimedChunks().add would leave the built chunks unclaimed in the territory/overlay.
+                // Claim through HiveLocationClaims so the location set, registry chunk index and BLib territory map
+                // stay in sync.
                 long currentTick = level.getGameTime();
                 for (ChunkPos chunk : chosen.occupiedChunks()) {
                     HiveLocationClaims.claim(level, location, chunk, currentTick);
@@ -247,10 +212,9 @@ public final class HiveStructurePlanner {
     }
 
     /**
-     * Resolves dead-end sockets before growth. A socket whose faced chunk is free and in-bounds can still grow (a 1x1
-     * piece always fits there), so it is left alone. A socket that cannot grow is either connected to a matching
-     * opening that faces it straight back (the two form a passage and are both consumed) or, failing that, walled off
-     * with resin so it never reads as a doorway to nowhere.
+     * Resolves dead-end sockets before growth. A socket facing a free, in-bounds chunk can still grow and is left
+     * alone. Otherwise it connects to a matching opening facing straight back (both are consumed), or is walled off
+     * with resin.
      */
     private static void resolveDeadEnds(
         ServerLevel level,
@@ -273,12 +237,12 @@ public final class HiveStructurePlanner {
                 socket.chunk().z + socket.facing().getStepZ()
             );
             if (!withinExtentChunk(faced, centerChunk, plan.maxExtentChunks())) {
-                continue; // faces beyond the hive bound - an outer entrance/exit, leave it open
+                continue; // faces beyond the hive bound: an outer entrance, leave it open
             }
             if (!claimed.contains(faced)) {
-                continue; // faced chunk is free and in-bounds - a live growth point
+                continue; // faced chunk is free and in-bounds: a live growth point
             }
-            // faced chunk is claimed and in-bounds: a real interior dead end - connect or cap below.
+            // Faced chunk is claimed and in-bounds: a real interior dead end, connect or cap below.
 
             var aligned = findAlignedSocket(socket, faced, frontier, handled);
             if (aligned != null) {
@@ -322,22 +286,8 @@ public final class HiveStructurePlanner {
     }
 
     /**
-     * Walls off a doorway that cannot connect: fills the air in the socket's doorway plane (the block row at the
-     * piece's facing edge, across the chunk and up the slab band) with resin. The surrounding wall is already solid, so
-     * this only patches the opening. Underground it seals cleanly; on an above-ground test hive any open air above the
-     * piece in that plane fills too, so a cap can read a little tall.
-     */
-    /**
-     * The ribbed resin of the hive's OWN strain.
-     * <p>
-     * ⚠ {@code capDoorway} used to hardcode {@code AlienResinBlocks.RIBBED_RESIN} - the NORMAL block - so every dead
-     * end capped in a nether, aberrant or irradiated hive was plugged with plain overworld resin and read as a patch of
-     * the wrong colour. A bare {@code AlienResinBlocks.RESIN_*} in hive code is almost always a strain bug.
-     * </p>
-     * <p>
-     * ⚠ NOTE THE WORD ORDER - the per-strain blocks are {@code RIBBED_NETHER_RESIN}, NOT {@code NETHER_RIBBED_RESIN}.
-     * The strain name sits in the MIDDLE for ribbed variants, unlike {@code NETHER_RESIN_BONE}.
-     * </p>
+     * The ribbed resin of the hive's own strain, so capped dead ends match the hive. Note the word order: the strain
+     * blocks are {@code RIBBED_NETHER_RESIN}, not {@code NETHER_RIBBED_RESIN}.
      */
     private static net.minecraft.world.level.block.Block strainRibbedResin(HiveLocation location) {
         var variant = location.lineageVariantOrNull();
@@ -361,10 +311,12 @@ public final class HiveStructurePlanner {
         return AlienResinBlocks.RIBBED_RESIN.get();
     }
 
+    /**
+     * Walls off a doorway that can't connect by filling the air in its DOOR_SIZE opening with the hive's ribbed resin.
+     * The surrounding wall is already solid, so this only patches the opening.
+     */
     private static void capDoorway(ServerLevel level, HiveLocation location, FrontierSocket socket) {
-        // A hive door is a fixed DOOR_SIZE x DOOR_SIZE opening centred on the chunk's wall, from the floor up. Fill
-        // just that region's air with resin; the wall around it and the terrain-blend cells (open air on an
-        // above-ground hive) are left alone.
+        // Fill only the door opening's air; the wall around it and open terrain-blend cells are left alone.
         var resin = strainRibbedResin(location).defaultBlockState();
         var chunk = socket.chunk();
         var facing = socket.facing();
@@ -398,9 +350,8 @@ public final class HiveStructurePlanner {
     }
 
     /**
-     * Weighted-random choice among candidates. Placements are grouped by piece first, so a piece's odds depend on its
-     * type weight alone - not on how many rotations happen to fit. Without this, a rotationally-symmetric piece (e.g. a
-     * 4-way hub) generates several identical placements that each get counted and it dominates the roll.
+     * Weighted-random choice among candidates. Placements are grouped by piece first, so a piece's odds depend only on
+     * its type weight, not on how many rotations fit (a symmetric hub would otherwise dominate).
      */
     private static PieceMatch weightedPick(List<PieceMatch> matches, RandomSource random) {
         // Group placements by piece id.
@@ -435,19 +386,15 @@ public final class HiveStructurePlanner {
     }
 
     /**
-     * Chooses what to build at a socket. Candidates split into corridors and chambers; a chamber is a candidate only
-     * while the hive is still under its build-plan target for that type. A general (hive_door) socket always has
-     * corridors available, so it places a still-needed chamber with probability chamberChance and a corridor otherwise.
-     * A special socket (jelly / scourge) only fits its chamber, so that is placed. Chambers thus stay a controlled,
-     * distributed set of destinations while corridors carry the rest of the footprint.
+     * Chooses what to build at a socket. Room floors (junctions, a host and a raid chamber) come first; otherwise a
+     * general socket places a still-needed chamber with probability chamberChance and a corridor otherwise, and a
+     * special socket (jelly / scourge) only fits its chamber.
      */
     private static PieceMatch selectPiece(List<PieceMatch> eligible, HiveLocation location, BuildPlan plan, RandomSource random) {
-        // Spacing: every room (hub or chamber) must sit at least roomSpacing chunks from every other room, so rooms
-        // disperse across the footprint instead of clustering at the core.
+        // Spacing: rooms keep roomSpacing chunks from every other room so they spread across the footprint.
         var pool = new ArrayList<PieceMatch>(eligible.size());
         for (PieceMatch match : eligible) {
-            // Every room (hub or chamber) spaces off every other room; hubs additionally space off royal hallways
-            // (a hub jammed against a royal entrance tangles the doorways and strands dead ends).
+            // Hubs also space off royal hallways (a hub against a royal entrance tangles the doorways).
             if (
                 isRoom(match) && !spacedFromPieces(
                     location,
@@ -464,21 +411,21 @@ public final class HiveStructurePlanner {
             pool.add(match);
         }
 
-        // Floor 1: guarantee a spread-out minimum of fast-travel hub junctions.
+        // Floor 1: a spread-out minimum of hub junctions.
         if (countHubPlacements(location) < plan.minJunctions()) {
             var hubs = pool.stream().filter(m -> isHub(m)).toList();
             if (!hubs.isEmpty()) {
                 return weightedPick(hubs, random);
             }
         }
-        // Floor 2: guarantee at least one host chamber (host parties fast-travel to it).
+        // Floor 2: at least one host chamber.
         if (countChamberPlacements(location, "chamber_host", 4) < plan.minHost()) {
             var hosts = pool.stream().filter(m -> m.piece().id().getPath().contains("chamber_host")).toList();
             if (!hosts.isEmpty()) {
                 return weightedPick(hosts, random);
             }
         }
-        // Floor 3: guarantee at least one raid chamber (a hive needs one to unlock raids).
+        // Floor 3: at least one raid chamber (a hive needs one to unlock raids).
         if (countChamberPlacements(location, "chamber_raid", 4) < plan.minRaid()) {
             var raids = pool.stream().filter(m -> m.piece().id().getPath().contains("chamber_raid")).toList();
             if (!raids.isEmpty()) {
@@ -512,7 +459,7 @@ public final class HiveStructurePlanner {
         if (haveCorridor) {
             return weightedPick(corridors, random);
         }
-        return weightedPick(pool.isEmpty() ? eligible : pool, random); // safety net - shouldn't occur
+        return weightedPick(pool.isEmpty() ? eligible : pool, random); // safety net, shouldn't happen
     }
 
     /** True if the candidate is a chamber (room) rather than a corridor piece. */
@@ -530,7 +477,7 @@ public final class HiveStructurePlanner {
         return match.piece().id().getPath().contains("straight");
     }
 
-    /** True if the candidate is a hub - a 2x2 junction room, the fast-travel node type. */
+    /** True if the candidate is a hub: a 2x2 junction room. */
     private static boolean isHub(PieceMatch match) {
         return match.piece().id().getPath().contains("hub");
     }
@@ -546,11 +493,7 @@ public final class HiveStructurePlanner {
     }
 
     /**
-     * True if every chunk of the match sits at least {@code spacing} chunks (Chebyshev) from every existing room chunk
-     * (any hub or grown chamber; the queen core is excluded). Keeps rooms dispersed across the footprint.
-     */
-    /**
-     * True if every chunk of the match sits at least {@code spacing} chunks (Chebyshev) from every existing chunk whose
+     * True if every chunk of the match is at least {@code spacing} chunks (Chebyshev) from every existing chunk whose
      * piece id passes {@code isBlocker}. Spaces rooms off other rooms, and hubs off royal hallways.
      */
     private static boolean spacedFromPieces(
@@ -574,9 +517,8 @@ public final class HiveStructurePlanner {
     }
 
     /**
-     * Look-ahead: true if placing {@code match} off {@code socket} would open a new doorway straight into an already
-     * claimed in-bounds chunk - an immediate dead end. Out-of-bounds doorways are entrances and free ones are live, so
-     * neither counts against the piece.
+     * Look-ahead: true if placing {@code match} off {@code socket} would open a doorway straight into a claimed
+     * in-bounds chunk. Out-of-bounds doorways are entrances and free ones are live, so neither counts.
      */
     private static boolean createsDeadEnd(
         PieceMatch match,
@@ -597,8 +539,8 @@ public final class HiveStructurePlanner {
     }
 
     /**
-     * True if this chamber may still be placed under the build plan. Egg / host / jelly-vault / raid are capped at
-     * their targets; every other chamber (jelly-royal, scourge) is ungated here and limited only by its special doors.
+     * True if this chamber may still be placed under the build plan. Egg / host / jelly-vault / raid are capped; other
+     * chambers (jelly-royal, scourge) are limited only by their special doors.
      */
     private static boolean chamberNeeded(HiveLocation location, PieceMatch match, BuildPlan plan) {
         String path = match.piece().id().getPath();

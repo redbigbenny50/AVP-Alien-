@@ -3,12 +3,9 @@ package com.alien.compatibility.avp_predator;
 import net.minecraft.world.entity.Entity;
 
 /**
- * Client-side "is this entity in a capture net?" for the cocoon animation tracker.
- * <p>
- * ⚠⚠ THE avp_predator CLASS IS TOUCHED ONLY INSIDE {@link Bridge}, a nested class that is never loaded unless
- * {@link AVPPredator#MOD} reports the mod present. A direct reference here would resolve lazily on most JVMs and then
- * fail with NoClassDefFoundError the first time a xenomorph rendered on a client without avp_predator — the same shape
- * as the datagen trap documented in AlienEntityTypeTagProvider.
+ * Client-side "is this entity in a capture net?" for the cocoon animation tracker. The avp_predator class is touched
+ * only inside {@link Bridge}, which loads only when {@link AVPPredator#MOD} reports the mod present; a direct reference
+ * would throw NoClassDefFoundError on clients without it.
  */
 public final class PredatorNetProxy {
 

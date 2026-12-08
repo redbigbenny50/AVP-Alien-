@@ -25,8 +25,9 @@ public class DefaultAttackExecutor implements AttackExecutor {
 
     @Override
     public void onStart(Xenomorph entity, AttackType attack, @Nullable LivingEntity target) {
-        // ⚠ MUST USE THE SCALED FIGURE, the same one startAttack handed to beginAttack. Reading the authored count
-        // here would put the damage tick past the end of a shortened attack, and the blow would never land.
+        // Use the scaled figure startAttack passed to beginAttack; the authored count would put the damage tick past
+        // the end
+        // of a shortened attack.
         this.totalTicks = entity.scaleAttackDuration(attack.defaultDurationInTicks());
         this.ticksRemaining = totalTicks;
         this.damageDealt = false;

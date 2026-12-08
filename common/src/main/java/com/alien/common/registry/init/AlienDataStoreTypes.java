@@ -32,19 +32,8 @@ public class AlienDataStoreTypes {
     }
 
     /**
-     * ⚠⚠ THIS MUST CALL {@code registerAll()}. IT PREVIOUSLY DID NOTHING AND THAT WAS A REAL BUG.
-     * <p>
-     * I assumed touching the class was enough because the holder is a static field. It is not: {@code createHolder}
-     * only DECLARES a holder, and {@code registerAll()} is what binds the values into the registry. Without it nothing
-     * was ever registered, and the first thing to touch {@link #PLAYER_VISIT} threw
-     * {@code Trying to access unbound value: ResourceKey[blib:data_store_types / avp_alien:player_visit]} - which is
-     * exactly what a live log showed on world load.
-     * </p>
-     * <p>
-     * ⚠ BLib's own {@code BLibDataStoreTypes.initialize()} is one line - {@code REGISTRY.registerAll()} - and mine
-     * should have been the same line. The comment I left in its place read as deliberate, which is worse than an empty
-     * method: it told the next reader the emptiness was intended.
-     * </p>
+     * Must call {@code registerAll()}: {@code createHolder} only declares the holder, and without this the first access
+     * to {@link #PLAYER_VISIT} throws "Trying to access unbound value".
      */
     public static void initialize() {
         REGISTRY.registerAll();

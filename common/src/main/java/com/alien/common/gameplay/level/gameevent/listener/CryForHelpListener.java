@@ -21,8 +21,8 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 
 /**
- * Reacts to a xenomorph's "cry for help" game event by summoning a defender at a vent. In hive the responding hive is
- * the {@link HiveLocation} bound to the vent's chunk; defender supply comes from the location's local reserves.
+ * Answers a xenomorph's cry-for-help game event by spawning a defender at a vent, drawn from the local reserves of the
+ * {@link HiveLocation} that owns the vent's chunk.
  */
 public class CryForHelpListener implements GameEventListener {
 
@@ -60,8 +60,7 @@ public class CryForHelpListener implements GameEventListener {
 
         if (
             sourceEntity == null
-                // If there is no alien variant type for given source entity OR if there is a cry-for-help event
-                // type mismatch...
+                // No variant type for the source, or the event isn't its strain's cry for help.
                 || AlienVariantTypes.getFor(sourceEntity)
                     .isNoneOr(alienVariantType -> !holder.is(alienVariantType.cryForHelpEvent()))
         ) {
@@ -93,15 +92,13 @@ public class CryForHelpListener implements GameEventListener {
             return false;
         }
 
-        // Strain gate: a vent only answers cries from ITS OWN strain. Without this, an alien crying for help next
-        // to a RIVAL strain's hive would summon that hive's defenders to its rescue - strains are always hostile to
-        // one another and never come to each other's aid.
+        // A vent only answers cries from its own strain; strains never help each other.
         var crierVariantType = AlienVariantTypes.getForOrNull(sourceEntity);
         if (crierVariantType == null || !java.util.Objects.equals(location.lineageVariantOrNull(), crierVariantType.variant())) {
             return false;
         }
 
-        // Cap concurrent helpers per location.
+        // Cap concurrent defenders per location.
         var loadedXenomorphCount = location.loadedMembersByType()
             .entrySet()
             .stream()
@@ -147,11 +144,8 @@ public class CryForHelpListener implements GameEventListener {
     ) {
         var randomType = reserveTypes.get(sourceEntity.getRandom().nextInt(reserveTypes.size()));
 
-        // ⚠⚠ THIS USED TO SPEND TWO UNITS PER DEFENDER. A vent sits inside a claimed chunk, so
-        // Alien.finalizeSpawn already debited the bank for the summoned alien - and then this method debited it a
-        // second time by hand. Going through the shared reserve door settles that (it measures the bank either side
-        // of the spawn and only pays when finalizeSpawn did not), and it also lets a cry draw a banked IDENTITY
-        // member rather than only ever conjuring a fresh body from the abstract count.
+        // Through the shared reserve door, which pays exactly once (finalizeSpawn may already have debited the bank)
+        // and can draw a banked identity member.
         var summoned = com.alien.common.gameplay.hive.spawning.HiveLoadedSpawner
             .trySpawnFromReserves(level, location, randomType, spawnPos);
         if (summoned == null) {

@@ -11,16 +11,8 @@ import net.minecraft.world.level.block.Block;
 import java.util.function.Supplier;
 
 /**
- * The resin container: resin balls in the corners, chitin on the edges, a hollow centre.
- * <p>
- * [stated] "the recipe is resin balls in the 4 corners of the crafting table. the center is hollow and chitin the same
- * strain as the resin balls in the top left right and bottom of the crafting table. makes 1 container."
- * </p>
- * <p>
- * ⚠ STRAIN NEVER MIXES. Each recipe takes the resin ball AND the chitin of one strain, so you cannot build a nether
- * container out of aberrant parts. That is four separate recipes rather than one tag-based recipe, deliberately - a tag
- * would let any resin meet any chitin and silently produce whichever container the output named.
- * </p>
+ * Resin container recipes: resin balls in the corners, chitin on the edges, hollow centre, makes one. One recipe per
+ * strain, never a tag, so a strain's container can only be made from that strain's resin and chitin.
  */
 public class ResinContainerRecipeProvider {
 
@@ -58,8 +50,7 @@ public class ResinContainerRecipeProvider {
             .withCategory(RecipeCategory.DECORATIONS)
             .define('R', resinBall)
             .define('C', chitin)
-            // ⚠ THE SPACE IN THE MIDDLE IS THE HOLLOW - a shaped recipe treats ' ' as "must be empty", which is what
-            // makes the centre a real requirement rather than a slot that accepts anything.
+            // The space is the hollow: in a shaped recipe ' ' means "must be empty".
             .pattern("RCR")
             .pattern("C C")
             .pattern("RCR")

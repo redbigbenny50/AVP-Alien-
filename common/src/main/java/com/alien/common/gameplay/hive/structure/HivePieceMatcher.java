@@ -9,17 +9,9 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * Finds valid ways to attach a piece to a frontier socket. Given an open doorway on the hive (a
- * {@link FrontierSocket}), it returns every {@link PieceMatch} - piece + rotation + origin - whose connecting doorway
- * lines up with the frontier and whose footprint lands entirely in free chunks.
- * <p>
- * A match requires three things: the piece has a socket of the SAME door type; that socket, once rotated, faces back at
- * the frontier (opposite the frontier's outward facing); and every chunk the placed piece would occupy passes the
- * caller's {@code chunkIsFree} test. The caller supplies that test (typically "unclaimed and undecorated"), keeping
- * this matcher pure geometry - no world or hive state - so it is cheap to call and easy to reason about.
- * <p>
- * This is pure, allocation-light, and event-driven by design: the planner calls it when it decides to grow, not on a
- * tick loop. Nothing here searches the world; it only tests candidate placements against the supplied predicate.
+ * Finds valid ways to attach a piece to a frontier socket: every {@link PieceMatch} (piece, rotation, origin) whose
+ * socket has the same door type, faces back at the frontier, and whose chunks all pass the caller's {@code chunkIsFree}
+ * test. Pure geometry with no world or hive state, called when the planner decides to grow.
  */
 public final class HivePieceMatcher {
 

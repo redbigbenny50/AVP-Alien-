@@ -32,8 +32,7 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
         this.output = output;
     }
 
-    // ---- Worker costs. Deliberately cheap: every soldier is a promoted worker, and each promotion frees the worker
-    // ---- slot to be refilled, so worker cost is paid on EVERY military unit the hive ever fields.
+    // ---- Worker costs. Cheap on purpose: every soldier is a promoted worker, so worker cost is paid on every unit.
     private static final int DRONE_BIOMASS = 10;
 
     private static final int RUNNER_BIOMASS = 10;
@@ -41,9 +40,8 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
     private static final int SPITTER_BIOMASS = 15;
 
     /**
-     * [stated] Oct 29: "still one egg but triple the other cost" - three times a spitter's biomass (15), and three
-     * times the population cost scale below, so the price still climbs with the hive's size, three times as steeply.
-     * The egg stays one ovomorph.
+     * Predalien: still one egg, but three times a spitter's biomass and three times the population cost scale, so its
+     * price climbs with hive size three times as steeply.
      */
     private static final int PREDALIEN_BIOMASS = 45;
 
@@ -53,12 +51,8 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
     private static final int SPITTER_CAP = 60;
 
     /**
-     * Predaliens are only ever produced while avp_predator is loaded - HiveBalanceTask holds that gate, since the
-     * purchase file itself is static data that ships either way.
-     */
-    /**
-     * [stated] lowered from 20. Hive-grown predaliens are opt-in now (see AlienGameRules), and when a world does turn
-     * them on they should be a handful of elites rather than a caste.
+     * Hive-grown predaliens are opt-in (see AlienGameRules) and only produced while avp_predator is loaded
+     * (HiveBalanceTask), so the cap keeps them a handful of elites.
      */
     private static final int PREDALIEN_CAP = 10;
 
@@ -148,21 +142,14 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
     }
 
     private void addVariantPurchases(VariantEntities entities) {
-        // ------------------------------------------------------------------------------------------------------
-        // POOLS. Workers count against the hive's member cap; everything below has its OWN cap and sits outside it,
-        // so building an army never squeezes out the drones that feed it.
-        //
-        // workers (drone/runner) .... member cap spitters .... 60
-        // warriors .... 50 prowlers ..... 70
-        // praetorians . 20 crushers ..... 20 (the queen's guard - they do not raid)
-        // bursters .... 40 chrysalises .. 20 razor claws .. 20
-        // ravagers .... 10 carriers ..... 10 harbinger .... 1
-        //
-        // Every strain (base / aberrant / nether) runs these same rules - this method is called once per family.
-        // ------------------------------------------------------------------------------------------------------
+        // Pools: workers count against the member cap; every other caste has its own cap outside it (spitters 60,
+        // warriors
+        // 50, prowlers 70, praetorians 20, crushers 20, bursters 40, chrysalises 20, razor claws 20, ravagers 10,
+        // carriers
+        // 10, harbingers one per raid chamber), so an army never squeezes out its drones. Every strain runs the same
+        // rules.
 
-        // Basic egg-born castes. Cheap and fast: they are the feedstock the whole army is promoted OUT of, and every
-        // promotion consumes one, so an expensive worker makes the entire military tier expensive.
+        // Basic egg-born castes: cheap and fast, since every promotion consumes one.
         add(
             new HiveUnitPurchase(
                 entities.drone(),
@@ -197,9 +184,9 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
             )
         );
 
-        // Predaliens are treated as another egg-born caste rather than the canonical predator-host birth, so a hive
-        // can field them without a predator ever wandering past. HiveBalanceTask only ever asks for one while
-        // avp_predator is loaded, so on a predator-free install this purchase simply never fires.
+        // Predaliens are another egg-born caste here, so a hive needs no predator host. HiveBalanceTask only asks for
+        // one
+        // while avp_predator is loaded.
         add(
             new HiveUnitPurchase(
                 entities.predalien(),
@@ -212,9 +199,7 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
             )
         );
 
-        // ---- The standing army: royal jelly promotions. A hive must actually BE a hive first
-        // (MILITARY_MIN_POPULATION)
-        // ---- before it starts turning its workers into soldiers.
+        // ---- The standing army: royal jelly promotions, once the hive reaches MILITARY_MIN_POPULATION.
         add(
             new HiveUnitPurchase(
                 entities.warrior(),
@@ -238,10 +223,8 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
             )
         );
 
-        // ---- Elites: the queen's guard and the hive's defenders. They do NOT raid.
-        // Gated on the army being half-built (50% of each cap). Because a praetorian EATS a warrior, promoting one
-        // drops warriors back below the gate - so elites self-throttle: the hive must rebuild its line before it can
-        // promote another. That is deliberate; it keeps them rare.
+        // ---- Elites: the queen's guard and defenders; they do not raid. Gated on the army being half-built, and a
+        // praetorian eats a warrior, so elites self-throttle and stay rare.
         add(
             new HiveUnitPurchase(
                 entities.praetorian(),
@@ -253,12 +236,8 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
                 List.of(min(entities.warrior(), WARRIOR_CAP / 2), max(entities.praetorian(), PRAETORIAN_CAP))
             )
         );
-        // CRUSHER. Gated on a living harbinger like the rest of the heavy line, NOT on a deep prowler pool.
-        // It previously required PROWLER_CAP / 2 = 35 prowlers, which no hive ever reached: chrysalis takes the same
-        // PROWLER input and unlocks at a single harbinger, so prowlers were spent as fast as they were promoted and
-        // the count sat around a dozen. Crushers were wanted the whole time - the balance policy asks for runner / 12
-        // of them - they simply could never commit. HiveBalanceTask now also alternates 2 chrysalises to 1 crusher so
-        // the two stop starving each other. It keeps its ROYAL jelly cost; only the gate changed.
+        // Crusher: gated on a living harbinger like the heavy line, not on a deep prowler pool (which no hive reached).
+        // HiveBalanceTask alternates 2 chrysalises to 1 crusher so they don't starve each other. Paid in royal jelly.
         add(
             new HiveUnitPurchase(
                 entities.crusher(),
@@ -290,9 +269,8 @@ public class HiveUnitPurchaseDataProvider implements DataProvider {
                 List.of(input(entities.praetorian())),
                 List.of(
                     new HiveUnitPurchaseCondition.MinPopulation(HARBINGER_MIN_POPULATION),
-                    // ONE PER RAID CHAMBER. An ordinary hive builds a single raid chamber, so it fields a single
-                    // harbinger - kill it and the hive cannot raid until it grows another. Only an EMPRESS-backed
-                    // hive can build a second chamber, and so keep raiding after you have decapitated one.
+                    // One per raid chamber: an ordinary hive fields one harbinger; only an empress-backed hive builds a
+                    // second chamber.
                     new HiveUnitPurchaseCondition.MaxPerRaidChamber(entities.harbinger())
                 )
             )

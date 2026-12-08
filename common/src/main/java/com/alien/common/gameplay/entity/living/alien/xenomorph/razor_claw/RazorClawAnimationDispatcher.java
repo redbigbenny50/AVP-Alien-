@@ -36,7 +36,7 @@ public class RazorClawAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, "crawl", AzPlayBehaviors.LOOP)
         .build();
 
-    /** ⭐ Now the REAL crawl.idle loop, not the crawl gait frozen on its last frame. */
+    /** The crawl.idle loop. */
     private static final AzCommand<RazorClaw> CRAWL_HOLD = AzCommand.<RazorClaw>idempotent()
         .play(AzAlienAnimationUtil.BODY, RazorClawAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
@@ -53,7 +53,7 @@ public class RazorClawAnimationDispatcher {
         )
         .build();
 
-    /** ⚠ HOLD_ON_LAST_FRAME - the jump freezes on its final frame until the ground is regained. */
+    /** HOLD_ON_LAST_FRAME: the jump freezes on its final frame until the ground is regained. */
     private static final AzCommand<RazorClaw> JUMP = AzCommand.<RazorClaw>replay()
         .play(AzAlienAnimationUtil.BODY, RazorClawAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
         .build();
@@ -126,10 +126,7 @@ public class RazorClawAnimationDispatcher {
             .dispatchForEntity(razorClaw);
     }
 
-    /**
-     * ⚠ MIRRORED. Kept under the old NAME so no caller changes, but it is no longer literally the right arm - the side
-     * is decided HERE, once per swing, by the shared seeded helper.
-     */
+    /** Mirrored: the name is historical; the side is picked here once per swing by the shared seeded helper. */
     public void rightClawAttack() {
         rightClawAttack(1.0F);
     }
@@ -164,8 +161,8 @@ public class RazorClawAnimationDispatcher {
     }
 
     /**
-     * One blow of the flurry. ⚠ REPLAY mode is load-bearing: the executor calls this once per repeat and the clip must
-     * restart from frame 0 each time, which an idempotent dispatch would refuse to do.
+     * One blow of the flurry. Replay mode is required: the executor calls this once per repeat and the clip must
+     * restart from frame 0 each time.
      */
     public void quickAttack() {
         QUICK_ATTACK.dispatchForEntity(razorClaw);
@@ -187,10 +184,7 @@ public class RazorClawAnimationDispatcher {
         DODGE.dispatchForEntity(razorClaw);
     }
 
-    /**
-     * ⚠ MIRRORED. The armour-piercing charge leads with one arm, so it obeys the same limb rule as the claw - lose an
-     * arm and it charges off the other.
-     */
+    /** Mirrored: the charge leads with one arm, so losing an arm makes it charge off the other. */
     public void chargeAttack() {
         chargeAttack(1.0F);
     }
@@ -220,8 +214,7 @@ public class RazorClawAnimationDispatcher {
     }
 
     /**
-     * Dropping INTO the crawl. BLOCKING and speed-scaled: a leg torn off plays the SAME clip FASTER, which is why the
-     * speed is a parameter rather than a second clip.
+     * Dropping into the crawl. Blocking, and speed-scaled: a leg torn off plays the same clip faster.
      */
     public void crawlDrop(float speed) {
         AzAlienAnimationUtil.singleWithSpeed(
@@ -269,9 +262,8 @@ public class RazorClawAnimationDispatcher {
     }
 
     /**
-     * ⚠ MIRRORED. The AOE spin has a left and a right clip, so it obeys the same limb rule as the claw - lose an arm
-     * and it spins the other way. It is a TRIGGERED special rather than a regular attack, but the arm is still the
-     * thing doing the work.
+     * Mirrored: the AOE spin has left and right clips, so losing an arm makes it spin the other way. A triggered
+     * special, not a regular attack.
      */
     public void specialAttackSpin() {
         specialAttackSpin(1.0F);

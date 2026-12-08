@@ -6,15 +6,9 @@ import com.blib.api.client.animation.v1.command.AzCommand;
 import com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors;
 
 /**
- * Praetorian animation dispatch, single-track on {@code BODY}.
- * <p>
- * ⚠ THE MIRRORED METHODS PICK A SIDE THROUGH {@link MirroredAttackSide}, never a fixed clip: one arm gone forces the
- * survivor, both arms alternate for variety, and the seed is the SYNCED attack start time so the choice cannot flip
- * mid-swing and put the limb hitboxes on the opposite arm from the one the player can see moving.
- * </p>
- * <p>
- * ⚠ NO LUNGE METHOD: the praetorian has no pounce clip and its animator has never dispatched one.
- * </p>
+ * Praetorian animation dispatch, single-track on {@code BODY}. Mirrored methods pick a side through
+ * {@link MirroredAttackSide}, seeded by the synced attack start so it can't flip mid-swing. No lunge: the praetorian
+ * has no pounce clip.
  */
 public class PraetorianAnimationDispatcher {
 
@@ -38,7 +32,7 @@ public class PraetorianAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, PraetorianAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
-    /** ⚠ NOW A REAL AUTHORED CLIP. This used to hold the moving crawl on its last frame; the art ships a loop. */
+    /** The authored crawl.idle loop. */
     private static final AzCommand<Praetorian> CRAWL_IDLE = AzCommand.<Praetorian>idempotent()
         .play(AzAlienAnimationUtil.BODY, PraetorianAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
@@ -58,10 +52,8 @@ public class PraetorianAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the walk clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens
-     * it to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The walk clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered (XenomorphPlantedLimbs.pace). Set every frame: a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -78,10 +70,8 @@ public class PraetorianAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the run clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens it
-     * to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The run clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered (XenomorphPlantedLimbs.pace). Set every frame: a playing clip keeps the last speed it was given.
      *
      * @param speed the playback speed
      */
@@ -114,8 +104,7 @@ public class PraetorianAnimationDispatcher {
     }
 
     /**
-     * Getting DOWN into the crawl. Blocking and speed-scaled: [stated] a leg torn off plays the SAME clip FASTER, so
-     * the caller passes the speed rather than picking a different animation.
+     * Getting down into the crawl. Blocking and speed-scaled: a leg torn off plays the same clip faster.
      */
     public void crawlDrop(float speed) {
         AzCommand.<Praetorian>replay()
@@ -132,7 +121,7 @@ public class PraetorianAnimationDispatcher {
             .dispatchForEntity(praetorian);
     }
 
-    /** Leaving the ground. HOLDS on its last frame so one clip covers any airborne duration. */
+    /** Leaving the ground. Holds on its last frame so one clip covers any airborne duration. */
     public void jump() {
         AzCommand.<Praetorian>replay()
             .play(AzAlienAnimationUtil.BODY, PraetorianAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
@@ -188,7 +177,7 @@ public class PraetorianAnimationDispatcher {
             .dispatchForEntity(praetorian);
     }
 
-    /** ⚠ HISTORICAL NAME, kept so no caller changes - it is side-PICKED, not right-handed. */
+    /** Historical name: the side is picked, not fixed to the right arm. */
     public void rightClawAttack() {
         clawAttack(1.0F);
     }
@@ -197,7 +186,7 @@ public class PraetorianAnimationDispatcher {
         clawAttack(speed);
     }
 
-    /** Mirrored backhand. ⚠ NO ATTACK TYPE DRIVES THIS YET - the art exists, the trigger does not. */
+    /** Mirrored backhand, driven by {@code Praetorian.BACKHAND}. */
     public void backhandAttack() {
         backhandAttack(1.0F);
     }
@@ -214,7 +203,7 @@ public class PraetorianAnimationDispatcher {
             .dispatchForEntity(praetorian);
     }
 
-    /** Swimming bite - single clip, NOT mirrored. */
+    /** Swimming bite: single clip, not mirrored. */
     public void swimAttack() {
         swimAttack(1.0F);
     }
@@ -227,7 +216,7 @@ public class PraetorianAnimationDispatcher {
             .dispatchForEntity(praetorian);
     }
 
-    /** Mirrored crawling swipe. ⚠ Needs restrictToCrawlAttacks + a crawl AttackType to fire. */
+    /** Mirrored crawling swipe, driven by {@code Praetorian.CRAWL_CLAW}. */
     public void crawlAttack() {
         crawlAttack(1.0F);
     }

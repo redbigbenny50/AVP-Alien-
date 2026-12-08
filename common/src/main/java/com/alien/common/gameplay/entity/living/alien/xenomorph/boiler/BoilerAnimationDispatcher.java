@@ -31,7 +31,7 @@ public class BoilerAnimationDispatcher {
         .play(BoilerAnimationRefs.FULL_BODY, BoilerAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
-    /** ⚠ HOLD_ON_LAST_FRAME - the jump freezes on its final frame until the ground is regained. */
+    /** Holds on its last frame until the boiler is back on the ground. */
     private static final AzCommand<Boiler> JUMP = AzCommand.<Boiler>replay()
         .play(BoilerAnimationRefs.FULL_BODY, BoilerAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
         .build();
@@ -81,10 +81,9 @@ public class BoilerAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the run clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens it
-     * to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The run clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered so the feet take whole steps (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last
+     * speed it was given.
      *
      * @param speed the playback speed
      */
@@ -105,10 +104,9 @@ public class BoilerAnimationDispatcher {
     }
 
     /**
-     * Dec 4 - the walk clip at a given speed (1 is as authored). With planted feet on, the animator slows or quickens
-     * it to the ground the body is really covering, so the feet take whole steps instead of little ones
-     * (XenomorphPlantedLimbs.pace). The speed is set every frame: a clip already playing keeps whatever it was last
-     * given.
+     * The walk clip at a given speed (1 is as authored). With planted feet on, the animator matches it to the ground
+     * covered so the feet take whole steps (XenomorphPlantedLimbs.pace). Set every frame; a playing clip keeps the last
+     * speed it was given.
      *
      * @param speed the playback speed
      */

@@ -7,10 +7,8 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Client -> server: the player mashed SPACE or LEFT-CLICK while being carried off by a xenomorph.
- * <p>
- * Carries nothing: the server already knows who sent it and whether they are actually on a carrier's back, and the fill
- * rate is rate-limited server-side ({@code HostStruggle.MASH_COOLDOWN_TICKS}), so a spammed packet buys nothing.
+ * Client to server: the player mashed SPACE or LEFT-CLICK while being carried off. Carries nothing; the server knows
+ * the sender and rate-limits mashes ({@code HostStruggle.MASH_COOLDOWN_TICKS}).
  */
 public record C2SHostStruggleMashPayload() implements CustomPacketPayload {
 

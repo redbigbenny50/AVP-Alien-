@@ -1,12 +1,9 @@
 package com.alien.client;
 
 /**
- * Common-side bridge to client-only behaviour.
- * <p>
- * Common code must not import a screen directly - loading that class on a dedicated server would drag in client
- * rendering. Each loader registers the real opener during client setup, and the server simply calls a no-op.
- * <p>
- * Mirrors the same bridge in the dropship_transport module, which is where the field manual came from.
+ * Common-side bridge to client-only behaviour. Common code must not import a screen directly, or a dedicated server
+ * would load client rendering classes. Each loader registers the real opener during client setup; the server keeps the
+ * no-op.
  */
 public final class AlienClientHooks {
 

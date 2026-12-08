@@ -17,13 +17,9 @@ import org.jetbrains.annotations.NotNull;
 import org.joml.Quaternionf;
 
 /**
- * Draws the resin container and its opening ribs.
- * <h2>⚠ THE TEXTURE IS PER STRAIN, THE MODEL IS NOT</h2> All four strains share one geo; only the sheet differs. The
- * texture provider is therefore a function of the block entity, resolved from whichever block it is sitting in - which
- * is also why one block entity type serves all four.
- * <h2>⚠ SIX-WAY ROTATION IS DONE HERE, NOT IN THE BLOCKSTATE</h2> The model has one authored orientation. Rotating it
- * in the pose stack keeps the blockstate to a single variant and means the ceiling and wall cases need no extra model
- * files - a blockstate-driven version would need six.
+ * Draws the resin container and its opening ribs. All strains share one geo; the texture is picked from the block the
+ * block entity sits in, which is why one block entity type serves them all. Wall and ceiling orientation is done in the
+ * pose stack here, so the blockstate needs no extra model variants.
  */
 public class ResinContainerBlockEntityRenderer extends AzBlockEntityRenderer<ResinContainerBlockEntity> {
 
@@ -31,16 +27,9 @@ public class ResinContainerBlockEntityRenderer extends AzBlockEntityRenderer<Res
         ResourceLocation.fromNamespaceAndPath("avp_alien", "geo/block/resin_container.geo.json");
 
     /**
-     * ⚠⚠ THE ANIMATOR GOES THROUGH THE CONFIG, NOT AN OVERRIDE OF getAnimator().
-     * <p>
-     * I originally overrode {@code getAnimator()} to return {@code new ResinContainerAnimator()}. That CRASHED the
-     * render thread: {@code AzBlockEntityRenderer} keeps a REUSED animator that the pipeline initialises once, and
-     * {@code getAnimator()} is its accessor - handing back a fresh instance on every call returned an animator whose
-     * {@code currentContext} had never been set, so {@code AzAnimator.animate} dereferenced null.
-     * </p>
-     * <p>
-     * {@code setAnimatorProvider} is the supported hook: the pipeline calls the supplier ONCE and owns the result.
-     * </p>
+     * The animator goes through {@code setAnimatorProvider}, not an override of {@code getAnimator()}: the pipeline
+     * calls the supplier once and reuses the result, while a fresh instance per call has no context set and crashes
+     * {@code AzAnimator.animate} with a null.
      */
     public ResinContainerBlockEntityRenderer() {
         super(
@@ -60,32 +49,24 @@ public class ResinContainerBlockEntityRenderer extends AzBlockEntityRenderer<Res
         int packedLight,
         int packedOverlay
     ) {
-        // ⭐⭐ BLIB APPLIES THE YAW; IT NEVER APPLIES A TILT.
-        //
-        // AzBlockEntityModelRenderer does translate(0.5, 0, 0.5) then rotateBlock(FACING), and rotateBlock only
-        // ever issues Axis.YP rotations - verified in the bytecode. That is the whole horizontal orientation, and
-        // adding any yaw of my own here is what made the model stop turning at all.
-        //
-        // ⚠ SO THIS ADDS THE TILT AND NOTHING ELSE. [stated] "on the walls the top needs to face outward and on
-        // the ceiling the top needs to face downward."
+        // BLib applies the FACING yaw itself (rotateBlock only issues Y rotations), so this adds only the tilt: on
+        // walls the top faces outward, on the ceiling it faces down. Adding a yaw here as well breaks the facing.
         var state = container.getBlockState();
         var face = state.getValue(FaceAttachedHorizontalDirectionalBlock.FACE);
 
         if (face != AttachFace.FLOOR) {
             var facing = state.getValue(HorizontalDirectionalBlock.FACING);
 
-            // ⚠ ROTATE ABOUT THE BLOCK CENTRE. My transform composes AFTER the pipeline's, so it acts in world
-            // space about the block ORIGIN unless wrapped - which would swing the model into its neighbour.
+            // Rotate about the block centre: this composes after the pipeline's transform, so without the wrap it
+            // pivots on the block origin and swings into the neighbour.
             poseStack.translate(0.5, 0.5, 0.5);
 
             if (face == AttachFace.CEILING) {
-                // ⚠ 180 ABOUT THE **FACING** AXIS, not about X. A flip about a fixed axis would also mirror the
-                // horizontal facing and undo the yaw the pipeline just applied; rolling about the facing axis
-                // leaves that facing untouched and only turns the top downward.
+                // 180 about the facing axis, not X: a fixed-axis flip would mirror the facing and undo the pipeline's
+                // yaw.
                 poseStack.mulPose(ceilingRoll(facing));
             } else {
-                // ⚠ 90 ABOUT THE HORIZONTAL AXIS PERPENDICULAR TO FACING, which tips the top from up to
-                // outward along FACING. The axis is FACING.getCounterClockWise(), derived per wall.
+                // 90 about FACING.getCounterClockWise(), which tips the top from up to outward along FACING.
                 poseStack.mulPose(wallTilt(facing));
             }
 
@@ -95,12 +76,7 @@ public class ResinContainerBlockEntityRenderer extends AzBlockEntityRenderer<Res
         super.render(container, partialTick, poseStack, source, packedLight, packedOverlay);
     }
 
-    /**
-     * ⚠ ROTATE ABOUT THE BLOCK CENTRE, NOT THE CORNER. The model's origin is the block corner, so a bare rotation
-     * swings it into the neighbouring block - the translate out and back is what keeps it inside its own cube on the
-     * wall and ceiling cases.
-     */
-    /** ⚠ Keyed on the BLOCK, so a container knows its own strain without a synced field. */
+    /** Keyed on the block, so a container knows its own strain without a synced field. */
     private static ResourceLocation textureFor(ResinContainerBlockEntity container) {
         var name = blockName(container.getBlockState().getBlock());
 
@@ -114,11 +90,8 @@ public class ResinContainerBlockEntityRenderer extends AzBlockEntityRenderer<Res
     }
 
     /**
-     * Tips the top from UP to OUTWARD along {@code facing}, for a wall mount.
-     * <p>
-     * ⚠ THE AXIS IS {@code facing.getCounterClockWise()} - the horizontal direction 90 degrees from the facing.
-     * Rotating +90 about it carries +Y onto FACING. Written out per wall so the axis constants stay readable.
-     * </p>
+     * Tips the top from up to outward along {@code facing}, for a wall mount: +90 about
+     * {@code facing.getCounterClockWise()} carries +Y onto FACING.
      */
     private static Quaternionf wallTilt(Direction facing) {
         return switch (facing) {
@@ -130,7 +103,7 @@ public class ResinContainerBlockEntityRenderer extends AzBlockEntityRenderer<Res
         };
     }
 
-    /** ⚠ 180 about the FACING axis - keeps the yaw, turns the top down. Sign is irrelevant at 180 degrees. */
+    /** 180 about the FACING axis: keeps the yaw, turns the top down. Sign is irrelevant at 180 degrees. */
     private static Quaternionf ceilingRoll(Direction facing) {
         return facing.getAxis() == Direction.Axis.X
             ? Axis.XP.rotationDegrees(180.0F)

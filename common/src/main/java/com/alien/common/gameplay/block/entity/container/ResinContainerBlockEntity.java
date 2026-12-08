@@ -21,18 +21,15 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The resin container's inventory: a double chest's worth of slots in a single block.
- * <h2>⚠⚠ IT REUSES VANILLA'S 9x6 MENU, AND THAT IS THE WHOLE POINT</h2> {@code ChestMenu.sixRows} gives the
- * double-chest screen for free - no new MenuType, no menu class, no screen class, and nothing to register on the
- * client. avp_alien had no container infrastructure at all before this, so writing one would have meant a menu
- * registry, a screen, and a client-side binding for a UI the player already knows.
- * <h2>⚠ RandomizableContainerBlockEntity, NOT a bare BlockEntity</h2> It brings the save/load of the item list, the
- * loot-table hook, and - critically - the component round-trip that lets a broken container carry its contents onto the
- * dropped item, which is the shulker behaviour he asked for.
+ * The resin container's inventory: a double chest's worth of slots in one block.
+ * <p>
+ * Reuses vanilla's 9x6 {@code ChestMenu}, so no menu type or screen is needed. Extends
+ * {@code RandomizableContainerBlockEntity} for the loot-table hook and the component round-trip that lets a broken
+ * container keep its contents on the dropped item, like a shulker.
  */
 public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity {
 
-    /** [stated] "the inventory space of a double chest" - 9 wide, 6 tall. */
+    /** Double-chest size: 9 wide, 6 tall. */
     public static final int CONTAINER_SIZE = 54;
 
     private NonNullList<ItemStack> items = NonNullList.withSize(CONTAINER_SIZE, ItemStack.EMPTY);
@@ -67,12 +64,8 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
     }
 
     /**
-     * ⭐ THE SALVAGE ENTRY POINT. The hive pushes destroyed ore blocks and looted chest contents in through here.
-     * <p>
-     * ⚠ RETURNS WHAT IT COULD NOT TAKE, rather than voiding it or throwing. The caller decides what happens to the
-     * remainder - which is what lets the salvage system move on to the next of the chamber's eight containers instead
-     * of losing a stack at the first full one.
-     * </p>
+     * Hive salvage entry point: destroyed ore blocks and looted chest contents come in here. Returns what didn't fit,
+     * so the caller can try the chamber's next container.
      */
     public ItemStack offerSalvage(ItemStack stack) {
         if (stack.isEmpty()) {
@@ -116,7 +109,7 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
         return remainder;
     }
 
-    /** True when every slot is occupied and full - the signal to move to the next container in the chamber. */
+    /** True when the stack wouldn't fit at all; the signal to move to the next container in the chamber. */
     public boolean isFullFor(ItemStack stack) {
         return offerSalvageWouldRemain(stack);
     }
@@ -141,25 +134,9 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
     }
 
     /**
-     * ⭐⭐ NO CONTAINER INSIDE A CONTAINER. [stated] "since they can hold inventory they shouldnt be able to be stored
-     * inside eachother like how shulkers cant."
-     * <p>
-     * ⚠ THIS ONE OVERRIDE COVERS BOTH ROUTES IN. {@code Slot.mayPlace} defers to it, so the GUI refuses the drag, AND
-     * hoppers consult it through {@code canPlaceItemInContainer}, so they cannot sneak one in either. There is no third
-     * path to guard.
-     * </p>
-     * <p>
-     * ⚠⚠ THE SECOND CLAUSE CLOSES A HOLE VANILLA STILL HAS. Refusing only resin containers would leave the INDIRECT
-     * nesting open: a vanilla shulker box refuses shulkers but happily accepts a resin container, so container →
-     * shulker → container would nest anyway and the recursion is back. Refusing any stack that carries a NON-EMPTY
-     * {@code CONTAINER} component blocks that, and any modded container with contents, without touching empty ones - an
-     * empty shulker is just a block and there is no reason to reject it.
-     * </p>
-     * <p>
-     * ⚠ RESIN CONTAINERS ARE REFUSED EVEN WHEN EMPTY, matching shulker semantics exactly ({@code Block.byItem(...)
-     * instanceof ShulkerBoxBlock} in vanilla) - the point is that the SHAPE nests, not that this particular one is full
-     * right now.
-     * </p>
+     * No container inside a container, like shulkers. Covers both the GUI ({@code Slot.mayPlace}) and hoppers ({@code
+     * canPlaceItemInContainer}). Also refuses any stack with a non-empty {@code CONTAINER} component, so a filled
+     * shulker can't be used to nest one indirectly. Resin containers are refused even when empty.
      */
     @Override
     public boolean canPlaceItem(int slot, @NotNull ItemStack stack) {
@@ -172,17 +149,13 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
         return contents == null || contents.nonEmptyStream().findAny().isEmpty();
     }
 
-    // ─── OPEN STATE, FOR THE ANIMATION ───────────────────────────────────────────────────────────────────────────
+    // Open state, for the animation.
 
     /** How many players have it open. Server-authoritative; the client learns of it through a block event. */
     private int openCount;
 
     /**
-     * ⭐⭐ THE ANIMATION'S ONLY INPUT. Everything the renderer needs is "is anyone looking inside".
-     * <p>
-     * ⚠ COUNTED, NOT A BOOLEAN. Two players can have the same container open; a flag would slam it shut the moment the
-     * first of them walked away, mid-animation, while the second was still browsing.
-     * </p>
+     * The animation's only input. Counted, not a flag, so one of two viewers closing it doesn't shut it on the other.
      */
     public boolean isOpen() {
         return openCount > 0;
@@ -209,9 +182,7 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
     }
 
     /**
-     * ⚠ A BLOCK EVENT, NOT A BLOCK ENTITY SYNC. This is the same mechanism vanilla chests use for their lids: it is a
-     * two-byte message to everyone tracking the chunk, where a full block-entity update would resend all 54 slots every
-     * time somebody opened or closed the lid.
+     * Uses a block event, like vanilla chest lids: a tiny message to chunk watchers instead of resending all 54 slots.
      */
     private void broadcastOpenCount() {
         if (level != null) {
@@ -229,7 +200,7 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
         return super.triggerEvent(id, param);
     }
 
-    /** ⚠ Must be forwarded by the block's triggerEvent override, or the client never receives it. */
+    /** Must be forwarded by the block's {@code triggerEvent} override, or the client never receives it. */
     public static final int OPEN_COUNT_EVENT = 1;
 
     public static Container asContainer(ResinContainerBlockEntity blockEntity) {
@@ -237,17 +208,9 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
     }
 
     /**
-     * ⭐⭐ THE FIX FOR "resin containers lose their contents when you relog". Mirrors ChestBlockEntity exactly.
-     * <p>
-     * ⚠⚠ RandomizableContainerBlockEntity DOES NOT SERIALISE THE ITEM LIST - it only adds loot-table plumbing on top of
-     * BaseContainerBlockEntity, which writes the custom NAME and nothing else. ChestBlockEntity carries its own items
-     * field AND its own pair of overrides, and so must every subclass. Without these the contents lived in memory only
-     * and died on chunk unload.
-     * </p>
-     * <p>
-     * ⚠ tryLoadLootTable / trySaveLootTable FIRST in each: that stops an unopened loot container being overwritten with
-     * an empty inventory, or re-rolling its loot on every load.
-     * </p>
+     * Saves and loads the item list, as {@code ChestBlockEntity} does: the base class only saves the custom name, so
+     * without this the contents were lost on chunk unload. The loot-table check runs first so an unopened loot
+     * container isn't overwritten or re-rolled.
      */
     @Override
     protected void loadAdditional(@NotNull CompoundTag tag, HolderLookup.@NotNull Provider registries) {

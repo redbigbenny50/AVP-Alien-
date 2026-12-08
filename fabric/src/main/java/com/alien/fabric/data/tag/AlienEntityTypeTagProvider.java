@@ -21,57 +21,27 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
         super(output, completableFuture);
     }
 
-    /**
-     * ⭐⭐ A SIBLING MOD'S ENTITY TAG, NAMED BY STRING RATHER THAN BY ITS CLASS.
-     * <p>
-     * ⚠⚠ NEVER IMPORT A TAG-HOLDER CLASS FROM avp_human OR avp_predator INTO A DATAGEN PROVIDER. Both are
-     * {@code modCompileOnly} in {@code fabric/build.gradle}, which puts them on the COMPILE classpath and NOT the
-     * RUNTIME one - and datagen runs on the runtime classpath. The import compiles perfectly and then
-     * {@code PredatorEntityTypeTags.EM_VISIBLE} throws {@code NoClassDefFoundError} the moment datagen touches it,
-     * killing THIS ENTIRE PROVIDER and every entity tag the mod ships with it, not just the one line.
-     * </p>
-     * <p>
-     * Guarding with {@code isLoaded()} avoids the crash but trades it for silence: the sibling is not on the datagen
-     * runtime classpath, so the guard is always false and the file is simply never written. That is exactly what
-     * happened to {@code avp_human:radiation_resistant} - the method was correct, it was called, and the JSON has never
-     * existed in any shipped jar.
-     * </p>
-     * <p>
-     * A string-built {@link TagKey} needs neither mod present at any stage. It emits byte-identical JSON, it always
-     * generates, and it is immune to the build-order trap where avp_alien compiles against a STALE published sibling
-     * jar that predates the tag being added. Same reasoning as the local {@code StellarisEntityTypeTags} shim, and as
-     * the {@code addOptional(ResourceLocation...)} calls used for minecolonies throughout this file.
-     * </p>
-     */
-    /** The drone's size: [stated] Oct 19 - "mobs larger than a drone cant be carried" with Carry On. */
+    /** The drone's bounding-box volume: with Carry On, mobs larger than a drone can't be carried. */
     private static final double DRONE_VOLUME = AlienEntityTypes.DRONE_WIDTH * AlienEntityTypes.DRONE_WIDTH
         * AlienEntityTypes.DRONE_HEIGHT;
 
     /**
-     * [stated] Oct 19 - with Carry On installed, nothing larger than a drone can be picked up. Carry On reads its own
-     * {@code carryon:entity_blacklist} tag (checked in its 2.11 jar: ListHandler adds "#carryon:entity_blacklist" to
-     * its forbidden list), so this ships as plain data - no code depends on Carry On, and without it the tag is never
-     * read. "Larger" is by bounding-box volume (width x width x height), so a cow - wider than a drone but much shorter
-     * - can still be carried, while a crusher or praetorian cannot. Every entity type known when datagen runs is
-     * measured: vanilla's and avp_alien's. Predators are blacklisted whatever their size.
+     * With Carry On installed, nothing larger than a drone (by bounding-box volume, so a cow still qualifies but a
+     * crusher does not) can be picked up. Ships as plain data in Carry On's own {@code carryon:entity_blacklist} tag,
+     * so no code depends on Carry On. Measures every entity type known at datagen; predators are blacklisted whatever
+     * their size.
      */
     private void addCarryOnBlacklist() {
         var builder = getOrCreateTagBuilder(siblingEntityTag("carryon", "entity_blacklist"));
 
-        // [stated] Oct 19 - "make sure predators cant be picked up either", whatever their size: avp_predator's own
-        // #avp_predator:predators tag (every yautja), referenced as an OPTIONAL tag so it costs nothing without it.
+        // Predators can never be picked up, whatever their size: avp_predator's #avp_predator:predators tag, optional.
         builder.addOptionalTag(siblingEntityTag("avp_predator", "predators"));
 
-        // [stated] Oct 19 - "have ours take over for the eggs": Carry On never picks an egg up, so with Carry On
-        // installed it is avp_alien's own egg carrying (EggCarrying) that always handles them.
+        // Carry On never picks up eggs, so avp_alien's own EggCarrying always handles them.
         builder.addTag(AlienEntityTypeTags.OVOMORPHS);
 
-        // Nov 2 - royal cocoons, queens and empresses. These used to live in a hand-written
-        // data/carryon/tags/entity_type/entity_blacklist.json in resources/ - the SAME path as this generated file, so
-        // the
-        // build kept only one of the two and the shipped jar carried the hand-written list alone: with Carry On
-        // installed, eggs, predators and every large xeno could be picked up by Carry On (field report Nov 2: eggs
-        // "picks up the egg but doesnt show them holding it and it places back down" on a server). One list now, here.
+        // Royal cocoons, queens and empresses. Kept only here: a hand-written file at the same resources path would
+        // shadow this generated one in the jar.
         for (var cocoon : new String[] { "royal_cocoon", "aberrant_royal_cocoon", "nether_royal_cocoon", "irradiated_royal_cocoon" }) {
             builder.addOptional(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("avp_alien", cocoon));
         }
@@ -141,32 +111,23 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
         addWarriors();
         addXenomorphs();
 
-        // ⚠ juvenile_prey is a list of VANILLA mobs (chicken, fox, axolotl...) and has nothing to do with any
-        // sibling mod. It once sat inside an isLoaded() guard and therefore only generated when that mod happened to
-        // be present during datagen, which is why two runs produced no file. No such guard exists anywhere in this
-        // provider any more - see siblingEntityTag for why none is needed.
+        // juvenile_prey lists vanilla mobs only; it must not sit behind any isLoaded() guard.
         addJuvenilePrey();
 
         // Compatibility
         addCompatibilityTags();
 
-        // ⚠⚠ THE isLoaded() GUARD IS GONE AND MUST STAY GONE. avp_human is modCompileOnly, so it is never
-        // on the datagen runtime classpath, so this guard was ALWAYS FALSE and
-        // data/avp_human/tags/entity_type/radiation_resistant.json has never existed in a single shipped jar -
-        // meaning no xenomorph has ever actually been radiation-immune. The guard existed only to stop
-        // HumanEntityTypeTags being class-loaded; siblingEntityTag removes that need entirely.
-        //
-        // Emitting a tag file for an absent mod is harmless - nothing reads it until avp_human is installed.
+        // Sibling-mod tags are built from strings via siblingEntityTag, never by importing their tag classes: avp_human
+        // and avp_predator are modCompileOnly, so an import compiles but throws NoClassDefFoundError at datagen and
+        // kills this whole provider, and an isLoaded() guard is always false there. A tag file for an absent mod is
+        // harmless.
         addRadiationResistant();
         addSpaceHazardImmunities();
     }
 
     private void addAberrantAliens() {
         getOrCreateTagBuilder(AlienEntityTypeTags.ABERRANT_ALIENS)
-            // Same omission the nether and irradiated cocoons had: the strain tag rolls up into ALIENS, so a cocoon
-            // left out of it was left out of every alien-wide rule. [stated] Sep 22 "these rules apply to the non
-            // alien xenos like the ovipositor the royal cocoon etc" - the strain tag is where a cocoon's strain
-            // rules come from, so it goes here rather than being listed against each hazard by hand.
+            // The strain tag rolls up into ALIENS, so the cocoon must be here or it misses every alien-wide rule.
             .add(AlienEntityTypes.ABERRANT_ROYAL_COCOON.get())
             .add(
                 AlienEntityTypes.ABERRANT_ADOLESCENT.get(),
@@ -200,10 +161,8 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
     }
 
     private void addAcidImmune() {
-        // ⚠ Oct 21 (tester: acidium vapor hurt an ovipositor). The ovipositors are NOT in ALIENS (they are a queen's or
-        // empress's egg sack, not a creature in her hive's count), so they were missing from every tag built from it -
-        // and every acid check in both mods (xeno acid, the acid liquids, acidium vapor) reads THIS tag. They are named
-        // here, as the oxygen and acid-rain tags below already name them.
+        // The ovipositors are not in ALIENS (an egg sack is not a hive member), so they are named here; every acid
+        // check in both mods reads this tag.
         getOrCreateTagBuilder(AlienEntityTypeTags.ACID_IMMUNE)
             .addTag(AlienEntityTypeTags.ALIENS)
             .add(AlienEntityTypes.OVIPOSITOR.get(), AlienEntityTypes.EMPRESS_OVIPOSITOR.get());
@@ -231,10 +190,8 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
             .addTag(AlienEntityTypeTags.ROYAL_ALIENS);
     }
 
-    // Who answers a xenomorph's cry for help. BURSTERS were dropped July 26/27: they are SCOURGE, and a cry is
-    // a defence call, not a scourge sortie - answering it spent scourge stock on ordinary skirmishes and was the
-    // only scourge caste in the roster (razor claws, chrysalises, carriers and ravagers were never in it).
-    // PRAETORIANS were added the same day so a developed hive answers with something heavier than a young one.
+    // Who answers a xenomorph's cry for help. No bursters: they are scourge and a cry is a defence call. Praetorians
+    // are in so a developed hive answers with something heavier.
     private void addAnswersXenomorphCriesForHelp() {
         getOrCreateTagBuilder(AlienEntityTypeTags.ANSWERS_XENOMORPH_CRIES_FOR_HELP)
             .addTag(AlienEntityTypeTags.DRONES)
@@ -378,10 +335,8 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
                 EntityType.WANDERING_TRADER,
                 EntityType.WITCH
             )
-            // ⭐⭐ CROSS-MOD HOSTS, BUILT IN so the datapacks are not needed. ⚠ RE-APPLIED Aug 14 after an edit made
-            // in another chat overwrote this file - the generated tag JSON still held them, so the loss was silent
-            // until the next runDatagen would have deleted them.
-            // ⚠ addOptional: an id that does not resolve is DROPPED at load, never a validation failure.
+            // Cross-mod hosts built in, so no datapacks are needed. addOptional: an unresolved id is dropped at load,
+            // never a validation failure.
             .addOptional(ResourceLocation.fromNamespaceAndPath("minecolonies", "citizen"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("minecolonies", "visitor"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("minecolonies", "mercenary"))
@@ -425,14 +380,14 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
             .addOptional(ResourceLocation.fromNamespaceAndPath("stellaris", "alien"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("stellaris", "pygro"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("stellaris", "pygro_brute"))
-            // Ad Astra. Folded in from the community avp_ad_astra datapack, Sep 22.
+            // Ad Astra (from the community avp_ad_astra datapack).
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "lunarian"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "lunarian_wandering_trader"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "corrupted_lunarian"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "pygro"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "pygro_brute"))
-            // Villagers Reborn (mod id slimpatch). From the community avp_villagers_reborn_hosts datapack, Sep 22. Its
-            // types extend the vanilla villager/illager classes but are NOT in #minecraft:illager, so each is named.
+            // Villagers Reborn (mod id slimpatch), from the community avp_villagers_reborn_hosts datapack. Its types
+            // extend vanilla villager/illager classes but are not in #minecraft:illager, so each is named.
             .addOptional(ResourceLocation.fromNamespaceAndPath("slimpatch", "evoker"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("slimpatch", "female_villager"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("slimpatch", "human_trader"))
@@ -536,49 +491,28 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
         getOrCreateTagBuilder(AlienEntityTypeTags.XENOMORPH_THREAT_3_HIGH_DANGER)
             .add(EntityType.PLAYER)
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_human", "marine"))
-            // ⚠ A turret is not a monster and was in no tier at all, so it fell through to the untagged catch-all -
-            // which is LOW DANGER, and low danger is only hunted when the hive is short on biomass or the alien is in
-            // a hunting party. Everywhere else the ONLY route to it was the retaliation override, i.e. after it had
-            // already opened fire. That is the delay: aliens were waiting to be shot before they would answer.
+            // A turret is not a monster and was in no tier, so it fell to the low-danger catch-all and was only
+            // answered after it opened fire.
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_human", "sentry_turret"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_predator", "predator"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_predator", "yautja"))
             .addOptionalTag(ResourceLocation.fromNamespaceAndPath("avp_predator", "predators"))
-            // ⭐⭐ GIGERESQUE - A RIVAL STRAIN TOO, AND ONE TAG COVERS ALL OF IT.
-            //
-            // gigeresque:gigeresquealiens is a TAG OF TAGS - classic, aqua, runners, mutants, neos, temple beasts and
-            // misc - so this one line takes in every alien they ship (41 entity types at 0.8.16) AND anything they add
-            // later, with no further change here. That is why it is preferred over listing individuals, exactly as the
-            // #avp_predator:predators entry above is.
-            //
-            // ⚠ The mod is modCompileOnly, so this MUST be addOptionalTag with a string id and never a GigTags
-            // constant - see the cross-mod datagen trap: a modCompileOnly class reference compiles and then kills the
-            // WHOLE provider at datagen time with NoClassDefFoundError, taking every other tag with it.
+            // Gigeresque: a rival strain. gigeresque:gigeresquealiens is a tag of tags covering every alien they ship
+            // and anything added later. A string id with addOptionalTag, never a GigTags constant (modCompileOnly; see
+            // siblingEntityTag).
             .addOptionalTag(ResourceLocation.fromNamespaceAndPath("gigeresque", "gigeresquealiens"))
-            // ⚠ NOT in gigeresquealiens, added deliberately. [stated] Sep 28: "yes attack its a threat to hosts."
-            // Spore pods are how the neomorph line infects, so they are a rival strain's breeding stock in the same
-            // sense a rival hive's ovomorphs are - the hive clears them rather than walking past them.
+            // Not in gigeresquealiens, added deliberately: spore pods are the neomorph line's breeding stock, so the
+            // hive clears them like a rival's eggs.
             .addOptional(ResourceLocation.fromNamespaceAndPath("gigeresque", "neomorph_spore_pods"))
-            // ⭐⭐ OVOMORPHOSIS - A RIVAL STRAIN, SO THE TOP TIER. [stated] Sep 28: "Treat them as a rival strain
-            // so should be highest threat tier."
-            //
-            // Their xenomorphs attacked ours and ours did not answer, because a mod we have never heard of sits in no
-            // tier at all and only the personal retaliation grudge could reach it. The companion fix (AlienRetaliation)
-            // makes the hive ANSWER any attacker; this is what makes it INITIATE, which is what two alien mods sharing
-            // a world should do.
-            //
-            // ⚠ ALL FIVE, JUVENILES INCLUDED, AND THAT IS CONSISTENT: a rival strain's eggs and huggers are enemy
-            // hive members, exactly as another avp_alien lineage's would be. The tier only lifts the THREAT GATE -
-            // canContinueTargeting still applies on top, so anything the hive independently refuses to attack it
-            // still refuses.
-            //
-            // ⚠ addOptional throughout: the mod is not a dependency and must not break datagen when absent.
+            // Ovomorphosis: a rival strain, so the top threat tier, all five types including juveniles (a rival's eggs
+            // and huggers are enemy hive members). The tier only lifts the threat gate; canContinueTargeting still
+            // applies. addOptional throughout, as the mod is not a dependency.
             .addOptional(ResourceLocation.fromNamespaceAndPath("ovomorphosis", "xenomorph"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ovomorphosis", "runner"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ovomorphosis", "chestburster"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ovomorphosis", "facehugger"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ovomorphosis", "ovomorph"))
-            // Ad Astra. Folded in from the community avp_ad_astra datapack, Sep 22.
+            // Ad Astra (from the community avp_ad_astra datapack).
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "star_crawler"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "zombified_mogler"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "zombified_pygro"))
@@ -593,9 +527,8 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
     private void addIrradiatedAliens() {
         getOrCreateTagBuilder(AlienEntityTypeTags.IRRADIATED_ALIENS)
             .add(
-                // ⚠ Every other irradiated caste was here and the cocoon was not. IRRADIATED_ALIENS rolls up into
-                // ALIENS, so being absent excluded her from every alien-wide rule that tag drives - not just the
-                // strain-specific ones.
+                // IRRADIATED_ALIENS rolls up into ALIENS, so the cocoon must be here or it misses every alien-wide
+                // rule.
                 AlienEntityTypes.IRRADIATED_ROYAL_COCOON.get(),
                 AlienEntityTypes.IRRADIATED_SPITTER.get(),
                 AlienEntityTypes.IRRADIATED_FACEHUGGER.get(),
@@ -620,8 +553,7 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
 
     private void addNetherAliens() {
         getOrCreateTagBuilder(AlienEntityTypeTags.NETHER_ALIENS)
-            // Was missing entirely. Besides fire immunity this tag also gates nether-resin spawn validity, so the
-            // cocoon was excluded from both.
+            // This tag also gates nether-resin spawn validity, as well as fire immunity.
             .add(AlienEntityTypes.NETHER_ROYAL_COCOON.get())
             .add(
                 AlienEntityTypes.NETHER_ADOLESCENT.get(),
@@ -656,7 +588,7 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
 
     private void addNormalAliens() {
         getOrCreateTagBuilder(AlienEntityTypeTags.NORMAL_ALIENS)
-            // See addAberrantAliens - the plain royal cocoon was missing from its strain tag the same way.
+            // See addAberrantAliens: the plain royal cocoon belongs in its strain tag the same way.
             .add(AlienEntityTypes.ROYAL_COCOON.get())
             .add(
                 AlienEntityTypes.ADOLESCENT.get(),
@@ -845,14 +777,13 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
     }
 
     private void addRunnerHosts() {
-        // NOTE: Llamas are deliberately excluded here.
+        // Llamas are deliberately excluded here.
         getOrCreateTagBuilder(AlienEntityTypeTags.RUNNER_HOSTS)
             .add(
                 EntityType.CAMEL,
                 EntityType.COW,
-                // The Nether's only breeding fleshy megafauna - nether cattle. Makes crimson forests real hunting
-                // grounds and gives nether hives a sustainable food chain (design decision July 25). Zoglins stay
-                // off the menu: undead.
+                // Hoglins: the Nether's only breeding fleshy megafauna, giving nether hives a sustainable food chain.
+                // Zoglins are undead and stay off the menu.
                 EntityType.HOGLIN,
                 EntityType.DONKEY,
                 EntityType.FOX,
@@ -868,19 +799,10 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
                 EntityType.SNIFFER,
                 EntityType.WOLF
             )
-            // ⭐⭐ THE MARINE DOG. [stated] "the marine dog doesnt seem to be a viable host or at least its not targeted
-            // as a host and hugged. i see it just standing in the host room."
-            // <p>
-            // It was in NEITHER hosts NOR runner_hosts, so facehuggers could not see it at all - the same shape as the
-            // sentry-turret threat-tier miss: <b>untagged is not neutral, it is invisible.</b> ⚠ minecraft:wolf being
-            // listed here does NOT cover it - avp_human:marine_dog is its own entity type, not a wolf variant.
-            // </p>
-            // <p>
-            // ⚠ RUNNER_HOSTS, NOT HOSTS - a quadruped bursts a runner, which is also what the film's dog produced.
-            // addOptional needs no mod-loaded gate, exactly as the marine and sentry_turret entries rely on.
-            // </p>
+            // The marine dog is its own entity type, not a wolf variant, so it must be named; untagged mobs are
+            // invisible to facehuggers. Runner hosts, not hosts: a quadruped bursts a runner.
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_human", "marine_dog"))
-            // ⭐ CROSS-MOD RUNNER HOSTS - four-legged fauna, same addOptional safety.
+            // Cross-mod runner hosts: four-legged fauna, addOptional.
             .addOptional(ResourceLocation.fromNamespaceAndPath("naturalist", "alligator"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("naturalist", "bear"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("naturalist", "boar"))
@@ -900,7 +822,7 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
             // Stellaris.
             .addOptional(ResourceLocation.fromNamespaceAndPath("stellaris", "martian_raptor"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("stellaris", "mogler"))
-            // Ad Astra. Folded in from the community avp_ad_astra datapack, Sep 22.
+            // Ad Astra (from the community avp_ad_astra datapack).
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "martian_raptor"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "mogler"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "glacian_ram"));
@@ -959,8 +881,8 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
         getOrCreateTagBuilder(AlienEntityTypeTags.ACID_IMMUNE)
             .addOptionalTag(GigTags.ACID_RESISTANT_ENTITY);
 
-        // Oct 21 - the ovipositors with the aliens here too (see addAcidImmune): acid-proof, never mutated by black
-        // goo, never a host.
+        // The ovipositors with the aliens here too (see addAcidImmune): acid-proof, never mutated by black goo, never a
+        // host.
         getOrCreateTagBuilder(GigTags.ACID_RESISTANT_ENTITY)
             .addTag(AlienEntityTypeTags.ALIENS)
             .add(AlienEntityTypes.OVIPOSITOR.get(), AlienEntityTypes.EMPRESS_OVIPOSITOR.get());
@@ -973,36 +895,15 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
             .addTag(AlienEntityTypeTags.ALIENS)
             .add(AlienEntityTypes.OVIPOSITOR.get(), AlienEntityTypes.EMPRESS_OVIPOSITOR.get());
 
-        // AVP: Predator's electromagnetic vision. The species is invisible to THERMAL by design — they are insects and
-        // carry no body heat, which is the whole reason the second vision mode exists — so this is the only way a
-        // predator sees them at all. Declared here rather than in avp_predator because the strain tags live on this
-        // side and stay correct as castes are added; ALIENS covers every entity extending Alien.
+        // AVP: Predator's electromagnetic vision. The species carries no body heat, so this is the only way a predator
+        // sees them; declared here because the strain tags live on this side.
         getOrCreateTagBuilder(siblingEntityTag("avp_predator", "em_visible"))
             .addTag(AlienEntityTypeTags.ALIENS);
 
-        // AVP: Predator's capture net. The apex castes cannot be netted — his ruling. NOT a technical limit:
-        // harbingers, queens and empresses all have the molt clips a captured pose would use, so this is a
-        // deliberate "you do not put a leash on these" rule and should stay one even if the animation side changes.
-        //
-        // ⚠ BY TAG, NOT BY ENTITY. HARBINGERS and EMPRESSES already carry every strain — aberrant, irradiated,
-        // nether and base — so listing entities by hand would miss the next strain the moment one is added, and the
-        // failure mode is silent: a nether queen that can suddenly be netted, with nothing to point at.
-        // EMPRESSES already contains all four QUEENS, so QUEENS is not repeated here.
-        //
-        // ⚠ Declared through siblingEntityTag for the reason at the top of this file: importing a
-        // PredatorEntityTypeTags holder compiles and then throws NoClassDefFoundError at datagen, killing EVERY
-        // entity tag this mod ships, not just this one.
-        // [stated] "queen, harbinger, empress, ovipositor, empress ovipositor, royal cocoon" are net immune. The
-        // ovipositors and royal cocoons are plain Mobs with no strain tag, so they are listed by hand - the same
-        // blind spot as NO_OXYGEN_NEEDED below.
-        // ⚠ QUEENS contains #empresses, not the other way round — the generated jar proved it. Listing EMPRESSES alone
-        // left every queen nettable.
-        // ⚠⚠ NET ESCAPE TIERS, declared from THIS side. avp_predator decides a netted creature's escape chance from
-        // five sibling tags and falls back to the BOUNDING BOX for anything untagged — which would put a drone and a
-        // praetorian in the same bracket. The castes are placed here, where the caste tags live, so a new caste joins
-        // the right bracket automatically by being added to its strain tag.
-        // none = captured on contact, no struggle | medium 5% | medium_large 10% | large 15%
-        // Queens, empresses, harbingers, both ovipositors and the royal cocoons are NET IMMUNE below and need no tier.
+        // AVP: Predator's capture net and escape tiers. Queens (which include empresses), harbingers, ovipositors and
+        // royal cocoons are net immune, by tag so new strains are covered; ovipositors and cocoons are plain Mobs,
+        // listed by hand. Escape chances by tier: none = captured on contact, medium 5%, medium_large 10%, large 15%.
+        // Untagged mobs fall back to bounding-box size in avp_predator.
         getOrCreateTagBuilder(siblingEntityTag("avp_predator", "net_escape_none"))
             .addTag(AlienEntityTypeTags.OVOMORPHS)
             .addTag(AlienEntityTypeTags.FACEHUGGERS)
@@ -1014,7 +915,7 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
             .addTag(AlienEntityTypeTags.ADOLESCENTS)
             .addTag(AlienEntityTypeTags.PREDALIEN_ADOLESCENTS);
 
-        // [stated] "if its a medium-large creature like a drone or warrior its a 10% chance"
+        // Medium-large creatures like drones and warriors: 10%.
         getOrCreateTagBuilder(siblingEntityTag("avp_predator", "net_escape_medium_large"))
             .addTag(AlienEntityTypeTags.DRONES)
             .addTag(AlienEntityTypeTags.WARRIORS)
@@ -1024,7 +925,7 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
             .addTag(AlienEntityTypeTags.RAZOR_CLAWS)
             .addTag(AlienEntityTypeTags.CARRIERS);
 
-        // [stated] "if its large like a praetorian or ravenger (the pillager beast) its 15%"
+        // Large creatures like praetorians and ravagers: 15%.
         getOrCreateTagBuilder(siblingEntityTag("avp_predator", "net_escape_large"))
             .addTag(AlienEntityTypeTags.PRAETORIANS)
             .addTag(AlienEntityTypeTags.CRUSHERS)
@@ -1044,12 +945,8 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
                 AlienEntityTypes.IRRADIATED_ROYAL_COCOON.get()
             );
 
-        // Nothing in the species breathes. The ALIENS tag covers every entity that extends Alien; the rest are
-        // listed by hand because they are plain Mobs and no strain tag will ever hold them - the same blind spot
-        // that left nether cocoons flammable. The ovipositors were remembered here and the royal cocoons were not,
-        // so a royal molting in vacuum suffocated inside her own shell.
-        //
-        // Acid and acid spit are deliberately absent: neither is a LivingEntity, so suffocation cannot apply.
+        // Nothing in the species breathes. ALIENS covers every Alien; the ovipositors and royal cocoons are plain Mobs,
+        // so they are listed by hand. Acid and acid spit are not living entities and need no entry.
         getOrCreateTagBuilder(StellarisEntityTypeTags.NO_OXYGEN_NEEDED)
             .addTag(AlienEntityTypeTags.ALIENS)
             .add(
@@ -1058,38 +955,14 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
                 AlienEntityTypes.ROYAL_COCOON.get(),
                 AlienEntityTypes.ABERRANT_ROYAL_COCOON.get(),
                 AlienEntityTypes.NETHER_ROYAL_COCOON.get(),
-                // ⚠ Same blind spot as the note above - a new cocoon strain that is not listed here suffocates
-                // inside its own shell.
+                // A new cocoon strain must be added here too, or it suffocates in its shell.
                 AlienEntityTypes.IRRADIATED_ROYAL_COCOON.get()
             );
     }
 
     /**
-     * Who AVP: Human's radiation cannot touch. The rule is "every alien EXCEPT the aberrant strain".
-     * <p>
-     * Aberrants are the weak line, and their vulnerability to radiation is exactly why they cannot convert to
-     * irradiated the way normal and nether do - a nuke or a splash of Irradiation kills them outright instead of
-     * transmuting them. This used to add XENOMORPHS wholesale, which covered aberrant ones too.
-     * <p>
-     * The three strain tags partition the species perfectly: together they hold all 69 non-aberrant aliens and nothing
-     * else, so this stays a RULE rather than a list and any alien added to a strain later inherits immunity for free.
-     * Do NOT rewrite it as ALIENS plus exceptions - tags cannot subtract, and an attempt that reached for
-     * ROYAL_XENOMORPHS and the predalien tags leaked six aberrants straight back in, because those are CASTE tags that
-     * span every strain.
-     */
-    /**
-     * ⭐ THE JUVENILE MENU. [stated] "chickens, cats, axolotls, baby animals, a fox is the largest thing they would
-     * probably try to eat. everything else they would run from."
-     * <p>
-     * ⚠ THE FOX IS THE CEILING AND THE CEILING IS ABOUT SIZE. Nothing is here for being easy: no baby zombies, no
-     * wolves, no hoglin calves. Baby animals are NOT listed - {@code JuvenilePrey} handles them as a rule, so a calf is
-     * prey without the cow it becomes being prey.
-     * </p>
-     * <p>
-     * ⚠ NO {@code addOptionalTag(EntityTypeTags.*)} SHORTCUT EXISTS FOR THIS. Vanilla has no "small passive" tag, and
-     * the nearest thing ({@code EntityTypeTags.AQUATIC}) would hand a land-bound child a menu of things it cannot
-     * reach. Explicit list, deliberately.
-     * </p>
+     * The juvenile menu: chickens, cats, axolotls and the like, with a fox as the size ceiling. Baby animals are not
+     * listed: {@code JuvenilePrey} handles them as a rule. An explicit list, since vanilla has no "small passive" tag.
      */
     private void addJuvenilePrey() {
         getOrCreateTagBuilder(AlienEntityTypeTags.JUVENILE_PREY)
@@ -1110,34 +983,22 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
     }
 
     private void addRadiationResistant() {
-        // ⭐ Sep 22 ruling: "all strains are immune to no oxygen and radiation except for the aberrant which are weak
-        // to radiation." This is already every strain but aberrant - unchanged, recorded here so it is not "fixed".
+        // Every strain but aberrant is radiation-resistant (aberrants are the weak line and die to radiation instead of
+        // converting). The three strain tags hold exactly the non-aberrant aliens; don't rewrite this as ALIENS plus
+        // exceptions, since caste tags span every strain.
         getOrCreateTagBuilder(siblingEntityTag("avp_human", "radiation_resistant"))
             .addTag(AlienEntityTypeTags.NORMAL_ALIENS)
             .addTag(AlienEntityTypeTags.NETHER_ALIENS)
             .addTag(AlienEntityTypeTags.IRRADIATED_ALIENS);
-        // No ovipositor line: they are one entity type across every strain, so a tag cannot follow the aberrant
-        // exception. Ovipositor.isInvulnerableTo answers radiation from the royal's variant instead. The cocoons
-        // need no line either - each sits in its strain tag, and the aberrant cocoon is excluded with its strain.
+        // No ovipositor line: one entity type spans every strain, so Ovipositor.isInvulnerableTo answers from the
+        // royal's variant. Each cocoon is covered by its strain tag.
     }
 
     /**
-     * The space mods' own hazard tags, from the Sep 22 ruling: every strain lives without air; every strain but
-     * aberrant shrugs off radiation; only the nether and irradiated strains stand extreme heat. The tag names and what
-     * each gates were read from the 1.4.25 Stellaris and 1.16.26 Ad Astra jars, not guessed:
-     * <ul>
-     * <li>{@code stellaris:no_oxygen_needed} - consulted by {@code DimensionOxygenManager.breath}; already emitted
-     * above with the ovipositors and cocoons.</li>
-     * <li>{@code stellaris:radiations_invulnerable} - consulted by {@code RadioactiveBlockEntity}.</li>
-     * <li>{@code ad_astra:lives_without_oxygen} - {@code OxygenApiImpl.entityTick}: oxygen only.</li>
-     * <li>{@code ad_astra:can_survive_extreme_heat} - {@code TemperatureApiImpl.entityTick}: heat only.</li>
-     * </ul>
-     * ⚠ NOT {@code ad_astra:can_survive_in_space}: that one grants oxygen, heat AND cold in one go, which is more than
-     * he ruled; cold and acid rain each get their own line below with their own set. Stellaris also declares a
-     * {@code planet_fire} entity tag, but nothing in the 1.4.25 jar reads it, so it is not filled.
-     * <p>
-     * Same rule as {@link #siblingEntityTag}: raw ResourceLocations, because neither mod is on the datagen classpath
-     * and a tag file for an absent mod is harmless until that mod is installed.
+     * The space mods' own hazard tags: every strain lives without air, every strain but aberrant ignores radiation, and
+     * only nether and irradiated stand extreme heat. Tag names were read from the Stellaris and Ad Astra jars. Not
+     * {@code ad_astra:can_survive_in_space}, which grants oxygen, heat and cold at once; cold and acid rain get their
+     * own sets below. Raw ids via {@link #siblingEntityTag}, as neither mod is on the datagen classpath.
      */
     private void addSpaceHazardImmunities() {
         getOrCreateTagBuilder(siblingEntityTag("stellaris", "radiations_invulnerable"))
@@ -1145,8 +1006,7 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
             .addTag(AlienEntityTypeTags.NETHER_ALIENS)
             .addTag(AlienEntityTypeTags.IRRADIATED_ALIENS);
 
-        // Mirrors the Stellaris no-oxygen set exactly, ovipositors and cocoons included, for the same reasons
-        // written above it.
+        // Mirrors the Stellaris no-oxygen set exactly, ovipositors and cocoons included.
         getOrCreateTagBuilder(siblingEntityTag("ad_astra", "lives_without_oxygen"))
             .addTag(AlienEntityTypeTags.ALIENS)
             .add(
@@ -1161,19 +1021,16 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
         getOrCreateTagBuilder(siblingEntityTag("ad_astra", "can_survive_extreme_heat"))
             .addTag(AlienEntityTypeTags.NETHER_ALIENS)
             .addTag(AlienEntityTypeTags.IRRADIATED_ALIENS);
-        // Ovipositors: Ovipositor.fireImmune mirrors its royal, and Ad Astra's heat is vanilla fire, so the strain
-        // rule already holds for them without a tag.
+        // Ovipositors need no heat tag: Ovipositor.fireImmune mirrors its royal, and Ad Astra's heat is vanilla fire.
 
-        // Sep 22: "irradiated, normal, and aberrant should be immune to cold and the nether would take the damage."
-        // Ad Astra's cold is vanilla freeze; this tag stops it ticking for these strains, and the damage-side rule in
-        // StrainHazardImmunity (freeze refused for every strain but nether) covers the ovipositors, which cannot be
-        // tagged by strain. ⚠ Freeze was removed from DOES_NOT_HURT_ALIENS for this - it had made nether immune too.
+        // Irradiated, normal and aberrant are immune to cold; nether takes it. Ad Astra's cold is vanilla freeze, and
+        // StrainHazardImmunity refuses freeze for every strain but nether, covering the ovipositors.
         getOrCreateTagBuilder(siblingEntityTag("ad_astra", "can_survive_extreme_cold"))
             .addTag(AlienEntityTypeTags.NORMAL_ALIENS)
             .addTag(AlienEntityTypeTags.IRRADIATED_ALIENS)
             .addTag(AlienEntityTypeTags.ABERRANT_ALIENS);
 
-        // Sep 22: "acid rain all strains are immune to it." Same set as the no-oxygen tag, props included.
+        // All strains are immune to acid rain: same set as the no-oxygen tag.
         getOrCreateTagBuilder(siblingEntityTag("ad_astra", "can_survive_in_acid_rain"))
             .addTag(AlienEntityTypeTags.ALIENS)
             .add(

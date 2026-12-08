@@ -21,11 +21,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * NBT serialization for the sealed {@link Convoy} interface. Uses a discriminator string ({@code "type"}) to dispatch
- * on subtype. Phase 8 ships the {@code "reinforcement"} discriminator only — Phase 8b will add {@code "migration"} and
- * {@code "raid"}.
- * <p>
- * Saves a {@link ListTag} of compound tags, one per convoy.
+ * NBT serialization for the sealed {@link Convoy} interface: a {@link ListTag} of compounds, one per convoy, dispatched
+ * on a {@code "type"} discriminator ({@code "reinforcement"}, {@code "migration"} or {@code "raid"}).
  */
 public final class ConvoyCodec {
 
@@ -349,8 +346,8 @@ public final class ConvoyCodec {
             if (!tag.hasUUID("EntityId") || !tag.contains("EntityType")) {
                 continue;
             }
-            // Dec 6 - a member whose mob type no longer exists is left out. Asking the registry plainly gave back
-            // its default (a pig) for an unknown name, and a broken name stopped the whole load.
+            // A member whose mob type no longer exists is left out; the registry would return its default (a pig), and
+            // a broken name would stop the whole load.
             var entityTypeId = ResourceLocation.tryParse(tag.getString("EntityType"));
             var entityType = entityTypeId == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(entityTypeId).orElse(null);
 

@@ -10,11 +10,10 @@ import net.minecraft.world.phys.Vec3;
 import java.util.UUID;
 
 /**
- * Publishes the queen's three shackle bones' live world positions every frame so the capture-chain anchors can draw to
- * the actual animated attach points -- following her as she moves, swings, and lunges -- instead of fixed body offsets.
- * As a render layer it runs after the base model is posed, so {@link AzBone#getWorldPosition()} returns this frame's
- * transform; matrix tracking on these bones is enabled in {@code QueenAnimator}. Hidden bones (their chain not yet
- * attached) are skipped -- nothing draws to them.
+ * Publishes the world positions of the queen's three shackle bones every frame, so capture chains attach to the
+ * animated points instead of fixed offsets. As a render layer it runs after posing, so
+ * {@link AzBone#getWorldPosition()} is this frame's; matrix tracking is enabled in {@code QueenAnimator}. Hidden bones
+ * are skipped.
  */
 public class ShackleAnchorLayer<T> implements AzRenderLayer<UUID, T> {
 

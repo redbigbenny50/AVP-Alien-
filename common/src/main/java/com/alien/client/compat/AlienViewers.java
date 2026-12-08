@@ -25,22 +25,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
- * avp_alien in JEI, REI and EMI - through BLib's viewer pages, so avp_alien needs no viewer dependency of its own.
- * <p>
- * [stated] Oct 24 - the recipe-viewer audit, phase 1:
- * </p>
- * <ul>
- * <li><b>Mob Drops / Block Drops</b> - every avp_alien mob and block, read from its loot tables, including the blocks
- * that need Silk Touch or shears (the jelly vat, resin veins and webs).</li>
- * <li><b>Infection</b> - which facehugger, on which hosts, makes which chestburster or adolescent, and how long the
- * gestation takes. Read from avp_alien's own infection data files, so a new infection shows up by itself.</li>
- * <li>Phase 2 - <b>Evolution</b>: every growth stage in avp_alien's data - what each form becomes, and what it takes:
- * time, a host type, or an effect (Metamorphosis, Scourge), shown with the potions that give it. A chestburster no
- * longer becomes an adolescent: it cocoons and the adult comes out (Oct 19), so its pages show that, with the full
- * wait.</li>
- * <li>Phase 3 - <b>World Interactions</b>: resin burning into basalt and nether resin freezing into netherrack, each in
- * its own shape (BurntResin, Oct 20), and tying an egg shut with a lead or avp_human's capture cord.</li>
- * </ul>
+ * avp_alien in JEI, REI and EMI through BLib's viewer pages, so avp_alien needs no viewer dependency of its own. Covers
+ * mob and block drops (from loot tables), infections, evolution stages, world interactions (resin burning or freezing,
+ * tying eggs) and info pages; infection and evolution pages are read from data, so new entries show up by themselves.
  */
 public final class AlienViewers {
 
@@ -52,12 +39,11 @@ public final class AlienViewers {
 
     public static void register() {
         BLibViewers.registerLootDrops(Alien.MOD_ID, Alien.class);
-        // Nov 2 - the approved information pages (where each item comes from, how each mechanic works).
+        // The information pages (where each item comes from, how each mechanic works).
         AlienInfoPages.register();
 
-        // [stated] Oct 24 - "nodes are hive only never player obtainable outside of the give command they shouldnt be
-        // in
-        // creative menus either." They are in no creative tab; this keeps them out of JEI, REI and EMI too.
+        // Resin nodes are hive-only (give command only) and in no creative tab; this keeps them out of JEI, REI and EMI
+        // too.
         BLibViewers.hide(() -> {
             var nodes = new ArrayList<ItemStack>();
             for (var name : List.of("resin_node", "aberrant_resin_node", "nether_resin_node", "irradiated_resin_node")) {
@@ -81,14 +67,14 @@ public final class AlienViewers {
         BLibViewers.worldInteractions();
         BLibViewers.registerPages(AlienViewers::worldInteractions);
 
-        // Oct 24 - the music disc fragment's vanilla sources (AlienVanillaLoot), on both loaders.
+        // The music disc fragment's vanilla sources (AlienVanillaLoot), on both loaders.
         sherdInfo(
             "disc_fragment",
             List.of("alien_music_disc_1_fragment"),
             "Found in ancient city chests (15% chance, 1-3) and dungeon chests (10%, 1-2) - and in avp_human's marine chests when it is installed. Nine make the disc."
         );
 
-        // Phase 4 - the pottery sherds (in the ocean ruins' archaeology loot on both loaders).
+        // The pottery sherds (in the ocean ruins' archaeology loot on both loaders).
         sherdInfo(
             "cold_ruin_sherds",
             List.of("ovoid_pottery_sherd", "royalty_pottery_sherd"),
@@ -297,9 +283,8 @@ public final class AlienViewers {
                 continue;
             }
             if (stage.from().getPath().contains("chestburster") && stage.to().getPath().contains("adolescent")) {
-                // Oct 19: the chestburster cocoons and the adult its adolescent would become comes out instead - one
-                // page
-                // per adult it can be, each with the whole wait (cocoon + that adult's growth).
+                // A chestburster cocoons and the adult comes out instead of an adolescent: one page per adult it can
+                // become, each with the whole wait (cocoon + that adult's growth).
                 for (var adult : stages) {
                     if (adult.from().equals(stage.to()) && !adult.json().has("requirements")) {
                         var ticks = com.alien.common.gameplay.entity.living.alien.chestburster.ChestbursterCocoon.FORMED_TICKS
@@ -412,9 +397,8 @@ public final class AlienViewers {
     }
 
     /**
-     * One page per infection: facehugger + hosts -> what grows inside. In single player the game's LOADED infections
-     * are used, so ones a data pack adds show too; on a server (where the client has no copy) avp_alien's own files
-     * are.
+     * One page per infection: facehugger + hosts to what grows inside. Single player uses the game's loaded infections
+     * (so data-pack additions show); on a server the client has no copy, so avp_alien's own files are used.
      */
     private static List<ViewerPage> infections() {
         var pages = new ArrayList<ViewerPage>();
@@ -498,9 +482,8 @@ public final class AlienViewers {
     }
 
     /**
-     * The hosts a predicate names, as their spawn eggs. A predicate is one string or a LIST of strings (BLib's
-     * EntityTypePredicate), each an entity id or a #tag - tags as synced to this client, so hosts a data pack or
-     * another mod adds to the tag show up. Hosts with no spawn egg have nothing to show and are left out.
+     * The hosts a predicate names, as their spawn eggs. A predicate is one string or a list (BLib's
+     * EntityTypePredicate), each an entity id or a #tag as synced to this client. Hosts with no spawn egg are left out.
      */
     private static List<ItemStack> hostEggs(@org.jetbrains.annotations.Nullable com.google.gson.JsonElement predicate) {
         var types = new LinkedHashSet<EntityType<?>>();
@@ -564,8 +547,8 @@ public final class AlienViewers {
     }
 
     /**
-     * The game's loaded entries as JSON, in single player only (an integrated server shares this JVM); empty on a
-     * server, or if the copy fails because the server is reloading at that moment.
+     * The game's loaded entries as JSON, in single player only (the integrated server shares this JVM); empty on a
+     * server or if the copy fails mid-reload.
      */
     private static <T> List<JsonObject> loadedJson(java.util.function.Supplier<List<T>> entries, com.mojang.serialization.Codec<T> codec) {
         var out = new ArrayList<JsonObject>();

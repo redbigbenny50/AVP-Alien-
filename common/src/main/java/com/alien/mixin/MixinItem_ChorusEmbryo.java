@@ -28,15 +28,14 @@ public class MixinItem_ChorusEmbryo {
     @Inject(method = "finishUsingItem", at = @At("HEAD"), cancellable = true)
     private void removeEmbryo(ItemStack stack, Level level, LivingEntity livingEntity, CallbackInfoReturnable<ItemStack> cir) {
         if (
-            // Entity eating chorus fruit is NOT a host...
+            // Not a host,
             !(livingEntity instanceof Host host)
-                // OR level is client side...
+                // or client side,
                 || level.isClientSide()
-                // OR the host doesn't have an embryo...
+                // or no embryo:
                 || !AlienPredicates.hasEmbryo(livingEntity)
         ) {
-            // Then return, there's no embryo to teleport out of the host. Returning here will let the normal
-            // chorus fruit behavior play out.
+            // let the normal chorus fruit behaviour play out.
             return;
         }
 
@@ -44,10 +43,9 @@ public class MixinItem_ChorusEmbryo {
 
         embryos.forEach(embryo -> {
             if (embryo instanceof LivingEntity livingEmbryo) {
-                // before attempting to teleport, we set the embryo's position to the host's position so that if the
-                // teleportation fails, then the embryo will at the very least be at the host's feet.
+                // Put the embryo at the host's position first, so a failed teleport still leaves it at the host's feet.
                 livingEmbryo.setPos(livingEntity.position());
-                // Attempt teleportation. We don't need a result from this since it wouldn't be useful anyway.
+                // Attempt teleportation; the result isn't needed.
                 tryTeleportingEntity(livingEmbryo);
 
                 MixinItem_ChorusEmbryo$Compatibility.addWarpGene(livingEmbryo);
@@ -68,12 +66,12 @@ public class MixinItem_ChorusEmbryo {
                 AlienAdvancements.REMOVE_EMBRYO_WITH_CHORUS_FRUIT.grant(serverPlayer);
             }
 
-            // Return here so that the rest of the chorus fruit behavior to teleport the host entity doesn't happen.
+            // Return so the host itself isn't teleported by the rest of the chorus fruit behaviour.
             cir.setReturnValue(stack);
         }
     }
 
-    // This function is largely based on the logic in ChorusFruitItem#finishUsingItem (mojang mappings).
+    // Largely based on ChorusFruitItem#finishUsingItem (Mojang mappings).
     @Unique
     private static void tryTeleportingEntity(LivingEntity livingEntity) {
         var level = livingEntity.level();

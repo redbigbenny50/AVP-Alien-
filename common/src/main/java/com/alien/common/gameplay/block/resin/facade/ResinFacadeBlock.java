@@ -23,19 +23,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.Supplier;
 
 /**
- * ⭐ A RESIN FACADE: the BLib facade in resin. [stated] Nov 3: "the same 11 shapes also as RESIN facades in avp_alien -
- * same X-frame shape, one neutral colour; the resin placed into it decides its strain; xenos treat them as hive resin
- * (repair, climb, strain rules); an undisguised one takes the strain of the hive it's placed in."
- * <p>
- * <b>Five sets of the 11 shapes.</b> The NEUTRAL set ({@link #getVariant()} null) is the craftable item and belongs to
- * no strain. The four strain sets are named and tagged exactly like that strain's resin ({@code resin_facade_slope},
- * {@code nether_resin_facade_slope} ...), so every hive rule that reads the resin tags or maps resin by name treats a
- * strain facade as that strain's resin with no special case: acid, burning, nether freezing, irradiation, strain
- * normalisation, "standing on my own resin" and spawn denial. Strain sets have no items: every one gives back the
- * neutral facade of its shape.
- * </p>
- * <b>Strain</b> ({@link ResinFacades}): placed inside a hive it becomes the hive's strain; placed outside it stays
- * neutral until a hive's territory reaches it; disguised with a strain's resin it takes that strain.
+ * BLib's facade in resin. The neutral set ({@link #getVariant()} null) is the craftable item. The four strain sets are
+ * named and tagged like that strain's resin, so every hive rule treats them as that resin; they have no items and drop
+ * the neutral facade. Strain ({@link ResinFacades}): placed in a hive it takes the hive's strain, outside it stays
+ * neutral until a hive's territory reaches it, and disguising it with a strain's resin gives it that strain.
  */
 public class ResinFacadeBlock extends FacadeBlock {
 
@@ -55,17 +46,13 @@ public class ResinFacadeBlock extends FacadeBlock {
         this.neutralItem = neutralItem;
     }
 
-    /**
-     * Nov 7 - [stated] "the alien facades should only work with the resin blocks": a resin facade takes only a full
-     * resin block (any strain - plain, ribbed, bone, etched, stretched, tendril, bricks, smooth), never glass, stone or
-     * any other block. Taking a strain's resin still gives the facade that strain.
-     */
+    /** Takes only full resin blocks (any strain) as a disguise; a strain's resin also gives the facade that strain. */
     @Override
     public boolean acceptsDisguise(BlockState disguise) {
         return canDisguiseAs(disguise) && disguise.is(AlienBlockTags.RESIN);
     }
 
-    /** [stated] Dec 1: only plastic facades go over other mods' pipes and cables; resin stays hive building. */
+    /** Only plastic facades cover other mods' pipes and cables; resin stays hive building. */
     @Override
     public boolean coversOtherModsPipes() {
         return false;

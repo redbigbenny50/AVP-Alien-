@@ -5,12 +5,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.ChunkPos;
 
 /**
- * An open doorway socket on the hive's frontier - a place where the hive can attach a new piece. Phase 2 scaffolding.
- * <p>
- * Records the chunk that owns the doorway, the direction the doorway faces (which neighboring chunk a new piece would
- * attach into), and the door type label (e.g. {@code avp_alien:hive_door}, {@code avp_alien:hive_royal_door}) so the
- * planner only connects matching socket types. Step 2.3 registers the queen chamber's N/S/E/W exits as frontier
- * sockets; Phase 3 consumes them when placing hallways/rooms and registers the new piece's open exits in turn.
+ * An open doorway socket on the hive's frontier, where the hive can attach a new piece. Records the owning chunk, the
+ * direction the doorway faces and the door type label, so the planner only connects matching sockets.
  *
  * @param chunk       the chunk on whose edge this doorway sits
  * @param facing      the direction the doorway faces (toward the chunk a new attached piece would occupy)

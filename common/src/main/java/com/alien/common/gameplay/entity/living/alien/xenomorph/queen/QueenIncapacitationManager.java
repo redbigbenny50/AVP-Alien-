@@ -12,26 +12,11 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * The queen's downed state: she does not die at 0 HP, she falls over.
- * <p>
- * One state, four exits, governed by a SECOND health pool - the incapacitation bar. It starts at {@link #BAR_START}
- * (one point) and refills to {@link #BAR_MAX} over {@link #SELF_RECOVERY_TICKS}, so she is at her most killable the
- * instant she goes down and hardens the longer she is left alone. The four exits:
- * <ul>
- * <li><b>Kill</b> - drain the bar to 0. Damage taken while down eats the BAR, not her health.</li>
- * <li><b>Heal (rescue)</b> - a nearby xenomorph restores {@link #XENO_HEAL_FRACTION} of her health and she wakes.</li>
- * <li><b>Self-recovery</b> - left alone, the bar fills and she wakes fully healed.</li>
- * <li><b>Capture</b> - the player tags/chains her. She still wakes on heal/timeout; the inhibitor only changes WHO she
- * is when she wakes, not whether she does.</li>
- * </ul>
- * On top of that sits the DOWN CAP: go down more than {@link #MAX_DOWNS} times, each within {@link #DOWN_WINDOW_TICKS}
- * of the LAST one, and the next defeat is a real death. The cap takes precedence over the heal and timeout exits - you
- * cannot rescue your way out of being worn down. Measured from the last down rather than the first ON PURPOSE: measured
- * from the first, a rescue-and-re-down cycle slower than three downs per window kept resetting the count, and she could
- * be ground forever without ever wearing out.
- * <p>
- * Every number here is a per-strain knob in the design. They are constants for now; when strain config lands, these
- * become its defaults.
+ * A royal's downed state: at 0 HP she falls instead of dying. A second pool, the incapacitation bar, starts at
+ * {@link #BAR_START} and fills to {@link #BAR_MAX} at her own regen rate, with her health riding it. Exits: damage
+ * drains the bar to 0 (death), a same-strain xeno channels a rescue (wakes at half health), or the bar fills (wakes at
+ * full health); capture only changes who she is when she wakes. After {@link #MAX_DOWNS} downs without
+ * {@link #DOWN_WINDOW_TICKS} awake in between, the next defeat is a real death, whatever the other exits.
  */
 public final class QueenIncapacitationManager<T extends com.alien.common.gameplay.entity.living.alien.Alien & com.alien.common.gameplay.entity.living.alien.xenomorph.IncapacitatableRoyal> {
 
@@ -42,55 +27,34 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
     public static final int BAR_START = 1;
 
     /**
-     * Left completely alone, this is how long the bar takes to fill (and she wakes fully healed).
-     * <p>
-     * Ten minutes: the downed window is not just a finisher timer, it is the window in which you MOVE her. Chaining,
-     * hauling and securing a queen has to be realistically possible inside it.
+     * Fallback self-recovery time when her regen is zero or negative. Normally recovery takes max health / regen. Long
+     * enough to chain and haul her while she is down.
      */
     public static final int SELF_RECOVERY_TICKS = 10 * 60 * 20;
 
-    /**
-     * How long a rescuer must stand over her, unbroken, before she comes round.
-     * <p>
-     * The rescue used to fire the instant any kin came within {@link #HEAL_RADIUS} on a 20-tick scan, which made a
-     * downed queen surrounded by her own hive effectively unkillable: she was back up before an attacker could land the
-     * finisher, over and over. A channel gives the fight counterplay in both directions — the attacker can break it by
-     * killing or driving off the rescuer, and the hive has to actually commit a body to standing over her.
-     * <p>
-     * Three seconds, matching the 60-tick claw the chained-queen rescue already uses, so the two read as the same act.
-     */
-    /**
-     * ⭐⭐ TEN SECONDS TO DRAG HER BACK UP, AND A PLAYER CAN STOP IT.
-     * <p>
-     * [stated] "have the kin rescue take 10 seconds and a player can interupt it."
-     * </p>
-     * <p>
-     * ⚠ It was THREE seconds, which is why the reports read as instant: a player hitting a downed queen in her own hive
-     * could not out-damage a channel that finished before they landed a second blow.
-     * </p>
-     */
+    /** How long one rescuer must stand over her, unbroken, to wake her: 10 seconds. Hitting her breaks it. */
     public static final int RESCUE_CHANNEL_TICKS = 200;
 
-    /** A rescuing xenomorph restores this fraction of her max health, and she wakes immediately. */
+    /** A rescue restores this fraction of her max health, and she wakes immediately. */
     public static final float XENO_HEAL_FRACTION = 0.5F;
 
-    /** How close a xenomorph must be to rescue her. */
+    /** How close a rescuer must be, in blocks. */
     public static final double HEAL_RADIUS = 4.0;
 
-    /** How often we look for a rescuer (a scan every tick would be wasteful). */
+    /** How often to look for a rescuer, in ticks. */
     private static final int HEAL_SCAN_INTERVAL_TICKS = 20;
 
-    /** Downs allowed inside the window. The NEXT one past this kills her outright. */
+    /** Downs allowed inside the window; the next one kills her outright. */
     public static final int MAX_DOWNS = 3;
 
-    /** The window the down-count is measured over. Downs older than this are forgotten. */
+    /** How long she must stay awake for the down count to reset. */
     public static final int DOWN_WINDOW_TICKS = 10 * 60 * 20;
 
     private static final String NBT_BAR = "QueenIncapBar";
 
     private static final String NBT_DOWN_COUNT = "QueenIncapDownCount";
 
-    /** Key kept at its original spelling so existing saves still load; it now stores the LAST down. */
+    /** Key keeps its original spelling so old saves load; it stores the last down. */
     private static final String NBT_FIRST_DOWN_TICK = "QueenIncapFirstDownTick";
 
     private static final String NBT_LAST_BAR_TICK = "QueenIncapLastBarTick";
@@ -104,58 +68,45 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
     private long lastDownGameTime = Long.MIN_VALUE;
 
     /**
-     * Game-time she last stood back up, and the point the forgiveness window is measured from.
-     * <p>
-     * ⚠ Deliberately NOT persisted: a reload is a clean slate for the down count anyway, and a stale value across a
-     * restart would be worse than starting the window fresh.
-     * </p>
+     * Game time she last woke; the down window is measured from here. Not saved: after a reload the window falls back
+     * to the last down.
      */
     private long lastWakeGameTime = Long.MIN_VALUE;
 
-    /** The rescuer currently standing over her, and how long it has held. Transient: a reload restarts the channel. */
+    /** The rescuer standing over her and how long it has held. Not saved: a reload restarts the channel. */
     private java.util.UUID rescuerId = null;
 
     private int rescueChannelTicks = 0;
 
-    /** Game-time the recovery bar was last advanced. Lets the bar catch up in one step across an unload gap. */
+    /** Game time the bar was last advanced, so it catches up in one step after an unload. */
     private long lastBarGameTime = Long.MIN_VALUE;
 
-    /** How near a player must be to watch her go. */
+    /** How near a player must be to see the bar, in blocks. */
     private static final double BAR_VISIBLE_RADIUS = 48.0;
 
-    /** Shown only while she is down. Server-side, so it syncs itself - no custom payload needed. */
+    /** Shown only while she is down. A server boss bar syncs itself. */
     private @org.jetbrains.annotations.Nullable ServerBossEvent bossEvent;
 
     public QueenIncapacitationManager(T queen) {
         this.queen = queen;
     }
 
-    /** Whether this strain can be put down at all. Per-strain knob; every strain can, for now. */
+    /** Whether this strain can be put down at all. Every strain can, for now. */
     public boolean canBeIncapacitated() {
         return true;
     }
 
     /**
-     * Lethal damage arrived. Returns true if she went DOWN instead of dying (so the caller must cancel the death).
-     * Returns false if this is a real death: the strain cannot be incapacitated, or she has burned through her downs.
+     * Lethal damage arrived. Returns true if she went down instead of dying (the caller cancels the death), false for a
+     * real death: can't be incapacitated, no head, or out of downs.
      */
     public boolean onLethalDamage() {
         if (!canBeIncapacitated() || queen.isIncapacitated()) {
             return false;
         }
 
-        // ⭐⭐⭐ NO HEAD IS INSTANT DEATH. NEVER A FINISHER OPPORTUNITY.
-        //
-        // [stated] "she shouldnt be alive is the first issue with no head she should not go incapacitated it should
-        // be instant death."
-        //
-        // ⚠⚠ THE ORDER IS WHAT PRODUCED THE SCREENSHOT. A ravager tears her head off, the damage is lethal, this
-        // method puts her in the downed state at 1 HP - and only THEN does Alien's per-tick head check fire and try
-        // to kill her with a SOURCELESS damage source, which a downed queen shrugs off because nothing was there to
-        // work her bar. She ended up sprawled and headless and alive, indefinitely.
-        //
-        // ⚠ Refusing to go down here is the correct fix rather than fixing the death that follows: she should never
-        // have entered a state she cannot recover from. A queen without a head has nothing to be rescued into.
+        // No head means instant death, never downed: otherwise she lies headless at 1 HP and the later headless-kill
+        // (sourceless damage) can't drain her bar.
         if (queen.isHeadDetached()) {
             return false;
         }
@@ -165,34 +116,17 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
 
         var now = serverLevel.getGameTime();
 
-        // 🚨🚨 THE WINDOW IS MEASURED FROM WHEN SHE WOKE, NOT FROM WHEN SHE FELL - AND THAT MADE THE EMPRESS IMMORTAL.
-        //
-        // ⚠⚠ THE ARITHMETIC: self-recovery is maxHealth / regen, so a QUEEN takes 9.7 minutes (350 hp, 0.6/s) and an
-        // EMPRESS takes 10.4 (500 hp, 0.8/s). Against a fixed 10-minute DOWN_WINDOW_TICKS stamped at the moment she
-        // FELL, the queen's count survived her recovery and the cap fired on her third down - but the empress always
-        // woke 24 SECONDS AFTER HER OWN WINDOW EXPIRED, so downCount reset to 0 every single time and MAX_DOWNS could
-        // NEVER be reached. She could be knocked down forever and never finished.
-        //
-        // ⚠⚠ THAT IS WHY EVERY PREVIOUS FIX "WORKED": all of them were verified on a queen, which sits 18 seconds on
-        // the safe side of the same line. Reported as "she didnt die whatsoever ... i shot her during the duration of
-        // her dig and she still did not die, the incapacitated bar remained on my screen the whole time" - she was
-        // cycling down, recovering, standing, and being knocked down again with the count reset each round.
-        //
-        // ⭐ Measuring from the WAKE is what the window was always meant to express: she has to spend that long UP and
-        // unmolested to earn a clean slate. Time spent unconscious no longer counts toward forgiveness, so the cap is
-        // reachable for every royal regardless of how long her own recovery takes.
+        // Measure the window from when she last woke, not when she fell: an empress's recovery outlasts the window,
+        // so measuring from the fall reset her count every time and she could never be worn down.
         var sinceClearSlate = lastWakeGameTime == Long.MIN_VALUE ? lastDownGameTime : lastWakeGameTime;
 
         if (sinceClearSlate == Long.MIN_VALUE || now - sinceClearSlate > DOWN_WINDOW_TICKS) {
             downCount = 0;
         }
 
-        // ⚠ A LOUD WARNING RATHER THAN A SILENT IMMORTAL. If anyone ever retunes health or regen so that a royal's own
-        // recovery outlasts the forgiveness window again, the wake-based measurement above still saves us - but the
-        // combination means she is effectively never worn down, and that should be visible rather than discovered in
-        // a bug report months later.
+        // Tuning note: her recovery outlasts the window, so the window is only met by staying awake. Debug only.
         if (downCount == 0 && selfRecoveryTicks() > DOWN_WINDOW_TICKS) {
-            com.alien.Alien.LOGGER.warn(
+            com.alien.Alien.LOGGER.debug(
                 "Royal {} recovers in {}t but the down window is {}t - she can only ever be finished outright, never"
                     + " worn down. Check her maxHealth/healthRegenPerSecond against DOWN_WINDOW_TICKS.",
                 queen.getUUID(),
@@ -201,7 +135,7 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
             );
         }
 
-        // The down cap takes PRECEDENCE over every other exit: worn down too many times, she simply dies.
+        // The down cap overrides every other exit.
         if (downCount >= MAX_DOWNS) {
             return false;
         }
@@ -213,16 +147,8 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
     }
 
     private void goDown() {
-        // ⭐⭐ SHE DROPS THE SACK WHEN SHE GOES DOWN.
-        //
-        // [stated] "the sack should disappear or at least unattach from it while incapacited." A queen sprawled in
-        // the incapacitated pose while still wearing an ovipositor reads as a bug even when everything else is
-        // working - and mechanically it is one: she is pacified, she cannot lay, and the sack is a large entity
-        // riding a body that is no longer holding it up.
-        //
-        // ⚠ ABANDON, NOT DESTROY. abandonOvipositor detaches it and lets the ordinary despawn timer run, so a queen
-        // who is RESCUED off the floor has not silently lost her hive's egg production - the timer is the same one
-        // that already governs a sack whose queen walked away.
+        // Drop the ovipositor while down. Abandoned, not destroyed: the normal despawn timer runs, so a quickly
+        // rescued queen hasn't lost her egg production.
         queen.abandonOvipositorForIncapacitation();
 
         bar = BAR_START;
@@ -235,24 +161,15 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
         queen.getNavigation().stop();
         queen.setTarget(null);
 
-        // !!! A ROYAL WHO GOES DOWN MID-DESCENT MUST STOP DIGGING. setNoAi and stopping the navigation do not touch
-        // the dig state, which owns noPhysics and no-gravity as well as the animation - so an empress shot while
-        // tunnelling stayed "digging" at 0 HP, kept playing the dig animation, and could drift through blocks while
-        // incapacitated.
-        //
-        // ⚠ REPORTED: "she stood up and started doing the dig animation again even tho she was at 0 hp ... now shes
-        // just stuck like this". Introduced with the lone-empress founding, which is what put a royal underground
-        // and mid-dig in the first place - before that a downed royal was never digging.
+        // Stop an empress's dig too: noAi doesn't clear the dig state, which owns noPhysics, no-gravity and the
+        // animation, so a royal downed mid-tunnel would keep digging at 0 HP.
         if (queen instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress empress) {
             empress.clearDescent();
             empress.setDigging(false);
         }
     }
 
-    /**
-     * Damage taken while she is down eats the INCAPACITATION BAR, not her health - this is the player's finisher.
-     * Returns true if that killed her.
-     */
+    /** Damage while down drains the bar, not her health. Returns true if that killed her. */
     public boolean onDamageWhileDown(float amount) {
         if (!queen.isIncapacitated()) {
             return false;
@@ -262,18 +179,15 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
             bar = 0.0F;
             return true; // finished off
         }
-        // ⭐⭐ HITTING HER BREAKS THE RESCUE. Without this a kin channel completes THROUGH a player standing over
-        // her, which is the same "she healed through me" complaint arriving by a slower route - and it makes the
-        // ten-second channel meaningless, because nothing could ever spend those ten seconds usefully.
+        // Hitting her breaks any rescue in progress.
         clearRescueChannel();
 
-        // ⚠ The blow takes health as well as bar, so the two never disagree - a player watching her health bar sees
-        // the same fight the incapacitation bar is showing.
+        // Health follows the bar, so both bars show the same fight.
         applyBarHealth();
         return false;
     }
 
-    /** A xenomorph got to her in time. She wakes at half health. */
+    /** A rescuer got to her: she wakes at half health. */
     public void healRescue() {
         if (!queen.isIncapacitated()) {
             return;
@@ -282,12 +196,11 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
     }
 
     /**
-     * ⚠ SELF-RECOVERY IS NOT A JUMP ANY MORE: her health has been climbing with the bar the whole time, so by the time
-     * this is reached she is already at the value being passed. A RESCUE still snaps - [stated] "if aliens rescue her
-     * then like you said she snaps awake with half health" - and that is the point of being rescued.
+     * Wakes her at {@code health}. After self-recovery her health has already climbed with the bar; a rescue snaps to
+     * half health.
      */
     private void wake(float health) {
-        // ⚠ THE CLOCK FOR "HAS SHE BEEN LEFT ALONE" STARTS HERE, not when she fell - see the window check in tick().
+        // The down window is measured from here; see onLethalDamage.
         if (queen.level() instanceof ServerLevel wakeLevel) {
             lastWakeGameTime = wakeLevel.getGameTime();
         }
@@ -302,15 +215,8 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
     }
 
     /**
-     * How long a full self-recovery takes, in ticks, derived from HER OWN pool and HER OWN regeneration.
-     * <p>
-     * ⚠ A buffed royal takes longer, a weakened one less, and an empress takes twice a queen's time for twice the
-     * health - all without a table of per-caste numbers to keep in step.
-     * </p>
-     * <p>
-     * ⚠ Falls back to the old fixed window if regen is zero or negative, so a caste that does not regenerate cannot
-     * divide by zero and sit down forever.
-     * </p>
+     * Ticks for a full self-recovery, from her own max health and regen, so buffs change it naturally. Falls back to
+     * {@link #SELF_RECOVERY_TICKS} when regen is zero or negative.
      */
     private float selfRecoveryTicks() {
         var regenPerSecond = queen.healthRegenPerSecondForRecovery();
@@ -321,12 +227,7 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
     }
 
     /**
-     * Puts her health where the bar says it should be.
-     * <p>
-     * ⚠ Never below 1: the bar reaching zero is what KILLS her, and that is decided in
-     * {@link #onDamageWhileDown(float)}, not here. If this were allowed to set 0 she would die of arithmetic on the way
-     * down instead of by the finisher.
-     * </p>
+     * Sets her health to match the bar, never below 1: only {@link #onDamageWhileDown(float)} decides she dies.
      */
     private void applyBarHealth() {
         var target = Math.max(1.0F, queen.getMaxHealth() * (bar / BAR_MAX));
@@ -340,29 +241,14 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
             return;
         }
 
-        // The bar refills on its own toward full (full = the self-recovery exit). Advance by ELAPSED game-time,
-        // not a fixed per-tick step: when she was down in an UNLOADED chunk this one line applies the whole gap in
-        // a single step (same catch-up model the hive CatchUpEngine uses), so a queen left downed offline for the
-        // full window wakes on reload instead of freezing at whatever value she had. FLOAT division on purpose.
+        // The bar fills by elapsed game time, so a queen downed in an unloaded chunk catches up in one step on reload.
         var now = serverLevel.getGameTime();
         var elapsed = lastBarGameTime == Long.MIN_VALUE ? 1L : Math.max(0L, now - lastBarGameTime);
         lastBarGameTime = now;
-        // ⭐⭐⭐ THE BAR IS HER HEALING, AND IT IS PACED BY HER OWN REGEN - NOT BY A FIXED CLOCK.
-        //
-        // [stated] "the bar is supposed to fill gradually and go down if a player or anything attacks her so its
-        // like a tug of war ... the bar needs to reflect her regen time to full to wake up on her own and it needs
-        // to match her health because buffs can give her more or less health so a set time wont really work."
-        //
-        // ⚠⚠ A FIXED DURATION IS WRONG AND I SHIPPED ONE. Ten seconds for everyone meant an empress with twice a
-        // queen's health recovered twice as fast per point, and any buff that raised her maximum made her recover
-        // faster still - the opposite of what more health should mean. Deriving the fill from maxHealth / regen ties
-        // it to the creature: a bigger pool takes proportionally longer, and a buff that grants more health
-        // lengthens the climb by exactly as much as it added.
+        // The fill rate comes from her max health and regen, not a fixed clock, so more health means a longer climb.
         bar += (float) BAR_MAX / selfRecoveryTicks() * elapsed;
 
-        // ⭐⭐ HER HEALTH RIDES THE BAR. This is what makes it a tug of war rather than two separate systems: every
-        // point the bar gains is health she visibly regains, and every blow that knocks the bar down takes that
-        // health straight back off. At a full bar she is already at full health, so waking is not a jump.
+        // Health rides the bar: gains heal her, blows take it back. At full bar she is at full health.
         applyBarHealth();
 
         if (bar >= BAR_MAX) {
@@ -376,10 +262,8 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
             return;
         }
 
-        // Rescue: an adult xenomorph OF HER OWN STRAIN standing over her brings her round. Facehuggers cannot - by
-        // design they can neither harm nor help her, which is what stops an unattended breeder freeing herself. A
-        // rival strain's xenomorph never wakes her: strains are always hostile to one another, and a rival standing
-        // over a downed queen is there to finish her, not tend her.
+        // Rescue: an adult xeno of her own strain. Facehuggers can't help (so a lone breeder can't free herself), and
+        // other strains are hostile.
         var box = queen.getBoundingBox().inflate(HEAL_RADIUS);
         for (var candidate : serverLevel.getEntitiesOfClass(LivingEntity.class, box)) {
             if (candidate == queen || !candidate.isAlive()) {
@@ -401,16 +285,13 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
             return;
         }
 
-        // Nobody is standing over her: whatever progress a rescuer had made is lost.
+        // Nobody over her: any rescue progress is lost.
         clearRescueChannel();
     }
 
     /**
-     * Advances the rescue channel for the kin currently over her, and wakes her once it completes.
-     * <p>
-     * The channel belongs to ONE rescuer. If it dies, wanders out of {@link #HEAL_RADIUS} or is replaced by a different
-     * xenomorph, the count restarts — a relay of drones passing through cannot chip away at it, and killing the one
-     * that is actually tending her genuinely undoes the work.
+     * Advances the rescue channel and wakes her when it completes. The channel belongs to one rescuer; if it dies,
+     * leaves {@link #HEAL_RADIUS} or another takes over, it restarts.
      */
     private void tickRescueChannel(LivingEntity rescuer) {
         if (!java.util.Objects.equals(rescuerId, rescuer.getUUID())) {
@@ -428,14 +309,13 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
     }
 
     private void clearRescueChannel() {
-        // ⚠ Clear the RESCUER's visible progress too, or an interrupted attempt leaves a frozen bar over a
-        // xenomorph that has stopped trying.
+        // Clear the rescuer's visible progress too, or an interrupted attempt leaves a frozen bar.
         publishRescueProgress(0.0F);
         rescuerId = null;
         rescueChannelTicks = 0;
     }
 
-    /** Shows the attempt over the rescuer's head, so a player can see it and decide to stop it. */
+    /** Shows the attempt over the rescuer's head, so players can see it and stop it. */
     private void publishRescueProgress(float progress) {
         if (rescuerId == null || !(queen.level() instanceof ServerLevel serverLevel)) {
             return;
@@ -446,9 +326,8 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
     }
 
     /**
-     * The incapacitation bar itself. It reads as a RESISTANCE meter, not a health bar: it starts nearly empty (she is
-     * one point from death the instant she drops) and fills as she recovers. A player watching it fill knows exactly
-     * how long they have left to finish her, chain her, or run.
+     * The incapacitation bar: a resistance meter that starts nearly empty and fills as she recovers, showing how long
+     * players have to finish her, chain her or run.
      */
     private void showBar() {
         if (bossEvent != null) {
@@ -481,7 +360,7 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
         bossEvent.setProgress(barFraction());
         bossEvent.setName(title());
 
-        // Anyone close enough to act on it sees it; anyone who walks away loses it.
+        // Shown to players within range; removed when they leave.
         var radiusSqr = BAR_VISIBLE_RADIUS * BAR_VISIBLE_RADIUS;
         for (var player : level.players()) {
             boolean near = player.distanceToSqr(queen) <= radiusSqr;
@@ -495,17 +374,12 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
 
     private Component title() {
         var downsLeft = Math.max(0, MAX_DOWNS - downCount);
-        // ⭐⭐ NAME WHOEVER IS ACTUALLY DOWN. This manager is generic over IncapacitatableRoyal - an EMPRESS uses it
-        // too - and the title was hardcoded to the queen's string, so a downed Nether Empress announced itself as
-        // "Queen — Incapacitated". [stated] "the name on the bar is queen really why isnt it empress."
-        //
-        // ⚠ Taken from the entity's OWN type description, so every strain reads correctly and any royal added later
-        // names itself without touching this again.
+        // Named from the entity's own type, since empresses use this manager too.
         return Component.translatable("boss.avp_alien.royal_incapacitated", queen.getType().getDescription())
             .append(Component.literal(" (" + downsLeft + ")").withStyle(ChatFormatting.DARK_RED));
     }
 
-    /** She left the world while down (killed, unloaded, removed): never leak the bar. */
+    /** She left the world while down (killed, unloaded, removed): don't leak the bar. */
     public void onRemoved() {
         clearRescueChannel();
         hideBar();
@@ -516,7 +390,7 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
         return bar;
     }
 
-    /** Bar as a 0..1 fraction - what a UI actually wants. */
+    /** Bar as a 0..1 fraction. */
     public float barFraction() {
         return Math.clamp(bar / BAR_MAX, 0.0F, 1.0F);
     }
@@ -543,14 +417,14 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
         }
     }
 
-    /** Sanity: a downed queen must never be left with AI enabled after a reload. */
+    /** A downed royal must never have AI enabled after a reload. */
     public void onLoaded() {
         if (queen.isIncapacitated()) {
             queen.setNoAi(true);
         }
     }
 
-    /** The damage source does not matter for the down/kill decision - kept for future per-source rules. */
+    /** The damage source doesn't affect the down/kill decision; kept for future per-source rules. */
     @SuppressWarnings("unused")
     public static boolean isFinisher(DamageSource source) {
         return true;

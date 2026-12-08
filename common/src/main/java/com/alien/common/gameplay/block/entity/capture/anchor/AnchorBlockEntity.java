@@ -25,24 +25,21 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 /**
- * Block entity for the capture anchor. Renders the custom geo, exposes the chain bind point
- * ({@link #chainAnchorPoint()} — the {@code gHandle} pivot in world space), and owns one capture chain: it stores the
- * bound mob, holds it within the chain's length each tick, and renders the chain to it.
- * <p>
- * The link lives only on the anchor side (the bound mob's UUID), so no mob classes are touched. Queens drive their own
- * multi-anchor restriction elsewhere; this entity applies the generic single-chain clamp (Layer 1).
+ * Block entity for the capture anchor. Gives the chain bind point ({@link #chainAnchorPoint()}) and owns one capture
+ * chain: it stores the bound mob's UUID and keeps non-queen mobs within the chain length each tick. Queens enforce
+ * their own multi-anchor restriction.
  */
 public class AnchorBlockEntity extends BlockEntity implements com.blib.api.common.block.v1.StructurePlacedBlockEntity {
 
     /** Height of the {@code gHandle} pivot ([0, 9.8, 0]) above the mount surface, in blocks (9.8 / 16). */
     private static final double HANDLE_OFFSET = 9.8 / 16.0;
 
-    /** Generic tether length for non-queen mobs, in blocks — a hard stop, not an elastic leash. */
+    /** Tether length for non-queen mobs, in blocks: a hard stop, not an elastic leash. */
     public static final double DEFAULT_CHAIN_LENGTH = 10.0;
 
     private static final String TAG_BOUND_MOB = "ChainBoundMob";
 
-    /** Oct 22 - the metal of the capture chain on this anchor (see CaptureChainMetal). Saved and sent to clients. */
+    /** The capture chain's metal (see CaptureChainMetal). Saved and sent to clients. */
     private static final String TAG_CHAIN_METAL = "ChainMetal";
 
     private int chainMetal;
@@ -59,9 +56,8 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
     private int boundMobNetId = -1;
 
     /**
-     * Which queen shackle slot this anchor occupies, mirrored to clients for the shackle-bone chain render. Re-asserted
-     * every queen tick from her bind order, so it tracks mid-list releases. {@code -1} = not a queen shackle (the chain
-     * then attaches to the generic body point).
+     * Which queen shackle slot this anchor holds, sent to clients for the chain render. The queen re-sets it every tick
+     * from her bind order. {@code -1} = not a queen shackle (chain attaches to the generic body point).
      */
     private int shackleSlot = -1;
 
@@ -117,9 +113,7 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
         if (mob instanceof Queen queen) {
             queen.getBindManager().attach(getBlockPos());
         }
-        // Clank of the capture chain locking on. Played at the anchor (server-side so it carries to nearby
-        // clients); bind() is the single choke point every chain attach flows through, so this fires once per
-        // chain regardless of whether it's a queen shackle or a generic body attach.
+        // Chain clank, played server-side at the anchor. Every attach goes through here, so it plays once per chain.
         if (level != null && !level.isClientSide) {
             var p = getBlockPos();
             level.playSound(null, p, SoundEvents.CHAIN_PLACE, SoundSource.BLOCKS, 1.0F, 1.0F);
@@ -133,11 +127,7 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
         release("no reason given");
     }
 
-    /**
-     * As {@link #release()}, saying why. 🚨 Nov 23 - a captive queen lost a chain and nobody could say how: six
-     * different things can take a chain off an anchor and not one of them wrote a line. Every one now passes its reason
-     * here, so the server log names the cause the next time.
-     */
+    /** As {@link #release()}, logging the reason so a lost chain can be traced in the server log. */
     public void release(String reason) {
         if (boundMobId != null && level != null && !level.isClientSide) {
             com.alien.Alien.LOGGER.info(
@@ -168,13 +158,12 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
     // ---- tick ----------------------------------------------------------------------------------------------------
 
     /**
-     * Whether this anchor has announced itself to {@link AnchorIndex} yet. Registration happens on the first server
-     * tick rather than in a load hook: vanilla {@code BlockEntity} has no {@code onLoad} (that is a NeoForge addition,
-     * unavailable in common multiloader code), and ticking is the first point at which the level is reliably present.
+     * Whether this anchor is registered with {@link AnchorIndex}. Done on the first server tick because vanilla
+     * {@code BlockEntity} has no load hook usable from common code.
      */
     private boolean indexed = false;
 
-    /** Covers unload and destruction alike - either way this anchor stops being a target for hive defenders. */
+    /** Unload or destruction: either way the anchor stops being a target for hive defenders. */
     @Override
     public void setRemoved() {
         if (level != null) {
@@ -184,7 +173,7 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
         super.setRemoved();
     }
 
-    /** How often a missing bound mob is looked for, and how long it must stay missing before the chain lets go. */
+    /** How often (ticks) a missing bound mob is checked, and how long (ticks) it must stay missing before release. */
     private static final int MISSING_CHECK_INTERVAL_TICKS = 20;
 
     private static final int MISSING_RELEASE_TICKS = 600;
@@ -196,9 +185,8 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
     private net.minecraft.core.BlockPos lastBoundMobPos;
 
     /**
-     * Whether a missing mob could only be missing because it is gone: entities are loaded in every chunk within two
-     * chunks of where it last stood (or of this anchor, before it has been seen since loading - a chain is at most 24
-     * blocks, so that still covers it).
+     * Whether entities are loaded in every chunk within two chunks of where the bound mob last stood (or of this anchor
+     * if it hasn't been seen since loading; the longest chain is 24 blocks, so that still covers it).
      */
     private boolean boundMobAreaLoaded(ServerLevel server) {
         var centre = new net.minecraft.world.level.ChunkPos(lastBoundMobPos != null ? lastBoundMobPos : getBlockPos());
@@ -213,8 +201,7 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
     }
 
     public void serverTick() {
-        // Announce to the index once. Defenders search that index rather than scanning the world for anchor
-        // blocks, which would be far too costly from a GOAP sensor.
+        // Register once; defenders search the index instead of scanning the world for anchors.
         if (!indexed && level != null) {
             AnchorIndex.add(level, getBlockPos());
             indexed = true;
@@ -224,17 +211,9 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
         }
         Entity entity = server.getEntity(boundMobId);
 
-        // 🚨🚨 Nov 23 BUG FIX - "NOT FOUND" IS NOT "DEAD". This used to release the chain the first tick the bound mob
-        // could not be found - and a mob that is simply NOT LOADED cannot be found. Mobs are read from disk on their
-        // own schedule, separately from blocks: after a restart or a chunk reload this anchor can be ticking a few
-        // ticks (more on a busy server) before the queen it holds has been read back in. The chain was dropped, the
-        // queen arrived to an anchor no longer bound to her, and her side then dropped it too. Field report: a
-        // captive queen "had a broken chain ... and no one seems to have caused it".
-        //
-        // * FOUND AND DEAD releases at once, as before (a dying mob stays in the world for its death animation).
-        // * NOT FOUND releases only after the mob has been missing for MISSING_RELEASE_TICKS while every chunk it
-        // could be standing in has its entities loaded - i.e. it really is gone (killed outright, despawned, taken
-        // by a capture tool). While any of those chunks is still loading, the clock does not run.
+        // Not found is not dead: after a restart or chunk reload the mob may load a few ticks after this anchor.
+        // A found-but-dead mob releases at once. A missing mob releases only after MISSING_RELEASE_TICKS with
+        // every chunk it could be in loaded; while any is still loading, the clock doesn't run.
         if (entity instanceof LivingEntity found && (!found.isAlive() || found.isRemoved())) {
             release("the bound mob died");
             return;
@@ -262,15 +241,13 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
             boundMobNetId = mob.getId();
             syncToClients();
         }
-        // The queen runs her own multi-anchor restriction (Layer 2); the generic per-anchor clamp is for other mobs.
+        // Queens run their own multi-anchor restriction; the per-anchor clamp is for other mobs.
         if (!(mob instanceof Queen)) {
             enforceTether(mob);
         }
     }
 
-    /**
-     * Hard stop: if the mob passes the chain length it is pulled back to the boundary and its outward motion cancelled.
-     */
+    /** Hard stop: a mob past the chain length is pulled back to it and its outward motion cancelled. */
     private void enforceTether(LivingEntity mob) {
         Vec3 anchor = chainAnchorPoint();
         Vec3 pos = mob.position();
@@ -292,8 +269,8 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
     // ---- bind point ----------------------------------------------------------------------------------------------
 
     /**
-     * World position of the {@code gHandle} pivot — where a capture chain binds. The handle sits {@link #HANDLE_OFFSET}
-     * blocks out from the mount surface along its normal, centred on the face.
+     * World position of the {@code gHandle} pivot, where a chain binds: {@link #HANDLE_OFFSET} blocks out from the
+     * mount surface, centred on the face.
      */
     public Vec3 chainAnchorPoint() {
         var pos = getBlockPos();
@@ -358,8 +335,7 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
         tag.putInt(TAG_CLIENT_SHACKLE_SLOT, shackleSlot);
         tag.putInt(TAG_CHAIN_METAL, chainMetal);
 
-        // Oct 10 - the UUID too, so the client can tell its bound mob from a different entity that was later handed the
-        // same network id (ids are reused) - otherwise the anchor's chain could be drawn to a stranger.
+        // The UUID too: network ids are reused, so the client needs it to avoid drawing the chain to a stranger.
         if (boundMobId != null) {
             tag.putUUID(TAG_BOUND_MOB, boundMobId);
         }
@@ -373,8 +349,7 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
     }
 
     /**
-     * Dec 7 - placed by a structure: the saved bound mob is an entity in the world the structure was built in. A
-     * structure gives every entity it places a new id, so the binding can never match - the anchor starts free.
+     * Placed by a structure: the saved bound mob belongs to another world and can never match, so start free.
      */
     @Override
     public void onStructurePlaced(net.minecraft.world.level.block.Mirror mirror, net.minecraft.world.level.block.Rotation rotation) {

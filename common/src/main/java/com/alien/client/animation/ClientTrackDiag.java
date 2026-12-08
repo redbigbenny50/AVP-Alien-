@@ -7,27 +7,11 @@ import net.minecraft.world.entity.Entity;
 import java.util.UUID;
 
 /**
- * Logs what the animation TRACK is actually playing, on the client, each tick.
+ * Logs, on the client, which clip a watched entity's animation track is actually playing, frame by frame.
  * <p>
- * ⭐⭐ THIS ANSWERS THE QUESTION THE SERVER DIAGNOSTIC CANNOT. {@code AnimationDiag} reports which branch the animator
- * CHOOSES, from synced flags - and on the stiff crusher it reported {@code chose=IDLE} steadily for ten seconds, so the
- * decision is right. What nobody could see is whether the chosen clip then actually RUNS: the track lives on the client
- * and never reaches the server log.
- * </p>
- * <p>
- * ⚠ THE THREE ANSWERS AND WHAT EACH MEANS:
- * </p>
- * <ul>
- * <li>{@code playing=idle state=PLAYING} while the model is frozen - the clip IS running, so the fault is in bone
- * application or rendering, and re-authoring the animation would change nothing;</li>
- * <li>{@code playing=null} or {@code state=STOPPED} - the dispatch is not taking, and the fault is in the command or
- * the track, not the art;</li>
- * <li>{@code playing=} something OTHER than idle - a different clip owns the track and is holding a pose.</li>
- * </ul>
- * <p>
- * ⚠ Client-side and inert unless a specific entity is being watched - one UUID comparison per animated entity per frame
- * when idle, which is nothing.
- * </p>
+ * The server's {@code AnimationDiag} shows which clip the animator chose; this shows whether that clip then runs.
+ * {@code playing=idle state=PLAYING} on a frozen model points at bone application or rendering, {@code playing=null} or
+ * {@code STOPPED} at the dispatch, and any other clip at a clip holding the track. Costs one UUID check per frame.
  */
 public final class ClientTrackDiag {
 
@@ -85,7 +69,7 @@ public final class ClientTrackDiag {
                         : machine.isPaused() ? "PAUSED" : machine.isStopped() ? "STOPPED" : "?";
             }
         } catch (Throwable throwable) {
-            // ⚠ A DIAGNOSTIC MUST NEVER CRASH THE RENDER THREAD. If the API shifts under us, say so and carry on.
+            // A diagnostic must never crash the render thread; report the error and carry on.
             state = "ERROR " + throwable.getClass().getSimpleName();
         }
 

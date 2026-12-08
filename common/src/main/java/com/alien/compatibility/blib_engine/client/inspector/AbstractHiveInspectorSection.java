@@ -14,12 +14,9 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Shared scaffolding for the three AVP hive inspector sections. Polls the server once per client game tick for a fresh
- * snapshot while the inspector is open, plus an immediate refresh whenever the selection swaps; the cached snapshot is
- * rendered by {@link #renderSnapshot} or a "(loading…)" placeholder is shown if no matching reply has landed yet.
- * <p>
- * Subclasses declare which {@link com.blib.api.common.faction.v1.FactionDataType} typeId they own and render the
- * appropriate fields from the snapshot.
+ * Shared scaffolding for the AVP hive inspector sections. Requests a fresh snapshot once per client tick while the
+ * inspector is open (and at once when the selection changes), then renders it via {@link #renderSnapshot} or a loading
+ * placeholder. Subclasses name their faction type id and render its fields.
  */
 public abstract class AbstractHiveInspectorSection implements InspectorSection<FactionSelection> {
 
@@ -35,7 +32,7 @@ public abstract class AbstractHiveInspectorSection implements InspectorSection<F
     /** Snapshot-kind discriminator the server sends back for this section's faction kind. */
     protected abstract String snapshotKind();
 
-    /** Render the section's body from the cached snapshot. {@code y} is the top of the section's row band. */
+    /** Renders the section body from the cached snapshot. {@code y} is the top of the section's row band. */
     protected abstract int renderSnapshot(
         GuiGraphics graphics,
         net.minecraft.client.gui.Font font,
@@ -59,21 +56,19 @@ public abstract class AbstractHiveInspectorSection implements InspectorSection<F
         var font = EngineFont.get();
         var factionId = target.factionId();
 
-        // Only render when the current generic faction inspector's snapshot agrees this is OUR type — that way we
-        // don't paint over the wrong faction's details if the directory entry's type hasn't loaded yet.
+        // Only render when the generic inspector's snapshot confirms this is our type, so we never paint over another
+        // faction's details.
         var generic = FactionInspectionView.current();
         if (generic == null || !generic.factionId().equals(factionId) || !generic.typeId().equals(supportedFactionTypeId())) {
-            // Re-arm so a back-and-forth selection still triggers a fresh request the next time this faction is picked.
+            // Re-arm so reselecting this faction later sends a fresh request.
             if (lastRequestedFactionId != null && !lastRequestedFactionId.equals(factionId)) {
                 lastRequestedFactionId = null;
             }
             return y;
         }
 
-        // Poll once per client game tick (≈20 Hz) so live state (biomass / jelly / population / etc.) tracks in real
-        // time. Render frames can run faster than ticks; gating on getGameTime() keeps the request rate bounded to the
-        // server's update cadence regardless of FPS. A selection swap also forces an immediate refresh independent of
-        // the tick boundary so the user doesn't see up to 50 ms of stale data after clicking a new faction.
+        // Poll once per client game tick, gated on game time so the rate doesn't follow FPS; a selection change also
+        // refreshes at once.
         var level = Minecraft.getInstance().level;
         var currentTick = level != null ? level.getGameTime() : 0L;
         var selectionChanged = !factionId.equals(lastRequestedFactionId);
@@ -111,7 +106,7 @@ public abstract class AbstractHiveInspectorSection implements InspectorSection<F
         return collapsibleSections.drawHeader(graphics, font, x, y, width, key, label, mouseX, mouseY);
     }
 
-    /** Read a non-null ListTag of compound rows, in original insertion order, by key. */
+    /** A non-null ListTag of compound rows by key, in insertion order. */
     protected static net.minecraft.nbt.ListTag listOrEmpty(CompoundTag tag, String key) {
         return tag.contains(key) ? tag.getList(key, net.minecraft.nbt.Tag.TAG_COMPOUND) : new net.minecraft.nbt.ListTag();
     }

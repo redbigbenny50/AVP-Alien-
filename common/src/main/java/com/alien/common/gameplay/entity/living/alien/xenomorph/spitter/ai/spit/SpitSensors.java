@@ -13,11 +13,8 @@ import net.minecraft.world.entity.LivingEntity;
 public class SpitSensors {
 
     /**
-     * Below this the spitter closes and bites instead - acid is for things it cannot reach with claws.
-     * <p>
-     * WAIVED FOR AIRBORNE TARGETS: the whole point of the minimum is to stop it wasting acid on something it could
-     * simply walk into. A phantom hovering three blocks over its head is not something it can walk into, and the dead
-     * zone meant a swooping one was never shot at - it was too far while circling and too close while diving.
+     * Below this the spitter closes and bites instead. Waived for airborne targets: a phantom hovering overhead can't
+     * be walked into, and the dead zone meant a diving one was never shot.
      */
     private static final int MIN_SPIT_RANGE_IN_BLOCKS = 5;
 
@@ -31,9 +28,7 @@ public class SpitSensors {
         GOAPSensors.IS_ON_GROUND.key(),
         StateKey.sensed("is_target_at_spit_distance"),
         (spitter, attackTargetOption, isOnGround) -> {
-            // Nov 13 - on the ground, OR holding a wall or ceiling. [stated] "let spitters be able to [spit] attack
-            // while on walls and ceilings". It never did: a body on a wall is not on the ground, so this was false
-            // for the whole of every climb. Still false falling, swimming or mid-leap.
+            // On the ground or holding a wall or ceiling; still false while falling, swimming or mid-leap.
             if ((!isOnGround && !spitter.isClimbingSurface()) || attackTargetOption.isNone()) {
                 return false;
             }

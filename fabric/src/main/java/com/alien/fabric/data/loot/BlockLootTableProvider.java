@@ -56,8 +56,8 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
         dropSelfWithSilkTouchElse(AlienResinBlocks.RESIN_VENT, AlienResinBlocks.RESIN);
         dropWhenShearsOrSilkTouch(AlienResinBlocks.RESIN_WEB);
 
-        // Head blocks (floor + wall) drop the matching head item. Both block forms map to the same
-        // item — `StandingAndWallBlockItem` placement re-derives floor-vs-wall from the placement context.
+        // Head blocks (floor and wall) drop the matching head item; StandingAndWallBlockItem re-derives floor vs wall
+        // on placement.
         AlienXenomorphHeadItems.ALL.forEach(entry -> {
             dropOther(entry.standingBlock(), entry.head());
             dropOther(entry.wallBlock(), entry.head());
@@ -65,14 +65,14 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
     }
 
     private void generateSelfDrops() {
-        // ⭐ The four resin containers - shulker rules, see dropSelfWithContents.
+        // The resin containers keep their contents, shulker-style; see dropSelfWithContents.
         dropSelfWithContents(AlienBlocks.RESIN_CONTAINER);
         dropSelfWithContents(AlienBlocks.NETHER_RESIN_CONTAINER);
         dropSelfWithContents(AlienBlocks.ABERRANT_RESIN_CONTAINER);
         dropSelfWithContents(AlienBlocks.IRRADIATED_RESIN_CONTAINER);
-        // [stated] Oct 20 - burnt/frozen resin pieces drop themselves like any stone stair, slab and wall.
-        // Oct 23 - resin and chitin signs. The wall and wall-hanging blocks drop like their standing/ceiling block
-        // (dropsLike), so only those two have tables, as with vanilla's signs.
+        // Burnt/frozen resin pieces drop themselves like any stone stair, slab and wall. For signs only the standing
+        // and ceiling-hanging blocks have tables; the wall variants drop like them (dropsLike), as with vanilla's
+        // signs.
         for (var set : com.alien.common.registry.init.AlienSigns.all()) {
             dropSelf(set.sign());
             dropSelf(set.hangingSign());
@@ -173,7 +173,7 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
         dropSelf(AlienResinBlocks.RESIN_SPINE);
         dropSelf(AlienResinBlocks.RESIN_DOORWAY);
         dropSelf(AlienResinBlocks.RESIN_BRICKS);
-        // Nov 4 - resin facades: every strain facade gives back the neutral facade of its shape.
+        // Resin facades: every strain facade gives back the neutral facade of its shape.
         com.alien.common.registry.init.block.AlienFacades.neutralBlocks().values().forEach(this::dropSelf);
         for (var variant : com.alien.common.model.alien.variant.AlienVariant.VALUES) {
             com.alien.common.registry.init.block.AlienFacades.strainBlocks(variant)
@@ -221,8 +221,7 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
         dropSelf(AlienResinBlocks.SMOOTH_RESIN_WALL);
 
         dropSelf(AlienBlocks.ROYAL_JELLY_BLOCK);
-        // SCOURGE_JELLY_BLOCK had no loot table at all - breaking one dropped nothing. Pre-existing, fixed here
-        // while adding its irradiated sibling.
+        // Scourge jelly block needs a table here too, or breaking one drops nothing.
         dropSelf(AlienBlocks.SCOURGE_JELLY_BLOCK);
         dropSelf(AlienBlocks.POISON_JELLY_BLOCK);
         dropSelf(AlienBlocks.IRRADIATED_JELLY_BLOCK);
@@ -289,19 +288,11 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
     }
 
     /**
-     * ⭐⭐ SHULKER RULES: the block drops itself CARRYING ITS INVENTORY. [stated] "keep like shulker box".
-     * <p>
-     * ⚠⚠ THIS IS THE SECOND HALF OF A TWO-PART MECHANISM AND NEITHER HALF WORKS ALONE.
+     * Shulker rules: the block drops itself carrying its inventory. The second half of a pair:
      * {@code ResinContainerBlock.playerWillDestroy} calls {@code setChanged()} to commit the inventory into the block
-     * entity's components; THIS copies that component onto the dropped stack. Without the first the component is stale,
-     * without this it never reaches the item - and both failures look identical in game: a container that seemed full
-     * comes back empty.
-     * </p>
-     * <p>
-     * ⚠ {@code applyExplosionCondition} is deliberately kept: it is about the LOOT TABLE's explosion-decay rule, not
-     * about the block surviving a blast. The block's 1200 blast resistance means an explosion never breaks it in the
-     * first place, so this branch only matters if something one day destroys it another way.
-     * </p>
+     * entity's components, and this copies them onto the drop; without either a full container comes back empty.
+     * {@code applyExplosionCondition} is kept for the loot table's decay rule, though the block's blast resistance
+     * means explosions don't break it.
      */
     public void dropSelfWithContents(Supplier<? extends Block> blockSupplier) {
         var block = blockSupplier.get();
@@ -336,9 +327,8 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
     }
 
     /**
-     * [stated] Nov 1: resin vents are obtainable - with Silk Touch the vent drops itself; anything else still gives its
-     * strain's resin, as before. (Nodes are not obtainable and keep dropping resin.) A player-placed vent is safe: a
-     * vent with no hive goes dormant and re-checks now and then; inside a hive's territory it joins that hive.
+     * Resin vents drop themselves with Silk Touch; otherwise their strain's resin. (Nodes always drop resin.) A placed
+     * vent outside a hive goes dormant; inside a hive's territory it joins that hive.
      */
     public void dropSelfWithSilkTouchElse(Supplier<? extends Block> blockSupplier, Supplier<? extends ItemLike> otherSupplier) {
         var block = blockSupplier.get();

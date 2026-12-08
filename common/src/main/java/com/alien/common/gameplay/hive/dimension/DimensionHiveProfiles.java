@@ -15,31 +15,11 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Per-dimension hive behavior profiles. Dimensions are FUNDAMENTALLY different structures - the overworld has a sky
- * surface and depth below sea level; the Nether has a bedrock ceiling, a floor at Y 0, stacked open caverns instead of
- * one surface, and lava everywhere - so every system that asks "where is the surface", "how deep is deep", or "is this
- * ground safe to dig" resolves its answer through the profile instead of assuming overworld shape.
- * <p>
- * Known dimensions get exact hand-tuned profiles (the OVERWORLD profile encodes today's behavior verbatim). Unknown
- * MODDED dimensions get a profile DERIVED from their own {@code DimensionType} flags - a ceiled dimension behaves
- * nether-like (open shelves as surface, capped at logical height), an ultrawarm one gets lava safety - so packs work
- * without configuration. The END is deliberately unprofiled for now (derived default applies) - parked by design.
- * </p>
- * <p>
- * Core concepts:
- * </p>
- * <ul>
- * <li><b>Surface mode:</b> {@code SKY_SURFACE} = the heightmap/canSeeSky world everyone knows. {@code OPEN_SHELF} =
- * ceiled dimensions where "surface" is a PROPERTY, not a place: any sturdy floor with at least
- * {@link Profile#minShelfAirHeight()} blocks of open air above it counts, at ANY level - the Nether's stacked exposed
- * caverns are all valid party ground.</li>
- * <li><b>Depth band:</b> where queens dig to and wild queens take root, resolved against the dimension's REAL vertical
- * range (the Nether's floor is Y 0, not -64).</li>
- * <li><b>Lava safety:</b> in lava-rich dimensions, strains that are not fireproof refuse to found, vent, or surface
- * adjacent to lava - nether morphs ignore it, everyone else digs AROUND it.</li>
- * <li><b>Host-rich biomes:</b> an optional biome tag party site selection PREFERS (hosts are scarce in the Nether, so
- * scouts favor piglin/hoglin country) - a preference with fallback, never a hard filter.</li>
- * </ul>
+ * Per-dimension hive profiles, so "where is the surface", "how deep is deep" and "is this ground safe" are answered per
+ * dimension instead of assuming overworld shape. Known dimensions get hand-tuned profiles; unknown modded ones are
+ * derived from their {@code DimensionType} flags (ceiled = nether-like open shelves, ultrawarm = lava safety). Covers
+ * surface mode (sky heightmap vs open shelves at any level), the depth band, lava safety for non-fireproof strains, and
+ * an optional host-rich biome preference for party sites.
  */
 public final class DimensionHiveProfiles {
 
@@ -51,10 +31,8 @@ public final class DimensionHiveProfiles {
     private static final long SYNTHETIC_DAY_TICKS = 12000L;
 
     /**
-     * Day/night for HIVE RHYTHMS - the drop-in replacement for {@code level.isDay()} in party logic. Dimensions with a
-     * frozen clock (the Nether's fixed time sits permanently mid-night, so a real dawn never comes and nocturnal
-     * parties would launch forever and resolve never) synthesize a cycle from GAME TIME instead: 10 minutes of "day",
-     * 10 of "night", the same pacing the overworld gives - driven by ticks, because the dimension has no sun.
+     * Day/night for hive rhythms, replacing {@code level.isDay()} in party logic. Fixed-time dimensions (the Nether is
+     * stuck at night) get a synthetic cycle from game time: 10 minutes of day, 10 of night.
      */
     public static boolean isHiveDay(ServerLevel level) {
         if (!level.dimensionType().hasFixedTime()) {
@@ -73,9 +51,8 @@ public final class DimensionHiveProfiles {
     );
 
     /**
-     * Structures that get a GUARANTEED surface vent when a scout party wraps up within reach (the drop roll is
-     * skipped): host parties gain a permanent door into them. The Nether points this at bastion remnants - the piglin
-     * larder. Datapack-editable, so packs can add their own structure targets.
+     * Structures that always get a surface vent when a scout party wraps up within reach (the Nether points this at
+     * bastion remnants). Datapack-editable.
      */
     public static final TagKey<net.minecraft.world.level.levelgen.structure.Structure> PRIORITY_VENT_STRUCTURES =
         TagKey.create(
@@ -104,17 +81,15 @@ public final class DimensionHiveProfiles {
     private static final int OVERWORLD_BAND_MAX = 45;
 
     /**
-     * The terrain floor the overworld band above was tuned against. ⚠ Oct 23 - the band is now held RELATIVE to the
-     * dimension's real terrain floor ({@link HiveWorldHeight#terrainBottom}) rather than as raw Ys: identical in any
-     * world whose floor is -64 (every overworld, with or without Higher Heights - that mod widens the build limits, not
-     * the terrain), and shifted with the ground in an overworld-type world whose floor sits elsewhere - a flat copy of
-     * the overworld under Higher Heights has its layers at y -2032.
+     * The terrain floor the overworld band was tuned against. The band is held relative to the dimension's real terrain
+     * floor ({@link HiveWorldHeight#terrainBottom}), so it is unchanged wherever the floor is -64 and shifts with the
+     * ground elsewhere (e.g. a flat overworld copy under Higher Heights).
      */
     private static final int VANILLA_OVERWORLD_TERRAIN_BOTTOM = -64;
 
     public static Profile get(ServerLevel level) {
-        // ⚠ Oct 23 - overworld RULES, not the overworld by name: an overworld-type dimension such as Superflat
-        // Dimension's plays by them too (see HiveWorldHeight.isOverworldLike).
+        // Overworld rules, not the overworld by name: overworld-type dimensions play by them too
+        // (see HiveWorldHeight.isOverworldLike).
         if (HiveWorldHeight.isOverworldLike(level)) {
             var shift = HiveWorldHeight.terrainBottom(level) - VANILLA_OVERWORLD_TERRAIN_BOTTOM;
             return new Profile(
@@ -138,12 +113,9 @@ public final class DimensionHiveProfiles {
                 PRIORITY_VENT_STRUCTURES
             );
         }
-        // Derived default for modded dimensions (and, for now, the End - parked by design): shape follows the
-        // dimension's own flags so packs behave sensibly with zero configuration.
-        //
-        // ⚠ Oct 23 - measured over the TERRAIN, not the build limits. Higher Heights stretches the End to -2032..2032
-        // while its islands still generate at 0..128; 4% and 28% of the stretched range put the band at y -1870..-894,
-        // deep in the void under the islands.
+        // Derived default for modded dimensions (and the End for now): shape follows the dimension's own flags.
+        // Measured over
+        // the terrain, not the build limits, since height mods stretch the End's build range far past its islands.
         var type = level.dimensionType();
         var ceiled = type.hasCeiling();
         var min = HiveWorldHeight.terrainBottom(level);
@@ -163,10 +135,9 @@ public final class DimensionHiveProfiles {
     }
 
     /**
-     * The Y of the walkable surface at (x, z) for this dimension, or {@link #NO_SURFACE}. SKY mode is the classic
-     * heightmap. SHELF mode searches outward from {@code nearY} (clamped into the depth-to-ceiling range) for the
-     * NEAREST shelf floor - a sturdy block with the profile's worth of open air above - so parties operate on the
-     * cavern level they are actually on, not the bedrock roof the heightmap reports in ceiled dimensions.
+     * The Y of the walkable surface at (x, z), or {@link #NO_SURFACE}. SKY mode uses the heightmap; SHELF mode searches
+     * from {@code nearY} for the nearest sturdy floor with enough open air above, so parties work on the cavern level
+     * they are on rather than the bedrock roof.
      */
     public static int surfaceY(ServerLevel level, Profile profile, int x, int z, int nearY) {
         if (profile.surfaceMode() == SurfaceMode.SKY_SURFACE) {
@@ -190,11 +161,9 @@ public final class DimensionHiveProfiles {
     }
 
     /**
-     * Every distinct shelf tier in this column, bottom-up ([stated] "the multi tiered levels of the nether are a
-     * obsticle i think we can conquer... can we have the surface parties spawn on multiple levels in the nether hive
-     * territory column?"). A tier is the first shelf-floor Y of a run; the scan then skips past that shelf's standing
-     * room so stacked air cells don't count as many tiers. SKY dimensions return just the heightmap surface. Capped - a
-     * bedrock-to-roof noodle column can't hand back dozens.
+     * Every distinct shelf tier in this column, bottom-up, so surface parties can spawn on several Nether levels. A
+     * tier is the first shelf-floor Y of a run (its standing room is skipped). SKY dimensions return just the heightmap
+     * surface. Capped.
      */
     public static java.util.List<Integer> shelfTiers(net.minecraft.server.level.ServerLevel level, Profile profile, int x, int z) {
         var tiers = new java.util.ArrayList<Integer>();
@@ -268,9 +237,8 @@ public final class DimensionHiveProfiles {
     }
 
     /**
-     * Remaps a Y rolled against the hand-tuned OVERWORLD dig band envelope ({@value #OVERWORLD_BAND_MIN}..
-     * {@value #OVERWORLD_BAND_MAX}) into this profile's depth band, preserving the band's weighted shape. Identity in
-     * the overworld, so tuned behavior there is untouched.
+     * Remaps a Y rolled against the overworld dig band ({@value #OVERWORLD_BAND_MIN}..{@value #OVERWORLD_BAND_MAX})
+     * into this profile's depth band, keeping the weighting. Identity in the overworld.
      */
     public static int remapFromOverworldBand(int y, Profile profile) {
         if (profile.depthMinY() == OVERWORLD_BAND_MIN && profile.depthMaxY() == OVERWORLD_BAND_MAX) {
@@ -282,30 +250,21 @@ public final class DimensionHiveProfiles {
     }
 
     /**
-     * Headroom kept between the top of the tallest hive piece and the dimension's roof. Sized so structures top out at
-     * Y 115 in the vanilla nether ([stated] "have the structures top out at y 115"): 128 - 12 - 1 = 115, well clear of
-     * the bedrock roof's 123-127 band.
+     * Headroom kept between the top of the tallest hive piece and the dimension's roof. In the vanilla Nether
+     * structures top out at Y 115 (128 - 12 - 1), clear of the bedrock roof at 123-127.
      */
     private static final int STRUCTURE_ROOF_CLEARANCE = 12;
 
     /**
-     * The highest hive-floor Y that keeps a FULL 16-block slab under the bedrock roof ([stated] "we want to make sure
-     * it doesnt go outside of the bedrock ceiling"). The tallest hive pieces are exactly SLAB_HEIGHT tall and stamp
-     * with their base at the founding anchor - and template stamping replaces bedrock without complaint, so an
-     * unclamped high founding would punch through the roof. Vanilla nether: 0 + 128 - 12 - 16 = floor 100, so the
-     * tallest piece tops out at Y 115 with the roof starting at 123.
+     * The highest hive-floor Y that keeps a full slab under the roof, since template stamping replaces bedrock. Vanilla
+     * Nether: 128 - 12 - 16 = floor 100, so the tallest piece tops out at Y 115.
      */
     public static int roofSafeFloorMax(net.minecraft.server.level.ServerLevel level) {
-        // 🚨 Oct 23 - THE DAUGHTERS-UNDER-THE-BEDROCK BUG. This was build-bottom + logical height for EVERY dimension,
-        // and the logical height of a sky dimension is not its top: Higher Heights moves the overworld's bottom to
-        // -2032 but leaves its logical height at 384, so this answered -2032 + 384 - 28 = -1676. DaughterHiveSiting
-        // uses it as the CEILING of its site search, so every daughter was clamped to y -1676 - two thousand blocks of
-        // void under the real ground - and sited there.
-        //
-        // A ceiled dimension's roof is still its logical height (the Nether's bedrock roof at 128 - unchanged under
-        // Higher Heights, which leaves the Nether's terrain alone too), capped by its terrain. A sky dimension has no
-        // roof: its top is where its terrain stops. Vanilla overworld: 320 - 28 = 292, exactly what it was. Nether:
-        // 128 - 28 = 100, exactly what it was.
+        // A ceiled dimension's roof is its logical height, capped by its terrain; a sky dimension's top is where its
+        // terrain
+        // stops. Using build bottom + logical height everywhere broke under height mods (daughters were sited at y
+        // -1676).
+        // Vanilla: overworld 320 - 28 = 292, Nether 128 - 28 = 100.
         var top = level.dimensionType().hasCeiling()
             ? Math.min(level.getMinBuildHeight() + level.dimensionType().logicalHeight(), HiveWorldHeight.terrainTop(level))
             : HiveWorldHeight.terrainTop(level);

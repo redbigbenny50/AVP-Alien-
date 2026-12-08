@@ -12,14 +12,10 @@ import net.minecraft.server.level.ServerLevel;
 import java.util.HashSet;
 
 /**
- * Minimal primitive to remove a {@link HiveLocation} from the world. Releases every claimed chunk through BLib's
- * territory manager + the registry's index, sets the location's {@code removalReason}, and unregisters it from the
- * lineage's location map and the registry.
- * <p>
- * <b>Use this directly only when the caller has already handled the location's reserves and members</b> — for example,
- * {@code MigrationDispatch} drains reserves into the convoy composition before calling here. For natural death
- * (dormancy, contest loss, player kill, admin), use {@link LocationDeathHandler} instead — it adds death-specific
- * membership and advancement handling on top of this primitive.
+ * Minimal primitive to remove a {@link HiveLocation}: releases every claimed chunk (BLib territory and the registry
+ * index), sets its {@code removalReason} and unregisters it from the lineage and the registry. Only for callers that
+ * already handled reserves and members (e.g. {@code MigrationDispatch}); for a death use {@link LocationDeathHandler},
+ * which adds the membership and advancement handling.
  */
 public final class LocationRemovalHelper {
 
@@ -31,12 +27,8 @@ public final class LocationRemovalHelper {
         LineageFactionData lineage,
         HiveLocationRemovalReason reason
     ) {
-        // A removed location leaves its rooms STANDING - nothing here demolishes anything. Hand every chunk the
-        // location actually BUILT in, plus its slab band, to the per-dimension ruins index BEFORE the registry
-        // forgets them. Without this the natural-spawn deny mixin loses its only handle on the site and vanilla
-        // repopulates the derelict hive; with it the deny holds over the whole room, including the bare stone the
-        // stamp never wrote and the bone-block trophy plinths. Roles are recorded for every occupied chunk of a
-        // multi-chunk piece, so that map is the superset - the piece map is unioned in purely belt-and-braces.
+        // A removed location leaves its rooms standing. Hand every built chunk plus its slab band to the ruins index
+        // before the registry forgets them, so the natural-spawn deny keeps covering the derelict hive.
         var ruins = HiveRuinsData.getOrCreate(level);
         var builtChunks = new HashSet<>(location.structureRoleByChunk().keySet());
         builtChunks.addAll(location.structurePieceByChunk().keySet());
@@ -53,7 +45,7 @@ public final class LocationRemovalHelper {
             );
         }
 
-        // Snapshot the claimed chunks before iterating — release() mutates the set.
+        // Snapshot the claimed chunks before iterating - release() mutates the set.
         var chunksToRelease = new HashSet<>(location.claimedChunks());
         for (var chunk : chunksToRelease) {
             HiveLocationClaims.release(level, location, chunk, true);
@@ -63,10 +55,7 @@ public final class LocationRemovalHelper {
         HiveLocationRegistry.INSTANCE.unregister(location.id());
         lineage.removeLocation(location.id());
 
-        // The BLib LocationFactionData faction is keyed on the location's id; once the HiveLocation is gone, that
-        // faction has no backing data and would otherwise linger in the FactionBrowser. Deleting it here prevents
-        // stale-faction inspector requests (which can't be answered because HiveLocationRegistry.get() returns null)
-        // and keeps the per-location membership from outliving the location.
+        // Delete the per-location BLib faction too, or it lingers in the FactionBrowser with no backing data.
         var locationFactionId = location.id().value();
         if (Alien.MOD.factions().exists(locationFactionId)) {
             Alien.MOD.factions().remove(locationFactionId);

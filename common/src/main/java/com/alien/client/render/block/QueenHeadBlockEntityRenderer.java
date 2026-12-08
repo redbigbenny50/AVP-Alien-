@@ -18,22 +18,15 @@ import net.minecraft.world.level.block.state.properties.RotationSegment;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Renders placed {@link QueenHeadBlockEntity}s by reusing the corresponding queen-head item's
- * {@link com.blib.api.client.render.v1.item.BLibGeoBoneItemRenderer} pipeline. We delegate to
- * {@link net.minecraft.client.renderer.entity.ItemRenderer#renderStatic} with {@link ItemDisplayContext#FIXED}, which
- * is the closest semantic for "stationary item display in the world." The user can tune {@code FIXED} via the regular
- * transform-tune command to fit it to a block.
- * <p>
- * Floor blocks rotate around Y based on the {@code ROTATION_16} blockstate (16-step yaw); wall blocks pick a 90°
- * increment from {@code FACING}, plus a translate so the head visually sticks out of the wall instead of sitting at the
- * block's volumetric center.
+ * Renders placed {@link QueenHeadBlockEntity}s through the queen-head item's
+ * {@link com.blib.api.client.render.v1.item.BLibGeoBoneItemRenderer}, via
+ * {@link net.minecraft.client.renderer.entity.ItemRenderer#renderStatic} with {@link ItemDisplayContext#FIXED}. Floor
+ * heads rotate by {@code ROTATION_16}; wall heads face out from {@code FACING}.
  */
 public class QueenHeadBlockEntityRenderer implements BlockEntityRenderer<QueenHeadBlockEntity> {
 
     public QueenHeadBlockEntityRenderer() {
-        // Block entity renderer providers pass a Context arg in MC 1.21; we don't need anything from it,
-        // but having a default constructor (or one that accepts and ignores Context) keeps the registration
-        // call site simple — the loader-specific hooks instantiate the renderer per-block-entity-type.
+        // The Context arg isn't needed; the loader hooks create one renderer per block entity type.
     }
 
     @Override
@@ -59,18 +52,17 @@ public class QueenHeadBlockEntityRenderer implements BlockEntityRenderer<QueenHe
         poseStack.pushPose();
 
         if (block instanceof QueenHeadBlock) {
-            // Floor: center yaw at block center, rotate by ROTATION_16 segments to match player facing
-            // at placement time. The rest of the pose comes from the renderer's `.fixed(...)` transform.
+            // Floor: rotate by ROTATION_16 around the block center; the rest of the pose comes from the `.fixed(...)`
+            // transform.
             poseStack.translate(0.5, 0.0, 0.5);
             int seg = state.getValue(QueenHeadBlock.ROTATION);
             float yawDeg = RotationSegment.convertToDegrees(seg);
             poseStack.mulPose(Axis.YP.rotationDegrees(-yawDeg));
             isWall = false;
         } else if (block instanceof QueenWallHeadBlock) {
-            // Wall: anchor at block center on the wall side. The wall-specific tilt and finer
-            // positioning come entirely from the renderer's `.fixedWall(...)` transform (selected by
-            // BLib when RENDER_AS_WALL_BLOCK is true), so this pose stack just establishes the block
-            // location and faces the head outward.
+            // Wall: anchor at block center and face outward. Tilt and fine placement come from the `.fixedWall(...)`
+            // transform,
+            // which BLib selects when RENDER_AS_WALL_BLOCK is true.
             poseStack.translate(0.5, 0.5, 0.5);
             Direction facing = state.getValue(QueenWallHeadBlock.FACING);
             float yawDeg = facing.toYRot();
@@ -81,9 +73,8 @@ public class QueenHeadBlockEntityRenderer implements BlockEntityRenderer<QueenHe
             return;
         }
 
-        // Flip BLib's fixed-surface flags so the geo-bone item renderer picks the block-placement transform that
-        // matches
-        // this render. Wrapped in try/finally so an exception in renderStatic doesn't leak the flag to later renders.
+        // Set BLib's fixed-surface flags so the item renderer picks the block-placement transform; try/finally so an
+        // exception in renderStatic can't leak the flag to later renders.
         var mc = Minecraft.getInstance();
         var priorWall = BLibItemTransformOverrides.isRenderAsWallBlock();
         var priorGround = BLibItemTransformOverrides.isRenderAsGroundBlock();

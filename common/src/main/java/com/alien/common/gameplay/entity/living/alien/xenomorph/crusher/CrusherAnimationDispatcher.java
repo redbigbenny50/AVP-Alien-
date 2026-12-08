@@ -52,7 +52,7 @@ public class CrusherAnimationDispatcher {
         )
         .build();
 
-    /** ⚠ LOOPS - the charge runs for as long as the state does, so it must not stop on its own. */
+    /** Loops: the charge runs as long as the state does. */
     private static final AzCommand<Crusher> CHARGE = AzCommand.<Crusher>idempotent()
         .play(
             AzAlienAnimationUtil.BODY,
@@ -69,7 +69,7 @@ public class CrusherAnimationDispatcher {
         )
         .build();
 
-    /** ⚠ HOLD_ON_LAST_FRAME - the jump freezes on its final frame until the ground is regained. */
+    /** Holds its last frame until the ground is regained. */
     private static final AzCommand<Crusher> JUMP = AzCommand.<Crusher>replay()
         .play(AzAlienAnimationUtil.BODY, CrusherAnimationRefs.JUMP_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
         .build();
@@ -100,10 +100,7 @@ public class CrusherAnimationDispatcher {
             .dispatchForEntity(crusher);
     }
 
-    /**
-     * Crawling claw swing. ⚠ MIRRORED even though the crusher has NO standing arm attack - prone it swipes, and the
-     * limb rule is the same one every other caste follows.
-     */
+    /** Crawling claw swing, mirrored like every other caste's even though the crusher has no standing arm attack. */
     public void crawlAttack() {
         crawlAttack(1.0F);
     }
@@ -131,7 +128,7 @@ public class CrusherAnimationDispatcher {
             .dispatchForEntity(crusher);
     }
 
-    /** The charge proper - its own clip at last, instead of borrowing the run gait. */
+    /** The charge, with its own clip. */
     public void charge() {
         CHARGE.dispatchForEntity(crusher);
     }
@@ -148,10 +145,7 @@ public class CrusherAnimationDispatcher {
         LAND.dispatchForEntity(crusher);
     }
 
-    /**
-     * Dropping INTO the crawl. BLOCKING and speed-scaled: a leg torn off plays the SAME clip FASTER, which is why the
-     * speed is a parameter rather than a second clip.
-     */
+    /** Dropping into the crawl. Blocking; a torn-off leg plays the same clip faster, hence the speed parameter. */
     public void crawlDrop(float speed) {
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,

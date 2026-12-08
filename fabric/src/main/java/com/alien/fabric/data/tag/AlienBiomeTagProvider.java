@@ -20,16 +20,15 @@ public class AlienBiomeTagProvider extends FabricTagProvider<Biome> {
 
     @Override
     protected void addTags(HolderLookup.Provider wrapperLookup) {
-        // [stated] Oct 28 - each altar also takes its biome family's shared "c" convention tag, which biome mods
-        // (Terralith and others) add their own badlands / desert / jungle biomes to. Optional, so nothing breaks
-        // without it.
+        // Each altar also takes its biome family's shared "c" convention tag, which biome mods (Terralith and others)
+        // add their badlands / desert / jungle biomes to. Optional, so nothing breaks without it.
         getOrCreateTagBuilder(AlienBiomeTags.HAS_BADLANDS_ALTAR)
             .add(Biomes.BADLANDS)
             .addOptionalTag(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c", "is_badlands"));
 
         getOrCreateTagBuilder(AlienBiomeTags.HAS_DESERT_ALTAR)
             .add(Biomes.DESERT)
-            // Ad Astra. Folded in from the community avp_ad_astra datapack, Sep 22.
+            // Ad Astra (from the community avp_ad_astra datapack).
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "martian_wastelands"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "martian_canyon_creek"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "venus_wastelands"))
@@ -47,7 +46,7 @@ public class AlienBiomeTagProvider extends FabricTagProvider<Biome> {
         getOrCreateTagBuilder(AlienBiomeTags.HAS_NETHER_ALTAR)
             .add(Biomes.NETHER_WASTES)
             .add(Biomes.CRIMSON_FOREST)
-            // Ad Astra. Folded in from the community avp_ad_astra datapack, Sep 22.
+            // Ad Astra (from the community avp_ad_astra datapack).
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "mercury_deltas"));
 
         getOrCreateTagBuilder(AlienBiomeTags.HAS_ALTAR)

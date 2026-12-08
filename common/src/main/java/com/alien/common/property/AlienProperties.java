@@ -27,9 +27,8 @@ public class AlienProperties {
         public static final BLibPropertyKey.Leaf<Integer> MINIMUM_DISTANCE_BETWEEN_NATURAL_QUEEN_SPAWNS_IN_CHUNKS =
             HIVE.leaf("minimum_distance_between_natural_queen_spawns_in_chunks", BLibPropertySerializers.INT);
 
-        // ---------- Caste-distance ranges (consumed by Phase 6 spawning gate) ----------
-        // Each pair is the inclusive [min, max] chunk distance from a hive location's center
-        // where this caste can spawn. See HIVE_REDESIGN_03_LOCATIONS.md § 4.
+        // ---------- Caste-distance ranges ----------
+        // Each pair is the inclusive [min, max] chunk distance from a hive location's center where the caste can spawn.
 
         public static final BLibPropertyKey.Leaf<Integer> QUEEN_RANGE_CHUNKS_MIN =
             HIVE.leaf("queen_range_chunks_min", BLibPropertySerializers.INT);

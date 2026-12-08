@@ -24,15 +24,9 @@ import org.jetbrains.annotations.Nullable;
 public class Warrior extends Xenomorph implements GOAPUser<Warrior> {
 
     /**
-     * ⭐⭐ THE PRONE ATTACKS. [stated] "when either leg is shot off it has to crawl there should be no other
-     * alternatives... the attacks they can do are only the crawl ones."
-     * <p>
-     * ⚠⚠ THE CLIPS AND THE DISPATCHER METHODS ALREADY EXISTED - what was missing was the ATTACK TYPES, so the crawl
-     * preference in {@code XenomorphAttackConfig} had nothing to restrict to and fell through to the standing set. A
-     * one-legged warrior stood up to swing because there was literally nothing prone to pick.
-     * </p>
+     * Prone attacks: a warrior that has lost a leg must crawl and may only use these. Slightly softer than a standing
+     * swing, matching the predalien's crawl claw.
      */
-    /** ⚠ Slightly softer than a standing swing, matching the predalien's existing crawl claw. */
     private static final float CRAWL_DAMAGE_FRACTION = 0.8F;
 
     public static final AttackType CRAWL_CLAW = CrawlAttack.create(
@@ -42,7 +36,7 @@ public class Warrior extends Xenomorph implements GOAPUser<Warrior> {
         16
     );
 
-    /** ⚠ HEAD, NOT ARM - so a crawling warrior that has also lost both arms still has a bite. */
+    /** Head, not arm, so a crawling warrior that has also lost both arms still has a bite. */
     public static final AttackType CRAWL_BITE = CrawlAttack.create(
         "warrior_crawl_bite",
         CRAWL_DAMAGE_FRACTION,
@@ -128,7 +122,7 @@ public class Warrior extends Xenomorph implements GOAPUser<Warrior> {
         };
     }
 
-    /** Dec 4 - its walk and run clips are paced to its real speed, so the run clip takes over sooner (Alien). */
+    /** Its walk and run clips are paced to its real speed, so the run clip takes over sooner (see Alien). */
     @Override
     protected double runAnimationSpeedThresholdMultiplier() {
         return PACED_RUN_ANIMATION_SPEED_THRESHOLD_MULTIPLIER;

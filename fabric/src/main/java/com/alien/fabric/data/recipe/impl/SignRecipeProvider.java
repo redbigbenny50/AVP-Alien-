@@ -18,9 +18,8 @@ import net.minecraft.world.level.ItemLike;
 import java.util.function.Supplier;
 
 /**
- * [stated] Oct 23 - resin and chitin signs, on vanilla's patterns with the block for planks: six blocks over a stick
- * make three signs; two chains over six blocks make six hanging signs. Any chain will do (the shared {@code c:chains}
- * tag, which vanilla's chain and avp_human's metal chains are in).
+ * Resin and chitin signs on vanilla's patterns with the block for planks: six blocks over a stick make three signs; two
+ * chains over six blocks make six hanging signs. Any chain works (the shared {@code c:chains} tag).
  */
 public final class SignRecipeProvider {
 

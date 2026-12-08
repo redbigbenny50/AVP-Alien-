@@ -13,24 +13,10 @@ import net.minecraft.server.level.ServerLevel;
 import org.joml.Vector3f;
 
 /**
- * ⭐⭐⭐ AN ISOLATED ROYAL CROWNS ITSELF.
- * <p>
- * [stated] "i want to make standalone praetorians have a way of becoming queens ... basically if they are isolated and
- * not part of a hive so situations where they are summoned or egg spawned in outside of a hives territory so they arent
- * adopted ... i said praetorian but this also applies to crushers ... they arent adopted or become part of an existing
- * hive within 3 minecraft days they begin to build up jelly in an internal bank tied to their nbt. This generates jelly
- * twice as long as a queen ... The purpose of this bank is to reach 50 jelly inwhich case they will become a queen."
- * </p>
- * <p>
- * ⭐⭐ THIS IS A SELF-FUNDED MIRROR OF {@code QueenPromotionService}, DELIBERATELY, DOWN TO THE DETAILS — same caste
- * preference (praetorian, else crusher), same 50-jelly price ({@code queenPromotionJellyCost}), and the same ROYAL
- * COCOON to finish it. A hive raises a daughter by spending its vats; a lone royal with no hive spends itself. The only
- * difference is where the jelly comes from, which is why it reads as the same event to anyone watching.
- * </p>
- * <p>
- * ⚠ NOTHING IS NEEDED AFTER THE COCOON. A queen with no lineage drops straight into the ordinary wild-queen lifecycle —
- * locate, dig, found — which is the same path a naturally spawned wild queen already takes.
- * </p>
+ * An isolated royal crowns itself. A praetorian or crusher outside any hive for 3 MC days banks jelly at half a queen's
+ * rate (saved in NBT) and, at the promotion cost, cocoons into a queen. A self-funded mirror of
+ * {@code QueenPromotionService}: same castes and preference, same {@code queenPromotionJellyCost}, same royal cocoon.
+ * Afterwards the queen follows the ordinary wild-queen lifecycle.
  */
 public final class IsolatedRoyalAscension {
 
@@ -38,23 +24,19 @@ public final class IsolatedRoyalAscension {
 
     private static final String NBT_BANKED_JELLY = "IsolatedRoyalJelly";
 
-    /** [stated] "within 3 minecraft days". One MC day is 24000 ticks. */
+    /** 3 MC days; one MC day is 24000 ticks. */
     private static final long ISOLATION_REQUIRED_TICKS = 3L * 24_000L;
 
     /**
-     * [stated] "This generates jelly twice as long as a queen."
-     * <p>
-     * A queen's hive produces one royal jelly per {@code royalJellyTicksPerProduction}, which is 1200 ticks — one game
-     * minute. Twice as long is 2400. ⚠ Read off the config at runtime rather than hardcoded, so retuning the queen
-     * retunes this with her and the "half a queen" relationship can never quietly drift.
-     * </p>
+     * Half a queen's rate: {@code royalJellyTicksPerProduction} (default 1200) times this, read from the config at
+     * runtime so it follows any retuning of the queen.
      */
     private static final int SLOWER_THAN_A_QUEEN = 2;
 
-    /** Ticks between checks. The whole thing is measured in MC days, so a half-second cadence is ample. */
+    /** Ticks between checks; half a second is ample for something measured in MC days. */
     private static final int SCAN_INTERVAL_TICKS = 10;
 
-    /** How long the crowning cocoon takes, matched to the hive's own daughter molt. */
+    /** How long the crowning cocoon takes, matching the default {@code queenPromotionMoltTicks} (30 s). */
     private static final int COCOON_TICKS = 600;
 
     private static final Vector3f JELLY_PARTICLE_COLOUR = new Vector3f(0.36F, 0.85F, 0.30F);
@@ -76,7 +58,7 @@ public final class IsolatedRoyalAscension {
             return;
         }
 
-        // Nov 8 - an arena praetorian or crusher never banks jelly or crowns itself (see ArenaMobs).
+        // An arena praetorian or crusher never banks jelly or crowns itself (see ArenaMobs).
         if (com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(royal)) {
             return;
         }
@@ -87,27 +69,18 @@ public final class IsolatedRoyalAscension {
             return;
         }
 
-        // ⭐⭐ POISON JELLY FREEZES THE WHOLE THING - [stated] "if poison jelly is used on it then this process
-        // never begins because poison jelly stops and caste change from occuring."
-        //
-        // ⚠⚠ isPoisoned IS PERMANENT, NOT A TIMED DOSE. Nothing expires it - [stated] "if its poisoned its
-        // permanant unless you use metamorphosis to remove the gate" - and MetamorphosisStatusEffect is the only
-        // thing anywhere that calls setPoisoned(false). So in practice this is a PERMANENT SEAL that a player can
-        // deliberately break, not a delay to wait out.
-        //
-        // It still PAUSES rather than cancels, and that is what makes the cure meaningful: the clock stops, no jelly
-        // accrues, no particles, and it cannot crown - but the BANK SURVIVES, so a royal cured years later resumes
-        // from the jelly it had rather than starting over. Same rule as being adopted and later orphaned again.
-        //
-        // Same flag and same phrasing GrowthManager.canNeverGrow already uses, so the suppression potion means ONE
-        // thing everywhere: no caste change, by any route.
+        // Poison jelly pauses everything: no clock, no jelly, no particles, no crowning. isPoisoned is permanent until
+        // Metamorphosis clears it (the only setPoisoned(false) caller), and the bank survives, so a cured royal
+        // resumes. Same
+        // flag GrowthManager.canNeverGrow uses: no caste change by any route.
         if (royal.isPoisoned()) {
             return;
         }
 
         if (!isIsolated()) {
-            // Taken in. The clock stops, but the BANK IS KEPT: a royal that is orphaned again resumes where it left
-            // off rather than starting over, and the jelly it made was still made.
+            // Taken in: the isolation clock resets. The bank keeps its value until the royal is isolated past the
+            // threshold again,
+            // then is recomputed from the new clock.
             isolatedTicks = 0L;
             return;
         }
@@ -121,8 +94,7 @@ public final class IsolatedRoyalAscension {
         var ticksPerJelly = Math.max(1L, config.royalJellyTicksPerProduction() * SLOWER_THAN_A_QUEEN);
         var cost = config.queenPromotionJellyCost();
 
-        // Elapsed-since-threshold, so the bank is a pure function of how long it has been alone. No accumulator to
-        // drift, and a chunk that unloads mid-wait resumes exactly where it stopped.
+        // The bank is a pure function of time alone past the threshold, so there is no accumulator to drift.
         var earned = (int) ((isolatedTicks - ISOLATION_REQUIRED_TICKS) / ticksPerJelly);
         bankedJelly = Math.min(cost, earned);
 
@@ -133,25 +105,15 @@ public final class IsolatedRoyalAscension {
         }
     }
 
-    /**
-     * [stated] "i said praetorian but this also applies to crushers" — the same two castes, in the same order of
-     * preference, that {@code QueenPromotionService.pickPromotable} draws on for a hive's own daughter.
-     */
+    /** The same two castes, in the same preference order, that {@code QueenPromotionService.pickPromotable} uses. */
     private boolean isEligibleCaste() {
         return royal.getType().is(AlienEntityTypeTags.PRAETORIANS) || royal.getType().is(AlienEntityTypeTags.CRUSHERS);
     }
 
     /**
-     * ⭐⭐ ISOLATED MEANS BOTH: NO HIVE OWNS IT, AND IT IS NOT STANDING ON ANYONE'S GROUND.
-     * <p>
-     * Membership alone is not enough — a royal could belong to a hive whose location has since died. Position alone is
-     * not enough either — a hive's own praetorian wandering outside the claim for an afternoon must not start crowning
-     * itself. Requiring both is what makes this fire for exactly the case he described: summoned, spawn-egged or grown
-     * wild, with nobody to take it in.
-     * </p>
-     * <p>
-     * ⚠ A royal in a cocoon is already becoming something and is left alone.
-     * </p>
+     * Isolated means both: no hive owns it, and it is not standing on anyone's claim. Membership alone misses a dead
+     * hive's royal; position alone would crown a hive praetorian out for a walk. A royal already in a cocoon is left
+     * alone.
      */
     private boolean isIsolated() {
         if (royal.getCocoonManager().shouldRunCocoonAction()) {
@@ -165,10 +127,7 @@ public final class IsolatedRoyalAscension {
         return standingOn == null || !standingOn.isAlive();
     }
 
-    /**
-     * [stated] "green particle effects coming off them like the potion swirls for example but dont use the swirls use
-     * like smoke or redstone." Coloured dust — redstone's particle with the colour swapped for green.
-     */
+    /** Green dust particles (redstone dust recoloured), not potion swirls. */
     private void emitJellyParticles(ServerLevel serverLevel) {
         serverLevel.sendParticles(
             new DustParticleOptions(JELLY_PARTICLE_COLOUR, JELLY_PARTICLE_SCALE),
@@ -212,7 +171,7 @@ public final class IsolatedRoyalAscension {
         bankedJelly = tag.getInt(NBT_BANKED_JELLY);
     }
 
-    /** Exposed for {@code /hive} inspection and for anything that wants to show progress. */
+    /** For {@code /hive} inspection and anything that shows progress. */
     public int bankedJelly() {
         return bankedJelly;
     }

@@ -18,25 +18,11 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The business end of the Growth Suppression potion (brewed from poison jelly). Instantaneous, so drinking and splash
- * both land here. Two audiences:
- * <ul>
- * <li><b>Xenomorphs</b> - sets the persistent poisoned/suppressed flag: the alien is frozen in its current caste and
- * cannot molt or grow until a Metamorphosis potion clears the flag (see
- * {@code MetamorphosisStatusEffect#onEffectStarted}).</li>
- * <li><b>Hosts carrying a chestburster</b> - each dose RESETS the burst clock to {@link #DELAY_IN_TICKS} (five
- * Minecraft days) remaining. It never stacks, so the optimal play is dosing at the last moment. Every dose gambles with
- * jelly sickness: {@link #BASE_SICKNESS_CHANCE} on the first dose, climbing {@link #SICKNESS_CHANCE_PER_DOSE} per dose
- * taken this implantation. Each hit ratchets the host's hidden toxicity one tier (Jelly Sickness I-IV; IV is
- * wither-grade). Once toxicity sits at IV, the NEXT dose grants no time and instead flips the coin:
- * <ul>
- * <li><b>Death sentence</b> - the embryo is marked withered on the spot and Wither II runs for 30 seconds as the
- * execution. Cheating death (milk, heavy healing) is possible - but the potion is spent for this implantation, and the
- * withered burster still comes on whatever clock remains.</li>
- * <li><b>Mercy</b> - the burster dies instead; the host lives, but must last through the same withering.</li>
- * </ul>
- * All the hidden counters live on the {@link Host} and reset only when the embryo leaves the body.</li>
- * </ul>
+ * Growth Suppression potion effect (instant, drink or splash). On a xenomorph it sets the suppressed flag, freezing
+ * molting and growth until Metamorphosis clears it. On a host carrying a chestburster each dose resets the burst clock
+ * to {@link #DELAY_IN_TICKS} remaining, but risks jelly sickness that ratchets hidden toxicity up to tier IV; a dose at
+ * IV grants no time and instead either withers the embryo (death sentence) or kills the burster (mercy). Counters live
+ * on the {@link Host} and reset when the embryo leaves.
  */
 public class GrowthSuppressionStatusEffect extends MobEffect {
 
@@ -52,9 +38,8 @@ public class GrowthSuppressionStatusEffect extends MobEffect {
     private static final int MAX_TOXICITY = 4;
 
     /**
-     * What the host feels, one line per toxicity rung. The sickness itself is invisible - every rung wears the same
-     * effect icon, and rung IV's wither-grade damage has no distinct tell - so this is the only way a player can read
-     * how far the jelly has got. The last line doubles as the warning that the next dose flips the coin.
+     * One line per toxicity rung. The sickness has no distinct visual tell, so this is how a player reads the ladder;
+     * the last line warns that the next dose flips the coin.
      */
     private static final String[] SICKNESS_MESSAGES = {
         "You feel movement in your chest",
@@ -63,7 +48,7 @@ public class GrowthSuppressionStatusEffect extends MobEffect {
         "Your chest is burning. The sickness has nowhere left to climb - one more dose and it decides for you"
     };
 
-    /** Escalating with the words, so the ladder is legible at a glance without reading. */
+    /** Colours escalate with the words. */
     private static final ChatFormatting[] SICKNESS_COLOURS = {
         ChatFormatting.YELLOW,
         ChatFormatting.GOLD,
@@ -71,34 +56,26 @@ public class GrowthSuppressionStatusEffect extends MobEffect {
         ChatFormatting.DARK_RED
     };
 
-    /** Jelly Sickness durations per tier (I-IV): brief by design - the danger is the ratchet, not the tick damage. */
+    /** Jelly Sickness durations per tier (I-IV); short on purpose - the danger is the ratchet, not the damage. */
     private static final int[] SICKNESS_DURATION_TICKS = { 200, 240, 300, 400 };
 
-    /** The withering: Wither II for 30 seconds, both as the death sentence and the survivor's ordeal. */
+    /** Wither II for 30 seconds, both as the death sentence and the survivor's ordeal. */
     private static final int WITHERING_DURATION_TICKS = 30 * 20;
 
     private static final int WITHERING_AMPLIFIER = 1;
 
-    /** Matches the potions, which all settled at a minute. */
+    /** One minute, matching the potions. */
     private static final int HIVES_BANE_DURATION_TICKS = 20 * 60;
 
     /**
-     * The age an arrested baby is pinned at. Growth is suppression's whole job, and on a creature with no embryo the
-     * only growth to hold back is its own.
-     * <p>
-     * Natural babies start at {@code AgeableMob.BABY_START_AGE} (-24000) and climb one per tick, so this is roughly a
-     * year and a half of loaded ticking away from adulthood. Feeding cannot rescue it either: wheat is
-     * {@code ageUp(10, true)}, worth 200 ticks, so it would take millions of them. Forever, in every sense that matters
-     * at the table.
+     * The age an arrested baby is pinned at. Babies start at -24000 and climb one per tick, so this is over a year and
+     * a half of loaded ticking from adulthood, and feeding (200 ticks per wheat) cannot realistically rescue it.
      */
     private static final int ARRESTED_BABY_AGE = -1_000_000_000;
 
     /**
-     * Anything below this was arrested by us rather than born recently - nothing natural, and nothing reachable by
-     * feeding, ever sits this far back.
-     * <p>
-     * Public because {@code MetamorphosisStatusEffect} is the cure and has to recognise an arrested baby by the same
-     * measure that created one. One definition, two effects.
+     * Anything below this was arrested by this effect, not born recently. Public so MetamorphosisStatusEffect (the
+     * cure) uses the same measure.
      */
     public static final int ARRESTED_BABY_THRESHOLD = -100_000;
 
@@ -133,9 +110,7 @@ public class GrowthSuppressionStatusEffect extends MobEffect {
             return;
         }
 
-        // A baby has growth of its own to suppress, so the jelly does its actual job rather than turning venomous:
-        // the first dose arrests it where it stands. A second has nothing left to hold back and goes the way of any
-        // other wasted dose.
+        // A baby has its own growth to suppress: the first dose arrests it. Later doses fall through as wasted doses.
         if (target instanceof AgeableMob ageable && ageable.isBaby()) {
             if (ageable.getAge() > ARRESTED_BABY_THRESHOLD) {
                 ageable.setAge(ARRESTED_BABY_AGE);
@@ -143,9 +118,9 @@ public class GrowthSuppressionStatusEffect extends MobEffect {
             }
         }
 
-        // Nothing here to hold back. In a body that was never going to become a xenomorph the jelly is just venom -
-        // see HivesBaneStatusEffect. Catches unimplanted players, adults, and already-arrested babies alike, which is
-        // what makes the splash version a weapon rather than a hive tool.
+        // Nothing to hold back, so the jelly is just venom (see HivesBaneStatusEffect). Covers unimplanted players,
+        // adults
+        // and already-arrested babies, which makes the splash version a weapon.
         target.addEffect(new MobEffectInstance(AlienMobEffects.getHivesBaneHolder(), HIVES_BANE_DURATION_TICKS, 0));
     }
 
@@ -167,7 +142,7 @@ public class GrowthSuppressionStatusEffect extends MobEffect {
             host.setSuppressionSpent(true);
 
             if (hostEntity.getRandom().nextBoolean()) {
-                // Death sentence: the embryo soaked in the wither - the demon is made at the flip, not at the death.
+                // Death sentence: the embryo is withered now, not at the death.
                 host.setEmbryoWithered(true);
             } else {
                 // Mercy: the burster dies; the host endures the withering.
@@ -198,9 +173,8 @@ public class GrowthSuppressionStatusEffect extends MobEffect {
                 )
             );
 
-            // A tell on every rung, not just the last. A player who only hears from their body once, at the very
-            // edge, has no way to know the ladder was being climbed at all - and the roll is a gamble, so the rungs
-            // do not arrive on a predictable schedule.
+            // A message on every rung, since the roll is random and the player otherwise can't tell the ladder is
+            // climbing.
             if (hostEntity instanceof Player warnedPlayer) {
                 var rung = Math.min(toxicity, SICKNESS_MESSAGES.length) - 1;
                 warnedPlayer.displayClientMessage(

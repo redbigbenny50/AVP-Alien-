@@ -26,17 +26,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Captures the exact cube transforms used by the renderer for firearm-targetable Praetorian limbs.
- * <p>
- * The capture deliberately occurs in {@link #renderForBone}, while BLib's pose stack is still at the final animated
- * transform for that bone. Reading {@code AzBone#getWorldSpaceMatrix()} after the model has rendered loses the final
- * pivot translation and can leave a moving tail one pose behind.
- * </p>
- * <p>
- * Capturing is limited to entities a shot from the local player could actually hit this frame (see
- * {@link #couldBeTargeted}), or every entity while F3+B hitboxes are shown. Everything else is skipped and its old
- * sample discarded, so a crowd of aliens no longer costs one oriented box per cube per frame each.
- * </p>
+ * Captures the rendered cube transforms of firearm-targetable Praetorian limbs. Captured in {@link #renderForBone},
+ * while the pose stack holds the bone's final transform; reading the world-space matrix after rendering loses the final
+ * pivot translation. Only entities the local player could hit this frame are captured (or all, while F3+B is on);
+ * others have their old sample discarded.
  */
 public final class PraetorianRenderedLimbPickerLayer<T> implements AzRenderLayer<UUID, T> {
 
@@ -127,15 +120,13 @@ public final class PraetorianRenderedLimbPickerLayer<T> implements AzRenderLayer
             return;
         }
 
-        // ⭐ BLOCKBENCH HITBOX GROUPS. A limb that has hitbox_<limb> groups is shaped ONLY by them, exactly as the
-        // server does it; a limb without them keeps its visible cubes, and never picks up a hitbox group's cubes.
-        // Hitbox groups are not drawn, but the renderer still walks them, so their matrices are captured here.
+        // A limb with hitbox_<limb> groups is shaped only by them, as on the server; a limb without them keeps its
+        // visible cubes. Hitbox groups are not drawn but are still walked, so their matrices are captured here.
         if (bone.isHitboxBone() != activeModel.usesHitboxGroups(limbId)) {
             return;
         }
 
-        // At this point the same pose stack used for the drawn cube includes the complete final animation hierarchy.
-        // Convert the renderer's camera-relative coordinates back to world coordinates before publishing the volumes
+        // The pose stack now holds the full animated transform. Convert camera-relative coordinates back to world space
         // for the firearm raycast.
         var boneMatrix = context.poseStack().last().pose();
         var cubes = bone.getCubes();
@@ -262,13 +253,8 @@ public final class PraetorianRenderedLimbPickerLayer<T> implements AzRenderLayer
     }
 
     /**
-     * The cube's oriented box in world space, or {@code null} for a flat cube.
-     * <p>
-     * Same result as averaging and projecting every vertex: a cube's vertices are the 8 corners of its local box, so
-     * the centre is the box centre and each half-extent is the local extent scaled by the matrix along that axis. Uses
-     * the cube's load-time bounds and rotation ({@link GeoCube#bounds()}, {@link GeoCube#transform()}) instead of
-     * recomputing them from the vertices.
-     * </p>
+     * The cube's oriented box in world space, or {@code null} for a flat cube. Uses the cube's load-time bounds and
+     * rotation ({@link GeoCube#bounds()}, {@link GeoCube#transform()}) instead of projecting all eight vertices.
      */
     private LimbHitboxVolume toRenderedVolume(GeoCube cube, Matrix4f boneMatrix, ResourceLocation limbId) {
         var bounds = cube.bounds();

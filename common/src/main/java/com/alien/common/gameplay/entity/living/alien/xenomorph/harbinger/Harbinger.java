@@ -60,20 +60,8 @@ public class Harbinger extends Xenomorph implements GOAPUser<Harbinger>, com.ali
         .build();
 
     /**
-     * Ground game ([stated] Aug 1). The bite reuses the model's only bite clip (already ground-authored as
-     * {@code attack.crawlbite}); the whipstabs are per-arm - each requires ITS OWN whip via the sided arm requirements,
-     * so a harbinger that loses the left whip keeps stabbing with the right, and losing both silences the stabs while
-     * the bite fights on. All three are {@code crawlAttack()}: the posture gate keeps them on the ground and the
-     * config's crawl preference makes them her whole moveset while down there.
-     */
-    /**
-     * ⭐⭐ THE SWIM CLAWS - BOTH ARMS, and the same two-part rule the ravager and empress use. [stated] "uses the usually
-     * two limb if one is lost 50% damage if both lost only bite works."
-     * <p>
-     * ⚠ THE RULE NEEDS BOTH HALVES IN DIFFERENT PLACES and neither alone expresses it: {@code requiresAnyArm()} is the
-     * "both lost, does not play" half, and the 50% is priced into the damage. {@code requiresBothArms()} would collapse
-     * them into one and the half-damage case could never happen - the exact bug found in the ravager.
-     * </p>
+     * Swim claws damage multiplier with one arm missing. {@code requiresAnyArm()} stops the attack with both lost; the
+     * 50% covers one lost. {@code requiresBothArms()} would make the half-damage case impossible.
      */
     private static final float SWIM_CLAWS_MISSING_ARM_PENALTY = 0.5F;
 
@@ -96,13 +84,18 @@ public class Harbinger extends Xenomorph implements GOAPUser<Harbinger>, com.ali
         ScaledDamage.hurtScaled(xenomorph, target, bothArms ? 1.0F : SWIM_CLAWS_MISSING_ARM_PENALTY);
     }
 
-    /** ⚠ HEAD-only, so it is what a fully disarmed harbinger still has in the water. */
+    /** Head only, so a fully disarmed harbinger still has it in the water. */
     public static final AttackType SWIM_BITE = AttackType.builder("harbinger_swim_bite")
         .requiresHead()
         .defaultDurationInTicks(14)
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
         .build();
 
+    /**
+     * Ground game. The bite reuses the model's only bite clip ({@code attack.crawlbite}); each whipstab needs its own
+     * whip, so losing one whip keeps the other stabbing. All three are crawl attacks, so they are her whole moveset
+     * while down.
+     */
     public static final AttackType CRAWL_BITE = AttackType.builder("harbinger_crawl_bite")
         .crawlAttack()
         .requiresHead()

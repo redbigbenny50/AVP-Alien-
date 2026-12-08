@@ -7,32 +7,9 @@ import net.minecraft.server.level.ServerLevel;
 import java.util.UUID;
 
 /**
- * Logs, tick by tick, exactly which animation branch a xenomorph's animator is taking - and why.
- * <p>
- * [stated] "is there a diag i can do that shows you what the animations are actually doing or a way i can make a video
- * you can actually see". Video cannot be read here; this can, and it is more precise anyway.
- * </p>
- * <p>
- * ⭐⭐ SERVER-SIDE, THOUGH THE ANIMATOR IS A CLIENT. That works because every animator branches on SYNCED values -
- * attackType, isLunging, isMovingHorizontally, isMovingQuickly, onGround, crawling. The client's choice is a pure
- * function of those, so logging them from the server reproduces the decision without touching client code or adding a
- * packet.
- * </p>
- * <p>
- * ⚠ WHAT A STIFF MOB LOOKS LIKE IN THIS OUTPUT:
- * </p>
- * <ul>
- * <li>{@code chose=IDLE} every line while the mob is visibly still - the branch is right, so the fault is in the clip
- * or the track, not the logic;</li>
- * <li>{@code chose=} FLIPPING between WALK and IDLE tick to tick - the alternation restarts both clips, which reads as
- * a frozen or stuttering mob;</li>
- * <li>{@code chose=ATTACK} or {@code AIRBORNE} while nothing is happening - a latched state is returning before the
- * gait is ever reached.</li>
- * </ul>
- * <p>
- * Those three look identical in game and have completely different causes, which is why guessing from a description has
- * not worked.
- * </p>
+ * Logs, tick by tick, which animation branch a xenomorph's animator takes and why. Runs server-side: every animator
+ * branches on synced values, so logging them reproduces the client's choice without a packet. A stiff mob shows as IDLE
+ * every line (clip or track fault), WALK/IDLE flipping each tick (clips restarting), or a latched ATTACK/AIRBORNE.
  */
 public final class AnimationDiag {
 
@@ -47,12 +24,8 @@ public final class AnimationDiag {
     private AnimationDiag() {}
 
     /**
-     * Set by the client at startup so the same command also starts the CLIENT-side track watch.
-     * <p>
-     * WARNING: a hook rather than a direct call, because this class is common code and runs on dedicated servers too.
-     * Touching a client class from here would be a NoClassDefFoundError the moment anyone ran the command headless.
-     * Null on a dedicated server, which simply means no track log.
-     * </p>
+     * Set by the client at startup so the same command also starts the client-side track watch. A hook, because this is
+     * common code; null on a dedicated server.
      */
     public static volatile java.util.function.BiConsumer<UUID, Integer> clientWatchHook;
 
@@ -118,8 +91,7 @@ public final class AnimationDiag {
             verticalSpeed
         );
 
-        // ⚠ COLLAPSE REPEATS. A stable mob would otherwise bury the interesting transitions under hundreds of
-        // identical lines - and it is the TRANSITIONS that show a flip-flop.
+        // Collapse repeats so the transitions stand out.
         if (line.equals(lastLine)) {
             repeats++;
         } else {

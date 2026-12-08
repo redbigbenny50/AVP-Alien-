@@ -21,32 +21,18 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Per-tick hive buy task. For each living location:
- * <ol>
- * <li>Counts tracked castes (loaded + reserves) and totals the population.</li>
- * <li>If population is below the per-chunk cap, buys a net-new basic unit when resources allow.</li>
- * <li>Once population is full, spends paid purchases on composition upgrades to move toward the policy ratios.</li>
- * </ol>
- * Runs every server tick from {@link HiveLocationRegistry#tick}. Per-location body is cheap (a few sums and bounded
- * purchase lookups); no throttling per the project's correctness-over-cadence preference.
+ * Hive buy task, run from {@link HiveLocationRegistry#tick}. For each living location it counts tracked castes (loaded
+ * + reserves), buys a new basic unit while under the cap and resources allow, and spends on composition upgrades toward
+ * the policy ratios alongside that growth.
  */
 public final class HiveBalanceTask {
 
-    /**
-     * How many chrysalises a hive may buy before a crusher jumps the queue.
-     * <p>
-     * [stated] "we can also add that it alternates so for every 2 chrysalis it makes it does a crusher."
-     * </p>
-     */
+    /** How many chrysalises a hive may buy before a crusher jumps the queue. */
     private static final int CHRYSALISES_PER_CRUSHER = 2;
 
     /**
-     * Chrysalises bought since this location last bought a crusher.
-     * <p>
-     * TRANSIENT ON PURPOSE, like the founding-crew bootstrap set: the worst a restart can do is let one extra pair of
-     * chrysalises through before the next crusher, which is not worth a persisted field. Entries are only added for
-     * locations that actually buy chrysalises.
-     * </p>
+     * Chrysalises bought since this location last bought a crusher. Transient: a restart at worst lets one extra pair
+     * through.
      */
     private static final Map<HiveLocationId, Integer> CHRYSALISES_SINCE_CRUSHER = new HashMap<>();
 
@@ -57,10 +43,9 @@ public final class HiveBalanceTask {
 
     private HiveBalanceTask() {}
 
-    /** Hard non-queen member ceiling - keeps hive fights reasonable. Raised while under empress influence. */
     /**
-     * Castes with their OWN caps, which therefore do not count against the worker member cap: the standing army, the
-     * queen's guard, spitters, and the whole scourge tier.
+     * Castes with their own caps, which do not count against the worker member cap: the standing army, the queen's
+     * guard, spitters and the scourge tier.
      */
     @SuppressWarnings("unchecked")
     private static final TagKey<EntityType<?>>[] MILITARY_CASTES = new TagKey[] {
@@ -81,28 +66,24 @@ public final class HiveBalanceTask {
     /** The room whose count caps the harbinger. A second one requires empress influence to build. */
     private static final String RAID_CHAMBER_ROOM_TYPE = "chamber_raid";
 
-    /** Public so the empress's last stand can measure how far short her seat is when she levies the network. */
+    /**
+     * Base non-queen worker ceiling, raised under empress influence (see {@link #memberCapFor}). Public so the
+     * empress's last stand can measure how far short her seat is.
+     */
     public static final int MEMBER_CAP = 250;
 
     /**
-     * Lineages are processed in buckets: each one is evaluated once per this many ticks, chosen by its own id hash so
-     * the empire spreads evenly across ticks instead of spiking on one. Nothing here needs per-tick resolution - it
-     * only needs to happen about once a second.
+     * Each lineage is evaluated once per this many ticks, picked by its id hash, so the work spreads across ticks.
+     * About once a second is enough.
      */
     private static final int LINEAGE_BUCKET_TICKS = 20;
 
-    /**
-     * Offset within the bucket window, distinct per scan, so one lineage's economy tasks land on DIFFERENT ticks.
-     * Without it every scan would pick the same lineage on the same tick and the saving would be a smaller spike rather
-     * than no spike.
-     */
+    /** Offset within the bucket window, distinct per scan, so one lineage's economy tasks land on different ticks. */
     private static final int BUCKET_PHASE = 7;
 
     /**
-     * Reused snapshot buffer for the per-tick faction scan. The scan runs only on the single server thread, so one
-     * static scratch list per scan is safe; clear+addAll keeps the same iterate-a-snapshot semantics (the loop body may
-     * mutate the live faction registry) while allocating nothing once the backing array has grown - this scan used to
-     * build a fresh ArrayList of every faction id EVERY TICK just to run its bucket filter.
+     * Reused snapshot buffer for the faction scan (server thread only), so iterating a snapshot allocates nothing per
+     * tick.
      */
     private static final java.util.List<net.minecraft.resources.ResourceLocation> SCAN_SCRATCH =
         new java.util.ArrayList<>();
@@ -118,8 +99,7 @@ public final class HiveBalanceTask {
             if (!LineageIds.isLineageId(factionId)) {
                 continue;
             }
-            // A purchase that could have happened this tick happens within a second instead. This is the heaviest
-            // per-tick scan in the hive system - it walks every purchase's conditions for every location.
+            // A purchase lands within a second instead of this tick; this is the heaviest scan in the hive system.
             if (Math.floorMod(currentTick - factionId.hashCode(), LINEAGE_BUCKET_TICKS) != BUCKET_PHASE) {
                 continue;
             }
@@ -129,11 +109,10 @@ public final class HiveBalanceTask {
             }
             for (var location : new ArrayList<>(lineage.locationsById().values())) {
                 if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
-                    continue; // END-STYLE: no simulated growth and no purchasing - the bank only holds what the player
-                              // supplied
+                    continue; // End-style: no growth or purchasing; the bank holds what the player supplied
                 }
                 if (!location.isAlive() || location.isInhibited()) {
-                    continue; // inhibited locations run no economy — no biomass spend, no jelly, no purchases.
+                    continue; // inhibited locations run no economy: no biomass spend, no jelly, no purchases.
                 }
                 evaluate(server, location, lineage, populationPerChunk);
             }
@@ -141,18 +120,15 @@ public final class HiveBalanceTask {
     }
 
     /**
-     * Oct 8 - UNLOADED HIVES BREED WORKERS, AND ONLY WORKERS, UP TO 50. [stated] "set unloaded hives or hives that
-     * start unloaded to a max of 50 members all worker class so runner and drone" - and, because 50 is under the 70 a
-     * hive needs to spread, "it wont cause cascading expansion". This replaces the old behaviour while unloaded, where
-     * the full loaded economy ran unseen (soldiers included, up to the land's cap) for established hives and NOTHING
-     * ran for a founding or still-arriving daughter.
+     * Unloaded hives breed workers only (drones and runners), up to this many members, which keeps them below the size
+     * that triggers spreading.
      */
     public static final int UNLOADED_WORKER_CAP = 50;
 
-    /** Oct 8 - one unloaded worker birth per this many ticks per hive: two per five-minute window. */
+    /** One unloaded worker birth per this many ticks per hive (7.5 seconds). */
     private static final long UNLOADED_BIRTH_INTERVAL_TICKS = 150L;
 
-    /** Oct 8 - the tick of each hive's last unloaded birth (transient; a restart simply starts the clock again). */
+    /** Each hive's last unloaded birth tick. Transient; a restart starts the clock again. */
     private static final Map<HiveLocationId, Long> LAST_UNLOADED_BIRTH = new HashMap<>();
 
     private static void evaluate(MinecraftServer server, HiveLocation location, LineageFactionData lineage, int populationPerChunk) {
@@ -169,21 +145,17 @@ public final class HiveBalanceTask {
         // Loaded again: the unloaded birth clock is not needed (and the entry would otherwise outlive a dead hive).
         LAST_UNLOADED_BIRTH.remove(location.id());
 
-        // Founding lockout: a queen-founded hive buys NO population units until its queen is reproductive. Otherwise
-        // this
-        // task spends biomass on drones/runners the instant the hive can afford them, draining the pool the queen needs
-        // to fill for her ovipositor (the "biomass resets at ~50, spawns an army, no resin" symptom). Queenless hives
-        // are unaffected. See fill-then-commit founding design.
+        // Founding lockout: a queen-founded hive buys no units until its queen is reproductive, so biomass goes to her
+        // ovipositor first. Queenless hives are unaffected.
         if (location.founderId() != null && !location.reproductiveEstablished()) {
             return;
         }
         var pop = CastePopulation.popByCaste(location);
         var totalPop = pop.values().stream().mapToInt(Integer::intValue).sum();
 
-        // Hard ceiling on the WORKING adult population - the reserve-bred adults used for parties and hive
-        // defense: 250, raised to 400 under empress influence. Exempt: the queen, eggs (never tracked), and
-        // the queen's founding retinue (1 praetorian + 2 drones). Members from other sources currently count
-        // too (origin isn't tagged); if convoy bonuses visibly eat cap space, origin tagging is the fix.
+        // Ceiling on working adults (reserve-bred, for parties and defense): MEMBER_CAP, scaled under empress
+        // influence. The queen, eggs and the founding retinue (1 praetorian + 2 drones) are exempt; other sources still
+        // count.
         var memberCap = memberCapFor(location);
         var workingAdults = workingAdults(location, pop);
         if (workingAdults >= memberCap) {
@@ -203,25 +175,15 @@ public final class HiveBalanceTask {
             tryFillPopulation(server, location, lineage, pop, chunks, totalPop);
         }
 
-        // ...and militarise ALONGSIDE it, rather than only after it.
-        //
-        // This call used to sit behind a `return`, so composition upgrades ran ONLY once the hive had already hit
-        // its full population cap. Parties drain the reserves constantly, so it never got there - and the hive
-        // therefore never promoted a single warrior or prowler in its entire life. It just replaced drones forever.
-        //
-        // Promotions are paid in ROYAL JELLY, not biomass, so they do not compete with worker production for the
-        // same currency; and each one's own purchase conditions (min_population, per-caste cap) decide when it is
-        // actually allowed. This simply stops the task returning before it ever asks.
+        // ...and militarise alongside it, not only once full: parties drain reserves, so a full cap was never reached.
+        // Promotions cost royal jelly, not biomass, and each purchase's own conditions decide when it is allowed.
         tryBalanceComposition(server, location, lineage, pop, chunks, totalPop);
     }
 
     /**
-     * Oct 8 - the unloaded economy: drones and runners only, while the hive holds fewer than
-     * {@link #UNLOADED_WORKER_CAP} members, at most one birth per {@link #UNLOADED_BIRTH_INTERVAL_TICKS}.
-     * <p>
-     * Runs for a FOUNDING hive too (no founding lockout while unloaded) and for a daughter whose founder queen is still
-     * on her way (her convoy counts as the queen) - [stated] "count them as ready to found". The 50 counts every
-     * member, banked and loaded alike, so a hive left already above 50 simply stops.
+     * The unloaded economy: drones and runners only, while the hive holds fewer than {@link #UNLOADED_WORKER_CAP}
+     * members, at most one birth per {@link #UNLOADED_BIRTH_INTERVAL_TICKS}. Also runs for a founding hive and for a
+     * daughter whose founder queen is still en route. The cap counts every member, banked and loaded.
      */
     private static void evaluateUnloaded(MinecraftServer server, HiveLocation location, LineageFactionData lineage, long now) {
         var last = LAST_UNLOADED_BIRTH.get(location.id());
@@ -241,8 +203,7 @@ public final class HiveBalanceTask {
             return;
         }
 
-        // Drones and runners in the usual balance order - and never through caste substitution, which can turn a
-        // worker purchase into something else.
+        // Drones and runners in the usual order, never through caste substitution.
         for (var caste : populationFillOrder(pop, Math.max(1, location.claimedChunks().size()))) {
             if (caste != AlienEntityTypeTags.DRONES && caste != AlienEntityTypeTags.RUNNERS) {
                 continue;
@@ -250,7 +211,7 @@ public final class HiveBalanceTask {
 
             if (abstractWorkerBirth(location, lineage, caste)) {
                 LAST_UNLOADED_BIRTH.put(location.id(), now);
-                // Outside the loaded tick nothing else marks this lineage for saving (see blib-faction persistence).
+                // Outside the loaded tick nothing else marks this lineage dirty, and only dirty factions are saved.
                 lineage.markDirty();
                 return;
             }
@@ -258,12 +219,8 @@ public final class HiveBalanceTask {
     }
 
     /**
-     * Oct 8 - one ABSTRACT worker birth: pays the caste's normal biomass cost and banks one worker in reserves.
-     * <p>
-     * ⚠ No egg is consumed. A loaded purchase turns an ovomorph into the worker, but an unloaded hive has no laying
-     * queen and a founding or arriving daughter has no eggs at all, so requiring one would mean no births ever - the
-     * thing this exists to fix. Everything else a purchase checks still applies: the variant's caste type, the runner
-     * cap, irradiated purchase rules, the reserve accepting the type, and affordability.
+     * One abstract worker birth: pays the caste's normal biomass cost and banks one worker in reserves. No egg is
+     * consumed, since an unloaded or arriving hive may have none; every other purchase check still applies.
      */
     private static boolean abstractWorkerBirth(HiveLocation location, LineageFactionData lineage, TagKey<EntityType<?>> caste) {
         var outputType = CasteResolver.entityTypeForCaste(lineage.variant(), caste);
@@ -304,7 +261,7 @@ public final class HiveBalanceTask {
         return true;
     }
 
-    /** Oct 8 - {@return whether a founder convoy carrying a queen is heading for this hive} */
+    /** {@return whether a founder convoy carrying a queen is heading for this hive} */
     private static boolean founderQueenEnRoute(LineageFactionData lineage, HiveLocation location) {
         for (var convoy : lineage.convoys()) {
             if (
@@ -332,9 +289,8 @@ public final class HiveBalanceTask {
     ) {
         var ordered = populationFillOrder(pop, chunks);
         for (var caste : ordered) {
-            // Basic egg-born production rolls 1-in-6 for a SPITTER and 1-in-6 for a PREDALIEN instead of the
-            // drone/runner it was making; if the substitute can't commit, the intended caste still gets its normal
-            // attempt.
+            // Basic production rolls 1-in-6 for a spitter and 1-in-6 for a predalien; if the substitute can't commit,
+            // the intended caste still gets its normal attempt.
             var substituted = rollCasteSubstitution(server, caste);
             if (
                 substituted != caste
@@ -358,9 +314,7 @@ public final class HiveBalanceTask {
         var runners = pop.getOrDefault(AlienEntityTypeTags.RUNNERS, 0);
         var runnerBaseline = 1 + chunks / 4;
 
-        // Early growth INTERLEAVES 2:1 rather than letting the runner baseline monopolize the single purchase
-        // per cycle: with chunks/4 baselines (29-91 runners), a young hive was ALL runners for its whole early
-        // life and drones were never made. Runners lead only while they haven't pulled 2x ahead of drones.
+        // Early growth interleaves runners and drones 2:1 so the runner baseline can't take every purchase.
         if (runners < runnerBaseline && runners <= (drones + 1) * 2) {
             ordered.add(AlienEntityTypeTags.RUNNERS);
         }
@@ -385,51 +339,32 @@ public final class HiveBalanceTask {
         }
     }
 
-    /** Everything living outside the worker member cap: the standing army, spitters, and the scourge tier. */
     /**
-     * This location's WORKER ceiling: {@link #MEMBER_CAP} (250), raised to 400 under empress influence.
-     * <p>
-     * ⚠ NOT the same thing as {@code populationPerChunk x claimedChunks}, which is what {@code /hive} prints as
-     * {@code population=X/Y}. Both are live and both can stop production; this is the one that usually does.
-     * </p>
-     */
-    /**
-     * How many runners this location may hold: half its worker ceiling.
-     * <p>
-     * Drones are the caste that takes losses - carve crews, egg hauling and host hunts - so without a bound on runners
-     * a hive slowly converts its worker population into the caste that has no jobs. Half leaves drones a guaranteed
-     * majority share while still allowing a substantial runner population.
-     * </p>
+     * How many runners this location may hold: half its worker ceiling, so drones (who take the losses) keep a
+     * majority.
      */
     public static int runnerCapFor(HiveLocation location) {
         return Math.max(1, memberCapFor(location) / 2);
     }
 
+    /**
+     * This location's worker ceiling: {@link #MEMBER_CAP}, scaled by {@code EmpressCaps} under empress influence. Not
+     * the same as {@code population=X/Y} from {@code /hive}; both can stop production, this one usually does.
+     */
     public static int memberCapFor(HiveLocation location) {
         return com.alien.common.gameplay.hive.empress.EmpressCaps.scale(location, MEMBER_CAP);
     }
 
     /**
-     * ⭐⭐ THE NUMBER {@link #memberCapFor} IS ACTUALLY MEASURED AGAINST - and, until now, the only figure in the whole
-     * hive economy that decided whether a hive keeps growing while being printed NOWHERE.
-     * <p>
-     * THE MEMBER CAP COUNTS WORKERS ONLY. Soldiers, spitters and the scourge tier each have their own ceiling
-     * ({@code max_entity_count_in_location} on their purchase) and live OUTSIDE this one - otherwise raising an army
-     * would squeeze out the very drones and runners it is promoted from, and the hive would eat itself. The queen, the
-     * founding retinue (1 praetorian + 2 drones) and the carve crew are exempt for the same reason: none of them is
-     * discretionary workforce.
-     * </p>
-     * <p>
-     * Public so {@code /hive inspect_settlement} can report it without restating the formula and drifting from it.
-     * </p>
+     * The number {@link #memberCapFor} is measured against: workers only. Soldiers, spitters and the scourge tier have
+     * their own caps; the queen, the founding retinue (1 praetorian + 2 drones) and the carve crew are exempt. Public
+     * so {@code /hive inspect_settlement} reports it without restating the formula.
      */
     public static int workingAdults(HiveLocation location, Map<TagKey<EntityType<?>>, Integer> pop) {
         var totalPop = pop.values().stream().mapToInt(Integer::intValue).sum();
         var retinueAllowance = Math.min(1, pop.getOrDefault(AlienEntityTypeTags.PRAETORIANS, 0))
             + Math.min(2, pop.getOrDefault(AlienEntityTypeTags.DRONES, 0));
-        // Carve-crew transients (design §8.5): reserve-materialized build workers don't count against the cap while
-        // assigned to the active carve site; they fold back into reserves at completion. Borrowed drones counted
-        // before they picked up a shovel and still do.
+        // Reserve-materialized carve crew doesn't count while assigned to the active site; it folds back into reserves.
         var carveCrewAllowance = location.activeCarveSite() != null
             ? location.activeCarveSite().materializedWorkerCount()
             : 0;
@@ -440,6 +375,7 @@ public final class HiveBalanceTask {
             - carveCrewAllowance;
     }
 
+    /** Everything outside the worker member cap: the standing army, spitters and the scourge tier. */
     private static int militaryPopulation(Map<TagKey<EntityType<?>>, Integer> pop) {
         var total = 0;
         for (var tag : MILITARY_CASTES) {
@@ -480,18 +416,9 @@ public final class HiveBalanceTask {
     }
 
     /**
-     * Puts the crusher at the head of the queue once the hive has bought {@link #CHRYSALISES_PER_CRUSHER} chrysalises
-     * since its last one.
-     * <p>
-     * Chrysalis and crusher are the only two promotions that eat a PROWLER, so without this they compete for one pool
-     * and pure deficit ordering lets chrysalises take every prowler the hive makes. Alternating guarantees the heavy
-     * gets a turn.
-     * </p>
-     * <p>
-     * Only REORDERS - it never forces a purchase. The crusher still has to have a deficit to be a candidate at all, and
-     * its own purchase conditions still decide whether it can commit; if it cannot, the loop falls straight through to
-     * the next caste and the debt stays owed until it can.
-     * </p>
+     * Moves the crusher to the head of the queue after {@link #CHRYSALISES_PER_CRUSHER} chrysalises, since both are
+     * promoted from prowlers and deficit order would let chrysalises take them all. Only reorders: the crusher still
+     * needs a deficit and its own conditions.
      */
     private static void promoteCrusherIfDue(HiveLocation location, ArrayList<TagKey<EntityType<?>>> candidates) {
         if (CHRYSALISES_SINCE_CRUSHER.getOrDefault(location.id(), 0) < CHRYSALISES_PER_CRUSHER) {
@@ -513,15 +440,8 @@ public final class HiveBalanceTask {
     }
 
     /**
-     * Basic egg-born production (drones, runners) can come out as something else instead. ONE d6 decides, so the two
-     * substitutions are exactly 1-in-6 each and cannot compound: 0 is a spitter, 1 is a predalien, 2-5 leave the
-     * intended caste alone.
-     * <p>
-     * Spitters were 1-in-4 and were the ONLY caste produced by substitution - they have no entry in
-     * {@code computeDeficits}, so this roll is their entire supply, which is why they outnumbered everything else in
-     * play. Predaliens are deliberately egg-born here rather than born from a predator host, and the roll is the only
-     * place that decision is gated: with avp_predator absent the 1 lands on the intended caste, no predalien is ever
-     * requested, and their purchase files simply sit unused.
+     * Basic production (drones, runners) can come out as something else: one d6, 0 a spitter, 1 a predalien, 2-5 the
+     * intended caste. This roll is the only source of spitters and hive-grown predaliens; neither has a deficit entry.
      */
     private static TagKey<EntityType<?>> rollCasteSubstitution(MinecraftServer server, TagKey<EntityType<?>> caste) {
         if (caste != AlienEntityTypeTags.DRONES && caste != AlienEntityTypeTags.RUNNERS) {
@@ -536,14 +456,7 @@ public final class HiveBalanceTask {
     }
 
     /**
-     * BOTH conditions, and the gamerule is off by default.
-     * <p>
-     * A hive growing predaliens out of simulated reserves was contentious - it makes them ordinary stock rather than
-     * what happens when a predator meets a facehugger. So it is opt-in per world AND still requires AVP: Predator,
-     * because the gamerule cannot conjure a species from a mod that is not installed.
-     * <p>
-     * This roll is the ONLY source of hive-grown predaliens: they have no computeDeficits entry, so switching it off
-     * removes them from hive production entirely rather than merely making them rarer.
+     * Hive-grown predaliens need both the gamerule (off by default) and AVP: Predator installed.
      */
     private static boolean hivesMayBreedPredaliens(MinecraftServer server) {
         return AVPPredator.MOD.isLoaded()
@@ -558,10 +471,8 @@ public final class HiveBalanceTask {
         int totalPop,
         PurchasePopulationMode populationMode
     ) {
-        // Starvation priority (design §6, step 4): while the active carve site is starved (a resin payment actually
-        // bounced), caste purchases stand aside so incoming biomass finishes the frozen build first. Defense parties,
-        // egg-laying and resin spread are deliberately NOT gated - survival and reproduction outrank construction,
-        // and hunting parties are how a starving hive earns its way out.
+        // While the carve site is starved, caste purchases stand aside so biomass finishes the build. Defense, laying
+        // and resin spread are not gated, and hunting parties earn the way out.
         if (location.isConstructionStarved()) {
             return false;
         }
@@ -570,9 +481,8 @@ public final class HiveBalanceTask {
         if (outputType == null) {
             return false;
         }
-        // ONE HARBINGER PER RAID CHAMBER. This was a hardcoded 1, so an empress hive's extra raid chamber bought
-        // nothing - see IrradiatedHiveRules.harbingerCap. The away-in-raid check stands: a harbinger out on a raid
-        // still occupies its chamber.
+        // One harbinger per raid chamber (IrradiatedHiveRules.harbingerCap); one away on a raid still occupies its
+        // chamber.
         if (
             outputType.is(AlienEntityTypeTags.HARBINGERS)
                 && (CastePopulation.countCaste(location, AlienEntityTypeTags.HARBINGERS) >= IrradiatedHiveRules.harbingerCap(location)
@@ -581,18 +491,9 @@ public final class HiveBalanceTask {
             return false;
         }
 
-        // 🚨 RUNNERS ARE CAPPED AT HALF THE WORKER CEILING, SO THERE IS ALWAYS ROOM FOR DRONES.
-        //
-        // ⚠⚠ THIS IS AN ATTRITION FIX, NOT A BALANCE ONE. Drones do the dangerous work - they crew carve sites, haul
-        // eggs and go out on host hunts, and a host party that runs into a predator usually loses drones. Runners do
-        // none of that, so they do not die at the same rate, and over time a hive drifts runner-heavy with no drones
-        // left for the jobs that actually need them.
-        //
-        // ⭐ A CEILING RATHER THAN A HARD SPLIT. A 125/125 split would leave a hive that legitimately wants 150
-        // drones sitting at its cap with unusable headroom. This bounds only the caste that over-accumulates; drones
-        // may still take the whole worker cap if the hive needs them.
-        //
-        // ⚠ Scales with empress influence exactly as the worker cap does, so a 400-worker hive allows 200 runners.
+        // Runners are capped at half the worker ceiling, so there is always room for drones. Drones do the dangerous
+        // work and die faster, so without this a hive drifts runner-heavy. A ceiling, not a split: drones may still
+        // take the whole cap. Scales with empress influence like the worker cap.
         if (
             outputType.is(AlienEntityTypeTags.RUNNERS)
                 && CastePopulation.countCaste(location, AlienEntityTypeTags.RUNNERS) >= runnerCapFor(location)
@@ -616,7 +517,7 @@ public final class HiveBalanceTask {
 
         var irradiated = IrradiatedHiveRules.isIrradiated(location);
 
-        // A converted hive cannot make anyone NEW - only promote somebody who already exists. See the rules class.
+        // A converted hive can't make anyone new, only promote; see IrradiatedHiveRules.
         if (irradiated && !IrradiatedHiveRules.allowsPurchase(purchase)) {
             return false;
         }
@@ -626,21 +527,9 @@ public final class HiveBalanceTask {
         JellyVatDisplay.coverShortfall(server, location, purchase.royalJelly());
         JellyVatDisplay.coverScourgeShortfall(server, location, purchase.scourgeJelly());
 
-        // [stated] every promotion costs a flat 1 biomass + 1 jelly, whatever the caste. The merged pool lives in
-        // royalJelly for an irradiated hive - scourgeJelly is zeroed at conversion and stays zero - so one field
-        // answers the whole cost. Everything that used royal or scourge simply uses irradiated instead.
-        // ⭐⭐⭐ A BREAKAWAY LINEAGE RAISES TROOPS WITHOUT PAYING BIOMASS FOR THREE DAYS.
-        //
-        // [stated] "member production has no biomass cost just a jelly cost. This was a hive with a grace period has
-        // a period of member growth to make the war possible."
-        //
-        // ⚠⚠ THIS IS THE HALF THAT MAKES THE SCHISM WORK, not the absorption immunity. She founds ONE hive beside an
-        // empire of eight, with no economy and no stores. Protecting her from absorption while leaving her unable to
-        // BUILD would only postpone the same loss by three days - the player who spawned her would still watch her
-        // do nothing and then lose.
-        //
-        // ⚠ THE JELLY COST STAYS, deliberately: she cannot conjure an army from nothing, she spends what she has
-        // faster. Same shape as the irradiated and forced-empress carve waivers - waive the DEBT, never the TIME.
+        // Every promotion costs a flat biomass + jelly; an irradiated hive keeps its merged pool in royalJelly. A
+        // breakaway lineage in its schism grace pays no biomass, only jelly, so a lone new hive can raise troops for
+        // its war.
         var schismGrace = isInSchismGrace(server, location);
         var biomassCost = schismGrace
             ? 0
@@ -660,9 +549,8 @@ public final class HiveBalanceTask {
         var inputTypes = new ArrayList<EntityType<?>>(purchase.inputEntities().size());
         for (var input : purchase.inputEntities()) {
             var type = input.entity();
-            // Stored nursery eggs back the ovomorph reserve: consume chamber stock when the reserve runs short. An
-            // irradiated hive has no egg pipeline at all - its nurseries are dead rooms - and allowsPurchase has
-            // already refused anything with an ovomorph input, so there is nothing here to top up.
+            // Stored nursery eggs back the ovomorph reserve when it runs short. Irradiated hives have no egg pipeline,
+            // and allowsPurchase already refused ovomorph inputs there.
             if (!irradiated) {
                 EggStock.coverInputShortfall(server, location, type, input.count());
             }
@@ -676,7 +564,7 @@ public final class HiveBalanceTask {
             return false;
         }
 
-        // All gates pass — commit.
+        // All gates pass: commit.
         location.setBiomass(location.biomass() - biomassCost);
         location.setRoyalJelly(location.royalJelly() - jellyCost);
         location.setScourgeJelly(location.scourgeJelly() - scourgeCost);
@@ -725,10 +613,8 @@ public final class HiveBalanceTask {
     private static int netPopulationChange(HiveUnitPurchase purchase) {
         var inputs = 0;
         for (var input : purchase.inputEntities()) {
-            // Eggs are STOCK, not population (ovomorphs are not a tracked caste) - consuming one to make an
-            // adult is a net population GAIN. Without this, the egg cost turned every basic purchase neutral
-            // and the fill path (net-gain only) could never buy a drone/runner/spitter: population froze at
-            // the queen forever, with full biomass and a stocked egg bank.
+            // Eggs are stock, not population: consuming one to make an adult is a net gain. Without this the fill path
+            // (net-gain only) could never buy a basic unit.
             if (input.entity().is(AlienEntityTypeTags.OVOMORPHS)) {
                 continue;
             }
@@ -759,10 +645,8 @@ public final class HiveBalanceTask {
         desired.put(AlienEntityTypeTags.PRAETORIANS, warrior / 12);
         desired.put(AlienEntityTypeTags.CRUSHERS, runner / 12);
         desired.put(AlienEntityTypeTags.RAVAGERS, warrior / 8);
-        // The rest of the scourge tier (caps set in the economy spec: burster 40, razor claw 20, chrysalis 20,
-        // carrier 10). These were purchasable on paper - recipes, jelly costs, and caps all existed - but had no
-        // desired entry here, so the balance task never asked for them and the ravager was the only scourge unit
-        // hives ever produced. Their harbinger>=1 purchase condition still gates when they can actually commit.
+        // The rest of the scourge tier, capped in the purchase files (burster 40, razor claw 20, chrysalis 20, carrier
+        // 10). Their harbinger>=1 condition still gates when they can commit.
         desired.put(AlienEntityTypeTags.BURSTERS, runner / 4);
         desired.put(AlienEntityTypeTags.RAZOR_CLAWS, runner / 8);
         desired.put(AlienEntityTypeTags.CHRYSALISES, prowler / 3);
@@ -799,20 +683,15 @@ public final class HiveBalanceTask {
                     }
                 }
                 case HiveUnitPurchaseCondition.MaxEntityCountInLocation max -> {
-                    // EVERY per-caste ceiling in every purchase file passes through here - warriors, praetorians,
-                    // crushers, spitters, the lot - so scaling it here is what makes an empress hive half again
-                    // bigger in its whole standing army rather than just in its worker count. The harbinger is the
-                    // sole exception and needs no special-casing: it is capped by MaxPerRaidChamber below, which
-                    // she already raises by granting the hive a second raid chamber.
+                    // Every per-caste ceiling passes through here, so an empress scales the whole army. The harbinger
+                    // is capped by MaxPerRaidChamber below instead.
                     var current = CastePopulation.countEntity(location, max.entity());
                     if (current >= com.alien.common.gameplay.hive.empress.EmpressCaps.scale(location, max.value())) {
                         return false;
                     }
                 }
                 case HiveUnitPurchaseCondition.MaxPerRaidChamber perChamber -> {
-                    // One harbinger per raid chamber. An ordinary hive builds one chamber and so fields one
-                    // harbinger; only an empress-influenced hive can build a second and keep raiding after you
-                    // kill the first.
+                    // One harbinger per raid chamber; only an empress-influenced hive can build a second.
                     var chambers = com.alien.common.gameplay.hive.structure.HiveRouter.countRoomsOfType(
                         location,
                         RAID_CHAMBER_ROOM_TYPE

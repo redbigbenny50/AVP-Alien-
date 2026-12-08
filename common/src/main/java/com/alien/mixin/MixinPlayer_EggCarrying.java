@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** [stated] Oct 19 - no attacking with an egg in your arms ({@link EggCarrying}). */
+/** No attacking with an egg in your arms ({@link EggCarrying}). */
 @Mixin(Player.class)
 public abstract class MixinPlayer_EggCarrying {
 

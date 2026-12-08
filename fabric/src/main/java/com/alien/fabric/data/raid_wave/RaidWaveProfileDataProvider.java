@@ -86,20 +86,14 @@ public class RaidWaveProfileDataProvider implements DataProvider {
     }
 
     /**
-     * The raid: five escalating waves (5 / 8 / 13 / 21 / 34).
-     * <p>
-     * Every pool is now CAPPED. Warriors and prowlers used to be the only uncapped entries, so they soaked up every
-     * slot the scourge maxes left over - a full raid ate roughly half the hive's standing army in one go. Capped, a
-     * complete raid costs about a third of it, and the hive keeps a garrison.
-     * <p>
-     * The consequence is deliberate: a hive with no harbinger has NO scourge castes, so its waves come in badly under
-     * strength. The harbinger is what turns a raid from a nuisance into a siege - and it marches in wave 5, so every
-     * raid risks the very thing that makes raiding possible.
+     * The raid: five escalating waves (3 / 5 / 8 / 13 / 21). Every pool is capped, so a full raid costs about a third
+     * of the hive's army. Without a harbinger the hive has no scourge castes and its waves come in under strength; the
+     * harbinger itself leads wave 5.
      */
     private static RaidWaveProfile profile(VariantRaidEntities entities) {
         return new RaidWaveProfile(
             List.of(
-                // Wave 1 - the probe. Bursters lead from the very first wave.
+                // Wave 1: the probe. Bursters lead from the start.
                 wave(
                     3,
                     List.of(guaranteed(2, List.of(pool(entities.burster())))),
@@ -108,7 +102,7 @@ public class RaidWaveProfileDataProvider implements DataProvider {
                         pool(entities.prowler(), 2, 1)
                     )
                 ),
-                // Wave 2 - the first specialists arrive.
+                // Wave 2: the first specialists.
                 wave(
                     5,
                     List.of(
@@ -122,7 +116,7 @@ public class RaidWaveProfileDataProvider implements DataProvider {
                         pool(entities.burster(), 3, 2)
                     )
                 ),
-                // Wave 3 - the scourge takes over the bulk of the fighting.
+                // Wave 3: the scourge takes over most of the fighting.
                 wave(
                     8,
                     List.of(),
@@ -135,7 +129,7 @@ public class RaidWaveProfileDataProvider implements DataProvider {
                         pool(entities.razorClaw(), 2, 1)
                     )
                 ),
-                // Wave 4 - the heavies.
+                // Wave 4: the heavies.
                 wave(
                     13,
                     List.of(),
@@ -150,7 +144,7 @@ public class RaidWaveProfileDataProvider implements DataProvider {
                         pool(entities.carrier(), 1, 1)
                     )
                 ),
-                // Wave 5 - everything, led by the harbinger itself.
+                // Wave 5: everything, led by the harbinger.
                 wave(
                     21,
                     List.of(guaranteed(1, List.of(pool(entities.harbinger())))),

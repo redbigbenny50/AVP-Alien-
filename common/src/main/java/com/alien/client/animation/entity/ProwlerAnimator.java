@@ -25,17 +25,12 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
 
     private int previousAttackId = Integer.MIN_VALUE;
 
-    /** Edge detection for the lunge one-shot - see runPassiveAnimations. */
+    /** Edge detection for the lunge one-shot; see runPassiveAnimations. */
     private boolean wasLunging;
 
     /**
-     * ⭐ THE JUMP DIAL - the same 3-tick floor every other converted caste uses.
-     * <p>
-     * A TIME floor, not a height one: the animator cannot know how far something INTENDS to fall, only how long it has
-     * been off the ground. Stepping UP a 1-block rise never reaches this code (maxUpStep is 1.5, so onGround stays
-     * true), but walking off a ledge or crossing stairs, slabs and resin ribs can flick it false for a tick or two.
-     * RAISE THIS if they look like they are hopping over every step.
-     * </p>
+     * Ticks airborne before the jump clip plays (a time floor, not a height one). Walking off ledges or over stairs and
+     * slabs can flick onGround false for a tick or two. Raise this if prowlers hop over every step.
      */
     private static final int AIRBORNE_TICKS_BEFORE_JUMP = 3;
 
@@ -47,8 +42,8 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
     private boolean jumpPlayed = false;
 
     /**
-     * Prowler molt: {@code molt.enter} -> {@code molt.loop} -> emerge. Only the LOOP is overridden while other castes
-     * still ship {@code molting}; ENTER-ORIENTED, so the clip runs backwards to emerge.
+     * Prowler molt: {@code molt.enter}, then {@code molt.loop}; enter-oriented, so the enter clip runs backwards to
+     * emerge.
      */
     private final CocoonAnimationStateTracker<Prowler> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
         prowler -> ProwlerAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
@@ -62,8 +57,7 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
 
     @Override
     public void registerTracks(AzAnimationTrackContainer<Prowler> animationTrackContainer) {
-        // Single track. The prowler was rebuilt from per-body-part clips onto whole-body ones, so the seven-track
-        // limb rig it used to need is gone - everything plays on BODY, exactly like the runner.
+        // Single track: the prowler uses whole-body clips, so everything plays on BODY like the runner.
         animationTrackContainer.add(
             AzAnimationTrack.builder(this, AzAlienAnimationUtil.BODY)
                 .setTransitionLength(5)
@@ -76,13 +70,12 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
         return ANIMATION;
     }
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** BLib pose system: spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Prowler> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.STANDARD);
-        // Nov 30 - procedural limbs, the drone's settings (hands and feet on walls and ceilings, and on the ground: it
-        // goes on all fours); weight 0 unless /avp
-        // plantedfeet is on.
+        // Procedural limbs with the quadruped profile (walls, ceilings and the ground, it goes on all fours); weight 0
+        // unless /avp plantedfeet is on.
         XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.QUADRUPED);
     }
 
@@ -92,7 +85,7 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while posedByClip, attacking, netted, etc.
+        // Spring tail; rests on its clip while posedByClip (attacking, netted, etc.).
         AzAlienTailPhysics.update(context(), animatable, posedByClip);
         XenomorphPlantedLimbs.update(context(), animatable, XenomorphPlantedLimbs.Profile.QUADRUPED, posedByClip);
 
@@ -108,15 +101,8 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
     private void runPassiveAnimations(Prowler prowler) {
         var dispatcher = prowler.getAnimationDispatcher();
 
-        // ⭐⭐ THE LUNGE IS A ONE-SHOT AND MUST BE DISPATCHED ONCE, NOT EVERY TICK.
-        //
-        // ⚠⚠ LUNGE is an AzCommand.replay() - re-dispatching RESTARTS it from frame 0. Sending it on every tick of
-        // the lunge state pinned the body to the opening frame for the whole leap, so the mob slid along in a
-        // FROZEN POSE. [stated] "it seems to start but it just glides without moving its limbs." It also RETURNS,
-        // so the gait below never ran either - which is why walk and idle looked missing entirely while run and
-        // crawl (reached in other states) were fine.
-        //
-        // ⚠ Same trap as the jump clips: edge-detect the flip, then let the clip own the track for its length.
+        // The lunge is a replay() one-shot: dispatch it once on the rising edge, then let it own the track for its
+        // length. Re-dispatching every tick restarts it at frame 0 and freezes the pose.
         if (prowler.isLunging.get()) {
             if (!wasLunging) {
                 dispatcher.lunge();
@@ -134,8 +120,8 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(prowler, attackType);
 
-                // ⭐ PRONE ATTACKS - the server restricts a crawling caste to crawl AttackTypes, so reaching here
-                // with one means it IS prone. [stated] "the attacks they can do are only the crawl ones."
+                // Prone attacks: the server limits a crawling caste to crawl attack types, so reaching here means it is
+                // prone.
                 if (attackType == Prowler.CRAWL_BITE) {
                     dispatcher.crawlBiteAttack();
                 } else if (attackType == Prowler.CRAWL_CLAW) {
@@ -153,20 +139,14 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
             return;
         }
 
-        // Nov 9 - on a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle,
-        // then land or crawl.rise on touchdown). Attacks and lunges above still win.
+        // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
+        // win.
         if (com.alien.client.animation.XenomorphClimbAnimation.tick(prowler)) {
             return;
         }
 
-        // AIRBORNE, ahead of every gait. ⚠ NEW for this caste - its art now ships jump and land, so it behaves like
-        // the drone and warrior. Edge-detected: jump fires ONCE on the tick the floor is crossed and HOLDS, and land
-        // only plays if a jump actually played, so a one-tick stumble produces neither. Below the floor this falls
-        // THROUGH to the gait rather than returning, so a brief flicker never freezes the walk cycle.
-        // ⚠⚠ VERTICAL MOTION IS REQUIRED, NOT JUST !onGround. A mob whose ground contact FLICKERS while it walks
-        // (an uneven floor, resin ledges, a slab lip) would otherwise reach the airborne floor, dispatch the
-        // HOLD_ON_LAST_FRAME jump, and then be blocked from every gait clip below by the jumpPlayed guard - so it
-        // slides along with its pose frozen. Nothing genuinely airborne has zero vertical velocity.
+        // Airborne, ahead of every gait. Jump fires once when the floor is crossed and holds; land plays only after a
+        // jump. Needs real vertical motion, not just !onGround, or a flickering ground contact freezes the walk.
         if (prowler.onGround() || Math.abs(prowler.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON) {
             if (jumpPlayed) {
                 dispatcher.land();
@@ -231,11 +211,8 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
 
         var animation = getAnimation(prowler, animationName);
 
-        // ⚠⚠ A MISSING CLIP MUST NEVER NPE THE RENDER THREAD. getAnimation returns NULL for a clip the loader
-        // threw away - and GeckoLib discards an ENTIRE clip when one Molang expression fails to parse, so a
-        // single bad keyframe in the art turns this line into a client crash the moment that animation is
-        // selected. That is exactly what killed the game when a queen lost a leg: the forced crawl asked for
-        // crawl.attack.*, which had been discarded, and this dereferenced null.
+        // getAnimation returns null for a clip the loader discarded (one bad Molang expression drops the whole clip),
+        // so guard it rather than crash the render thread.
         if (animation == null) {
             return 1.0f;
         }

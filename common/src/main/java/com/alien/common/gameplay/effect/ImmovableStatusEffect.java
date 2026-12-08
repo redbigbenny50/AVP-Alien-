@@ -7,14 +7,9 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
 /**
- * Planted. Nothing shoves you: while this is up, knockback of every kind is negated - melee, explosions, a crusher's
- * charge, a spitter's gob.
- * <p>
- * There is no vanilla effect for this, which is why it exists. It works by pushing
- * {@link Attributes#KNOCKBACK_RESISTANCE} to 1.0, the same 0-1 scale vanilla armour trims uses, so it stacks with
- * nothing and needs no tick logic - the attribute system does the work and cleans itself up when the effect ends.
- * <p>
- * Deliberately untiered: knockback immunity is binary, so an amplifier would have nothing to say.
+ * Negates all knockback (melee, explosions, crusher charges, spit) by adding 1.0 to
+ * {@link Attributes#KNOCKBACK_RESISTANCE}; the attribute system removes it when the effect ends. Untiered, since
+ * knockback immunity is all or nothing.
  */
 public class ImmovableStatusEffect extends MobEffect {
 

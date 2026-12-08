@@ -15,30 +15,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The rescue response the testers went looking for and found missing: when a queen is CHAINED, her own strain answers.
- * Same-strain adult xenomorphs within earshot converge on her capture anchors and break the chains, anchor by anchor,
- * until she stands free. Field report July 25: a chained, inhibited queen was killed by summoned drones of her own
- * kind, who never lifted a claw to free her - the kill is fixed by the kin-mercy rule in {@code AlienPredicates}; this
- * manager builds the rescue itself.
- * <p>
- * Owned and ticked by the bound queen herself (she is the center of the event and the one entity guaranteed loaded
- * while it matters). Design:
- * </p>
- * <ul>
- * <li><b>Trigger:</b> any chain on her ({@code isBound}). A lone wild queen with no kin in range is rescued by nobody -
- * capturing a queen is safe exactly as far as her family is away.</li>
- * <li><b>Recruits:</b> up to {@value #MAX_RESCUERS} same-strain adult xenomorphs within {@value #RECRUIT_RADIUS}
- * blocks. Queens and empresses do not leave their thrones for it; rival strains do not care.</li>
- * <li><b>The work (Oct 3):</b> [stated] "the rescueers would be trying to break the chain not the anchors. so when they
- * attack the anchor ... they are doing a roll against the chain." Each rescuer goes to the anchor nearest to IT and
- * strikes about once a second, every strike a {@link QueenCaptivity#RESCUE_CHAIN_BREAK_CHANCE} roll against that chain.
- * A broken chain leaves the anchor standing, empty, so the captor can use it again. Spreading over the nearest anchors
- * also means one anchor out of reach (a ceiling rig) no longer stalls the whole crew.</li>
- * <li><b>Only inside her hive's slab (Oct 3):</b> [stated] "the hive will try to free her if shes still in the slab
- * otherwise it would be like a kidnapped queen." Outside it, the rescue campaign on her old hive takes over.</li>
- * <li><b>Rejoining waits 30 seconds (Oct 3):</b> [stated] "shorten it to 30seconds so its not a constant back and forth
- * while actively fighting." The reconciliation below runs once her kin-rescue grace has passed.</li>
- * </ul>
+ * When a queen is chained inside her hive's slab, up to {@value #MAX_RESCUERS} same-strain adults within
+ * {@value #RECRUIT_RADIUS} blocks (no queens, empresses or juveniles) strike her anchors' chains about once a second,
+ * each a {@link QueenCaptivity#RESCUE_CHAIN_BREAK_CHANCE} roll, until she stands free. Outside the slab the rescue
+ * campaign on her old hive takes over. Owned and ticked by the bound queen.
  */
 public final class QueenRescueManager {
 
@@ -59,13 +39,9 @@ public final class QueenRescueManager {
     private final List<UUID> rescuers = new ArrayList<>();
 
     /**
-     * RESCUE DEBT: rescuers remembered after the last chain drops. Lineage-less rescuers become her RETINUE - they join
-     * her location on the spot if she has one; otherwise they escort her while she relocates (the locating dig happens
-     * through solid rock, so once she tunnels they wait at the mouth) and APPEAR at her new hive the moment she founds,
-     * joining it. PERSISTED with the queen ({@link #save}/{@link #load}) so a save/reload mid-relocation keeps the
-     * debt: a member missing from the level is treated as UNLOADED, not dead - it is skipped, never purged, and joins
-     * whenever it resolves again. The debt expires {@value #RETINUE_DEADLINE_TICKS} loaded-ticks after it formed
-     * (persisted countdown), so a retinue whose members are truly gone disbands instead of lingering forever.
+     * Rescue debt: rescuers remembered after the last chain drops. Lineage-less rescuers become her retinue, joining
+     * her location now or escorting her and appearing at her new hive when she founds. Saved with the queen; a missing
+     * member counts as unloaded, not dead. Expires {@value #RETINUE_DEADLINE_TICKS} loaded ticks after it formed.
      */
     private final List<UUID> retinue = new ArrayList<>();
 
@@ -103,9 +79,8 @@ public final class QueenRescueManager {
 
         var bindManager = queen.getBindManager();
         var chained = bindManager.hasAnyChain() && !bindManager.anchors().isEmpty();
-        // \u2b50 Oct 3 - [stated] "they should break the inhibitor if they reach her." An inhibited queen with no
-        // chains
-        // on her and standing in her kin's slab is rescued too: they come to her and tear the device off.
+        // An inhibited queen with no chains, standing in her kin's slab, is rescued too: they come and tear the device
+        // off.
         var looseInhibited = !chained
             && !queen.isIncapacitated()
             && queen.isInhibited()
@@ -113,8 +88,8 @@ public final class QueenRescueManager {
         var helpless = chained || queen.isIncapacitated() || looseInhibited;
         if (!helpless) {
             if (wasChained) {
-                // She just stood free (chains broken, or she recovered from the down) with a crew standing by:
-                // settle who belongs to whom - once her kin-rescue grace is over.
+                // She just stood free (chains broken, or recovered from a down) with a crew by: settle who belongs to
+                // whom once her kin-rescue grace is over.
                 wasChained = false;
                 beginFreedom(serverLevel);
             }
@@ -125,8 +100,7 @@ public final class QueenRescueManager {
         }
         wasChained = true;
         pendingReconcile.clear(); // taken again before the crew could settle anything
-        // Drop path memory for rescuers that have left the crew (killed, despawned, aged out) - otherwise it grows by
-        // one entry per lost rescuer for as long as she stays captive.
+        // Drop path memory for rescuers that left the crew, or it grows by one entry per lost rescuer.
         if (!steering.isEmpty()) {
             steering.keySet().retainAll(rescuers);
         }
@@ -144,15 +118,14 @@ public final class QueenRescueManager {
                 }
                 rescuer.getNavigation().stop();
                 QueenCaptivity.tearOffInhibitor(rescuer, queen);
-                break; // it is off - the freedom branch takes over next run
+                break; // it is off; the freedom branch takes over next run
             }
             return;
         }
 
         if (!chained) {
-            // DOWNED, not chained: there is no anchor to claw, so kin stand GUARD instead - they converge on her
-            // and hold close while she recovers; their ordinary combat AI deals with whatever downed her. The same
-            // reconciliation runs when she stands.
+            // Downed, not chained: no anchor to claw, so kin converge and guard her while she recovers; their combat AI
+            // handles whatever downed her. The same reconciliation runs when she stands.
             recruit(serverLevel);
             for (var iterator = rescuers.iterator(); iterator.hasNext();) {
                 var guard = resolve(serverLevel, iterator, iterator.next());
@@ -168,8 +141,7 @@ public final class QueenRescueManager {
             return;
         }
 
-        // [stated] "the hive will try to free her if shes still in the slab otherwise it would be like a kidnapped
-        // queen."
+        // Only inside her hive's slab; outside it she counts as kidnapped.
         if (QueenCaptivity.kinSlabLocation(queen) == null) {
             rescuers.clear();
             return;
@@ -207,10 +179,9 @@ public final class QueenRescueManager {
     }
 
     /**
-     * \u26a0 TPS - PATH ONLY WHEN SOMETHING CHANGED. {@code moveTo} runs a fresh path search every call, and this
-     * manager runs every {@value #RUN_INTERVAL_TICKS} ticks for each of up to {@value #MAX_RESCUERS} rescuers - the
-     * same shape as the IdleActions re-pathing lag. A rescuer is re-pathed only when its navigation has finished
-     * (arrived, gave up, or was stopped) or its target has moved more than two blocks.
+     * Paths only when something changed: {@code moveTo} runs a fresh path search, and this runs every
+     * {@value #RUN_INTERVAL_TICKS} ticks per rescuer. Re-paths only when navigation is done or the target moved more
+     * than two blocks.
      */
     private void steer(Xenomorph rescuer, BlockPos target) {
         var previous = steering.get(rescuer.getUUID());
@@ -243,14 +214,8 @@ public final class QueenRescueManager {
      * She is free. Strip the inhibitor off her now (so her grace starts), and hold the crew until the grace is over.
      */
     private void beginFreedom(ServerLevel serverLevel) {
-        // Freedom means ALL of it. Breaking her chains or waking her while she still wore the inhibitor left her
-        // standing, autonomous in name only - the device was only ever removed by a player prying it off with a
-        // blade. Her kin tear it off the same way they broke the chains, and it drops where she stood so it stays
-        // recoverable, exactly as the pry-off does.
-        // \u26a0 Oct 3: ONLY WHEN HER KIN ARE HERE. This used to strip it whenever her chains came off - so a player
-        // who
-        // unchained an inhibited queen outside any slab (to re-rig her, or move her) lost the inhibitor with no
-        // xenomorph anywhere near. [stated] "they should break the inhibitor if they reach her" - they, not the chains.
+        // Her kin tear the inhibitor off as they broke the chains; it drops where she stood so it stays recoverable.
+        // Only when kin are here: a player unchaining an inhibited queen to move her must not lose it.
         if (queen.isInhibited() && !rescuers.isEmpty()) {
             queen.markFreedByKin();
             queen.setInhibited(false);
@@ -271,14 +236,9 @@ public final class QueenRescueManager {
     }
 
     /**
-     * The social contract of a rescue, settled the moment she stands free:
-     * <ul>
-     * <li><b>Rescuers hold a lineage:</b> the queen joins THEIR lineage as a daughter queen (adoption recipe, cap
-     * enforced). If the lineage is full, the rescuers simply go home (their own hive AI takes them) and she strikes out
-     * to locate and found a fresh lineage of her own.</li>
-     * <li><b>Rescuers are strays:</b> they join HER - into her location immediately if she has one, otherwise as her
-     * remembered retinue: they escort her, and when she founds they appear at the new hive and join it.</li>
-     * </ul>
+     * Settles the rescue the moment she stands free. Rescuers with a lineage: she joins it as a daughter queen (cap
+     * enforced); if it is full they go home and she founds her own line. Stray rescuers join her location, or become
+     * her retinue and join the hive she founds.
      */
     private void resolveFreedom(ServerLevel serverLevel) {
         var survivors = new ArrayList<Xenomorph>();
@@ -292,9 +252,8 @@ public final class QueenRescueManager {
             return;
         }
 
-        // \u2b50 Oct 3 - [stated] "if she is being freed by the hive then she should rejoin it". Capture severed her,
-        // so the "already holds a hive" path below no longer catches her own hive. If the slab she stands in belongs to
-        // the hive she was taken from and her seat is still empty, she goes straight back onto its throne.
+        // Freed by her own hive: capture severed her, so if the slab she stands in is the hive she was taken from and
+        // its throne is empty, she goes straight back.
         if (QueenCaptivity.tryRestoreToOriginalHive(queen, QueenCaptivity.kinSlabLocation(queen))) {
             var home = locationOf(queen);
             if (home != null) {
@@ -328,8 +287,7 @@ public final class QueenRescueManager {
             return;
         }
 
-        // Path B: any rescuer with a lineage offers her adoption (first found wins - a same-strain crew from
-        // multiple different lineages is exotic enough to not deserve a tiebreak ceremony).
+        // Path B: any rescuer with a lineage offers her adoption; first found wins.
         for (var rescuer : survivors) {
             var rescuerLocation = locationOf(rescuer);
             if (rescuerLocation == null) {
@@ -365,7 +323,7 @@ public final class QueenRescueManager {
     }
 
     /**
-     * Escort while she travels; the APPEARANCE at her founding: teleport-in and join the moment she holds a location.
+     * Escorts her while she travels, then teleports the retinue in to join the moment she holds a location.
      */
     private void tickRetinue(ServerLevel serverLevel) {
         if (retinue.isEmpty()) {
@@ -383,8 +341,8 @@ public final class QueenRescueManager {
         var queenLocation = locationOf(queen);
         for (var iterator = retinue.iterator(); iterator.hasNext();) {
             var id = iterator.next();
-            // A missing member is UNLOADED, not dead - the debt survives chunk churn and relogs; only a body
-            // confirmed dead is struck from the list.
+            // A missing member is unloaded, not dead: the debt survives chunk churn and relogs; only a confirmed
+            // death strikes it from the list.
             var entity = serverLevel.getEntity(id);
             if (entity == null) {
                 continue;
@@ -473,7 +431,7 @@ public final class QueenRescueManager {
             && candidate != queen
             // Queens and empresses hold their thrones; the workers do the freeing.
             && !(candidate instanceof Queen)
-            // ⭐ And children do not mount rescues - they cannot claw an anchor open and cannot guard her.
+            // Juveniles don't mount rescues: they can't claw an anchor open or guard her.
             && !AlienPredicates.isJuvenile(candidate)
             // Her own strain only - rival strains would sooner finish her (and are allowed to).
             && java.util.Objects.equals(candidate.getVariant(), queen.getVariant());

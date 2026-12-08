@@ -45,11 +45,11 @@ public class FacehuggerAnimator extends AzEntityAnimator<Facehugger> {
     /** Edge detection for the lunge one-shot - see runPassiveAnimations. */
     private boolean wasLunging;
 
-    /** BLib pose system (Oct 31) - spring physics on the tail; see {@link AzAlienTailPhysics}. */
+    /** Spring physics on the tail; see {@link AzAlienTailPhysics}. */
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<Facehugger> modifiers) {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.FACEHUGGER);
-        // Nov 10 - procedural stepping test (/avp plantedfeet on|off); weight 0 until switched on.
+        // Procedural stepping test (/avp plantedfeet on|off); weight 0 until switched on.
         com.alien.client.animation.FacehuggerPlantedFeet.register(modifiers);
     }
 
@@ -57,7 +57,7 @@ public class FacehuggerAnimator extends AzEntityAnimator<Facehugger> {
     public void setCustomAnimations(Facehugger animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
 
-        // BLib pose system (Oct 31) - spring tail; rests on its clip while attacking, netted, riding, etc.
+        // Spring tail; rests on its clip while attacking, netted, riding, etc.
         AzAlienTailPhysics.update(context(), animatable, false);
         com.alien.client.animation.FacehuggerPlantedFeet.update(context(), animatable);
 
@@ -86,15 +86,8 @@ public class FacehuggerAnimator extends AzEntityAnimator<Facehugger> {
             return;
         }
 
-        // ⭐⭐ THE LUNGE IS A ONE-SHOT AND MUST BE DISPATCHED ONCE, NOT EVERY TICK.
-        //
-        // ⚠⚠ LUNGE is an AzCommand.replay() - re-dispatching RESTARTS it from frame 0. Sending it on every tick of
-        // the lunge state pinned the body to the opening frame for the whole leap, so the mob slid along in a
-        // FROZEN POSE. [stated] "it seems to start but it just glides without moving its limbs." It also RETURNS,
-        // so the gait below never ran either - which is why walk and idle looked missing entirely while run and
-        // crawl (reached in other states) were fine.
-        //
-        // ⚠ Same trap as the jump clips: edge-detect the flip, then let the clip own the track for its length.
+        // LUNGE is a replay() one-shot: dispatch it once on the rising edge, not every tick. Re-dispatching restarts it
+        // at frame 0, freezing the pose while the mob glides, and the return here would also skip the gait below.
         if (facehugger.isLunging.get()) {
             if (!wasLunging) {
                 dispatcher.lunge();
@@ -105,7 +98,7 @@ public class FacehuggerAnimator extends AzEntityAnimator<Facehugger> {
 
         wasLunging = false;
 
-        // Nov 9 - no crawl clips: on a wall or ceiling it runs while moving and idles while still.
+        // No crawl clips: on a wall or ceiling it runs while moving and idles while still.
         var isMovingOnGround = facehugger.blib$getSurfaceClimbState().isAttached()
             ? isClimbMoving(facehugger)
             : facehugger.isMovingHorizontally.get() && facehugger.onGround();

@@ -12,26 +12,17 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Per-queen settlement timer. Accumulates how long each queen has stood ready to found while <em>out of combat</em>;
- * returns a {@link BlockPos} once {@link com.alien.common.gameplay.hive.config.HiveConfig#settlementTicks()} of
- * out-of-combat time have banked, at which point the caller should evaluate {@link SpreadZoneCheck} and (if permitted)
- * hand the position to {@link HiveLocationFoundingService}.
- * <p>
- * Combat <em>pauses</em> the timer rather than resetting it. While she has a target, was recently hurt, or has a
- * last-hurt-by attacker, no progress accrues — but the progress already banked is preserved and resumes when the fight
- * ends. Chunk crossings do not affect the timer; wandering during settlement is fine, and she founds at whichever chunk
- * she is standing in when the timer fills.
- * <p>
- * State is in-memory only — a server stop or world reload starts every queen fresh. That's the design intent;
- * settlements are rare events and persistence isn't worth the complexity. A large gap between observations (chunk
- * unload/reload) restarts accrual rather than crediting the whole gap at once.
+ * Per-queen settlement timer: banks out-of-combat time and returns a {@link BlockPos} once
+ * {@link com.alien.common.gameplay.hive.config.HiveConfig#settlementTicks()} have accrued, for the caller to check
+ * {@link SpreadZoneCheck} and hand to {@link HiveLocationFoundingService}. Combat pauses the timer without resetting
+ * it; she founds in whichever chunk she stands in when it fills. In memory only; a long gap between observations
+ * restarts accrual.
  */
 public final class QueenSettlementDetector {
 
     /**
-     * Largest gap (ticks) between two observations that still counts as continuous presence. The driver observes every
-     * tick, so the real delta is 1; anything beyond this means she was unloaded / not ticked, so accrual restarts
-     * instead of dumping the whole gap into the timer.
+     * Largest gap (ticks) between observations that still counts as continuous; beyond it she was unloaded, so accrual
+     * restarts.
      */
     private static final long MAX_OBSERVATION_GAP_TICKS = 40L;
 
@@ -48,7 +39,7 @@ public final class QueenSettlementDetector {
         var existing = states.get(uuid);
 
         if (existing == null) {
-            // First observation — start banking from zero (whether or not she is currently in combat).
+            // First observation: start banking from zero (whether or not she is currently in combat).
             states.put(
                 uuid,
                 new AnchorState(new ChunkPos(queen.blockPosition()), 0L, currentGameTime, queen.blockPosition())
@@ -58,7 +49,7 @@ public final class QueenSettlementDetector {
 
         var delta = currentGameTime - existing.lastObservedTick();
         if (delta < 0L || delta > MAX_OBSERVATION_GAP_TICKS) {
-            // Discontinuous observation (unload/reload/time anomaly) — restart accrual rather than crediting the gap.
+            // Discontinuous observation (unload/reload/time anomaly): restart accrual rather than crediting the gap.
             states.put(
                 uuid,
                 new AnchorState(new ChunkPos(queen.blockPosition()), 0L, currentGameTime, queen.blockPosition())
@@ -79,7 +70,7 @@ public final class QueenSettlementDetector {
         return null;
     }
 
-    /** True while this queen is mid-settlement (banking or paused by combat) — the "actively founding" window. */
+    /** True while this queen is mid-settlement (banking or paused by combat), the "actively founding" window. */
     public static boolean isSettling(UUID queenId) {
         return states.containsKey(queenId);
     }
@@ -89,7 +80,7 @@ public final class QueenSettlementDetector {
         states.remove(queenId);
     }
 
-    /** For debug commands — read-only snapshot of the current per-queen anchors. */
+    /** For debug commands: read-only snapshot of the current per-queen anchors. */
     public static Map<UUID, AnchorState> snapshot() {
         return Collections.unmodifiableMap(new HashMap<>(states));
     }

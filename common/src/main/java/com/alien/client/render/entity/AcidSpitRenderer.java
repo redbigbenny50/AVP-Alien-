@@ -23,7 +23,7 @@ public class AcidSpitRenderer extends EntityRenderer<AcidSpit> {
         MultiBufferSource bufferSource,
         int packedLight
     ) {
-        /* Invisible — trail particles provide the visual. */
+        /* Invisible: trail particles provide the visual. */
     }
 
     @Override

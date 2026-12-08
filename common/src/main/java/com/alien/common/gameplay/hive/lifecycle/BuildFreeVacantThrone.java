@@ -16,36 +16,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.UUID;
 
 /**
- * BUILD-FREE ONLY: a queen standing inside a hive of her own strain whose throne is EMPTY takes that throne.
- * <p>
- * ⚠⚠ THE BUG THIS ANSWERS. [stated, relayed tester report] "i keep getting 'this hive still lives... the brood returns
- * to its search.' every 5 seconds in my freebuild hive and the queen is only making black particles and no eggsack." In
- * build-free mode a queen founds WHERE SHE STANDS - there is no second candidate and no dig. When she is standing in a
- * claim that already exists and is not hers, SpreadZoneCheck Rule 1 refuses her, the halt that was meant to stop the
- * retry only silenced the LOG, and the settlement timer fired the refusal (and the founding dust, and the chat line)
- * every settlement cycle forever. She never became founder of anything, so the ovipositor gate
- * ({@code hasSuitableHiveLocation} requires the seat to be HERS) never let her grow a sack.
- * </p>
- * <p>
- * ⭐ IN THIS MODE THE ONLY COHERENT OUTCOME FOR A SAME-STRAIN QUEEN IN A QUEENLESS HIVE IS TO RULE IT. She cannot found
- * on top of it (Rule 1), cannot dig elsewhere (the mode does not dig), and cannot be a daughter (build-free forces
- * daughter slots to 0). Every other choice leaves her standing there forever.
- * </p>
- * <p>
- * ⚠⚠ NOT APPLIED OUTSIDE BUILD-FREE, DELIBERATELY. In ordinary play the OPPOSITE was ruled: a queen in a claim with a
- * vacant seat must NOT adopt it, she goes and founds a true hive ([stated] the metamorphosis-crusher report in
- * {@code OvipositorManager.hasSuitableHiveLocation}). Ordinary succession stays with {@link QueenSuccessionTask} and
- * {@link QueenlessMaturationTask}.
- * </p>
- * <p>
- * The seat counts as empty when {@code founderId} is null, OR when it names a royal that is neither loaded in this
- * level nor known as a member of ANY hive - a dangling pointer to a queen nothing remembers. A founder who is merely
- * UNLOADED is still a known member, so she is never usurped.
- * </p>
- * <p>
- * Same gates as {@link QueenSuccessionTask} where they apply: no succession while the hive is at war or has lost one,
- * and none while a rescue campaign is still out for its captured queen.
- * </p>
+ * Build-free mode only: a queen inside a same-strain hive with an empty throne takes it. In this mode she founds where
+ * she stands and can't dig or be a daughter, so otherwise she would be refused (SpreadZoneCheck Rule 1) every
+ * settlement cycle forever. Normal play deliberately doesn't do this; succession there stays with
+ * {@link QueenSuccessionTask} and {@link QueenlessMaturationTask}, whose war and rescue gates apply here too. The seat
+ * is empty if {@code founderId} is null or names a royal that is neither loaded nor a member of any hive.
  */
 public final class BuildFreeVacantThrone {
 
@@ -103,10 +78,7 @@ public final class BuildFreeVacantThrone {
         return true;
     }
 
-    /**
-     * Empty, or naming a royal nothing remembers. ⚠ "Not loaded" alone is NOT enough - an unloaded founder is still a
-     * known member of her hive and must keep her seat.
-     */
+    /** Empty, or naming a royal nothing remembers. An unloaded founder is still a known member and keeps her seat. */
     private static boolean isSeatVacant(ServerLevel level, HiveLocation location, UUID claimant) {
         var founder = location.founderId();
         if (founder == null) {
@@ -129,8 +101,8 @@ public final class BuildFreeVacantThrone {
     }
 
     /**
-     * ⚠ The settlement path runs off the QUEEN's tick, not the hive's loaded tick, so the seat change must mark its own
-     * lineage dirty or BLib skips writing it and the next load hands the throne back to nobody.
+     * The settlement path runs off the queen's tick, not the hive's, so the seat change must mark its lineage dirty or
+     * BLib won't save it.
      */
     private static void markOwningLineageDirty(HiveLocation location) {
         var faction = Alien.MOD.factions().get(location.lineageFactionId());
@@ -139,6 +111,6 @@ public final class BuildFreeVacantThrone {
         }
     }
 
-    /** Same radius the refusal line uses: she has to have been visible for it to make sense. */
+    /** Same radius as the refusal line; she has to have been visible for it to make sense. */
     private static final double ANNOUNCE_RADIUS = 48.0;
 }

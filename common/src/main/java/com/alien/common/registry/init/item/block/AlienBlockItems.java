@@ -35,11 +35,7 @@ public class AlienBlockItems {
         () -> new BlockItem(AlienBlocks.IRRADIATED_JELLY_BLOCK.get(), new Item.Properties().stacksTo(64))
     );
 
-    /**
-     * ⚠⚠ stacksTo(1), LIKE A SHULKER BOX. A container that keeps its contents MUST NOT stack, or two full containers
-     * merging in an inventory would silently discard one of the two inventories. Vanilla shulkers have exactly this
-     * restriction for exactly this reason.
-     */
+    /** stacksTo(1) like a shulker box: stacking two filled containers would discard one inventory. */
     public static final BLibHolder<BlockItem> RESIN_CONTAINER = createWithSupplier(
         "resin_container",
         () -> new BlockItem(AlienBlocks.RESIN_CONTAINER.get(), new Item.Properties().stacksTo(1))

@@ -18,7 +18,7 @@ public class CombatSensors {
                 return false;
             }
 
-            // Nov 9 - one reach rule for the sensor and the hit: the ordinary reach, or striking down from a ceiling.
+            // Same reach rule as the hit: normal reach, or striking down from a ceiling.
             return xenomorph.canMeleeReach(attackTargetOption.unwrap());
         }
     );

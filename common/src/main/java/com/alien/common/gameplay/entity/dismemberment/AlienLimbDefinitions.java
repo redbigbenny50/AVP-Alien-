@@ -20,10 +20,8 @@ public final class AlienLimbDefinitions {
     }
 
     /**
-     * Boilers and Bursters are intentionally not firearm limb targets. Their acid-death burst still needs visual limb
-     * definitions, however, because
-     * {@link com.blib.api.common.dismemberment.v1.LimbDismemberer#getRemainingDefinitions} uses that registry to launch
-     * each piece when they explode.
+     * Boilers and bursters are not firearm limb targets, but their acid-death burst still needs limb definitions:
+     * {@link com.blib.api.common.dismemberment.v1.LimbDismemberer#getRemainingDefinitions} launches each piece.
      */
     private static void registerExplosiveDeathLimbs() {
         registerExplosiveDeathLimbs(AlienEntityTypes.BOILER, "boiler");
