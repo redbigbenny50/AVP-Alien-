@@ -10,7 +10,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.praetorian.ai.PraetorianGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.blib.api.common.entity.v1.PlayerStatConstants;
 import com.blib.api.common.goap.v1.GOAPUser;
@@ -127,12 +126,8 @@ public class Praetorian extends Xenomorph implements GOAPUser<Praetorian> {
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.PRAETORIAN.get();
-            case NETHER -> AlienEntityTypes.NETHER_PRAETORIAN.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_PRAETORIAN.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_PRAETORIAN.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.PRAETORIAN, alienVariant);
     }
 
     /** Its walk and run clips are paced to its real speed, so the run clip takes over sooner (see Alien). */

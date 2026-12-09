@@ -1,18 +1,14 @@
 package com.alien.client.render.layer;
 
-import com.alien.AlienResources;
 import com.alien.common.gameplay.entity.living.alien.Alien;
 import com.alien.common.gameplay.entity.living.alien.chestburster.ChestbursterCocoon;
 import com.alien.common.model.alien.variant.AlienVariant;
 import com.blib.api.client.model.v1.AzBone;
 import com.blib.api.client.render.v1.AzRendererPipelineContext;
 import com.blib.api.client.render.v1.layer.AzRenderLayer;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -24,26 +20,9 @@ public class ChestbursterCocoonLayer<T> implements AzRenderLayer<UUID, T> {
 
     private static final float COCOON_INFLATE = 0.02F;
 
-    private static final ResourceLocation BASE = AlienResources.entityTextureLocation("chestburster_cocoon");
-
-    /** Resolved once per strain: the strain's own texture if a resource pack or the mod has it, else the base. */
-    private static final Map<AlienVariant, ResourceLocation> RESOLVED = new EnumMap<>(AlienVariant.class);
-
+    /** The strain's own cocoon texture if a resource pack or the mod has it, else the base (see StrainTextures). */
     private static ResourceLocation textureFor(AlienVariant variant) {
-        return RESOLVED.computeIfAbsent(variant, strain -> {
-            var prefix = switch (strain) {
-                case NORMAL, IRRADIATED -> "";
-                case ABERRANT -> "aberrant_";
-                case NETHER -> "nether_";
-            };
-
-            if (prefix.isEmpty()) {
-                return BASE;
-            }
-
-            var own = AlienResources.entityTextureLocation(prefix + "chestburster_cocoon");
-            return Minecraft.getInstance().getResourceManager().getResource(own).isPresent() ? own : BASE;
-        });
+        return com.alien.client.render.StrainTextures.entity(variant, "chestburster_cocoon");
     }
 
     @Override

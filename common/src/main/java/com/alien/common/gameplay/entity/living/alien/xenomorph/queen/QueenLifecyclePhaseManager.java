@@ -451,16 +451,6 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Sends her back through LOCATION with a fresh anchor, used when settlement refuses her committed anchor (typically
-     * a neighbour founded nearby while she slept). She re-picks via {@link #pickAnchorChunk()}, digs and re-hibernates;
-     * if boxed in, the re-pick returns her current chunk and she retries next cycle.
-     */
-    /**
-     * Entry point for naturally spawned wild queens: she takes root where she spawned and sleeps. The clock only runs
-     * while her chunk is entity-ticking, so it is player activity nearby that wakes her. A hit rouses her to defend; a
-     * nearby lineage may adopt her (see {@code tryWildAdoption}).
-     */
-    /**
      * Rescue with a lineage: the freed queen joins the rescuers' lineage as a daughter through the wild-adoption recipe
      * and goes on to found her own location under it. Returns false, changing nothing, when the lineage is at its
      * location cap; the caller then sends the rescuers home and she strikes out alone.
@@ -526,6 +516,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         enterLocation();
     }
 
+    /**
+     * Entry point for naturally spawned wild queens: she takes root where she spawned and sleeps. The clock only runs
+     * while her chunk is entity-ticking, so it is player activity nearby that wakes her. A hit rouses her to defend; a
+     * nearby lineage may adopt her (see {@code tryWildAdoption}).
+     */
     public void beginWildHibernation() {
         if (!isEnabled()) {
             return;
@@ -616,6 +611,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     /** One minute between quiet re-tries for a halted queen. */
     private static final long HALT_RETRY_TICKS = 1200L;
 
+    /**
+     * Sends her back through LOCATION with a fresh anchor, used when settlement refuses her committed anchor (typically
+     * a neighbour founded nearby while she slept). She re-picks via {@link #pickAnchorChunk()}, digs and re-hibernates;
+     * if boxed in, the re-pick returns her current chunk and she retries next cycle.
+     */
     public void restartLocationPhase() {
         if (!isEnabled()) {
             return;
@@ -624,21 +624,16 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         enterLocation();
     }
 
-    /**
-     * Sends her down to a specific anchor and makes her dig to it (used by forced founding). Commits the anchor and
-     * enters LOCATION; {@code LocationMoveActions} does the actual digging and clips. The caller founds when she
-     * arrives (see {@code FOUNDING_HANDOFF}).
-     */
-    /**
-     * Drops her straight into the handoff at her current block from any phase (the poison jelly block's mechanism).
-     * Like {@link #beginForcedDescent} but anchored where she is. Clears the dig flag and the settlement timer too, or
-     * she could keep digging after founding or found twice.
-     */
     /** The ordinary-play "found where standing" config flag. Separate from the build-free one - see HiveConfig. */
     public static boolean foundsWhereStanding() {
         return HiveLocationRegistry.INSTANCE.config().queenFoundsWhereStanding();
     }
 
+    /**
+     * Drops her straight into the handoff at her current block from any phase (the poison jelly block's mechanism).
+     * Like {@link #beginForcedDescent} but anchored where she is. Clears the dig flag and the settlement timer too, or
+     * she could keep digging after founding or found twice.
+     */
     public void forceHandoffWhereStanding() {
         this.anchor = queen.blockPosition();
         this.phase = QueenLifecyclePhase.FOUNDING_HANDOFF;
@@ -656,6 +651,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         );
     }
 
+    /**
+     * Sends her down to a specific anchor and makes her dig to it (used by forced founding). Commits the anchor and
+     * enters LOCATION; {@code LocationMoveActions} does the actual digging and clips. The caller founds when she
+     * arrives (see {@code FOUNDING_HANDOFF}).
+     */
     public void beginForcedDescent(BlockPos target) {
         this.anchor = target;
         this.phase = QueenLifecyclePhase.LOCATION;
@@ -823,6 +823,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     private void tickLocation() {
+        // Noted so a daughter frozen past the simulation distance is still sent on (TravellingDaughters).
+        if (raisedByHive) {
+            com.alien.common.gameplay.hive.lifecycle.TravellingDaughters.note(queen);
+        }
+
         // A flat-world queen already mid-dig stops where she is. The one exception is a surface anchor (the walk to a
         // legal chunk, see enterLocation): she walks there and sleeps.
         if (
@@ -867,14 +872,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
-     * Begins the sleep at the committed anchor. The hibernation GOAP hold pins her here and runs the sleep animation.
-     */
-    /**
      * True when a hive genuinely promoted and sent this queen. Membership alone isn't enough: finalizeSpawn auto-joins
      * any xenomorph spawned in a claim, so a spawn-egg queen would skip her sleep. The player-placed flag breaks the
      * tie, since transitions never call finalizeSpawn.
      */
-    private boolean wasDispatchedByAHive() {
+    public boolean isRaisedDaughter() {
         if (queen.isPlayerPlaced()) {
             return false;
         }
@@ -895,6 +897,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         return false;
     }
 
+    /**
+     * Begins the sleep at the committed anchor. The hibernation GOAP hold pins her here and runs the sleep animation.
+     */
     private void enterHibernation() {
         this.phase = QueenLifecyclePhase.HIBERNATION;
 
@@ -903,7 +908,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         // runs while her chunk ticks, so a dispatched daughter could otherwise sleep forever. Zero rather than a
         // skipped
         // phase, so the normal wake-and-handoff runs next tick.
-        this.hibernationTicksRemaining = wasDispatchedByAHive()
+        this.hibernationTicksRemaining = isRaisedDaughter()
             ? 0
             : queen.isPlayerPlaced() ? PLACED_HIBERNATION_DURATION_TICKS : HIBERNATION_DURATION_TICKS;
         this.hibernationActivity = HibernationActivity.ASLEEP;
@@ -975,7 +980,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
         // A daughter who went to sleep under the old rule holds a full 72,000-tick countdown; wake her on her next
         // tick.
-        if (hibernationTicksRemaining > 0 && !wildSpawned && wasDispatchedByAHive()) {
+        if (hibernationTicksRemaining > 0 && !wildSpawned && isRaisedDaughter()) {
             Alien.LOGGER.info(
                 "Queen lifecycle: {} is a hive-raised daughter - skipping the {} tick sleep she should never have had",
                 queen.getUUID(),
@@ -1418,6 +1423,19 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     }
 
     /**
+     * Whether she may clip past this block on her way to her site, without breaking it. Everything diggable, plus a
+     * hive's own webs and vents: a daughter raised inside her mother's hive must be able to leave it, and those are
+     * xenomorph-immune only so that xenos don't tear them down.
+     */
+    public static boolean canClipThrough(Level level, BlockPos pos) {
+        if (isDiggable(level, pos)) {
+            return true;
+        }
+        var state = level.getBlockState(pos);
+        return state.is(AlienBlockTags.RESIN_WEBS) || state.is(AlienBlockTags.RESIN_VENTS);
+    }
+
+    /**
      * Called by the dig action when an undiggable block stops her: she stops digging (the anchor is kept) so the
      * navigator can route around it. After {@code MAX_BLOCKED_DIG_ATTEMPTS} strikes she abandons the site and re-picks.
      */
@@ -1440,9 +1458,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         }
         lastBlockedDigGameTime = gameTime;
 
-        // Log which block stopped her: isDiggable refuses block entities, unbreakable blocks and XENOMORPH_IMMUNE, and
-        // each
-        // needs a different answer.
+        // Log which block stopped her: canClipThrough refuses block entities, unbreakable blocks and XENOMORPH_IMMUNE
+        // (her
+        // hive's own webs and vents aside), and each needs a different answer.
         var state = queen.level().getBlockState(blocker);
         Alien.LOGGER.info(
             "Queen lifecycle: {} stopped digging at {} - {} is undiggable (blockEntity={}, unbreakable={}, immune={}). "
@@ -1517,6 +1535,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 if (serverLevel.getBlockState(floorPos).liquid()) {
                     serverLevel.setBlock(floorPos, resin, 3);
                 }
+                // CEILING SEAL: liquid right above the pocket would pour back in once the inside is cleared.
+                var ceilingPos = anchor.offset(dx, ARRIVAL_POCKET_HEIGHT, dz);
+                if (serverLevel.getBlockState(ceilingPos).liquid()) {
+                    serverLevel.setBlock(ceilingPos, resin, 3);
+                }
                 for (var dy = 0; dy < ARRIVAL_POCKET_HEIGHT; dy++) {
                     var pos = anchor.offset(dx, dy, dz);
                     var state = serverLevel.getBlockState(pos);
@@ -1540,7 +1563,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     /**
      * Picks the anchor chunk: her current chunk if it is already far enough from every location, otherwise the nearest
      * far-enough chunk, or her current chunk if boxed in. The far-enough test is the same gate {@code SpreadZoneCheck}
-     * enforces, so any non-fallback result will pass founding.
+     * enforces, but settlement still has the final say (an unloaded chunk's sky and her final depth are only known
+     * there); a refusal sends her to pick again.
      */
     private ChunkPos pickAnchorChunk() {
         var dimension = queen.level().dimension();
@@ -1729,10 +1753,6 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         return minInclusive + random.nextInt(maxInclusive - minInclusive + 1);
     }
 
-    /**
-     * Whether the queen is already past the front-end: she has an ovipositor, or she is the founder of any live
-     * location in her dimension. Resolved by founder UUID across the registry, mirroring {@code FoundingMoveSensors}.
-     */
     /** Consecutive ticks she has been observed homeless. Transient: a reload simply restarts the count. */
     private int homelessTicks;
 
@@ -1760,11 +1780,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     /**
      * Puts a queen who has lost her hive back at the start of founding: a fresh weighted-Y anchor and a dig. Her
      * eggsack is dropped first (it makes {@code isAlreadyEstablished()} true) and the settlement timer is forgotten, so
-     * she doesn't arrive with it already run down.
-     */
-    /**
-     * Public for a second caller: an empress taking a hive displaces its queen, who then needs exactly this, build-free
-     * branch included.
+     * she doesn't arrive with it already run down. Public for a second caller: an empress taking a hive displaces its
+     * queen, who then needs exactly this, build-free branch included.
      */
     public void rearmAfterHiveLoss() {
         homelessTicks = 0;
@@ -1804,6 +1821,10 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         return false;
     }
 
+    /**
+     * Whether the queen is already past the front-end: she has an ovipositor, or she is the founder of any live
+     * location in her dimension. Resolved by founder UUID across the registry, mirroring {@code FoundingMoveSensors}.
+     */
     private boolean isAlreadyEstablished() {
         if (queen.hasOvipositor()) {
             return true;
@@ -1827,10 +1848,10 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                 compoundTag.getString(PHASE_TAG),
                 QueenLifecyclePhase.DEVELOPING
             );
-        } else {
-            // No phase tag means a pre-lifecycle save (the original mod or avp_alien 0.1.4 and earlier); every 0.2.x
-            // queen writes
-            // it. This flag is the only signal, since the phase defaults to DEVELOPING either way.
+        } else if (compoundTag.contains("id")) {
+            // No phase tag in a tag read from disk means a pre-lifecycle save (the original mod or avp_alien 0.1.4 and
+            // earlier); every 0.2.x queen writes it. A molt's copied tag has no "id" and no phase either, and is not
+            // legacy. This flag is the only signal, since the phase defaults to DEVELOPING either way.
             queen.markLoadedWithoutLifecycleState();
         }
 

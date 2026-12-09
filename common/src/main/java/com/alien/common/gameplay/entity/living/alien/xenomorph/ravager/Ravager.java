@@ -10,7 +10,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConf
 import com.alien.common.gameplay.entity.living.alien.xenomorph.ravager.ai.RavagerClawAttackActions;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.ravager.ai.RavagerGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.alien.common.util.AlienPredicates;
 import com.blib.api.common.entity.v1.PlayerStatConstants;
@@ -208,11 +207,7 @@ public class Ravager extends Xenomorph implements GOAPUser<Ravager>, com.alien.c
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.RAVAGER.get();
-            case NETHER -> AlienEntityTypes.NETHER_RAVAGER.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_RAVAGER.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_RAVAGER.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.RAVAGER, alienVariant);
     }
 }

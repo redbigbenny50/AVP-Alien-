@@ -20,10 +20,11 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Gives a convoy-delivered daughter the same founding a queen on foot gets. Spread attempts mint the daughter location
- * on paper at y 64, and the founder convoy makes her established, so she skips the dig and site rules (over an ocean
- * that is the water surface) and never gets a queen chamber. This moves an unfit centre to a legal site in the centre
- * chunk ({@link SpreadZoneCheck#isUnfitFoundingSite}, no liquid, lava-safe where needed) and, outside build-free mode,
- * commissions the queen chamber. End hives are skipped; flat worlds and found-where-standing waive the site rules.
+ * on paper at the world generator's ground height (y 64 in dimensions with a ceiling), and the founder convoy makes her
+ * established, so she skips the dig and site rules (over an ocean that is the water surface) and never gets a queen
+ * chamber. This moves an unfit centre to a legal site in the centre chunk ({@link SpreadZoneCheck#isUnfitFoundingSite},
+ * no liquid, lava-safe where needed) and, outside build-free mode, commissions the queen chamber. End hives are
+ * skipped; flat worlds and found-where-standing waive the site rules.
  */
 public final class DaughterHiveSiting {
 
@@ -220,6 +221,14 @@ public final class DaughterHiveSiting {
             return true;
         }
         if (SpreadZoneCheck.isUnfitFoundingSite(level, centre)) {
+            return true;
+        }
+        // A dry centre can still sit under a seabed or in an aquifer: the whole chamber band must be dry, as findSite
+        // asks of a new site. Build-free hives carve no chamber.
+        if (
+            !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+                && !ChamberBand.scan(level, new ChunkPos(centre), centre.getY(), centre.getY()).isDry(centre.getY())
+        ) {
             return true;
         }
         return needsLavaSafety(level, location) && !DimensionHiveProfiles.isLavaSafe(level, centre, LAVA_SAFE_RADIUS);

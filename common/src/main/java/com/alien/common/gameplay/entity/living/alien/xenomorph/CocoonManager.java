@@ -8,7 +8,6 @@ import com.alien.common.gameplay.hive.faction.FactionMembershipTransfer;
 import com.alien.common.gameplay.hive.faction.LocationMembership;
 import com.alien.common.gameplay.hive.migration.LegacyHiveRecoveryData;
 import com.alien.common.model.lifecycle.growth.CocooningConfig;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.tag.AlienEntityTypeTags;
 import com.blib.api.common.entity.v1.EntityTransitionUtil;
 import com.blib.api.common.nbt.v1.model.NBTSerializable;
@@ -471,12 +470,10 @@ public class CocoonManager implements NBTSerializable {
             return null;
         }
 
-        return switch (xenomorph.getVariant()) {
-            case NORMAL -> AlienEntityTypes.ROYAL_COCOON.get();
-            case NETHER -> AlienEntityTypes.NETHER_ROYAL_COCOON.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_ROYAL_COCOON.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_ROYAL_COCOON.get();
-        };
+        return com.alien.common.data.StrainCastes.type(
+            com.alien.common.data.StrainCastes.Caste.ROYAL_COCOON,
+            xenomorph.getVariant()
+        );
     }
 
     private boolean usesRoyalCocoon(@Nullable EntityType<?> target) {

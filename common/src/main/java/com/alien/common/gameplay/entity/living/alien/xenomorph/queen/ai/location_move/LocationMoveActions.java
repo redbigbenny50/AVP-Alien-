@@ -148,14 +148,15 @@ public final class LocationMoveActions {
             return Action.Signal.CONTINUE;
         }
 
-        // Stop at undiggable terrain one step ahead (xenomorph-immune, unbreakable or a block entity).
+        // Stop at undiggable terrain one step ahead (xenomorph-immune, unbreakable or a block entity). Her hive's own
+        // webs and vents don't stop her: she clips past them.
         var direction = delta.scale(1.0 / distance);
         var lead = BlockPos.containing(
             current.x + direction.x,
             current.y + direction.y,
             current.z + direction.z
         );
-        if (!QueenLifecyclePhaseManager.isDiggable(actor.level(), lead)) {
+        if (!QueenLifecyclePhaseManager.canClipThrough(actor.level(), lead)) {
             actor.setDeltaMovement(Vec3.ZERO);
             queen.getLifecyclePhaseManager().onDigBlocked(lead);
             return Action.Signal.CONTINUE;
@@ -165,7 +166,8 @@ public final class LocationMoveActions {
         var descentSpeed = actor.level().getBlockState(lead).isAir() ? AIR_DESCENT_SPEED : DESCENT_SPEED;
         var velocity = delta.scale(Math.min(descentSpeed, distance) / distance);
 
-        // Void guard: never clip below the anchor Y (gaps in the bedrock layer pass isDiggable), so cap the step there.
+        // Void guard: never clip below the anchor Y (gaps in the bedrock layer pass canClipThrough), so cap the step
+        // there.
         var floorY = anchor.getY();
         if (current.y + velocity.y < floorY) {
             actor.setDeltaMovement(0.0, floorY - current.y, 0.0);

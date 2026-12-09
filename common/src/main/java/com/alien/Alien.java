@@ -163,6 +163,8 @@ public class Alien {
         MOD.events().postLevelTick().register(Alien::tickQueenSpawnCooldown);
         // Peaceful: every alien goes into stasis as data and comes back where it was afterwards.
         MOD.events().postLevelTick().register(com.alien.common.gameplay.hive.lifecycle.PeacefulStasis::tick);
+        // A daughter frozen past the simulation distance is sent on by founder convoy, so she never sits in limbo.
+        MOD.events().postLevelTick().register(com.alien.common.gameplay.hive.lifecycle.TravellingDaughters::tick);
         // Hive claims are hidden from the map and claim messages on peaceful. Display only: the claims are untouched.
         com.blib.api.common.territory.v1.BLibClaimVisibility.register(
             (level, factionId) -> !MOD_ID.equals(factionId.getNamespace())
@@ -196,6 +198,31 @@ public class Alien {
             com.alien.common.gameplay.resonance.Resonance.clear();
             com.alien.common.gameplay.hive.structure.HostEggFerryTask.clear();
             com.alien.common.gameplay.entity.living.alien.xenomorph.ai.egg.EggSpotClaims.clear();
+            com.alien.common.gameplay.block.entity.capture.anchor.AnchorIndex.clear();
+            com.alien.common.gameplay.hive.war.WarSimulation.clear();
+            com.alien.common.gameplay.item.JellyConsumption.clear();
+            com.alien.common.gameplay.hive.containment.ContainmentDetector.clear();
+            com.alien.common.gameplay.hive.command.HiveDebugCommands.clearPendingWipes();
+            com.alien.common.gameplay.entity.living.alien.parasite.HuggerStruggle.clear();
+            com.alien.common.gameplay.hive.party.HostStruggle.clear();
+            com.alien.common.gameplay.hive.economy.HiveBalanceTask.clear();
+            com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.clear();
+            com.alien.common.gameplay.hive.lifecycle.TravellingDaughters.clear();
+            // Let go of the stopped server so a quit single-player world isn't kept in memory.
+            configLoadedFor = null;
+            currentServer = null;
+        });
+
+        // A player who logs out mid-struggle is never ticked again; end the struggle so the boss bar and the carrier's
+        // slowdown are released.
+        MOD.events().onEntityRemove().register((entity, reason) -> {
+            if (
+                entity instanceof net.minecraft.server.level.ServerPlayer player
+                    && reason == net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_WITH_PLAYER
+            ) {
+                com.alien.common.gameplay.hive.party.HostStruggle.end(player);
+                com.alien.common.gameplay.entity.living.alien.parasite.HuggerStruggle.end(player);
+            }
         });
 
         // Variant-faction join for every alien loaded from disk (finalizeSpawn covers fresh spawns). Idempotent.
@@ -230,7 +257,8 @@ public class Alien {
 
     /**
      * The running server, kept so code with no server in scope can ask whether we are shutting down. Set from the hive
-     * tick and never cleared: a stopped server answers {@code isRunning() == false}, which is what callers want.
+     * tick; a stopped server answers {@code isRunning() == false}, which is what callers want. Cleared once the server
+     * has stopped, so a quit single-player world is not kept in memory.
      */
     private static @org.jetbrains.annotations.Nullable MinecraftServer currentServer;
 

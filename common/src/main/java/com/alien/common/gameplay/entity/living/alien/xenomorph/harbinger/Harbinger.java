@@ -10,7 +10,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.harbinger.ai.HarbingerGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienMobEffects;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.alien.common.util.AlienPredicates;
@@ -213,11 +212,7 @@ public class Harbinger extends Xenomorph implements GOAPUser<Harbinger>, com.ali
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.HARBINGER.get();
-            case NETHER -> AlienEntityTypes.NETHER_HARBINGER.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_HARBINGER.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_HARBINGER.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.HARBINGER, alienVariant);
     }
 }

@@ -13,7 +13,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConf
 import com.alien.common.gameplay.entity.living.alien.xenomorph.razor_claw.ai.RazorClawGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
 import com.alien.common.registry.init.AlienDataSyncKeys;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienMobEffects;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.blib.api.common.data_sync.v1.DataAccessor;
@@ -400,11 +399,7 @@ public class RazorClaw extends Xenomorph implements GOAPUser<RazorClaw> {
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.RAZOR_CLAW.get();
-            case NETHER -> AlienEntityTypes.NETHER_RAZOR_CLAW.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_RAZOR_CLAW.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_RAZOR_CLAW.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.RAZOR_CLAW, alienVariant);
     }
 }

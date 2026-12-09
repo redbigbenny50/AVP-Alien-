@@ -1103,6 +1103,14 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         if (digging && source.is(DamageTypeTags.IS_FIRE)) {
             return true;
         }
+        // A queen on her way to found digs through rock. Noclip is not saved, and the dig wind-up turns it off for a
+        // while, so after a reload (or a fight mid-dig) she can sit inside rock; that must not suffocate her.
+        if (
+            source.is(net.minecraft.world.damagesource.DamageTypes.IN_WALL)
+                && lifecyclePhaseManager.getPhase() == QueenLifecyclePhase.LOCATION
+        ) {
+            return true;
+        }
         return super.isInvulnerableTo(source);
     }
 
@@ -1228,9 +1236,12 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         super.readAdditionalSaveData(compoundTag);
         // A pre-lifecycle save has neither the lifecycle-phase tag nor the legacy-dormant marker; detect that before
         // loading
-        // the managers so LegacyHiveRecovery can migrate her.
+        // the managers so LegacyHiveRecovery can migrate her. Only a tag read from disk counts: it always carries "id",
+        // which a molt's copied tag never does (EntityTransitionUtil strips it); otherwise every queen made by a molt
+        // in a converted world would be taken for a legacy queen and put to sleep or deleted.
         this.loadedWithoutLifecycleState =
-            !compoundTag.contains(LIFECYCLE_PHASE_TAG)
+            compoundTag.contains("id")
+                && !compoundTag.contains(LIFECYCLE_PHASE_TAG)
                 && !compoundTag.contains(LEGACY_DORMANT_TAG)
                 && !compoundTag.contains(LEGACY_DORMANT_COMPAT_TAG);
         this.legacyDormant = compoundTag.getBoolean(LEGACY_DORMANT_TAG)
@@ -1242,6 +1253,9 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         this.pendingDaughterLocationId = compoundTag.contains("PendingDaughterLocation")
             ? compoundTag.getString("PendingDaughterLocation")
             : null;
+        // Older saves wrote the no-gravity flag of a dig or a hang, which are not saved themselves, so she came back
+        // floating. Both set it again on their next tick.
+        setNoGravity(false);
         ovipositorManager.load(compoundTag);
         queenData.load(compoundTag);
         lifecyclePhaseManager.load(compoundTag);
@@ -1263,6 +1277,11 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             compoundTag.putString("PendingDaughterLocation", pendingDaughterLocationId);
         }
         compoundTag.putBoolean(LEGACY_DORMANT_TAG, legacyDormant);
+        // Digging and hanging turn her gravity off and are not saved; both set it again on their next tick, so a queen
+        // saved mid-dig or hanging must not come back floating.
+        if (digging || suspended) {
+            compoundTag.remove("NoGravity");
+        }
         ovipositorManager.save(compoundTag);
         queenData.save(compoundTag);
         lifecyclePhaseManager.save(compoundTag);
@@ -1272,12 +1291,8 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.QUEEN.get();
-            case NETHER -> AlienEntityTypes.NETHER_QUEEN.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_QUEEN.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_QUEEN.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.QUEEN, alienVariant);
     }
 
     /**

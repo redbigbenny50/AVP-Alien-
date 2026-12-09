@@ -13,7 +13,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.drone.ai.DroneGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.alien.common.registry.tag.AlienEntityTypeTags;
 import com.blib.api.common.entity.v1.EntityUtil;
@@ -218,12 +217,8 @@ public class Drone extends Xenomorph implements com.alien.common.gameplay.hive.s
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.DRONE.get();
-            case NETHER -> AlienEntityTypes.NETHER_DRONE.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_DRONE.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_DRONE.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.DRONE, alienVariant);
     }
 
     /** Its walk and run clips are paced to its real speed, so the run clip takes over sooner (see Alien). */

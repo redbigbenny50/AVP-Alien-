@@ -28,9 +28,11 @@ import java.util.Random;
 
 /**
  * Lineage spread while chunks are unloaded, without forcing queen entities into them. Called from the slow tick's
- * location scheduler and the loaded fast path. Needs the source location past its spread cooldown and the lineage under
- * {@code maxLocationsPerLineage}. Picks a random chunk in the spread zone, rejects claimed or recently decorated ones,
- * and founds a location with bootstrap reserves.
+ * location scheduler and the loaded fast path (when no heavy is loaded to promote). Needs the source past its spread
+ * cooldown and the seven-day daughter gate, and the lineage under its caps. Picks a random chunk in the spread zone,
+ * rejects claimed or recently decorated ones, mints an empty location and sends a founder convoy (the queen, a drone, a
+ * runner and fillers from the source's reserves). {@link #tryHandOffTravellingQueen} is the free version for a daughter
+ * on foot whose chunk unloads.
  */
 public final class AbstractSpreadAttempt {
 
@@ -82,6 +84,17 @@ public final class AbstractSpreadAttempt {
         // Never in an end-style dimension (no expansion there). Checked here because the unloaded slow tick and the
         // reserve-unload handler call this too.
         if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, sourceLocation)) {
+            return null;
+        }
+
+        // An exiled or inhibited hive has no autonomy, so it raises no daughters (as QueenPromotionService).
+        if (sourceLocation.isExiled() || sourceLocation.isInhibited()) {
+            return null;
+        }
+
+        // The seven-day gate between a hive's two daughters, shared with QueenPromotionService.
+        var lastDaughter = sourceLocation.lastDaughterFoundedTick();
+        if (lastDaughter > 0L && currentTick < lastDaughter + QueenPromotionService.DAUGHTER_COOLDOWN_TICKS) {
             return null;
         }
 
@@ -271,6 +284,7 @@ public final class AbstractSpreadAttempt {
         sourceLocation.setLastAbstractSpreadTick(currentTick);
         sourceLocation.setRoyalJelly(sourceLocation.royalJelly() - config.queenPromotionJellyCost());
         sourceLocation.setDaughterHivesFounded(sourceLocation.daughterHivesFounded() + 1);
+        sourceLocation.setLastDaughterFoundedTick(currentTick);
         record(
             sourceLocation,
             lineage,
@@ -290,6 +304,120 @@ public final class AbstractSpreadAttempt {
         );
 
         return locationId;
+    }
+
+    /** How many random spots in the spread zone to try when her own anchor and chunk are taken. */
+    private static final int HAND_OFF_RANDOM_TRIES = 4;
+
+    /**
+     * Hands a hive-raised daughter queen who is still walking to her site over to a founder convoy when she stops being
+     * simulated, so the daughter hive is still founded while nobody is near (daughters never sit in limbo). She already
+     * paid for herself when she was promoted, so nothing is charged again: no jelly, no daughter slot, no heavy, no
+     * founder party. Her chosen site (her anchor) is tried first, then where she stands, then a few spots in the spread
+     * zone. The convoy carries her alone, from where she is, and the new location keeps her saved data so she arrives
+     * as herself.
+     *
+     * @param anchor her committed site, or null if she has none yet
+     * @return the new location, or null when she cannot be handed over (she then stays a real entity in her chunk)
+     */
+    public static @Nullable HiveLocationId tryHandOffTravellingQueen(
+        MinecraftServer server,
+        ResourceLocation lineageId,
+        LineageFactionData lineage,
+        HiveLocation sourceLocation,
+        Queen queen,
+        @Nullable net.minecraft.core.BlockPos anchor,
+        long currentTick
+    ) {
+        var config = HiveLocationRegistry.INSTANCE.config();
+
+        if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, sourceLocation)) {
+            return null;
+        }
+
+        // The lineage caps still hold: a queen past them could not found on foot either (SpreadZoneCheck).
+        if (
+            lineage.activeLocationCount() >= config.maxLocationsPerLineage()
+                || lineage.empressId() != null && lineage.activeLocationCount() >= config.maxLocationsUnderEmpress()
+        ) {
+            return null;
+        }
+
+        var serverLevel = server.getLevel(lineage.dimension());
+        if (serverLevel == null || queen.level() != serverLevel) {
+            return null;
+        }
+
+        var candidates = new java.util.ArrayList<ChunkPos>();
+        if (anchor != null) {
+            candidates.add(new ChunkPos(anchor));
+        }
+        candidates.add(queen.chunkPosition());
+        for (var i = 0; i < HAND_OFF_RANDOM_TRIES; i++) {
+            var random = pickCandidateInSpreadZone(sourceLocation, config);
+            if (random != null) {
+                candidates.add(random);
+            }
+        }
+
+        for (var candidate : candidates) {
+            if (!validateCandidate(lineage, candidate, config).valid()) {
+                continue;
+            }
+
+            var location = mintAbstractLocation(serverLevel, lineage, lineageId, candidate, currentTick);
+            var composition = new EntityReserves();
+            composition.add(queen.getType(), 1);
+            location.setPendingFounderTag(saveFounder(queen));
+
+            var convoy = new Convoy.Reinforcement(
+                ConvoyId.fresh(),
+                lineageId,
+                sourceLocation.dimension(),
+                sourceLocation.id(),
+                location.id(),
+                queen.position(),
+                location.centerPos(),
+                composition,
+                currentTick
+            );
+            lineage.convoys().add(convoy);
+            lineage.markDirty();
+
+            record(
+                sourceLocation,
+                lineage,
+                currentTick,
+                RESULT_SUCCESS,
+                candidate,
+                location.id(),
+                "Travelling daughter queen handed to a founder convoy when her chunk unloaded."
+            );
+            Alien.LOGGER.info(
+                "Hive: travelling daughter queen {} unloaded - minted location {} at chunk {} and sent her by convoy",
+                queen.getUUID(),
+                location.id(),
+                candidate
+            );
+
+            return location.id();
+        }
+
+        return null;
+    }
+
+    /**
+     * Her saved data for the trip. Dropped: where she was and how she moved (she is placed at the site), and the
+     * no-gravity flag her dig sets, which is not hers to keep.
+     */
+    private static net.minecraft.nbt.CompoundTag saveFounder(Queen queen) {
+        var tag = new net.minecraft.nbt.CompoundTag();
+        queen.saveWithoutId(tag);
+        tag.remove("Pos");
+        tag.remove("Motion");
+        tag.remove("NoGravity");
+        tag.remove("FallDistance");
+        return tag;
     }
 
     private static long remainingCooldownTicks(HiveLocation sourceLocation, long currentTick, HiveConfig config) {

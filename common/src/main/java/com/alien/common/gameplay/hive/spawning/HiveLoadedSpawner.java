@@ -107,7 +107,7 @@ public final class HiveLoadedSpawner {
             var spawned = 0;
             var attempts = 0;
             while (
-                loadedCount + spawned < config.hiveSpawnerMinimumLoadedXenomorphs()
+                loadedCount + spawned < loadedCap
                     && spawned < config.hiveSpawnerMaxSpawnsPerLocation()
                     && attempts < config.hiveSpawnerMaxSpawnAttemptsPerLocation()
             ) {
@@ -129,7 +129,7 @@ public final class HiveLoadedSpawner {
                     spawned,
                     attempts - spawned,
                     loadedCount,
-                    config.hiveSpawnerMinimumLoadedXenomorphs()
+                    loadedCap
                 );
             }
         }

@@ -10,7 +10,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConf
 import com.alien.common.gameplay.entity.living.alien.xenomorph.spitter.ai.SpitterGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
 import com.alien.common.registry.init.AlienDataSyncKeys;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.blib.api.common.data_sync.v1.DataAccessor;
 import com.blib.api.common.entity.v1.PlayerStatConstants;
@@ -245,12 +244,8 @@ public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.SPITTER.get();
-            case NETHER -> AlienEntityTypes.NETHER_SPITTER.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_SPITTER.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_SPITTER.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.SPITTER, alienVariant);
     }
 
     /** Its walk and run clips are paced to its real speed, so the run clip takes over sooner (see Alien). */

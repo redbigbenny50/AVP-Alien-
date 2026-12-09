@@ -17,8 +17,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.Objects;
-
 /**
  * What a pool of alien blood does to whatever stands in it. Acid blood (normal, aberrant, nether) deals acid damage
  * every 10 ticks; boots soak and wear, acid-immune boots and mobs are untouched, and nether blood also sets them
@@ -53,7 +51,13 @@ public class AcidEntityDamageUtil {
             .stream()
             .filter(entity -> {
                 if (entity instanceof Acid otherAcid) {
-                    if (otherAcid.isAlive() && Objects.equals(acid.isNetherAfflicted(), otherAcid.isNetherAfflicted())) {
+                    // Only the same kind of acid merges: irradiated acid freezes and normal acid burns, so merging them
+                    // would silently drop one effect.
+                    if (
+                        otherAcid.isAlive()
+                            && acid.isNetherAfflicted() == otherAcid.isNetherAfflicted()
+                            && acid.isIrradiated() == otherAcid.isIrradiated()
+                    ) {
                         otherAcid.remove(Entity.RemovalReason.DISCARDED);
                         acid.setMultiplier(acid.getMultiplier() + otherAcid.getMultiplier());
                     }

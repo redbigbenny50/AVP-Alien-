@@ -6,7 +6,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.ai.juvenile.JuvenileGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.util.AlienPredicates;
 import com.blib.api.common.entity.v1.BLibEntityPredicates;
 import com.blib.api.common.entity.v1.PlayerStatConstants;
@@ -132,20 +131,9 @@ public class Chestburster extends Xenomorph implements GOAPUser<Chestburster>, C
     }
 
     public static @Nullable EntityType<? extends Alien> getType(AlienVariant alienVariant, boolean isRoyal) {
-        if (isRoyal) {
-            return switch (alienVariant) {
-                case NORMAL -> AlienEntityTypes.ROYAL_CHESTBURSTER.get();
-                case NETHER -> AlienEntityTypes.ROYAL_NETHER_CHESTBURSTER.get();
-                case ABERRANT -> AlienEntityTypes.ROYAL_ABERRANT_CHESTBURSTER.get();
-                case IRRADIATED -> null;
-            };
-        }
-
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.CHESTBURSTER.get();
-            case NETHER -> AlienEntityTypes.NETHER_CHESTBURSTER.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_CHESTBURSTER.get();
-            case IRRADIATED -> null;
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return isRoyal
+            ? com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.ROYAL_CHESTBURSTER, alienVariant)
+            : com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.CHESTBURSTER, alienVariant);
     }
 }

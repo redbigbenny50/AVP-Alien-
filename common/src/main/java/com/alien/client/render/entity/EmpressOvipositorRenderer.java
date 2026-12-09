@@ -19,12 +19,6 @@ public class EmpressOvipositorRenderer extends AzEntityRenderer<EmpressOviposito
 
     private static final ResourceLocation MODEL = AlienResources.entityGeoModelLocation(NAME);
 
-    private static final ResourceLocation TEXTURE = AlienResources.entityTextureLocation(NAME);
-
-    private static final ResourceLocation NETHER_TEXTURE = AlienResources.entityTextureLocation("nether_" + NAME);
-
-    private static final ResourceLocation ABERRANT_TEXTURE = AlienResources.entityTextureLocation("aberrant_" + NAME);
-
     public EmpressOvipositorRenderer(EntityRendererProvider.Context context) {
         super(
             AzEntityRendererConfig.<EmpressOvipositor>builder(
@@ -42,10 +36,7 @@ public class EmpressOvipositorRenderer extends AzEntityRenderer<EmpressOviposito
             ? empress.getVariant()
             : ovipositor.getRoyalVariant();
 
-        return switch (variant) {
-            case NETHER -> NETHER_TEXTURE;
-            case ABERRANT -> ABERRANT_TEXTURE;
-            default -> TEXTURE;
-        };
+        // The strain's own sack texture, or the normal one for a strain without its own (see StrainTextures).
+        return com.alien.client.render.StrainTextures.entity(variant, NAME);
     }
 }

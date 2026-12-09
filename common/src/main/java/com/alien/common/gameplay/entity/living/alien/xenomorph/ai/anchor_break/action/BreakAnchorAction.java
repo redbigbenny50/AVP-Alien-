@@ -49,6 +49,11 @@ public final class BreakAnchorAction {
 
         // Someone else got it, or it was mined out: stop and let the sensor pick a fresh one.
         if (!(xenomorph.level().getBlockState(target).getBlock() instanceof AnchorBlock)) {
+            // Drop a stale index entry too, or the sensor would offer the same empty spot again every tick.
+            if (xenomorph.level().isLoaded(target)) {
+                com.alien.common.gameplay.block.entity.capture.anchor.AnchorIndex.remove(xenomorph.level(), target);
+            }
+
             blackboard.set(KEY_TARGET_ANCHOR, null);
             return Action.Signal.CONTINUE;
         }

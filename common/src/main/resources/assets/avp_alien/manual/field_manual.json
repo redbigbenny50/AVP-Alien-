@@ -632,7 +632,7 @@
       },
       {
        "type": "text",
-       "text": "A queen dispatched by an established hive skips this entirely. Assume the worst case unless you know her origin.",
+       "text": "A hive's daughter skips it; one you placed yourself sleeps a day. Assume the worst unless you know her origin.",
        "spacing_after": 9
       },
       {
@@ -708,7 +708,7 @@
      "elements": [
       {
        "type": "text",
-       "text": "A new queen is not full size. She arrives at roughly four fifths of her mature dimensions and moults up over about fifteen minutes, in three observable stages.",
+       "text": "A new queen is not full size. She arrives at roughly 85 percent of her mature dimensions and moults up over about fifteen minutes, in three observable stages.",
        "spacing_after": 6
       },
       {
@@ -727,7 +727,7 @@
       },
       {
        "type": "text",
-       "text": "Moulting occurs only when she is undisturbed. If she is moving, hunting, burning, injured, or has a target in view, she holds at her current size and waits for conditions to improve.",
+       "text": "Moulting prefers quiet. If she is moving, hunting, burning, injured, or has a target in view, she holds at her current size for up to half a minute, then moults regardless.",
        "spacing_after": 6
       },
       {
@@ -741,7 +741,7 @@
       },
       {
        "type": "text",
-       "text": "A moult in progress. She will not start one with you in view.",
+       "text": "A moult in progress. She would rather you were not watching.",
        "spacing_after": 7
       },
       {
@@ -899,7 +899,7 @@
       },
       {
        "type": "text",
-       "text": "Three days of guaranteed opportunity. You must locate her first, and she is already at the site she has chosen to keep, which limits how much you will enjoy the result.",
+       "text": "Up to three days of opportunity. You must locate her first, and she is already at the site she has chosen to keep, which limits how much you will enjoy the result.",
        "spacing_after": 6
       },
       {

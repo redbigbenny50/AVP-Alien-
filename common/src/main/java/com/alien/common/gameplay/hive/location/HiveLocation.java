@@ -103,6 +103,8 @@ public final class HiveLocation {
 
     private static final String NBT_LAST_DAUGHTER_FOUNDED_TICK = "LastDaughterFoundedTick";
 
+    private static final String NBT_PENDING_FOUNDER = "PendingFounder";
+
     private static final String NBT_EMPRESS_RESCUES_RECEIVED = "EmpressRescuesReceived";
 
     private static final String NBT_COMBAT_RESPITE_REMAINING_TICKS = "CombatRespiteRemainingTicks";
@@ -278,6 +280,12 @@ public final class HiveLocation {
 
     /** Game time the last daughter promotion started. See QueenPromotionService for the 7-day gate. */
     private long lastDaughterFoundedTick;
+
+    /**
+     * The saved daughter queen travelling here by founder convoy (handed off when her chunk unloaded), so she arrives
+     * as herself: same UUID, genes and name. Null otherwise; cleared when she is seated.
+     */
+    private @Nullable net.minecraft.nbt.CompoundTag pendingFounderTag;
 
     /**
      * How many times an empress has refilled this hive's firewall fund from a sibling. Never decrements - the point is
@@ -1455,6 +1463,15 @@ public final class HiveLocation {
         this.lastDaughterFoundedTick = Math.max(0L, lastDaughterFoundedTick);
     }
 
+    /** See the {@code pendingFounderTag} field. */
+    public @Nullable net.minecraft.nbt.CompoundTag pendingFounderTag() {
+        return pendingFounderTag;
+    }
+
+    public void setPendingFounderTag(@Nullable net.minecraft.nbt.CompoundTag tag) {
+        this.pendingFounderTag = tag;
+    }
+
     /** See the {@code exiled} field javadoc - an exiled empress remnant, alive but no longer counted. */
     public boolean isExiled() {
         return exiled;
@@ -1664,6 +1681,9 @@ public final class HiveLocation {
         if (lastDaughterFoundedTick > 0L) {
             tag.putLong(NBT_LAST_DAUGHTER_FOUNDED_TICK, lastDaughterFoundedTick);
         }
+        if (pendingFounderTag != null) {
+            tag.put(NBT_PENDING_FOUNDER, pendingFounderTag.copy());
+        }
         if (empressRescuesReceived > 0) {
             tag.putInt(NBT_EMPRESS_RESCUES_RECEIVED, empressRescuesReceived);
         }
@@ -1730,7 +1750,13 @@ public final class HiveLocation {
 
         if (lastCombatDamageTick > 0L) {
             tag.putLong(NBT_LAST_COMBAT_DAMAGE_TICK, lastCombatDamageTick);
+        }
+        // The End-hive records are saved whether or not the hive has fought; inside the combat block a never-fought
+        // hive lost its broken-vent record and its cull clock on every restart.
+        if (endPureBankSinceMillis != 0L) {
             tag.putLong(NBT_END_PURE_BANK_SINCE_MILLIS, endPureBankSinceMillis);
+        }
+        if (!endWorkerVentedChunks.isEmpty()) {
             tag.putLongArray(NBT_END_WORKER_VENTED_CHUNKS, endWorkerVentedChunks.stream().mapToLong(Long::longValue).toArray());
         }
         // Saved unconditionally; inside the combat block above, a never-fought End-style hive lost it on every save.
@@ -1958,6 +1984,9 @@ public final class HiveLocation {
         location.exiled = tag.getBoolean(NBT_EXILED);
         location.daughterHivesFounded = Math.max(0, tag.getInt(NBT_DAUGHTER_HIVES_FOUNDED));
         location.lastDaughterFoundedTick = Math.max(0L, tag.getLong(NBT_LAST_DAUGHTER_FOUNDED_TICK));
+        location.pendingFounderTag = tag.contains(NBT_PENDING_FOUNDER, net.minecraft.nbt.Tag.TAG_COMPOUND)
+            ? tag.getCompound(NBT_PENDING_FOUNDER)
+            : null;
         location.empressRescuesReceived = Math.max(0, tag.getInt(NBT_EMPRESS_RESCUES_RECEIVED));
         // Older saves load with the constructor defaults (fund available, nothing accrued), so no migration is needed.
         location.firewallFundAvailable = !tag.contains(NBT_FIREWALL_FUND_AVAILABLE) || tag.getBoolean(NBT_FIREWALL_FUND_AVAILABLE);

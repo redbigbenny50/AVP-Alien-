@@ -434,7 +434,8 @@ public final class HiveConfigDescriptions {
         );
         put(
             "lineageSpreadCooldownTicks",
-            "How long (in ticks) a lineage waits between founding new hives."
+            "How long (in ticks) a hive waits between sending out daughter hives. A hive also always waits seven "
+                + "days between one daughter and the next."
         );
         put(
             "maxLocationsPerLineage",

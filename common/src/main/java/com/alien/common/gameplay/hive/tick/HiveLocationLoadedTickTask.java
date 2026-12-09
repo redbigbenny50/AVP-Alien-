@@ -109,8 +109,6 @@ public final class HiveLocationLoadedTickTask {
         // the same tick. Totals are unchanged. Anything handed a time value still gets the real currentTick.
         var cadenceTick = currentTick + Math.floorMod(location.id().hashCode(), 7200);
 
-        // A gap in this tick means the hive was unloaded: pending repairs then finish at once.
-        com.alien.common.gameplay.hive.structure.HiveRepairRules.noteLoadedTick(location, currentTick);
         // Captured members stop counting (re-read once a second), and a hive down to 10 or fewer lets its bank out and
         // outlines its last members for everyone in its territory.
         if (cadenceTick % 20 == 0) {
@@ -137,6 +135,10 @@ public final class HiveLocationLoadedTickTask {
         if (!hasLoadedClaimedChunk(serverLevel, location)) {
             return;
         }
+
+        // A gap in this tick means the hive was unloaded: pending repairs then finish at once. Noted only past the
+        // loaded check, since this method runs every tick for unloaded hives too and the gap would never open.
+        com.alien.common.gameplay.hive.structure.HiveRepairRules.noteLoadedTick(location, currentTick);
 
         // Promote vents the old classifier mislabelled (FRONTIER to SURFACE for vents near the surface). Classification
         // is
@@ -253,9 +255,10 @@ public final class HiveLocationLoadedTickTask {
             // after
             // catch-up so freshly caught-up claims are visible.
             com.alien.common.gameplay.hive.growth.ResinDecorator.sweepLoaded(serverLevel, location);
-            // A watched hive raises its own founding queen. This stamps the shared spread cooldown on success, so the
-            // abstract
-            // attempt below is blocked.
+            // A watched hive raises its own founding queen. This stamps the shared spread cooldown and the seven-day
+            // daughter gate on success, so the abstract attempt below is blocked. It only gets a turn when the
+            // promotion
+            // could not run, for example with no heavy loaded.
             com.alien.common.gameplay.hive.growth.QueenPromotionService.tryPromote(
                 serverLevel,
                 location,

@@ -54,7 +54,16 @@ public class AlienVariantTypes {
 
         BossEvent.BossBarColor.YELLOW,
         ChatFormatting.YELLOW,
-        true
+        true,
+
+        new com.alien.common.model.alien.variant.StrainTraits(
+            true,
+            1.0F,
+            com.alien.common.gameplay.entity.living.alien.Alien.FIRE_DAMAGE_MULTIPLIER,
+            com.alien.common.gameplay.entity.living.alien.Alien.ABERRANT_RADIATION_DAMAGE_MULTIPLIER,
+            () -> net.minecraft.sounds.SoundEvents.ANVIL_USE,
+            "Genetic experiments have found their way into the wide open world..."
+        )
     );
 
     public static final AlienVariantType IRRADIATED = new AlienVariantType(
@@ -81,7 +90,16 @@ public class AlienVariantTypes {
 
         BossEvent.BossBarColor.BLUE,
         ChatFormatting.BLUE,
-        false
+        false,
+
+        new com.alien.common.model.alien.variant.StrainTraits(
+            false,
+            1.0F,
+            com.alien.common.gameplay.entity.living.alien.Alien.FIRE_DAMAGE_MULTIPLIER,
+            0.0F,
+            () -> net.minecraft.sounds.SoundEvents.WARDEN_EMERGE,
+            null
+        )
     );
 
     public static final AlienVariantType NETHER = new AlienVariantType(
@@ -108,7 +126,16 @@ public class AlienVariantTypes {
 
         BossEvent.BossBarColor.RED,
         ChatFormatting.RED,
-        true
+        true,
+
+        new com.alien.common.model.alien.variant.StrainTraits(
+            false,
+            com.alien.common.gameplay.entity.living.alien.Alien.NETHER_COLD_DAMAGE_MULTIPLIER,
+            1.0F,
+            0.0F,
+            () -> net.minecraft.sounds.SoundEvents.WITHER_SPAWN,
+            "Hell has found its way into this plane of existence..."
+        )
     );
 
     public static final AlienVariantType NORMAL = new AlienVariantType(
@@ -135,7 +162,16 @@ public class AlienVariantTypes {
 
         BossEvent.BossBarColor.GREEN,
         ChatFormatting.GREEN,
-        true
+        true,
+
+        new com.alien.common.model.alien.variant.StrainTraits(
+            false,
+            1.0F,
+            com.alien.common.gameplay.entity.living.alien.Alien.FIRE_DAMAGE_MULTIPLIER,
+            0.0F,
+            () -> com.alien.common.registry.init.AlienSoundEvents.ENTITY_QUEEN_SCREAM.get(),
+            "The perfect organism has found a new world to conquer..."
+        )
     );
 
     private static final Map<AlienVariant, AlienVariantType> TYPE_BY_VARIANT = Util.make(() -> {

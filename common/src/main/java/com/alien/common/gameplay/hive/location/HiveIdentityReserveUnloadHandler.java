@@ -14,8 +14,8 @@ public final class HiveIdentityReserveUnloadHandler {
     private HiveIdentityReserveUnloadHandler() {}
 
     public static boolean returnUnloaded(com.alien.common.gameplay.entity.living.alien.Alien alien) {
-        // A queen still walking to found (LOCATION phase) is handed to her mother hive's abstract spread attempt when
-        // she unloads, so the hive still gets founded while no player is around.
+        // A daughter still walking to her site (LOCATION phase) is handed to a founder convoy when she unloads, so her
+        // hive still gets founded while no player is around (see AbstractSpreadAttempt.tryHandOffTravellingQueen).
         if (tryHandOffTravellingQueen(alien)) {
             return true;
         }
@@ -28,6 +28,10 @@ public final class HiveIdentityReserveUnloadHandler {
                 || alien.isRemoved()
                 || alien.convoyMembership() != null
                 || isSomeonesSpecimen(alien)
+                // Mid-molt (a heavy becoming a queen): banking her as a count would lose the molt, and its jelly and
+                // daughter slot are already spent. She saves with her chunk and finishes when it loads.
+                || alien instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph molting
+                    && molting.getCocoonManager().shouldRunCocoonAction()
         ) {
             return false;
         }
@@ -63,9 +67,9 @@ public final class HiveIdentityReserveUnloadHandler {
             return false;
         }
 
-        // Mark the owning lineage dirty: BLib only saves faction data marked dirty, and this runs at chunk unload,
-        // after the location stops ticking (which normally marks it). Without this the entity is discarded but the
-        // deposit is never saved, so workers vanish on relog. ConvoyMemberTracker.returnToReserves does the same.
+        // Mark the owning lineage dirty: BLib only saves faction data marked dirty. The location tick marks it too, but
+        // marking it here means the deposit is saved even if the world saves before the next tick, so workers never
+        // vanish on relog. ConvoyMemberTracker.returnToReserves does the same.
         markOwningLineageDirty(returnLocation);
 
         removeHiveOwnership(alien);
@@ -91,7 +95,24 @@ public final class HiveIdentityReserveUnloadHandler {
     }
 
     /**
-     * Converts an unloading, still-travelling queen into an abstract spread attempt by her mother hive.
+     * As the unload hand-off, for a daughter frozen in a chunk that is loaded but no longer simulated (see
+     * {@code TravellingDaughters}). Discards her when she was handed over.
+     *
+     * @return true if she was handed over
+     */
+    public static boolean handOffFrozenDaughter(
+        com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen queen
+    ) {
+        if (queen.isRemoved() || !tryHandOffTravellingQueen(queen)) {
+            return false;
+        }
+        queen.discard();
+        return true;
+    }
+
+    /**
+     * Sends an unloading, still-travelling daughter queen on to her site as a founder convoy. She already paid for
+     * herself when she was promoted, so nothing is charged again.
      *
      * @return true if she was handed over and should be discarded
      */
@@ -105,11 +126,32 @@ public final class HiveIdentityReserveUnloadHandler {
         ) {
             return false; // seated, developing or hibernating: not travelling
         }
+        // Only a daughter a hive raised: a wild, adopted or player-placed queen keeps walking as herself.
+        if (!queen.getLifecyclePhaseManager().isRaisedDaughter()) {
+            return false;
+        }
+        // Already delivered: a daughter who arrived by convoy is seated at her new hive and keeps her saved LOCATION
+        // phase until her next tick hands her off. Sending her on again would mint a second hive for one queen.
+        if (queen.getPendingDaughterLocationId() != null || foundsALiveHive(queen)) {
+            return false;
+        }
         // A LOCATION-phase queen shouldn't have a sack yet, but never discard one that does: it would strand the sack.
         if (queen.hasOvipositor()) {
             return false;
         }
         if (!(queen.level() instanceof net.minecraft.server.level.ServerLevel level)) {
+            return false;
+        }
+        // Someone's specimen, or held (chained, carried, leashed, riding): she is not travelling on her own, so she is
+        // kept as she is. The cage check is the costly one, so it comes last.
+        if (
+            isSomeonesSpecimen(queen)
+                || com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.isHeld(queen)
+                || queen.isInhibited()
+                || queen.isPassenger()
+                || queen.isLeashed()
+                || com.alien.common.gameplay.hive.containment.ContainmentDetector.isContained(level, queen)
+        ) {
             return false;
         }
 
@@ -134,7 +176,7 @@ public final class HiveIdentityReserveUnloadHandler {
             return false;
         }
 
-        // Her mother hive is the nearest live location of the lineage.
+        // The convoy leaves from the nearest live location of her lineage, usually her mother hive.
         com.alien.common.gameplay.hive.location.HiveLocation source = null;
         var bestDistance = Double.MAX_VALUE;
         for (var candidate : lineage.locationsById().values()) {
@@ -151,21 +193,35 @@ public final class HiveIdentityReserveUnloadHandler {
             return false; // no hive to spread from; let her serialize as before
         }
 
-        com.alien.common.gameplay.hive.growth.AbstractSpreadAttempt.tryRun(
+        // When no site is free (lineage caps, every candidate taken), she must not be discarded: return false so she
+        // saves with her chunk and carries on walking when it loads again.
+        var founded = com.alien.common.gameplay.hive.growth.AbstractSpreadAttempt.tryHandOffTravellingQueen(
             level.getServer(),
             lineageId,
             lineage,
             source,
+            queen,
+            queen.getLifecyclePhaseManager().getAnchor(),
             level.getGameTime()
         );
-        lineage.markDirty();
 
-        com.alien.Alien.LOGGER.info(
-            "Hive: travelling queen {} unloaded - handed to abstract spread from {}",
-            queen.getUUID(),
-            source.id()
-        );
+        if (founded == null) {
+            return false;
+        }
+
+        // She is discarded next; drop her memberships so her lineage does not list a queen that no longer exists.
+        removeHiveOwnership(queen);
+        lineage.markDirty();
         return true;
+    }
+
+    private static boolean foundsALiveHive(com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen queen) {
+        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+            if (location.isAlive() && queen.getUUID().equals(location.founderId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

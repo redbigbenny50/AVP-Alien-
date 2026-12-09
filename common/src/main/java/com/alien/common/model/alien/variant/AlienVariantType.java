@@ -44,5 +44,8 @@ public record AlienVariantType(
     // Miscellaneous
     BossEvent.BossBarColor bossBarColor,
     ChatFormatting chatColor,
-    boolean canReproduce
+    boolean canReproduce,
+
+    // How the strain plays: damage it takes, its arrival.
+    StrainTraits traits
 ) {}

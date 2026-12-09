@@ -25,12 +25,6 @@ public class OvipositorRenderer extends AzEntityRenderer<Ovipositor> {
 
     private static final ResourceLocation CHAINED_MODEL = AlienResources.entityGeoModelLocation(CHAINED_NAME);
 
-    private static final ResourceLocation TEXTURE = AlienResources.entityTextureLocation(NAME);
-
-    private static final ResourceLocation NETHER_TEXTURE = AlienResources.entityTextureLocation("nether_" + NAME);
-
-    private static final ResourceLocation ABERRANT_TEXTURE = AlienResources.entityTextureLocation("aberrant_" + NAME);
-
     public OvipositorRenderer(EntityRendererProvider.Context context) {
         super(
             AzEntityRendererConfig.<Ovipositor>builder(OvipositorRenderer::modelFor, OvipositorRenderer::textureFor)
@@ -55,11 +49,8 @@ public class OvipositorRenderer extends AzEntityRenderer<Ovipositor> {
             ? queen.getVariant()
             : ovipositor.getRoyalVariant();
 
-        return switch (variant) {
-            case NETHER -> NETHER_TEXTURE;
-            case ABERRANT -> ABERRANT_TEXTURE;
-            default -> TEXTURE;
-        };
+        // The strain's own sack texture, or the normal one for a strain without its own (see StrainTextures).
+        return com.alien.client.render.StrainTextures.entity(variant, NAME);
     }
 
     private static boolean isChained(Ovipositor ovipositor) {

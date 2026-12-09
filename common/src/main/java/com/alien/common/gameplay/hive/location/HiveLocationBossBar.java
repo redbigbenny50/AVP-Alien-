@@ -50,6 +50,13 @@ public final class HiveLocationBossBar {
     /** Ticks since the last player was watching. Drives {@link #ENGAGEMENT_RESET_TICKS}. */
     private long ticksSinceWatched;
 
+    /** How often the territory is searched for intruders. The search covers the whole claim, so not every tick. */
+    private static final int INTRUDER_CHECK_INTERVAL_TICKS = 20;
+
+    private int ticksUntilIntruderCheck;
+
+    private boolean intrudersPresent;
+
     public HiveLocationBossBar(HiveLocation location, AlienVariant variant, Supplier<HiveConfig> configSupplier) {
         this.location = location;
         this.configSupplier = configSupplier;
@@ -96,11 +103,16 @@ public final class HiveLocationBossBar {
      * show as 68/65 while the fill clamps at full.
      */
     private void updateEngagement(MinecraftServer server) {
-        var level = server.getLevel(location.dimension());
-        var underAttack = level != null
-            && !com.alien.common.gameplay.hive.tick.HiveTerritoryAggroTask
-                .intrudersInTerritory(level, location)
-                .isEmpty();
+        if (--ticksUntilIntruderCheck <= 0) {
+            ticksUntilIntruderCheck = INTRUDER_CHECK_INTERVAL_TICKS;
+            var level = server.getLevel(location.dimension());
+            intrudersPresent = level != null
+                && !com.alien.common.gameplay.hive.tick.HiveTerritoryAggroTask
+                    .intrudersInTerritory(level, location)
+                    .isEmpty();
+        }
+
+        var underAttack = intrudersPresent;
 
         if (underAttack) {
             ticksSinceWatched = 0;

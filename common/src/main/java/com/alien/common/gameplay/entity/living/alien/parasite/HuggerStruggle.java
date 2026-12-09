@@ -168,6 +168,15 @@ public final class HuggerStruggle {
         );
     }
 
+    /** Ends every struggle when the server stops. */
+    public static void clear() {
+        for (var state : STRUGGLES.values()) {
+            state.bar.removeAllPlayers();
+        }
+
+        STRUGGLES.clear();
+    }
+
     /** Tear down a struggle for any reason: won, implanted, hugger fell off or was killed, host died. */
     public static void end(ServerPlayer player) {
         var state = STRUGGLES.remove(player);

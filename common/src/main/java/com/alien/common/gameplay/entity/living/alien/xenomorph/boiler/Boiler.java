@@ -7,7 +7,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.boiler.ai.BoilerGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.util.AlienPredicates;
 import com.blib.api.common.dismemberment.v1.LimbDismemberer;
 import com.blib.api.common.entity.v1.PlayerStatConstants;
@@ -180,12 +179,8 @@ public class Boiler extends Xenomorph implements GOAPUser<Boiler> {
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.BOILER.get();
-            case NETHER -> AlienEntityTypes.NETHER_BOILER.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_BOILER.get();
-            case IRRADIATED -> null;
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.BOILER, alienVariant);
     }
 
     /** Its walk and run clips are paced to real speed, so the run clip takes over sooner (see Alien). */

@@ -963,20 +963,9 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     }
 
     public static @Nullable EntityType<? extends Ovomorph> getType(AlienVariant alienVariant, boolean isRoyal) {
-        if (isRoyal) {
-            return switch (alienVariant) {
-                case NORMAL -> AlienEntityTypes.ROYAL_OVOMORPH.get();
-                case NETHER -> AlienEntityTypes.ROYAL_NETHER_OVOMORPH.get();
-                case ABERRANT -> AlienEntityTypes.ROYAL_ABERRANT_OVOMORPH.get();
-                case IRRADIATED -> null;
-            };
-        }
-
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.OVOMORPH.get();
-            case NETHER -> AlienEntityTypes.NETHER_OVOMORPH.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_OVOMORPH.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_OVOMORPH.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return isRoyal
+            ? com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.ROYAL_OVOMORPH, alienVariant)
+            : com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.OVOMORPH, alienVariant);
     }
 }

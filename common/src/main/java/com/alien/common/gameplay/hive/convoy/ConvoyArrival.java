@@ -33,7 +33,7 @@ public final class ConvoyArrival {
         }
 
         if (convoy instanceof Convoy.Reinforcement reinforcement) {
-            arriveReinforcement(server, reinforcement);
+            arriveReinforcement(server, reinforcement, lineage);
             return true;
         }
 
@@ -54,21 +54,27 @@ public final class ConvoyArrival {
         return true;
     }
 
-    private static void arriveReinforcement(MinecraftServer server, Convoy.Reinforcement reinforcement) {
+    private static void arriveReinforcement(
+        MinecraftServer server,
+        Convoy.Reinforcement reinforcement,
+        LineageFactionData lineage
+    ) {
         ConvoyMemberTracker.recallMaterializedMembers(server, reinforcement);
         var destinationLocation = HiveLocationRegistry.INSTANCE.get(reinforcement.destinationLocationId());
 
-        if (destinationLocation == null) {
+        // A destination nuked into another lineage while the convoy travelled counts as gone: a normal-strain founder
+        // must not take the seat of an irradiated hive.
+        if (destinationLocation == null || !ownedBy(destinationLocation, reinforcement)) {
             Alien.LOGGER.info(
-                "Convoy {} arrived but destination location {} is gone — refunding composition to source location",
+                "Convoy {} arrived but destination location {} is gone or changed lineage — refunding composition",
                 reinforcement.id(),
                 reinforcement.destinationLocationId()
             );
-            refundToLocation(
-                HiveLocationRegistry.INSTANCE.get(reinforcement.sourceLocationId()),
-                reinforcement.composition(),
-                reinforcement.id().toString()
-            );
+            var source = HiveLocationRegistry.INSTANCE.get(reinforcement.sourceLocationId());
+            if (source == null || !ownedBy(source, reinforcement)) {
+                source = nearestAliveLocation(lineage, reinforcement);
+            }
+            refundToLocation(source, reinforcement.composition(), reinforcement.id().toString());
             return;
         }
 
@@ -247,17 +253,50 @@ public final class ConvoyArrival {
             }
 
             var spawnPos = destinationLocation.centerPos();
-            var spawned = entityType.spawn(level, spawnPos, MobSpawnType.STRUCTURE);
 
-            if (!(spawned instanceof Queen queen)) {
-                if (spawned != null) {
-                    spawned.discard();
+            // Built by hand rather than with EntityType.spawn, which returns the entity even when another mod
+            // refused to add it: addFreshEntity says whether she is really in the world. (getEntity can't tell: it
+            // only sees loaded chunks, and the site is usually unloaded.) A queen that never existed must not hold
+            // the founder seat, or the hive would never decay.
+            var created = entityType.create(level);
+            var added = false;
+            if (created instanceof Queen made) {
+                // A daughter handed off on the way arrives as herself (same UUID, genes, name); otherwise a new queen.
+                var saved = destinationLocation.pendingFounderTag();
+                destinationLocation.setPendingFounderTag(null);
+                if (saved != null) {
+                    made.load(saved);
                 }
+                made.moveTo(
+                    spawnPos.getX() + 0.5,
+                    spawnPos.getY(),
+                    spawnPos.getZ() + 0.5,
+                    level.random.nextFloat() * 360F,
+                    0F
+                );
+                if (saved == null) {
+                    made.finalizeSpawn(level, level.getCurrentDifficultyAt(spawnPos), MobSpawnType.STRUCTURE, null);
+                }
+                added = level.addFreshEntity(made);
+                // Her UUID can still be taken (a copy restored from an older save): she comes as a new queen instead.
+                if (!added && saved != null && !made.isRemoved()) {
+                    made.setUUID(java.util.UUID.randomUUID());
+                    added = level.addFreshEntity(made);
+                }
+            }
+            if (!added || !(created instanceof Queen queen)) {
+                if (created != null && !created.isRemoved()) {
+                    created.discard();
+                }
+                // Queens are never banked (see addCompositionToLocation), so she is lost; the daughter stays
+                // founderless and decays like any queenless hive.
+                composition.add(entityType, -1);
                 Alien.LOGGER.warn(
-                    "Hive: founder convoy carried {} but it did not spawn as a Queen at {} - leaving it in the "
-                        + "composition so it is not lost",
+                    "Hive: founder convoy carried {} but it did not spawn as a Queen at {} - the daughter hive {} has "
+                        + "no queen",
                     entityType,
-                    spawnPos
+                    spawnPos,
+                    destinationLocation.id()
                 );
                 continue;
             }
@@ -280,6 +319,9 @@ public final class ConvoyArrival {
             // real underground site and commissions the chamber.
             queen.setPendingDaughterLocationId(destinationLocation.id().value().toString());
 
+            // A convoy daughter skips HiveLocationFoundingService, which announces the ones that found on foot.
+            com.alien.common.gameplay.hive.growth.DaughterQueenAnnouncements.announceArrival(level, queen);
+
             Alien.LOGGER.info(
                 "Hive: founder queen {} materialized at location {} ({}) - daughter hive is now alive",
                 queen.getUUID(),
@@ -289,10 +331,25 @@ public final class ConvoyArrival {
         }
     }
 
+    /** Whether the location still belongs to the convoy's lineage (a nuke moves it into a new one). */
+    private static boolean ownedBy(HiveLocation location, Convoy convoy) {
+        return location.isAlive() && location.lineageFactionId().equals(convoy.lineageFactionId());
+    }
+
     private static void addCompositionToLocation(HiveLocation location, EntityReserves composition) {
         for (var entityType : composition.getAvailableEntityTypes()) {
             var count = composition.getCount(entityType);
             if (count <= 0) {
+                continue;
+            }
+            // Queens are unique and never banked: a banked queen would come out of reserves as a second queen.
+            if (entityType.is(AlienEntityTypeTags.QUEENS)) {
+                Alien.LOGGER.warn(
+                    "Hive: {} x{} could not be seated and is not banked at location {}",
+                    entityType,
+                    count,
+                    location.id()
+                );
                 continue;
             }
             location.localReserves().tryAdd(entityType, count);

@@ -57,6 +57,11 @@ public final class JellyConsumption {
 
     private JellyConsumption() {}
 
+    /** Forgets every dose when the server stops, so sickness never carries into another world. */
+    public static void clear() {
+        LAST_DOSE.clear();
+    }
+
     /**
      * Runs the shared half of eating a jelly: the hunger cost, then the sickness ratchet. The caller applies its own
      * buffs and advancement.
@@ -70,7 +75,8 @@ public final class JellyConsumption {
 
         var now = player.level().getGameTime();
         var previous = LAST_DOSE.get(player.getUUID());
-        var withinWindow = previous != null && now - previous.tick() <= SHARED_WINDOW_TICKS;
+        // A dose from a later game time came from another world, so it doesn't count.
+        var withinWindow = previous != null && now >= previous.tick() && now - previous.tick() <= SHARED_WINDOW_TICKS;
 
         // Every dose lands at least on rung I; only a dose inside the window climbs.
         var rung = withinWindow ? Math.min(previous.rung() + 1, MAX_SICKNESS_AMPLIFIER) : 0;
@@ -93,7 +99,7 @@ public final class JellyConsumption {
 
     /** Drops entries whose window has long closed, so the map stays small. */
     private static void pruneStaleEntries(long now) {
-        LAST_DOSE.entrySet().removeIf(entry -> now - entry.getValue().tick() > SHARED_WINDOW_TICKS * 2L);
+        LAST_DOSE.entrySet().removeIf(entry -> now < entry.getValue().tick() || now - entry.getValue().tick() > SHARED_WINDOW_TICKS * 2L);
     }
 
     /** Every edible jelly. The set advancement checks against this, so a new jelly is added here and nowhere else. */

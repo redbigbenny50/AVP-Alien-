@@ -84,11 +84,6 @@ public final class EndRegent {
         if (variant == null) {
             return null;
         }
-        return switch (variant) {
-            case NORMAL -> com.alien.common.registry.init.AlienEntityTypes.PRAETORIAN.get();
-            case NETHER -> com.alien.common.registry.init.AlienEntityTypes.NETHER_PRAETORIAN.get();
-            case ABERRANT -> com.alien.common.registry.init.AlienEntityTypes.ABERRANT_PRAETORIAN.get();
-            case IRRADIATED -> com.alien.common.registry.init.AlienEntityTypes.IRRADIATED_PRAETORIAN.get();
-        };
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.PRAETORIAN, variant);
     }
 }

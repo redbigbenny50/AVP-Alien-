@@ -9,7 +9,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.warrior.ai.WarriorGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.blib.api.common.entity.v1.PlayerStatConstants;
 import com.blib.api.common.goap.v1.GOAPUser;
@@ -114,12 +113,8 @@ public class Warrior extends Xenomorph implements GOAPUser<Warrior> {
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.WARRIOR.get();
-            case NETHER -> AlienEntityTypes.NETHER_WARRIOR.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_WARRIOR.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_WARRIOR.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.WARRIOR, alienVariant);
     }
 
     /** Its walk and run clips are paced to its real speed, so the run clip takes over sooner (see Alien). */

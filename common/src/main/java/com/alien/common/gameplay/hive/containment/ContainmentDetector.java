@@ -42,6 +42,11 @@ public final class ContainmentDetector {
 
     private ContainmentDetector() {}
 
+    /** Forgets every record when the server stops. */
+    public static void clear() {
+        ANCHORS.clear();
+    }
+
     /** Records a player here, stamping the 3x3 around them so standing beside a cell counts. Called once a second. */
     public static void stampPlayerVisit(ServerLevel level, ChunkPos center, long gameTime) {
         // Only stamp near a hive: stamps are saved per chunk, and one far from any hive can never be read.

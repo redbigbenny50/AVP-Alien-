@@ -686,12 +686,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.EMPRESS.get();
-            case NETHER -> AlienEntityTypes.NETHER_EMPRESS.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_EMPRESS.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_EMPRESS.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.EMPRESS, alienVariant);
     }
 
     /**

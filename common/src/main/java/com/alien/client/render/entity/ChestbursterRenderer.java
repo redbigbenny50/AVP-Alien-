@@ -63,20 +63,10 @@ public class ChestbursterRenderer extends AzEntityRenderer<Chestburster> {
         return !chestburster.isRoyal() && chestburster.isBoilerDestined();
     }
 
-    private static final java.util.Map<AlienVariant, ResourceLocation> BOILER_TEXTURES = new java.util.EnumMap<>(AlienVariant.class);
-
     private static final java.util.Map<AlienVariant, RenderType> BOILER_RENDER_TYPES = new java.util.EnumMap<>(AlienVariant.class);
 
+    /** boiler_<strain>chestburster, or the plain boiler texture for a strain without its own (see StrainTextures). */
     private static ResourceLocation boilerTexture(AlienVariant variant) {
-        return BOILER_TEXTURES.computeIfAbsent(
-            variant,
-            strain -> com.alien.AlienResources.entityTextureLocation(
-                switch (strain) {
-                    case ABERRANT -> "boiler_aberrant_chestburster";
-                    case NETHER -> "boiler_nether_chestburster";
-                    case NORMAL, IRRADIATED -> "boiler_chestburster";
-                }
-            )
-        );
+        return com.alien.client.render.StrainTextures.entity(variant, "boiler_", "chestburster");
     }
 }

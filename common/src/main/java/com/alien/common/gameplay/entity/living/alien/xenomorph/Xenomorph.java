@@ -181,6 +181,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
     private final EntitySenseCache entitySenseCache;
 
+    /** The last nearest-first target scan (see XenomorphTargetSensors). Held here so it goes away with this xeno. */
+    private com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.XenomorphTargetSensors.TargetScan targetScan;
+
     private final PathNavigator pathNavigator;
 
     private final PathNavigator hiveIntruderPathNavigator;
@@ -422,11 +425,12 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         TagKey<Block> blockTag
     ) {
         var radius = Math.max(0, (width - 1) / 2);
+        var cursor = new BlockPos.MutableBlockPos();
 
         for (var x = origin.getX() - radius; x <= origin.getX() + radius; x++) {
             for (var y = origin.getY(); y < origin.getY() + height; y++) {
                 for (var z = origin.getZ() - radius; z <= origin.getZ() + radius; z++) {
-                    if (level.getBlockState(new BlockPos(x, y, z)).is(blockTag)) {
+                    if (level.getBlockState(cursor.set(x, y, z)).is(blockTag)) {
                         return true;
                     }
                 }
@@ -1446,13 +1450,25 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         }
     }
 
+    private static final int RAZOR_WIRE_SCAN_INTERVAL_TICKS = 4;
+
+    /** Whether the last razor-wire scan found wire in the hitbox. */
+    private boolean inRazorWire;
+
     private void escapeHumanRazorWire() {
         // Skip the per-tick bounding-box scan when nothing is in the razor-wire tag, as the path classifier does.
         if (!hasAnyRazorWire()) {
             return;
         }
 
+        // Scanned every 4th tick (staggered by id) while clear of wire, every tick once caught in it so the push-out
+        // stays smooth. The hitbox scan is costly for the big castes.
+        if (!inRazorWire && (tickCount + getId()) % RAZOR_WIRE_SCAN_INTERVAL_TICKS != 0) {
+            return;
+        }
+
         var center = averageIntersectingBlockCenter(AlienBlockTags.HUMAN_RAZOR_WIRE);
+        inRazorWire = center != null;
 
         if (center == null) {
             return;
@@ -2079,11 +2095,12 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         var totalY = 0.0D;
         var totalZ = 0.0D;
         var count = 0;
+        var pos = new BlockPos.MutableBlockPos();
 
         for (var x = minX; x <= maxX; x++) {
             for (var y = minY; y <= maxY; y++) {
                 for (var z = minZ; z <= maxZ; z++) {
-                    var pos = new BlockPos(x, y, z);
+                    pos.set(x, y, z);
 
                     if (level.getBlockState(pos).is(blockTag)) {
                         totalX += x + 0.5D;
@@ -2387,6 +2404,16 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     @Override
     public EntitySenseCache getEntitySenseCache() {
         return entitySenseCache;
+    }
+
+    public com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.XenomorphTargetSensors.TargetScan getTargetScan() {
+        return targetScan;
+    }
+
+    public void setTargetScan(
+        com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.XenomorphTargetSensors.TargetScan targetScan
+    ) {
+        this.targetScan = targetScan;
     }
 
     public CrawlingManager getCrawlingManager() {

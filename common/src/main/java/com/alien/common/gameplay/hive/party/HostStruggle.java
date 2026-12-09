@@ -142,6 +142,15 @@ public final class HostStruggle {
         );
     }
 
+    /** Ends every struggle when the server stops. */
+    public static void clear() {
+        for (var player : java.util.List.copyOf(STRUGGLES.keySet())) {
+            end(player);
+        }
+
+        STRUGGLES.clear();
+    }
+
     /** Ends a struggle for any reason: won, rescued, killed, dismounted, logged out. */
     public static void end(ServerPlayer player) {
         var state = STRUGGLES.remove(player);

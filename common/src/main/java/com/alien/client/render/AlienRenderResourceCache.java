@@ -90,12 +90,7 @@ public class AlienRenderResourceCache {
     }
 
     public String getPrefixForVariantResourceLocation(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> "";
-            case NETHER -> "nether_";
-            case ABERRANT -> "aberrant_";
-            case IRRADIATED -> "irradiated_";
-        };
+        return alienVariant.resourcePrefix();
     }
 
     private int getIndex(AlienVariant variant, boolean isRoyal) {

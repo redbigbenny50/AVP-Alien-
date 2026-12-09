@@ -321,6 +321,11 @@ public final class HiveDebugCommands {
     /** One-shot confirm tokens per player, cleared on use so a repeated chat click can't fire twice. */
     private static final Map<UUID, String> PENDING_WIPE = new HashMap<>();
 
+    /** Drops unconfirmed wipe requests when the server stops, so a token never carries into another world. */
+    public static void clearPendingWipes() {
+        PENDING_WIPE.clear();
+    }
+
     /**
      * Step one of the wipe: never destroys anything. Shows counts of hives, lineages and members, then a clickable
      * confirm with a random token, so the player sees what they will lose first.

@@ -10,7 +10,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConf
 import com.alien.common.gameplay.entity.living.alien.xenomorph.chrysalis.ai.ChrysalisGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
 import com.alien.common.registry.init.AlienDataSyncKeys;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.alien.common.registry.tag.AlienBlockTags;
 import com.blib.api.common.block.v1.BlockBreakProgressManager;
@@ -775,11 +774,7 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.CHRYSALIS.get();
-            case NETHER -> AlienEntityTypes.NETHER_CHRYSALIS.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_CHRYSALIS.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_CHRYSALIS.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.CHRYSALIS, alienVariant);
     }
 }

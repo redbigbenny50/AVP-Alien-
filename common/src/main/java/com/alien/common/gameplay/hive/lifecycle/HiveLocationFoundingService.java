@@ -37,7 +37,7 @@ public final class HiveLocationFoundingService {
      * Whether this position is too close to an existing hive to start a separate lineage. Chebyshev distance in chunks
      * to every live location's centre, the same metric as the territory radius; 0 disables it.
      */
-    private static boolean isTooCloseToAnotherLineage(net.minecraft.world.level.Level level, BlockPos position) {
+    static boolean isTooCloseToAnotherLineage(net.minecraft.world.level.Level level, BlockPos position) {
         var spacing = HiveLocationRegistry.INSTANCE.config().minLineageSpacingChunks();
 
         if (spacing <= 0) {
@@ -132,6 +132,7 @@ public final class HiveLocationFoundingService {
         }
 
         shedPriorLineages(queen, lineageId);
+        leaveOtherLocations(queen, location);
 
         // Adds the queen to both the lineage faction (idempotent) and the new location faction.
         LocationMembership.join(location, queen);
@@ -189,6 +190,7 @@ public final class HiveLocationFoundingService {
         // Shed any other lineage she belongs to, keeping only this one. A no-op for an ordinary daughter; for an
         // adoption it stops her holding two lineages and reading as her own hive's enemy.
         shedPriorLineages(queen, lineageFactionId);
+        leaveOtherLocations(queen, location);
 
         // Adds the queen to both the lineage faction (idempotent) and the new location faction.
         LocationMembership.join(location, queen);
@@ -228,6 +230,23 @@ public final class HiveLocationFoundingService {
             }
         }
         return null;
+    }
+
+    /**
+     * A founder belongs to one location: her own. An adopted queen joined her adopter's location before she went to
+     * found; staying in it would make that hive count her as its queen, so it would never raise a successor.
+     */
+    private static void leaveOtherLocations(Xenomorph queen, HiveLocation keep) {
+        var member = FactionMember.entity(queen);
+        for (var factionId : new ArrayList<>(Alien.MOD.factions().getFactionIds(queen.getUUID()))) {
+            if (!HiveLocationIds.isHiveLocationId(factionId) || factionId.equals(keep.id().value())) {
+                continue;
+            }
+            var faction = Alien.MOD.factions().get(factionId);
+            if (faction != null) {
+                faction.membership().removeMember(member);
+            }
+        }
     }
 
     private static void shedPriorLineages(Xenomorph queen, ResourceLocation keepLineageId) {

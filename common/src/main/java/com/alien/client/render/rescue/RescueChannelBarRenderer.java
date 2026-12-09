@@ -66,8 +66,9 @@ public final class RescueChannelBarRenderer {
         buffers.endBatch(RenderType.debugQuads());
     }
 
-    private static float Mth_lerp(float delta, double from, double to) {
-        return (float) (from + (to - from) * delta);
+    // In doubles: a float world coordinate loses precision far from spawn and the bar would jitter.
+    private static double Mth_lerp(float delta, double from, double to) {
+        return from + (to - from) * delta;
     }
 
     private static void quad(

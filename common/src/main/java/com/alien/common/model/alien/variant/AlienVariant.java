@@ -9,10 +9,10 @@ import java.util.stream.Collectors;
 
 public enum AlienVariant {
 
-    NORMAL(0),
-    NETHER(1),
-    ABERRANT(2),
-    IRRADIATED(3);
+    NORMAL(0, ""),
+    NETHER(1, "nether_"),
+    ABERRANT(2, "aberrant_"),
+    IRRADIATED(3, "irradiated_");
 
     public static final AlienVariant[] VALUES = values();
 
@@ -25,8 +25,19 @@ public enum AlienVariant {
 
     private final int id;
 
-    AlienVariant(int id) {
+    private final String resourcePrefix;
+
+    AlienVariant(int id, String resourcePrefix) {
         this.id = id;
+        this.resourcePrefix = resourcePrefix;
+    }
+
+    /**
+     * What goes in front of a name for this strain's own ids and files: "" for normal, "nether_" and so on. Entity ids,
+     * item ids and texture files all use it (nether_drone, nether_chitin, nether_ovipositor.png).
+     */
+    public String resourcePrefix() {
+        return resourcePrefix;
     }
 
     public int getId() {

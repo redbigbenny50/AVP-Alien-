@@ -13,7 +13,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.ai.juvenile.JuvenileGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.alien.common.util.AlienPredicates;
 import com.blib.api.common.entity.v1.BLibEntityPredicates;
@@ -191,12 +190,8 @@ public class PredalienAdolescent extends Xenomorph implements GOAPUser<Predalien
     }
 
     public static @Nullable EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.PREDALIEN_ADOLESCENT.get();
-            case NETHER -> AlienEntityTypes.NETHER_PREDALIEN_ADOLESCENT.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_PREDALIEN_ADOLESCENT.get();
-            case IRRADIATED -> null;
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.PREDALIEN_ADOLESCENT, alienVariant);
     }
 
     /**

@@ -21,6 +21,14 @@ public final class AnchorIndex {
 
     private static final Map<ResourceKey<Level>, Set<BlockPos>> BY_DIMENSION = new ConcurrentHashMap<>();
 
+    /**
+     * Forgets every anchor when the server stops. Chunks are not unloaded at shutdown, so without this one
+     * single-player world's anchors would show up in the next.
+     */
+    public static void clear() {
+        BY_DIMENSION.clear();
+    }
+
     /** Called when an anchor block entity loads. Server side only - the client has no use for this. */
     public static void add(Level level, BlockPos pos) {
         if (level.isClientSide) {

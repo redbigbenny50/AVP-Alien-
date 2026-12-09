@@ -14,7 +14,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConf
 import com.alien.common.gameplay.entity.living.alien.xenomorph.ai.juvenile.JuvenileGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
 import com.alien.common.registry.init.AlienDataSyncKeys;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.alien.common.registry.tag.AlienEntityTypeTags;
 import com.alien.common.util.AlienPredicates;
@@ -230,21 +229,10 @@ public class Adolescent extends Xenomorph implements GOAPUser<Adolescent> {
     }
 
     public static @Nullable EntityType<? extends Alien> getType(AlienVariant alienVariant, boolean isRoyal) {
-        if (isRoyal) {
-            return switch (alienVariant) {
-                case NORMAL -> AlienEntityTypes.ROYAL_ADOLESCENT.get();
-                case NETHER -> AlienEntityTypes.ROYAL_NETHER_ADOLESCENT.get();
-                case ABERRANT -> AlienEntityTypes.ROYAL_ABERRANT_ADOLESCENT.get();
-                case IRRADIATED -> null;
-            };
-        }
-
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.ADOLESCENT.get();
-            case NETHER -> AlienEntityTypes.NETHER_ADOLESCENT.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_ADOLESCENT.get();
-            case IRRADIATED -> null;
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return isRoyal
+            ? com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.ROYAL_ADOLESCENT, alienVariant)
+            : com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.ADOLESCENT, alienVariant);
     }
 
     /**

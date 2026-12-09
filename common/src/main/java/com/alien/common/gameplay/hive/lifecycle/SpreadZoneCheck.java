@@ -41,6 +41,19 @@ public final class SpreadZoneCheck {
      * hive with no dug chamber.
      */
     public static SpreadZoneResult evaluate(Xenomorph queen, BlockPos position, boolean operatorOverride) {
+        return evaluate(queen, position, operatorOverride, false);
+    }
+
+    /**
+     * @param probe true for the anchor picker's "would this be allowed" question: it records no refusal and never runs
+     *              the cover probe, so asking has no side effects
+     */
+    private static SpreadZoneResult evaluate(
+        Xenomorph queen,
+        BlockPos position,
+        boolean operatorOverride,
+        boolean probe
+    ) {
         var dimension = queen.level().dimension();
         var candidateChunk = new ChunkPos(position);
 
@@ -52,8 +65,11 @@ public final class SpreadZoneCheck {
                 && !com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(serverLevel)
         ) {
             var profile = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.get(serverLevel);
-            // Both open-to-world and depth are asked: canSeeSky uses MOTION_BLOCKING, so leaves and water hide the sky.
-            // Exempt: flat worlds (every position fails both), the found-where-standing config, and build-free
+            // Both open-to-world and depth are asked. canSeeSky reads sky light, and an unloaded chunk has none (it
+            // reads
+            // as full sky), so open-to-world is only asked of a loaded chunk; settlement asks again once she stands in
+            // it. The shelf test would load the chunk to read its blocks, which this must never do. Exempt: flat worlds
+            // (every position fails both), the found-where-standing config, and build-free
             // found-in-place. Rule 1 still runs in every case.
             var foundsWhereStanding = com.alien.common.gameplay.entity.living.alien.xenomorph.queen.QueenLifecyclePhaseManager
                 .foundsWhereStanding()
@@ -61,9 +77,17 @@ public final class SpreadZoneCheck {
 
             if (
                 !operatorOverride && !foundsWhereStanding && !isFlatWorld(serverLevel)
-                    && (com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isOpenToWorld(serverLevel, profile, position)
+                    && (serverLevel.hasChunkAt(position)
+                        && com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isOpenToWorld(serverLevel, profile, position)
                         || isTooShallow(serverLevel, profile, position))
             ) {
+                // A probe only reads what is already known: the cached cover answer, never a new probe or a refusal.
+                if (probe) {
+                    var noCoverKnown = Boolean.TRUE.equals(NO_COVER_BY_DIMENSION.get(serverLevel.dimension()));
+                    if (!(queen.getSurfaceFoundingAttempts() >= SURFACE_FOUNDING_GRACE_ATTEMPTS && noCoverKnown)) {
+                        return new SpreadZoneResult.Blocked("position " + position + " is open to the world");
+                    }
+                }
                 // A world with no cover anywhere must not make her wander forever: after
                 // SURFACE_FOUNDING_GRACE_ATTEMPTS refusals AND no cover nearby, allow a surface founding. Both are
                 // needed, so bad luck in a normal world doesn't surface-found and a flat world still searches first.
@@ -116,21 +140,24 @@ public final class SpreadZoneCheck {
         }
 
         // A sleeping legacy queen reserves her ground although she owns no location yet, so a new hive can't found on
-        // it. Skipped once the world's legacy data has been purged, which covers sleepers in unloaded chunks too.
-        var legacyRetired = queen.level().getServer() != null
+        // it. Only in a world converted from the old mod, and skipped once its legacy data has been purged, which
+        // covers sleepers in unloaded chunks too.
+        var legacyLive = queen.level().getServer() != null
             && com.alien.common.gameplay.hive.migration.LegacyHiveRecoveryData
                 .getOrCreate(queen.level().getServer())
-                .isSomeAnd(com.alien.common.gameplay.hive.migration.LegacyHiveRecoveryData::legacyPurged);
+                .isSomeAnd(data -> data.legacyDetected() && !data.legacyPurged());
 
-        if (!legacyRetired && queen.level() instanceof net.minecraft.server.level.ServerLevel sleeperLevel) {
+        if (legacyLive && queen.level() instanceof net.minecraft.server.level.ServerLevel sleeperLevel) {
             var reserveRadius = config.minimumHiveLocationDistanceChunks() * 16.0;
-            var sleeper = com.alien.common.gameplay.hive.migration.LegacyHiveRecovery.dormantLegacyQueensIn(
-                sleeperLevel,
-                new net.minecraft.world.phys.AABB(candidateChunk.getMiddleBlockPosition(queen.blockPosition().getY()))
-                    .inflate(reserveRadius)
-            );
-            if (!sleeper.isEmpty()) {
-                return new SpreadZoneResult.Blocked(LEGACY_SLEEPER_REASON);
+            var sleeperProbe = candidateChunk.getMiddleBlockPosition(queen.blockPosition().getY());
+            for (var sleeper : sleepers(sleeperLevel)) {
+                if (
+                    Math.abs(sleeper.getX() - sleeperProbe.getX()) <= reserveRadius
+                        && Math.abs(sleeper.getY() - sleeperProbe.getY()) <= reserveRadius
+                        && Math.abs(sleeper.getZ() - sleeperProbe.getZ()) <= reserveRadius
+                ) {
+                    return new SpreadZoneResult.Blocked(LEGACY_SLEEPER_REASON);
+                }
             }
         }
 
@@ -157,7 +184,7 @@ public final class SpreadZoneCheck {
                     ? Math.min(config.maxLocationsUnderEmpress(), config.maxLocationsPerLineage())
                     : config.maxLocationsPerLineage();
                 if (lineage.activeLocationCount() >= cap) {
-                    return new SpreadZoneResult.NewLineage();
+                    return newLineageOrBlocked(queen, position);
                 }
                 ownLineageInRange = factionId;
                 break;
@@ -207,21 +234,33 @@ public final class SpreadZoneCheck {
 
         // Covered only by full lineages (an invader) or by none (fresh ground): found a new lineage here. The spacing
         // gate above already ran, so an invader still can't overlap a hive.
+        return newLineageOrBlocked(queen, position);
+    }
+
+    /**
+     * A new lineage keeps its distance from other networks (minLineageSpacingChunks). Asked here rather than only at
+     * founding, so a refusal sends her to re-pick an anchor instead of retrying the same spot forever.
+     */
+    private static SpreadZoneResult newLineageOrBlocked(Xenomorph queen, BlockPos position) {
+        if (HiveLocationFoundingService.isTooCloseToAnotherLineage(queen.level(), position)) {
+            return new SpreadZoneResult.Blocked("position " + position + " is too close to another lineage");
+        }
         return new SpreadZoneResult.NewLineage();
     }
 
     /** As {@link #wouldAllow(Xenomorph, ChunkPos)}, but probes an explicit position rather than the queen's own Y. */
     public static boolean wouldAllow(Xenomorph queen, BlockPos probe) {
-        return !(evaluate(queen, probe) instanceof SpreadZoneResult.Blocked);
+        return !(evaluate(queen, probe, false, true) instanceof SpreadZoneResult.Blocked);
     }
 
     /**
      * Whether {@link #evaluate} would allow founding in {@code chunk} (chunk centre at the queen's Y). The anchor
-     * picker uses it so she never picks a spot founding will refuse and then loops back to the same spot forever.
+     * picker uses it to skip spots founding is known to refuse. It can't see everything settlement checks (the open sky
+     * of an unloaded chunk, the depth she settles at), so settlement still has the final say. No side effects.
      */
     public static boolean wouldAllow(Xenomorph queen, ChunkPos chunk) {
         var probe = chunk.getMiddleBlockPosition(queen.blockPosition().getY());
-        return !(evaluate(queen, probe) instanceof SpreadZoneResult.Blocked);
+        return !(evaluate(queen, probe, false, true) instanceof SpreadZoneResult.Blocked);
     }
 
     /** Chebyshev chunk distance from {@code candidate} to the NEAREST location centre in {@code lineage}. */
@@ -268,7 +307,7 @@ public final class SpreadZoneCheck {
 
     /**
      * Cached "no cover" answer per dimension: it is a property of the world, not the position, and the probe is
-     * expensive. Not saved, so it is re-derived once per dimension per server run.
+     * expensive. Not saved, and cleared when the server stops, so it is re-derived once per dimension per world.
      */
     private static final java.util.Map<net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>, Boolean> NO_COVER_BY_DIMENSION =
         new java.util.concurrent.ConcurrentHashMap<>();
@@ -331,22 +370,67 @@ public final class SpreadZoneCheck {
         if (level.dimensionType().hasCeiling()) {
             return false;
         }
+        // No room to dig counts as no cover too: Rule 0 also refuses for depth. That is about this position, not the
+        // world, so it is not cached.
+        if (around.getY() - com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) < MIN_BURIAL_DEPTH) {
+            return true;
+        }
         var cached = NO_COVER_BY_DIMENSION.get(level.dimension());
         if (cached != null) {
             return cached;
         }
         var answer = probeForCover(level, around);
+        if (answer == null) {
+            return false; // nothing around her is loaded: unknown, so keep the rule and ask again later
+        }
         NO_COVER_BY_DIMENSION.put(level.dimension(), answer);
         return answer;
     }
 
-    private static boolean probeForCover(net.minecraft.server.level.ServerLevel level, BlockPos around) {
-        // No room to dig counts as no cover too: Rule 0 also refuses for depth, and a default flat world has no column
-        // MIN_BURIAL_DEPTH deep above its terrain floor (HiveWorldHeight, not the build floor).
-        if (around.getY() - com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) < MIN_BURIAL_DEPTH) {
-            return true;
-        }
+    /** Clears the per-world caches when the server stops, so the next world starts fresh. */
+    public static void clear() {
+        NO_COVER_BY_DIMENSION.clear();
+        SURFACE_FOUNDING_ANNOUNCED.clear();
+        sleeperDimension = null;
+        sleeperTick = Long.MIN_VALUE;
+        sleeperPositions = java.util.List.of();
+    }
 
+    private static @org.jetbrains.annotations.Nullable net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> sleeperDimension;
+
+    private static long sleeperTick = Long.MIN_VALUE;
+
+    private static java.util.List<BlockPos> sleeperPositions = java.util.List.of();
+
+    /**
+     * Where the loaded sleeping legacy queens are, found once per tick per dimension. The anchor search asks this for
+     * thousands of candidates in one go, and an entity search per candidate was the cost of it.
+     */
+    private static java.util.List<BlockPos> sleepers(net.minecraft.server.level.ServerLevel level) {
+        var now = level.getGameTime();
+        if (now != sleeperTick || !level.dimension().equals(sleeperDimension)) {
+            var found = new java.util.ArrayList<BlockPos>();
+            for (var entity : level.getAllEntities()) {
+                if (
+                    entity instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen sleeper
+                        && sleeper.isLegacyDormant()
+                ) {
+                    found.add(sleeper.blockPosition());
+                }
+            }
+            sleeperPositions = found;
+            sleeperTick = now;
+            sleeperDimension = level.dimension();
+        }
+        return sleeperPositions;
+    }
+
+    /** True for no cover, false for cover, null when no sampled column was loaded. */
+    private static @org.jetbrains.annotations.Nullable Boolean probeForCover(
+        net.minecraft.server.level.ServerLevel level,
+        BlockPos around
+    ) {
+        var sampled = 0;
         var step = 8;
         for (var dx = -COVER_PROBE_RADIUS; dx <= COVER_PROBE_RADIUS; dx += step) {
             for (var dz = -COVER_PROBE_RADIUS; dz <= COVER_PROBE_RADIUS; dz += step) {
@@ -359,12 +443,13 @@ public final class SpreadZoneCheck {
                     if (!level.getChunkSource().hasChunk(probe.getX() >> 4, probe.getZ() >> 4)) {
                         break; // never force-load a chunk for this
                     }
+                    sampled++;
                     if (level.getBlockState(probe).isSolidRender(level, probe)) {
                         return false; // something up there: this world has cover
                     }
                 }
             }
         }
-        return true;
+        return sampled > 0 ? Boolean.TRUE : null;
     }
 }

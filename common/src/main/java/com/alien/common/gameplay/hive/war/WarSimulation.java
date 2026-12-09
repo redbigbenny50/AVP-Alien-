@@ -26,6 +26,11 @@ public final class WarSimulation {
 
     private WarSimulation() {}
 
+    /** Resets the round clock when the server stops, so the next world's wars start on time. */
+    public static void clear() {
+        lastRoundTick = Long.MIN_VALUE;
+    }
+
     /** Game time of the last round fought anywhere. Rounds are global: one sweep resolves every open war at once. */
     private static long lastRoundTick = Long.MIN_VALUE;
 
@@ -35,7 +40,8 @@ public final class WarSimulation {
      * happen to divide.
      */
     public static boolean claimRound(long gameTime) {
-        if (gameTime - lastRoundTick < ROUND_INTERVAL_TICKS) {
+        // A game time behind the last round means another world was opened; the round is due.
+        if (gameTime >= lastRoundTick && gameTime - lastRoundTick < ROUND_INTERVAL_TICKS) {
             return false;
         }
         lastRoundTick = gameTime;

@@ -26,14 +26,14 @@ public final class XenomorphTargetSensors {
      */
     private static final int MAX_SCANNED_TARGETS = 4;
 
-    /** A remembered nearest-first scan, so the raycasts are not repeated on every condition check. */
-    private record TargetScan(
+    /**
+     * A remembered nearest-first scan, so the raycasts are not repeated on every condition check. Kept on the xeno
+     * itself: a shared map would keep xenos that appear in each other's scans alive forever.
+     */
+    public record TargetScan(
         int tick,
         List<LivingEntity> found
     ) {}
-
-    /** Per-xenomorph scan cache. Weakly held - a dead xenomorph takes its entry with it. */
-    private static final java.util.Map<java.util.UUID, TargetScan> SCAN_CACHE = new java.util.WeakHashMap<>();
 
     /** How long a scan stays good. Vanilla's own target goal re-scans every 10 ticks. */
     private static final int TARGET_SCAN_CACHE_TICKS = 4;
@@ -47,9 +47,13 @@ public final class XenomorphTargetSensors {
             // Nearest-first and stop early: canAcquireTarget ends in a raycast, so scanning every sensed entity near a
             // herd was the mod's biggest tick cost. Keep a few, since the filters below only remove. Only this scan is
             // cached (just-goap re-checks conditions every tick); the filters below re-run on live state every call.
-            var scan = SCAN_CACHE.get(xenomorph.getUUID());
+            var scan = xenomorph.getTargetScan();
 
-            if (scan == null || xenomorph.tickCount - scan.tick() >= TARGET_SCAN_CACHE_TICKS) {
+            if (
+                scan == null
+                    || scan.tick() > xenomorph.tickCount
+                    || xenomorph.tickCount - scan.tick() >= TARGET_SCAN_CACHE_TICKS
+            ) {
                 var candidates = new ArrayList<>(xenomorph.getEntitySenseCache().getByClass(LivingEntity.class));
 
                 candidates.sort(
@@ -72,7 +76,7 @@ public final class XenomorphTargetSensors {
                 }
 
                 scan = new TargetScan(xenomorph.tickCount, found);
-                SCAN_CACHE.put(xenomorph.getUUID(), scan);
+                xenomorph.setTargetScan(scan);
             }
 
             for (var livingEntity : scan.found()) {

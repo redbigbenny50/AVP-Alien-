@@ -14,7 +14,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.burster.ai.BursterGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.alien.common.registry.tag.AlienEntityTypeTags;
 import com.blib.api.common.dismemberment.v1.LimbDismemberer;
@@ -242,12 +241,8 @@ public class Burster extends Xenomorph implements EggCarrier, GOAPUser<Burster>,
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.BURSTER.get();
-            case NETHER -> AlienEntityTypes.NETHER_BURSTER.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_BURSTER.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_BURSTER.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.BURSTER, alienVariant);
     }
 
     /** Its walk and run clips are paced to its real speed, so the run clip takes over sooner (see Alien). */

@@ -153,6 +153,12 @@ public class OvipositorManager implements NBTSerializable {
             return;
         }
 
+        // A convoy daughter is seated at a placeholder centre (the ground, or the seabed). Until DaughterHiveSiting has
+        // moved her to a real site, a founding pad or eggsack here would found the hive on the surface for good.
+        if (queen.getPendingDaughterLocationId() != null && !queen.isDaughterSitingDone()) {
+            return;
+        }
+
         // Founding prep: with a full biomass tank near her center, she prepares the chamber before the creation gate,
         // because canCreateOvipositor() requires the resin floor and room that this prep provides. Runs once.
         prepareFoundingChamberIfNeeded();

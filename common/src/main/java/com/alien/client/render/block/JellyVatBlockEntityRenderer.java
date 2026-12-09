@@ -21,16 +21,6 @@ public class JellyVatBlockEntityRenderer extends AzBlockEntityRenderer<JellyVatB
 
     private static final ResourceLocation MODEL = AlienResources.blockGeoModelLocation("jelly_vat");
 
-    /** The vat's shell, one per strain. The strain sits in the middle of the name, unlike the fills. */
-    private static final ResourceLocation NORMAL_SHELL = AlienResources.blockTextureLocation("jelly_vat");
-
-    private static final ResourceLocation NETHER_SHELL = AlienResources.blockTextureLocation("jelly_nether_vat");
-
-    private static final ResourceLocation ABERRANT_SHELL = AlienResources.blockTextureLocation("jelly_aberrant_vat");
-
-    private static final ResourceLocation IRRADIATED_SHELL =
-        AlienResources.blockTextureLocation("jelly_irradiated_vat");
-
     private static final ResourceLocation ROYAL_FILL = AlienResources.blockTextureLocation("jelly_vat_royal_fill");
 
     private static final ResourceLocation SCOURGE_FILL = AlienResources.blockTextureLocation("jelly_vat_scourge_fill");
@@ -72,12 +62,8 @@ public class JellyVatBlockEntityRenderer extends AzBlockEntityRenderer<JellyVatB
      * {@link #renderType}.
      */
     private static ResourceLocation shellFor(JellyVatBlockEntity vat) {
-        return switch (vat.getStrain()) {
-            case NORMAL -> NORMAL_SHELL;
-            case NETHER -> NETHER_SHELL;
-            case ABERRANT -> ABERRANT_SHELL;
-            case IRRADIATED -> IRRADIATED_SHELL;
-        };
+        // jelly_<strain>vat, or the normal shell for a strain without its own (see StrainTextures).
+        return com.alien.client.render.StrainTextures.block(vat.getStrain(), "jelly_", "vat");
     }
 
     /**

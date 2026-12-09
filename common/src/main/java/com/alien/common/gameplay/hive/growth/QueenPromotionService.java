@@ -21,8 +21,9 @@ import org.jetbrains.annotations.Nullable;
  * praetorian (a crusher only if none is spare), pays royal jelly and starts a royal cocoon via
  * {@link com.alien.common.gameplay.entity.living.alien.xenomorph.CocoonManager}; a queen steps out and goes looking for
  * somewhere to dig. Twice per hive, ever. Irradiated has no royal cocoon and falls through to the abstract spread. This
- * is the loaded half of hive spread; {@link AbstractSpreadAttempt} is the unloaded half. Both charge the same jelly and
- * allowance and share one spread cooldown, so they can't both fire for one daughter.
+ * is the loaded half of hive spread; {@link AbstractSpreadAttempt} is the unloaded half (and the fallback when no heavy
+ * is loaded). Both charge the same jelly and allowance, share one spread cooldown and the seven-day daughter gate, so
+ * they can't both fire for one daughter.
  */
 public final class QueenPromotionService {
 
@@ -32,7 +33,7 @@ public final class QueenPromotionService {
      * Seven Minecraft days (168,000 ticks) between a hive's two lifetime daughters. Separate from, and far longer than,
      * the shared {@code lineageSpreadCooldownTicks} (30 minutes) bookkeeping guard.
      */
-    private static final long DAUGHTER_COOLDOWN_TICKS = 7L * 24_000L;
+    static final long DAUGHTER_COOLDOWN_TICKS = 7L * 24_000L;
 
     /** Returns true if a promotion was started this tick. */
     public static boolean tryPromote(
@@ -116,7 +117,8 @@ public final class QueenPromotionService {
 
     /**
      * A loaded, idle heavy belonging to this hive. Praetorian first; a crusher only when there is no praetorian to
-     * give. Anything already mid-molt is skipped, or jelly would be charged for a promotion that never starts.
+     * give. Anything already mid-molt is skipped, or jelly would be charged for a promotion that never starts. So is a
+     * heavy that is away (outside the claim, on a party or convoy), fighting, held, or a player's specimen.
      */
     private static @Nullable Xenomorph pickPromotable(
         ServerLevel level,
@@ -145,12 +147,29 @@ public final class QueenPromotionService {
             if (!(level.getEntity(memberId) instanceof Xenomorph xenomorph) || !xenomorph.isAlive()) {
                 continue;
             }
-            if (xenomorph.getCocoonManager().shouldRunCocoonAction()) {
+            if (xenomorph.getCocoonManager().shouldRunCocoonAction() || !isFreeToPromote(level, location, xenomorph)) {
                 continue;
             }
             return xenomorph;
         }
 
         return null;
+    }
+
+    private static boolean isFreeToPromote(ServerLevel level, HiveLocation location, Xenomorph heavy) {
+        if (
+            !location.claimedChunks().contains(heavy.chunkPosition())
+                || heavy.partyMembership() != null
+                || heavy.convoyMembership() != null
+                || heavy.hasCustomName()
+                || heavy.isPoisoned()
+                || heavy.getTarget() != null
+                || heavy.isPassenger()
+                || heavy.isLeashed()
+        ) {
+            return false;
+        }
+        // Costliest last: a caged specimen.
+        return !com.alien.common.gameplay.hive.containment.ContainmentDetector.isContained(level, heavy);
     }
 }

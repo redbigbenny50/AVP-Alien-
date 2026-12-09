@@ -236,12 +236,7 @@ public final class EndHiveTickTask {
         if (variant == null) {
             return null;
         }
-        return switch (variant) {
-            case NORMAL -> com.alien.common.registry.init.AlienEntityTypes.DRONE.get();
-            case NETHER -> com.alien.common.registry.init.AlienEntityTypes.NETHER_DRONE.get();
-            case ABERRANT -> com.alien.common.registry.init.AlienEntityTypes.ABERRANT_DRONE.get();
-            case IRRADIATED -> com.alien.common.registry.init.AlienEntityTypes.IRRADIATED_DRONE.get();
-        };
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.DRONE, variant);
     }
 
     /**
@@ -305,12 +300,7 @@ public final class EndHiveTickTask {
         if (members.isEmpty()) {
             return;
         }
-        var resinTag = switch (lineage.variant()) {
-            case NORMAL -> com.alien.common.registry.tag.AlienBlockTags.NORMAL_RESIN;
-            case NETHER -> com.alien.common.registry.tag.AlienBlockTags.NETHER_RESIN;
-            case ABERRANT -> com.alien.common.registry.tag.AlienBlockTags.ABERRANT_RESIN;
-            case IRRADIATED -> com.alien.common.registry.tag.AlienBlockTags.IRRADIATED_RESIN;
-        };
+        var resinTag = com.alien.common.data.AlienVariantTypes.getFor(lineage.variant()).resinBlockTag();
         var chunks = location.claimedChunks();
         int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
         for (var chunk : chunks) {

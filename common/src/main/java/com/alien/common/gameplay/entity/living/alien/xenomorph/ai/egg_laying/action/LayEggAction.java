@@ -177,12 +177,7 @@ public class LayEggAction {
         net.minecraft.core.BlockPos center,
         com.alien.common.model.alien.variant.AlienVariant variant
     ) {
-        var resinTag = switch (variant) {
-            case NORMAL -> com.alien.common.registry.tag.AlienBlockTags.NORMAL_RESIN;
-            case NETHER -> com.alien.common.registry.tag.AlienBlockTags.NETHER_RESIN;
-            case ABERRANT -> com.alien.common.registry.tag.AlienBlockTags.ABERRANT_RESIN;
-            case IRRADIATED -> com.alien.common.registry.tag.AlienBlockTags.IRRADIATED_RESIN;
-        };
+        var resinTag = com.alien.common.data.AlienVariantTypes.getFor(variant).resinBlockTag();
         for (int r = 1; r <= 8; r++) {
             for (int dx = -r; dx <= r; dx++) {
                 for (int dz = -r; dz <= r; dz++) {

@@ -131,6 +131,11 @@ public final class HiveBalanceTask {
     /** Each hive's last unloaded birth tick. Transient; a restart starts the clock again. */
     private static final Map<HiveLocationId, Long> LAST_UNLOADED_BIRTH = new HashMap<>();
 
+    /** Drops the birth clocks when the server stops, so they don't carry into the next world. */
+    public static void clear() {
+        LAST_UNLOADED_BIRTH.clear();
+    }
+
     private static void evaluate(MinecraftServer server, HiveLocation location, LineageFactionData lineage, int populationPerChunk) {
         var level = server.getLevel(location.dimension());
 
@@ -199,7 +204,13 @@ public final class HiveBalanceTask {
             return;
         }
 
-        if (CastePopulation.countCaste(location, AlienEntityTypeTags.QUEENS) <= 0 && !founderQueenEnRoute(lineage, location)) {
+        // A queen in an unloaded chunk is not in the loaded count and is never banked, so the seated founder counts
+        // too (founderId is cleared when she dies). Without it no unloaded hive with a queen ever bred.
+        if (
+            CastePopulation.countCaste(location, AlienEntityTypeTags.QUEENS) <= 0
+                && location.founderId() == null
+                && !founderQueenEnRoute(lineage, location)
+        ) {
             return;
         }
 
@@ -211,7 +222,7 @@ public final class HiveBalanceTask {
 
             if (abstractWorkerBirth(location, lineage, caste)) {
                 LAST_UNLOADED_BIRTH.put(location.id(), now);
-                // Outside the loaded tick nothing else marks this lineage dirty, and only dirty factions are saved.
+                // Only dirty factions are saved, so mark the birth here rather than rely on another tick to do it.
                 lineage.markDirty();
                 return;
             }

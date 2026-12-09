@@ -306,8 +306,7 @@ public final class ForcedEmpressFounding {
         if (faction != null && faction.data() instanceof LineageFactionData lineage) {
             // No election and no maturity gate for a forced empress; the 8-hive lineage cap still applies afterwards.
             lineage.setEmpressId(empressId);
-            // This runs from a player interaction, outside the loaded tick that normally marks the lineage, so mark it
-            // here.
+            // This runs from a player interaction, so mark the lineage here rather than wait for the next hive tick.
             lineage.markDirty();
         }
     }

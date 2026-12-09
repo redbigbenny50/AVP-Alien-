@@ -357,7 +357,20 @@ public abstract class Alien extends Monster implements DataUser {
         // The location boss bar adds in-range players itself (HiveLocationBossBar.updateTrackingPlayers).
     }
 
+    /** This alien's strain rules (damage taken, arrival); see StrainTraits. */
+    public com.alien.common.model.alien.variant.StrainTraits strainTraits() {
+        return com.alien.common.data.AlienVariantTypes.getFor(getVariant()).traits();
+    }
+
     public AlienVariant getVariant() {
+        // One map lookup: an entity's type never changes, and the strain table knows every caste of every strain.
+        var tabled = com.alien.common.data.StrainCastes.variantOf(getType());
+
+        if (tabled != null) {
+            return tabled;
+        }
+
+        // Aliens outside the table (ovipositors, cocoons) still answer through their own type checks.
         if (isAberrant()) {
             return AlienVariant.ABERRANT;
         } else if (isIrradiated()) {
@@ -944,7 +957,7 @@ public abstract class Alien extends Monster implements DataUser {
     @Override
     public boolean isInvulnerableTo(DamageSource damageSource) {
         // Radiation never hurts aliens except the aberrant strain. Variant-dependent, so it can't live in the tag.
-        if (damageSource.is(AlienDamageTypesTags.RADIATION) && getVariant() != AlienVariant.ABERRANT) {
+        if (damageSource.is(AlienDamageTypesTags.RADIATION) && !strainTraits().radiationVulnerable()) {
             return true;
         }
         // Strain hazard immunities (cryo, extreme cold, rocket flames, suffocation, acid rain). avp_human's freeze
@@ -1041,29 +1054,31 @@ public abstract class Alien extends Monster implements DataUser {
 
         // Nether-strain aliens take double damage from any cold (vanilla freezing, cryo fluids, freeze grenades,
         // extreme cold), matched by the is_freezing, cryo_fuel and extreme_cold tags.
+        // The multipliers are the strain's own (StrainTraits in AlienVariantTypes).
+        var traits = strainTraits();
+
         if (
-            getVariant() == AlienVariant.NETHER
-                && (damageSource.is(DamageTypeTags.IS_FREEZING)
-                    || damageSource.is(AlienDamageTypesTags.CRYO_FUEL)
-                    || damageSource.is(AlienDamageTypesTags.EXTREME_COLD))
+            damageSource.is(DamageTypeTags.IS_FREEZING)
+                || damageSource.is(AlienDamageTypesTags.CRYO_FUEL)
+                || damageSource.is(AlienDamageTypesTags.EXTREME_COLD)
         ) {
-            damage *= NETHER_COLD_DAMAGE_MULTIPLIER;
+            damage *= traits.coldDamageMultiplier();
         }
 
         // Every strain but the nether one takes double fire damage (vanilla's is_fire tag).
-        if (getVariant() != AlienVariant.NETHER && damageSource.is(DamageTypeTags.IS_FIRE)) {
-            damage *= FIRE_DAMAGE_MULTIPLIER;
+        if (damageSource.is(DamageTypeTags.IS_FIRE)) {
+            damage *= traits.fireDamageMultiplier();
         }
 
         // Aberrants take double radiation damage; no other strain takes any (see isInvulnerableTo).
-        var aberrantRadiation = getVariant() == AlienVariant.ABERRANT && damageSource.is(AlienDamageTypesTags.RADIATION);
+        var aberrantRadiation = traits.radiationVulnerable() && damageSource.is(AlienDamageTypesTags.RADIATION);
 
         // A lethal dose (fallout, irradiation potion, warhead sickness) just kills, with no burst, so a nuke doesn't
         // scatter hundreds of limbs. The burst is only for an aberrant weakened to a tenth.
         var lethalDose = damage >= com.alien.common.util.LethalDamage.AMOUNT;
 
         if (aberrantRadiation) {
-            damage *= ABERRANT_RADIATION_DAMAGE_MULTIPLIER;
+            damage *= traits.radiationDamageMultiplier();
         }
 
         // Rescue: hurting a xenomorph carrying a captured host makes it drop the host and be stunned. Not when the
@@ -1296,7 +1311,7 @@ public abstract class Alien extends Monster implements DataUser {
 
         // Radiation effects never take hold on a non-aberrant alien; isInvulnerableTo still refuses direct radiation
         // damage.
-        if (mobEffectInstance.getEffect().is(AlienMobEffectTags.RADIATION) && getVariant() != AlienVariant.ABERRANT) {
+        if (mobEffectInstance.getEffect().is(AlienMobEffectTags.RADIATION) && !strainTraits().radiationVulnerable()) {
             return false;
         }
 
@@ -1368,7 +1383,7 @@ public abstract class Alien extends Monster implements DataUser {
      */
     private boolean canBeIrradiatedByTouch(net.minecraft.world.entity.LivingEntity victim) {
         // Aliens are radiation-immune except the aberrant strain, matching the avp_human:radiation_resistant tag.
-        if (victim instanceof Alien irradiatedAlien && irradiatedAlien.getVariant() != AlienVariant.ABERRANT) {
+        if (victim instanceof Alien irradiatedAlien && !irradiatedAlien.strainTraits().radiationVulnerable()) {
             return false;
         }
         if (victim.getType().is(RADIATION_RESISTANT_ENTITIES)) {
@@ -2006,24 +2021,14 @@ public abstract class Alien extends Monster implements DataUser {
 
     /** One signature sound per strain. */
     private static net.minecraft.sounds.SoundEvent strainArrivalSound(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> com.alien.common.registry.init.AlienSoundEvents.ENTITY_QUEEN_SCREAM.get();
-            case NETHER -> net.minecraft.sounds.SoundEvents.WITHER_SPAWN;
-            case ABERRANT -> net.minecraft.sounds.SoundEvents.ANVIL_USE;
-            case IRRADIATED -> net.minecraft.sounds.SoundEvents.WARDEN_EMERGE;
-        };
+        return com.alien.common.data.AlienVariantTypes.getFor(alienVariant).traits().arrivalSound().get();
     }
 
     // TODO: Use level-specific phrasing here.
     private @Nullable String getStrainLeakMessageForVariant(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> "The perfect organism has found a new world to conquer...";
-            case NETHER -> "Hell has found its way into this plane of existence...";
-            case ABERRANT -> "Genetic experiments have found their way into the wide open world...";
-            // Irradiated isn't a leak (it is made from an existing hive) and announces on every conversion, from
-            // NukeConversion.
-            case IRRADIATED -> null;
-        };
+        // Null for irradiated: it isn't a leak (it is made from an existing hive) and announces on every conversion,
+        // from NukeConversion.
+        return com.alien.common.data.AlienVariantTypes.getFor(alienVariant).traits().leakMessage();
     }
 
     /**
@@ -2077,6 +2082,11 @@ public abstract class Alien extends Monster implements DataUser {
     @Override
     public void addAdditionalSaveData(@NotNull CompoundTag compoundTag) {
         super.addAdditionalSaveData(compoundTag);
+
+        // Gravity turned off by a climb is not hers to keep: the climb is not saved, so she would float after a reload.
+        if (!com.blib.api.common.pathfinding.v1.movement.SurfaceClimbController.noGravityToSave(this)) {
+            compoundTag.remove("NoGravity");
+        }
 
         if (isResonanceAsleep()) {
             compoundTag.putBoolean(NBT_RESONANCE_SLEPT, true);

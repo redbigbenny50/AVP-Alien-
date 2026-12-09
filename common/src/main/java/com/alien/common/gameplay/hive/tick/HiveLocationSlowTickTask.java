@@ -83,8 +83,8 @@ public final class HiveLocationSlowTickTask {
         var currentTick = level != null ? level.getGameTime() : server.overworld().getGameTime();
         if (level != null) {
             CatchUpEngine.catchUpUnloadedTo(level, location, lineage, currentTick);
-            // Mark the lineage dirty: BLib only saves faction data marked dirty, and the loaded tick that normally
-            // marks it doesn't run here.
+            // Mark the lineage dirty: BLib only saves faction data marked dirty. The location tick marks it as well;
+            // this keeps the catch-up saved without relying on that.
             lineage.markDirty();
         }
 

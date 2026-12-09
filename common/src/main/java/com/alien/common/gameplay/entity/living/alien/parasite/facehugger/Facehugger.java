@@ -6,7 +6,6 @@ import com.alien.common.gameplay.entity.living.alien.parasite.facehugger.ai.Face
 import com.alien.common.gameplay.entity.living.alien.xenomorph.carrier.Carrier;
 import com.alien.common.model.alien.variant.AlienVariant;
 import com.alien.common.registry.init.AlienDataSyncKeys;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienGameRules;
 import com.alien.common.registry.tag.AlienEntityTypeTags;
 import com.blib.api.common.data_sync.v1.DataAccessor;
@@ -430,20 +429,9 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
     }
 
     public static @Nullable EntityType<? extends Alien> getType(AlienVariant alienVariant, boolean isRoyal) {
-        if (isRoyal) {
-            return switch (alienVariant) {
-                case NORMAL -> AlienEntityTypes.ROYAL_FACEHUGGER.get();
-                case NETHER -> AlienEntityTypes.ROYAL_NETHER_FACEHUGGER.get();
-                case ABERRANT -> AlienEntityTypes.ROYAL_ABERRANT_FACEHUGGER.get();
-                case IRRADIATED -> null;
-            };
-        }
-
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.FACEHUGGER.get();
-            case NETHER -> AlienEntityTypes.NETHER_FACEHUGGER.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_FACEHUGGER.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_FACEHUGGER.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return isRoyal
+            ? com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.ROYAL_FACEHUGGER, alienVariant)
+            : com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.FACEHUGGER, alienVariant);
     }
 }

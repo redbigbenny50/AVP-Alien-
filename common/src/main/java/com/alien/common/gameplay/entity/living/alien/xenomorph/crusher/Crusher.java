@@ -9,7 +9,6 @@ import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.XenomorphPathConfig;
 import com.alien.common.gameplay.entity.living.alien.xenomorph.crusher.ai.CrusherGOAP;
 import com.alien.common.model.alien.variant.AlienVariant;
-import com.alien.common.registry.init.AlienEntityTypes;
 import com.alien.common.registry.init.AlienSoundEvents;
 import com.blib.api.common.entity.v1.PlayerStatConstants;
 import com.blib.api.common.goap.v1.GOAPUser;
@@ -111,11 +110,7 @@ public class Crusher extends Xenomorph implements GOAPUser<Crusher> {
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {
-        return switch (alienVariant) {
-            case NORMAL -> AlienEntityTypes.CRUSHER.get();
-            case NETHER -> AlienEntityTypes.NETHER_CRUSHER.get();
-            case ABERRANT -> AlienEntityTypes.ABERRANT_CRUSHER.get();
-            case IRRADIATED -> AlienEntityTypes.IRRADIATED_CRUSHER.get();
-        };
+        // The strain table (StrainCastes) lists every strain's castes in one place.
+        return com.alien.common.data.StrainCastes.type(com.alien.common.data.StrainCastes.Caste.CRUSHER, alienVariant);
     }
 }
