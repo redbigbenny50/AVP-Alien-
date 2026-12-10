@@ -32,18 +32,27 @@ public final class DestroyTrackerHandler {
         UUID queenId = payload.queenId();
 
         // Clear the tag on the live entity if she's loaded anywhere.
+        var loaded = false;
         for (var level : sp.server.getAllLevels()) {
             Entity entity = level.getEntity(queenId);
             if (entity instanceof Queen queen) {
                 queen.setTracked(false);
+                loaded = true;
                 break;
             }
         }
 
-        // Drop her from the registry and queue the tag clear in case she's unloaded.
+        // Drop her from the registry, and queue the tag clear only for a tracked queen who is unloaded: the queue is
+        // saved, so an id that isn't tracked (a stale screen, a modified client) must never be added to it.
+        var wasLoaded = loaded;
         TrackedQueenRegistry.getOrCreate(sp.server).ifSome(registry -> {
+            if (!registry.isTracked(queenId)) {
+                return;
+            }
             registry.untrack(queenId);
-            registry.markPendingDestroy(queenId);
+            if (!wasLoaded) {
+                registry.markPendingDestroy(queenId);
+            }
         });
     }
 }

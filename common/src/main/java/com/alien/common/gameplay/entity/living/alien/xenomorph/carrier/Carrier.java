@@ -234,6 +234,12 @@ public class Carrier extends Xenomorph implements GOAPUser<Carrier> {
         var eggBank = irradiatedEggBankOrNull();
 
         while (getRidingFacehuggerCount() < CarrierSpine.COUNT) {
+            // No free seat (another passenger is riding): the payload waits, and nothing is spent. The egg used to be
+            // taken before the mount failed, every tick, until the irradiated bank was empty.
+            if (getPassengers().size() >= CarrierSpine.COUNT) {
+                return;
+            }
+
             if (eggBank != null && !eggBank.trySpawn(Ovomorph.getType(getVariant(), false))) {
                 break;
             }
@@ -251,6 +257,12 @@ public class Carrier extends Xenomorph implements GOAPUser<Carrier> {
 
             if (!facehugger.startRiding(this, true)) {
                 facehugger.discard();
+
+                // The egg goes back to the bank, since no hugger came of it.
+                if (eggBank != null) {
+                    eggBank.addReturningMember(Ovomorph.getType(getVariant(), false), 1);
+                }
+
                 return;
             }
         }

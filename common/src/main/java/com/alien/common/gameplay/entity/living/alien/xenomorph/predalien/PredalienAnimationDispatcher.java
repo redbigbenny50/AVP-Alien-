@@ -64,11 +64,7 @@ public class PredalienAnimationDispatcher {
     }
 
     public void crawl(float speed) {
-        AzCommand.<Predalien>idempotent()
-            .play(AzAlienAnimationUtil.BODY, PredalienAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(predalien);
+        AzAlienAnimationUtil.<Predalien>pacedLoop(PredalienAnimationRefs.CRAWL_ANIMATION_NAME, speed).dispatchForEntity(predalien);
     }
 
     public void crawlHold() {

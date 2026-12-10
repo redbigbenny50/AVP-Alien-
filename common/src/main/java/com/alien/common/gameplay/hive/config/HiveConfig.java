@@ -276,13 +276,10 @@ public record HiveConfig(
     /** Scourge vat clusters. Default/max 1. */
     int buildFreeScourgeClusterAmount,
 
-    /**
-     * Biomass an invading hive pays per chunk to claim ground beyond its own territory (a beachhead). Claims inside its
-     * own territory are free.
-     */
+    /** Biomass an invading hive pays per beachhead chunk it takes in a rival's territory (InvasionDispatch). */
     int buildFreeInvasionClaimBiomassCost,
 
-    /** How far beyond its own radius a hive may buy an invasion claim. */
+    /** Furthest an invasion may reach, in chunks between the two hive centres (Chebyshev). Default 19. */
     int buildFreeInvasionReachChunks,
 
     /**
@@ -311,7 +308,13 @@ public record HiveConfig(
      * Build-free only. Hard ceiling on a hive's drone-made vents; the spacing rules alone would allow ~300 over a 19x19
      * territory.
      */
-    int buildFreeVentMaxPerHive
+    int buildFreeVentMaxPerHive,
+    // Party size ceilings while an empress rules the lineage. 0 = the normal ceiling raised by empressCapPercent, as
+    // before these existed. Added last so saved files and the defaults keep their order.
+    int surfacePartyMaxSizeEmpress,
+    int biomassHuntingPartyMaxSizeEmpress,
+    int hostHuntPartyMaxSizeEmpress,
+    int attackPartyMaxSizeEmpress
 ) {
 
     private static final int TICKS_PER_SECOND = 20;
@@ -574,7 +577,11 @@ public record HiveConfig(
             12, // buildFreeVentVerticalGap: four storeys in the default 48-block band
             3, // buildFreeVentsPerChunkPerTier
             1, // buildFreeVentChunkGap
-            48 // buildFreeVentMaxPerHive
+            48, // buildFreeVentMaxPerHive
+            0, // surfacePartyMaxSizeEmpress: 0 = surfacePartyMaxSize raised by empressCapPercent
+            0, // biomassHuntingPartyMaxSizeEmpress: 0 = biomassHuntingPartyMaxSize raised by empressCapPercent
+            0, // hostHuntPartyMaxSizeEmpress: 0 = hostHuntPartyMaxSize raised by empressCapPercent
+            0 // attackPartyMaxSizeEmpress: 0 = attackPartyMaxSize raised by empressCapPercent
         );
     }
 }

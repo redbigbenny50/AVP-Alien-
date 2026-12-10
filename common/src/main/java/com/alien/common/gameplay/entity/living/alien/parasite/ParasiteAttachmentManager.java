@@ -85,14 +85,15 @@ public class ParasiteAttachmentManager {
         }
 
         var effectTimeInTicks = 20 * 4;
-        host.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, effectTimeInTicks, 3, true, false, true));
-        host.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, effectTimeInTicks, 3, true, false, true));
-        host.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, effectTimeInTicks, 3, true, false, true));
+        topUp(host, new MobEffectInstance(MobEffects.BLINDNESS, effectTimeInTicks, 3, true, false, true));
+        topUp(host, new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, effectTimeInTicks, 3, true, false, true));
+        topUp(host, new MobEffectInstance(MobEffects.DIG_SLOWDOWN, effectTimeInTicks, 3, true, false, true));
 
         if (host instanceof Player) {
             // A hugged player is pinned from the first tick and can only fight (see HuggerStruggle). The huge amplifier
             // zeroes movement; jumping is blocked client-side by MixinKeyboardInput_HuggerLock.
-            host.addEffect(
+            topUp(
+                host,
                 new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, effectTimeInTicks, 100, true, false, true)
             );
         }
@@ -110,8 +111,8 @@ public class ParasiteAttachmentManager {
                 player.connection.send(new ClientboundSetPassengersPacket(host));
             }
         } else {
-            host.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, effectTimeInTicks, 3, true, false, true));
-            host.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, effectTimeInTicks, 100, true, false, true));
+            topUp(host, new MobEffectInstance(MobEffects.WEAKNESS, effectTimeInTicks, 3, true, false, true));
+            topUp(host, new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, effectTimeInTicks, 100, true, false, true));
 
             if (host instanceof Mob mob) {
                 ((FreeMob) mob).removeFreedom();
@@ -154,5 +155,19 @@ public class ParasiteAttachmentManager {
 
     public int ticksAttachedToHost() {
         return ticksAttachedToHost.get();
+    }
+
+    /**
+     * Adds the effect only when it is missing, weaker, or nearly over. Re-adding a fresh copy every tick sent an effect
+     * packet, re-applied attribute modifiers and ran the effects-changed advancement check per effect per tick.
+     */
+    private static void topUp(LivingEntity host, MobEffectInstance effect) {
+        var existing = host.getEffect(effect.getEffect());
+
+        if (existing != null && existing.getAmplifier() >= effect.getAmplifier() && existing.getDuration() > 20) {
+            return;
+        }
+
+        host.addEffect(effect);
     }
 }

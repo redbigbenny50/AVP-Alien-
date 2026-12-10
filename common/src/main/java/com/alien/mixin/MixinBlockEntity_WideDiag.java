@@ -15,6 +15,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "net.minecraft.world.level.chunk.LevelChunk$BoundTickingBlockEntity")
 public abstract class MixinBlockEntity_WideDiag {
 
+    // The wrapper only holds the block entity; it is not one, so the old instanceof test never matched and the block
+    // entity sections of the report were always empty.
+    @org.spongepowered.asm.mixin.Shadow
+    @org.spongepowered.asm.mixin.Final
+    private BlockEntity blockEntity;
+
     @Inject(method = "tick", at = @At("HEAD"), require = 0)
     private void avp_alien$timeBlockEntityStart(CallbackInfo callbackInfo) {
         WideDiagProfiler.markStart();
@@ -26,7 +32,7 @@ public abstract class MixinBlockEntity_WideDiag {
             return;
         }
 
-        if (((Object) this) instanceof BlockEntity blockEntity) {
+        if (blockEntity != null) {
             WideDiagProfiler.recordBlockEntity(blockEntity);
         }
     }

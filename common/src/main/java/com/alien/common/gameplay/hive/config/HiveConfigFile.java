@@ -84,6 +84,14 @@ public final class HiveConfigFile {
         } catch (Exception exception) {
             Alien.LOGGER.error("Hive config: {} could not be read; running on defaults", FILE_NAME, exception);
             HiveLocationRegistry.INSTANCE.setConfig(clamp(HiveConfig.defaults()));
+
+            // Kept aside, or the next save would write the defaults over the player's settings.
+            try {
+                Files.move(path, path.resolveSibling(path.getFileName() + ".broken"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Alien.LOGGER.error("Hive config: the unreadable file was kept as {}.broken", FILE_NAME);
+            } catch (IOException moveFailed) {
+                Alien.LOGGER.error("Hive config: could not keep the unreadable file aside", moveFailed);
+            }
         }
     }
 
@@ -106,7 +114,16 @@ public final class HiveConfigFile {
         var path = path(server);
         try {
             Files.createDirectories(path.getParent());
-            Files.writeString(path, new GsonBuilder().setPrettyPrinting().create().toJson(root));
+            // Written beside the real file and moved over it, so a crash mid-write never leaves a cut-off file.
+            var temp = path.resolveSibling(path.getFileName() + ".tmp");
+            Files.writeString(temp, new GsonBuilder().setPrettyPrinting().create().toJson(root));
+
+            try {
+                Files.move(temp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException notAtomic) {
+                Files.move(temp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+
             writeReference(path.getParent(), config);
         } catch (IOException exception) {
             Alien.LOGGER.error("Hive config: could not write {}", FILE_NAME, exception);
@@ -185,13 +202,25 @@ public final class HiveConfigFile {
         for (var entry : root.entrySet()) {
             if (entry.getValue().isJsonObject()) {
                 for (var inner : entry.getValue().getAsJsonObject().entrySet()) {
-                    flat.put(inner.getKey(), inner.getValue().getAsString());
+                    putPrimitive(flat, inner.getKey(), inner.getValue());
                 }
             } else {
-                flat.put(entry.getKey(), entry.getValue().getAsString());
+                putPrimitive(flat, entry.getKey(), entry.getValue());
             }
         }
         return flat;
+    }
+
+    /**
+     * One value that is not a plain value (a list, an object, null) is skipped with a warning. Read with getAsString it
+     * threw, and the whole file fell back to defaults: the next save then wrote the defaults over every setting.
+     */
+    private static void putPrimitive(Map<String, String> flat, String key, com.google.gson.JsonElement value) {
+        if (value.isJsonPrimitive()) {
+            flat.put(key, value.getAsString());
+        } else {
+            Alien.LOGGER.warn("Hive config: '{}' is not a plain value; keeping the default", key);
+        }
     }
 
     /** Numbers and booleans stay typed in JSON rather than becoming quoted strings, so the file reads naturally. */
@@ -285,20 +314,135 @@ public final class HiveConfigFile {
             "scourge vat clusters"
         );
 
-        // A queen who founds where placed can't have daughters: they can't found inside her claim and can't dig
-        // elsewhere in build-free mode. Clamped with a log rather than refusing to boot.
-        if (
-            config.buildFreeModeEnabled()
-                && config.buildFreeQueenFoundsWherePlaced()
-                && config.buildFreeDaughterSlots() > 0
-        ) {
-            Alien.LOGGER.info(
-                "Hive config: buildFreeQueenFoundsWherePlaced is on, so buildFreeDaughterSlots ({}) is forced to 0 -"
-                    + " a daughter could neither found inside her mother's claim nor dig elsewhere.",
-                config.buildFreeDaughterSlots()
-            );
-            return HiveConfigSchema.withParsedValue(config, "buildFreeDaughterSlots", "0");
-        }
+        config = clampFloor(
+            config,
+            "buildFreeTerritoryRadiusChunks",
+            config.buildFreeTerritoryRadiusChunks(),
+            1,
+            "a hive needs at least the ring around its centre"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeEmpressTerritoryRadiusChunks",
+            config.buildFreeEmpressTerritoryRadiusChunks(),
+            1,
+            "a hive needs at least the ring around its centre"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeActiveXenomorphs",
+            config.buildFreeActiveXenomorphs(),
+            0,
+            "a count can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeDaughterSlots",
+            config.buildFreeDaughterSlots(),
+            0,
+            "a count can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeQueenEggClusterSize",
+            config.buildFreeQueenEggClusterSize(),
+            0,
+            "a count can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeEggClusterSize",
+            config.buildFreeEggClusterSize(),
+            0,
+            "a count can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeEggClusterAmount",
+            config.buildFreeEggClusterAmount(),
+            0,
+            "a count can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeJellyClusterAmount",
+            config.buildFreeJellyClusterAmount(),
+            0,
+            "a count can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeScourgeClusterAmount",
+            config.buildFreeScourgeClusterAmount(),
+            0,
+            "a count can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeInvasionClaimBiomassCost",
+            config.buildFreeInvasionClaimBiomassCost(),
+            0,
+            "a cost can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeInvasionReachChunks",
+            config.buildFreeInvasionReachChunks(),
+            0,
+            "a distance can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeInvasionBeachheadChunks",
+            config.buildFreeInvasionBeachheadChunks(),
+            0,
+            "a count can't be negative; 0 turns invasion off"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeHarbingerRevealRadius",
+            config.buildFreeHarbingerRevealRadius(),
+            1,
+            "a zero radius could never reveal one"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeVentsPerChunkPerTier",
+            config.buildFreeVentsPerChunkPerTier(),
+            0,
+            "a count can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeVentChunkGap",
+            config.buildFreeVentChunkGap(),
+            0,
+            "a gap can't be negative"
+        );
+        config = clampFloor(
+            config,
+            "buildFreeVentMaxPerHive",
+            config.buildFreeVentMaxPerHive(),
+            0,
+            "a count can't be negative"
+        );
+        config = clampCeiling(
+            config,
+            "buildFreeActiveXenomorphs",
+            config.buildFreeActiveXenomorphs(),
+            60,
+            "the ambient spawner never draws more than 60 loaded xenomorphs per hive"
+        );
+        config = clampCeiling(
+            config,
+            "buildFreeInvasionBeachheadChunks",
+            config.buildFreeInvasionBeachheadChunks(),
+            6,
+            "beachhead chunks an invader may hold"
+        );
+        // No daughter clamp here for buildFreeQueenFoundsWherePlaced: it used to save 0 over the player's own value,
+        // which then stayed 0 after they turned the option off. BuildFreeMode.daughterSlots already returns 0 at
+        // runtime while it is on.
         return config;
     }
 

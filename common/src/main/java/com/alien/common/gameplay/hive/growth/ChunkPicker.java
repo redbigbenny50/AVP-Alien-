@@ -27,7 +27,7 @@ public final class ChunkPicker {
     private ChunkPicker() {}
 
     public static @Nullable ChunkPos pickNextChunk(ServerLevel level, HiveLocation location, HiveConfig config) {
-        if (location.claimedChunks().size() >= config.maxChunksPerLocation()) {
+        if (location.claimedChunks().size() >= com.alien.common.gameplay.hive.config.BuildFreeMode.claimChunkCap(location, config)) {
             return null;
         }
 
@@ -52,7 +52,7 @@ public final class ChunkPicker {
     }
 
     public static @Nullable ChunkPos pickPassiveChunk(ServerLevel level, HiveLocation location, HiveConfig config) {
-        if (location.claimedChunks().size() >= config.maxChunksPerLocation()) {
+        if (location.claimedChunks().size() >= com.alien.common.gameplay.hive.config.BuildFreeMode.claimChunkCap(location, config)) {
             return null;
         }
 
@@ -74,7 +74,11 @@ public final class ChunkPicker {
         var frontier = new HashSet<ChunkPos>();
         var locationFaction = Alien.MOD.factions().get(location.id().value());
         var centerChunk = new ChunkPos(location.centerPos());
-        var maxRadius = config.maxTerritoryRadiusChunks();
+        // A build-free hive uses its own radius (wider under an empress).
+        var maxRadius = com.alien.common.gameplay.hive.config.BuildFreeMode.claimRadiusChunks(location, config);
+        // Where the loaded members stand, worked out once per pick: asking every member for every candidate cost
+        // candidates x members entity lookups. Same answer.
+        Set<Long> memberChunks = requireLoadedMember ? memberChunks(level, locationFaction) : Set.of();
 
         for (var owned : location.claimedChunks()) {
             for (var offset : CARDINAL_OFFSETS) {
@@ -103,7 +107,7 @@ public final class ChunkPicker {
                     }
 
                     // ...and have a location member standing in it.
-                    if (!hasMemberInChunk(level, locationFaction, candidate)) {
+                    if (!memberChunks.contains(candidate.toLong())) {
                         continue;
                     }
                 }
@@ -115,14 +119,15 @@ public final class ChunkPicker {
         return frontier;
     }
 
-    private static boolean hasMemberInChunk(
+    /** The chunks (as longs) that loaded location members stand in. */
+    private static Set<Long> memberChunks(
         ServerLevel level,
-        @Nullable com.blib.api.common.faction.v1.Faction<?> locationFaction,
-        ChunkPos chunk
+        @Nullable com.blib.api.common.faction.v1.Faction<?> locationFaction
     ) {
         if (locationFaction == null) {
-            return false;
+            return Set.of();
         }
+        var chunks = new HashSet<Long>();
         for (var member : locationFaction.membership().getMembers()) {
             if (!(member instanceof FactionMember.Entity entityMember)) {
                 continue;
@@ -131,11 +136,9 @@ public final class ChunkPicker {
             if (entity == null) {
                 continue;
             }
-            if (new ChunkPos(entity.blockPosition()).equals(chunk)) {
-                return true;
-            }
+            chunks.add(ChunkPos.asLong(entity.blockPosition()));
         }
-        return false;
+        return chunks;
     }
 
     private static int chebyshev(ChunkPos a, ChunkPos b) {

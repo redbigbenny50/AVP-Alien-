@@ -29,6 +29,9 @@ public class QueenSpawnChunkData extends SavedData {
 
     private static final String NBT_REGIONS = "blacklistedRegions";
 
+    /** Set on saves written with {@link BitSet#toLongArray()}. */
+    private static final String NBT_BITS_V2 = "BitsV2";
+
     private static final String NBT_SPAWN_COOLDOWN_IN_TICKS = "spawnCooldownInTicks";
 
     private static final String NBT_WILD_QUEEN_CHUNKS = "wildQueenChunks";
@@ -137,14 +140,13 @@ public class QueenSpawnChunkData extends SavedData {
 
         for (var entry : regionChunkBits.entrySet()) {
             var region = entry.getKey();
-            var bits = entry.getValue();
-            var bytes = bits.toByteArray();
-            var longs = toLongArray(bytes);
-
-            regionsTag.put(Long.toString(region.toLong()), new LongArrayTag(longs));
+            // BitSet's own long form, which reads back exactly. The old byte packing put a region's last partial group
+            // in the other byte order, so its bits moved on every load (bit 5 came back as 61).
+            regionsTag.put(Long.toString(region.toLong()), new LongArrayTag(entry.getValue().toLongArray()));
         }
 
         compoundTag.put(NBT_REGIONS, regionsTag);
+        compoundTag.putBoolean(NBT_BITS_V2, true);
         spawnCooldown.save(compoundTag);
         compoundTag.putLongArray(NBT_WILD_QUEEN_CHUNKS, wildQueenChunks.stream().mapToLong(Long::longValue).toArray());
         compoundTag.putBoolean(NBT_FIRST_QUEEN_SPAWNED, firstQueenSpawned);
@@ -157,14 +159,15 @@ public class QueenSpawnChunkData extends SavedData {
         var regionMap = new HashMap<RegionPos, BitSet>();
 
         var regionsTag = compoundTag.getCompound(NBT_REGIONS);
+        var v2 = compoundTag.getBoolean(NBT_BITS_V2);
 
         for (var key : regionsTag.getAllKeys()) {
             var packedKey = Long.parseLong(key);
             var region = RegionPos.fromLong(packedKey);
 
             var longs = regionsTag.getLongArray(key);
-            var bytes = toByteArray(longs);
-            var bitSet = BitSet.valueOf(bytes);
+            // Older saves used the byte packing; read them its way (their scrambled tail bits cannot be recovered).
+            var bitSet = v2 ? BitSet.valueOf(longs) : BitSet.valueOf(toByteArray(longs));
 
             regionMap.put(region, bitSet);
         }
@@ -202,28 +205,6 @@ public class QueenSpawnChunkData extends SavedData {
         var localX = chunkX & (RegionPos.REGION_SIZE - 1);
         var localZ = chunkZ & (RegionPos.REGION_SIZE - 1);
         return localZ * RegionPos.REGION_SIZE + localX;
-    }
-
-    private static long[] toLongArray(byte[] bytes) {
-        var buffer = ByteBuffer.wrap(bytes);
-        var len = (int) Math.ceil(bytes.length / 8.0);
-        var result = new long[len];
-
-        for (var i = 0; i < len && buffer.remaining() >= 8; i++) {
-            result[i] = buffer.getLong();
-        }
-
-        if (buffer.remaining() > 0) {
-            long last = 0;
-
-            for (var i = 0; buffer.remaining() > 0; i++) {
-                last |= ((long) buffer.get() & 0xFFL) << (8 * i);
-            }
-
-            result[len - 1] = last;
-        }
-
-        return result;
     }
 
     private static byte[] toByteArray(long[] longs) {

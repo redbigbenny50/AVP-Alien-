@@ -41,10 +41,13 @@ public final class IrradiatedFireBurst {
      * {@return whether one may go now}
      */
     public static boolean allowBurst(net.minecraft.world.level.Level level) {
-        var window = BURST_WINDOWS.computeIfAbsent(level, key -> new long[] { Long.MIN_VALUE, 0L });
+        var window = BURST_WINDOWS.computeIfAbsent(level, key -> new long[] { Long.MIN_VALUE / 2, 0L });
         var now = level.getGameTime();
 
-        if (now - window[0] >= BURST_WINDOW_TICKS) {
+        // Halved start, and a window "in the future" (another world's clock) also restarts: at MIN_VALUE the
+        // subtraction
+        // overflowed, the window never moved, and after four bursts none were ever allowed again.
+        if (now - window[0] >= BURST_WINDOW_TICKS || now < window[0]) {
             window[0] = now;
             window[1] = 0L;
         }

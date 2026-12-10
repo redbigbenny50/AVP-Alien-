@@ -49,7 +49,11 @@ public final class HarvestChamberTask {
 
         int freeSlots = 0;
         for (var origin : groups) {
-            if (!level.isLoaded(origin.getWorldPosition())) {
+            // The chamber spans the 2x2 chunks from its origin; reading one that isn't loaded would load it.
+            if (
+                !level.hasChunk(origin.x, origin.z) || !level.hasChunk(origin.x + 1, origin.z)
+                    || !level.hasChunk(origin.x, origin.z + 1) || !level.hasChunk(origin.x + 1, origin.z + 1)
+            ) {
                 continue;
             }
             for (var slot : spawnerSlots(location, origin)) {

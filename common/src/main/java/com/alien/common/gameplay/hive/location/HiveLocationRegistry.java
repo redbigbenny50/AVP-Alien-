@@ -161,6 +161,30 @@ public final class HiveLocationRegistry {
         return Collections.unmodifiableCollection(byId.values());
     }
 
+    /**
+     * Moves a registered location to another lineage: its lineage id and this registry's lineage index together. Set on
+     * the location alone, the old lineage's index kept it, and when that lineage died the location was unregistered
+     * with it (a nuked hive's new irradiated lineage stopped ticking until a restart).
+     */
+    public void reassignLineage(HiveLocation location, ResourceLocation newLineageFactionId) {
+        var oldLineageId = location.lineageFactionId();
+        var siblings = byLineage.get(oldLineageId);
+
+        if (siblings != null) {
+            siblings.remove(location.id());
+
+            if (siblings.isEmpty()) {
+                byLineage.remove(oldLineageId);
+            }
+        }
+
+        location.setLineageFactionId(newLineageFactionId);
+
+        if (byId.containsKey(location.id())) {
+            byLineage.computeIfAbsent(newLineageFactionId, $ -> new LinkedHashSet<>()).add(location.id());
+        }
+    }
+
     public Set<HiveLocationId> byLineage(ResourceLocation lineageFactionId) {
         return Collections.unmodifiableSet(
             byLineage.getOrDefault(lineageFactionId, Set.of())
@@ -589,6 +613,8 @@ public final class HiveLocationRegistry {
             if (t_raid_dispatch != 0L) {
                 com.alien.common.gameplay.hive.diag.DiagProfiler.record("registry/raid_dispatch", t_raid_dispatch);
             }
+            // Build-free invasions: each hive checks once a minute (staggered); a party on its way lands when it can.
+            com.alien.common.gameplay.hive.war.InvasionDispatch.tick(server);
             com.alien.common.gameplay.hive.empress.EmpressEmergenceTask.scanAndStart(server);
             // Corridor membership before influence: influence derives from the empressId the network sets, so the
             // reverse order would leave a severed lineage buffed for one more pass.

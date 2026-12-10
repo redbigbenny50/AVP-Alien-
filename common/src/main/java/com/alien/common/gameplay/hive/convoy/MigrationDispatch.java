@@ -136,10 +136,17 @@ public final class MigrationDispatch {
             if (exilingEmpress && EmpressExileService.isRoyalGuard(type)) {
                 continue;
             }
-            var count = source.localReserves().getCount(type);
+            var count = source.localReserves().consume(type, source.localReserves().getCount(type));
             composition.add(type, count);
-            source.localReserves().underlying().add(type, -count);
         }
+
+        // Identity members (full saved data: names, genes) cannot ride in the convoy's counts; they go to the
+        // destination straight away rather than being deleted with the source.
+        source.localReserves()
+            .moveIdentityTo(
+                destination.localReserves(),
+                type -> exilingEmpress && EmpressExileService.isRoyalGuard(type)
+            );
 
         // Biomass payload, capped by migrationBiomassPayloadCap.
         var biomassPayload = Math.min(source.biomass(), config.migrationBiomassPayloadCap());

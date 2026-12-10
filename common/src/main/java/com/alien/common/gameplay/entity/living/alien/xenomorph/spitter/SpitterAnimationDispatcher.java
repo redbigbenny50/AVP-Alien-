@@ -124,11 +124,7 @@ public class SpitterAnimationDispatcher {
      * @param speed the playback speed
      */
     public void run(float speed) {
-        AzCommand.<Spitter>idempotent()
-            .play(AzAlienAnimationUtil.BODY, SpitterAnimationRefs.RUN_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(spitter);
+        AzAlienAnimationUtil.<Spitter>pacedLoop(SpitterAnimationRefs.RUN_ANIMATION_NAME, speed).dispatchForEntity(spitter);
     }
 
     public void swim() {
@@ -146,11 +142,7 @@ public class SpitterAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walk(float speed) {
-        AzCommand.<Spitter>idempotent()
-            .play(AzAlienAnimationUtil.BODY, SpitterAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(spitter);
+        AzAlienAnimationUtil.<Spitter>pacedLoop(SpitterAnimationRefs.WALK_ANIMATION_NAME, speed).dispatchForEntity(spitter);
     }
 
     public void biteAttack() {

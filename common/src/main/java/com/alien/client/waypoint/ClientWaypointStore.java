@@ -33,17 +33,18 @@ public final class ClientWaypointStore {
      * Keyed to the connection rather than a logout event so it needs no loader wiring: each join builds a new
      * {@code ClientPacketListener}, so the first read after a join drops the old pins. Changing dimension keeps them.
      */
-    private static Object owner;
+    /** Weakly held: a strong static reference kept the last connection, and its whole client world, after leaving. */
+    private static java.lang.ref.WeakReference<Object> owner = new java.lang.ref.WeakReference<>(null);
 
     private ClientWaypointStore() {}
 
     /** Drops every pin (and the lost-queen alert list) the moment they belong to a connection that is gone. */
     private static void validateOwner() {
         var connection = net.minecraft.client.Minecraft.getInstance().getConnection();
-        if (connection != owner) {
+        if (connection != owner.get()) {
             PINNED.clear();
             com.alien.client.gui.ClientTrackerAlerts.clear();
-            owner = connection;
+            owner = new java.lang.ref.WeakReference<>(connection);
         }
     }
 

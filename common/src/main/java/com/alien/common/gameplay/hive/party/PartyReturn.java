@@ -38,10 +38,10 @@ public final class PartyReturn {
             party.untrackMaterializedMember(entry.getKey());
 
             // Not loaded. Members that unload mid-party are virtualised and untracked by
-            // HiveIdentityReserveUnloadHandler, so an
-            // id still listed here was never processed on the way out (chiefly a server stop). Banked.
+            // HiveIdentityReserveUnloadHandler, and deaths are untracked too, so an id still listed here is still saved
+            // in its chunk (a server stop, or an unload the handler refused). It comes back when that chunk loads, as a
+            // loose member that finds its way home, so it is only untracked here. Banking it as well made it twice.
             if (entity == null) {
-                location.localReserves().addReturningMember(entry.getValue(), 1);
                 continue;
             }
 

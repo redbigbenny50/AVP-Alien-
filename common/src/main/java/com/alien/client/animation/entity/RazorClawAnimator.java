@@ -83,9 +83,13 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.LARGE);
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(RazorClaw animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(animatable.level());
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
@@ -132,9 +136,9 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
                     return;
                 }
 
-                flurryTicksElapsed++;
+                flurryTicksElapsed += tickGate.step();
 
-                if (flurryTicksElapsed % RazorClaw.QUICK_TICKS_PER_REPEAT == 0) {
+                if (flurryTicksElapsed % RazorClaw.QUICK_TICKS_PER_REPEAT == 0 && tickGate.isFirstFrameOfTick()) {
                     dispatcher.quickAttack(calculateAttackSpeed(razorClaw, attackType));
                 }
                 return;
@@ -200,10 +204,10 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
         var verticallyAirborne = Math.abs(razorClaw.getDeltaMovement().y) > AIRBORNE_VERTICAL_EPSILON;
 
         if (!razorClaw.onGround() && verticallyAirborne && !razorClaw.isUnderWater() && !isCrawling) {
-            airborneTicks++;
+            airborneTicks += tickGate.step();
 
             // Fire once, on the tick the count reaches the floor; re-dispatching restarts the clip and freezes it.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
+            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;

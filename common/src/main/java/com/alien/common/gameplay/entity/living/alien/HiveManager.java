@@ -246,11 +246,8 @@ public class HiveManager implements NBTSerializable {
      * yes only skips one chat line.
      */
     private static boolean wouldTakeVacantThrone(Queen queen, net.minecraft.core.BlockPos pos) {
-        if (!com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
-            return false;
-        }
         var here = HiveLocationRegistry.INSTANCE.getByChunk(queen.level().dimension(), new ChunkPos(pos));
-        return here != null && here.founderId() == null;
+        return here != null && here.founderId() == null && com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(here);
     }
 
     /**
@@ -406,7 +403,12 @@ public class HiveManager implements NBTSerializable {
             return false;
         }
 
-        if (!returnLocation.localReserves().addReturningMember(alien.getType(), 1)) {
+        // Whole when it carries its own genes (host-born or persistent), as the unload handler banks them.
+        var banked = alien.isPersistenceRequired() || alien.isHostBorn()
+            ? returnLocation.localReserves().addReturningIdentityMember(alien)
+            : returnLocation.localReserves().addReturningMember(alien.getType(), 1);
+
+        if (!banked) {
             return false;
         }
 

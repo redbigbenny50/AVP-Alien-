@@ -37,7 +37,7 @@ public final class EggHaulDispatch {
      * its neighbours plus the outlying clusters. Only claimed chunks are kept.
      */
     private static java.util.Set<ChunkPos> haulSourceChunks(HiveLocation location) {
-        if (!com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() || location.isEndStyleHive()) {
+        if (!com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) || location.isEndStyleHive()) {
             return location.structurePieceByChunk().keySet();
         }
         var center = new ChunkPos(location.centerPos());
@@ -99,7 +99,7 @@ public final class EggHaulDispatch {
 
         // Bounded by the structure, not the claim, which is mostly open terrain. Build-free centres the band on the
         // queen.
-        var floorY = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()
+        var floorY = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()
             ? location.centerPos().getY()
             : location.hiveFloorY();
         var box = new AABB(
@@ -137,7 +137,12 @@ public final class EggHaulDispatch {
         var free = new ArrayList<Xenomorph>();
 
         for (var candidate : level.getEntitiesOfClass(Xenomorph.class, box, Xenomorph::isAlive)) {
-            if (!(candidate instanceof EggCarrier carrier)) {
+            // A burster is an EggCarrier by type but its AI has no egg-hauling package, so an egg handed to it sat
+            // claimed and unmoved until the claim lapsed, then went to it again.
+            if (
+                !(candidate instanceof EggCarrier carrier)
+                    || candidate instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.burster.Burster
+            ) {
                 continue;
             }
             // Busy: already reserved an egg, carrying something, or fighting (a target drops the reservation next

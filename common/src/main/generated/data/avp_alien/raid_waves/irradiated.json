@@ -1,0 +1,218 @@
+{
+  "waves": [
+    {
+      "buffer_ticks": 200,
+      "guaranteed": [
+        {
+          "count": 2,
+          "pools": [
+            {
+              "entity": "avp_alien:irradiated_burster"
+            }
+          ]
+        }
+      ],
+      "random": {
+        "pools": [
+          {
+            "entity": "avp_alien:irradiated_warrior",
+            "max_count": 1,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_prowler",
+            "max_count": 1,
+            "weight": 2
+          }
+        ]
+      },
+      "size": 3
+    },
+    {
+      "buffer_ticks": 200,
+      "guaranteed": [
+        {
+          "count": 1,
+          "pools": [
+            {
+              "entity": "avp_alien:irradiated_chrysalis"
+            }
+          ]
+        },
+        {
+          "count": 1,
+          "pools": [
+            {
+              "entity": "avp_alien:irradiated_razor_claw"
+            }
+          ]
+        }
+      ],
+      "random": {
+        "pools": [
+          {
+            "entity": "avp_alien:irradiated_warrior",
+            "max_count": 1,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_prowler",
+            "max_count": 1,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_spitter",
+            "max_count": 1,
+            "weight": 2
+          },
+          {
+            "entity": "avp_alien:irradiated_burster",
+            "max_count": 2,
+            "weight": 3
+          }
+        ]
+      },
+      "size": 5
+    },
+    {
+      "buffer_ticks": 200,
+      "random": {
+        "pools": [
+          {
+            "entity": "avp_alien:irradiated_warrior",
+            "max_count": 2,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_prowler",
+            "max_count": 1,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_spitter",
+            "max_count": 1,
+            "weight": 2
+          },
+          {
+            "entity": "avp_alien:irradiated_burster",
+            "max_count": 2,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_chrysalis",
+            "max_count": 1,
+            "weight": 2
+          },
+          {
+            "entity": "avp_alien:irradiated_razor_claw",
+            "max_count": 1,
+            "weight": 2
+          }
+        ]
+      },
+      "size": 8
+    },
+    {
+      "buffer_ticks": 200,
+      "random": {
+        "pools": [
+          {
+            "entity": "avp_alien:irradiated_warrior",
+            "max_count": 2,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_prowler",
+            "max_count": 2,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_spitter",
+            "max_count": 1,
+            "weight": 2
+          },
+          {
+            "entity": "avp_alien:irradiated_burster",
+            "max_count": 3,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_chrysalis",
+            "max_count": 2,
+            "weight": 2
+          },
+          {
+            "entity": "avp_alien:irradiated_razor_claw",
+            "max_count": 2,
+            "weight": 2
+          },
+          {
+            "entity": "avp_alien:irradiated_ravager",
+            "max_count": 1
+          },
+          {
+            "entity": "avp_alien:irradiated_carrier",
+            "max_count": 1
+          }
+        ]
+      },
+      "size": 13
+    },
+    {
+      "buffer_ticks": 200,
+      "guaranteed": [
+        {
+          "count": 1,
+          "pools": [
+            {
+              "entity": "avp_alien:irradiated_harbinger"
+            }
+          ]
+        }
+      ],
+      "random": {
+        "pools": [
+          {
+            "entity": "avp_alien:irradiated_warrior",
+            "max_count": 3,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_prowler",
+            "max_count": 3,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_spitter",
+            "max_count": 2,
+            "weight": 2
+          },
+          {
+            "entity": "avp_alien:irradiated_burster",
+            "max_count": 4,
+            "weight": 3
+          },
+          {
+            "entity": "avp_alien:irradiated_chrysalis",
+            "max_count": 3,
+            "weight": 2
+          },
+          {
+            "entity": "avp_alien:irradiated_razor_claw",
+            "max_count": 2,
+            "weight": 2
+          },
+          {
+            "entity": "avp_alien:irradiated_ravager",
+            "max_count": 1
+          },
+          {
+            "entity": "avp_alien:irradiated_carrier",
+            "max_count": 2
+          }
+        ]
+      },
+      "size": 21
+    }
+  ]
+}

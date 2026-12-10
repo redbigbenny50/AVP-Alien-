@@ -136,6 +136,6 @@ public final class InteriorSweepDuty {
     }
 
     private static boolean isBuildFree(HiveLocation location) {
-        return com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive();
+        return com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive();
     }
 }

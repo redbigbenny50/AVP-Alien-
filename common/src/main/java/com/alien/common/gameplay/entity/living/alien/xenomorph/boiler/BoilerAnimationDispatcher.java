@@ -88,11 +88,7 @@ public class BoilerAnimationDispatcher {
      * @param speed the playback speed
      */
     public void run(float speed) {
-        AzCommand.<Boiler>idempotent()
-            .play(AzAlienAnimationUtil.BODY, BoilerAnimationRefs.RUN_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(boiler);
+        AzAlienAnimationUtil.<Boiler>pacedLoop(BoilerAnimationRefs.RUN_ANIMATION_NAME, speed).dispatchForEntity(boiler);
     }
 
     public void swim() {
@@ -111,11 +107,7 @@ public class BoilerAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walk(float speed) {
-        AzCommand.<Boiler>idempotent()
-            .play(AzAlienAnimationUtil.BODY, BoilerAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(boiler);
+        AzAlienAnimationUtil.<Boiler>pacedLoop(BoilerAnimationRefs.WALK_ANIMATION_NAME, speed).dispatchForEntity(boiler);
     }
 
 }

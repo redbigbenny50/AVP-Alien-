@@ -246,6 +246,7 @@ public final class HiveLocationFoundingService {
             if (faction != null) {
                 faction.membership().removeMember(member);
             }
+            com.alien.common.gameplay.hive.location.HiveLocation.forgetMember(factionId, queen.getUUID());
         }
     }
 
@@ -355,7 +356,7 @@ public final class HiveLocationFoundingService {
 
         // Stamp queen-chamber roles onto the core and register royal exits as frontier sockets for the planner. Skipped
         // for logical-only claims, end-style hives and build-free mode, none of which build anything.
-        if (buildStructure && !endStyle && !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (buildStructure && !endStyle && !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             com.alien.common.gameplay.hive.structure.HiveStructureFounding.establishQueenChamber(
                 level.getServer(),
                 location,

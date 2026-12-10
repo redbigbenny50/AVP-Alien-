@@ -116,7 +116,16 @@ public final class HiveRouter {
     }
 
     /** Advances the hive one piece toward its next unbuilt blueprint goal. Returns true if something was placed. */
+    /**
+     * The router's own block edits (hub doorways, hallway re-stamps, 2x1 splits) run under breach suppression, as the
+     * placer's do. Unsuppressed, each opening was recorded as damage and a repair crew walled it back up, leaving the
+     * corridor a dead end.
+     */
     public static boolean route(MinecraftServer server, ServerLevel level, HiveLocation location) {
+        return HiveBuildSuppression.without(() -> routeSuppressed(server, level, location));
+    }
+
+    private static boolean routeSuppressed(MinecraftServer server, ServerLevel level, HiveLocation location) {
         // A piece mid-carve blocks all routing: its socket is consumed and its doorways aren't registered until it
         // finishes. Every placement path here is reachable only through route(), so this one gate covers them all.
         if (location.hasActiveCarveSite()) {
@@ -1128,7 +1137,9 @@ public final class HiveRouter {
         var built = location.structurePieceByChunk().keySet();
         Predicate<ChunkPos> chunkIsFree = c -> !built.contains(c);
         var facing = fromSocket.facing();
-        for (PieceMatch match : HivePieceMatcher.matchesFromRegistry(fromSocket, registry, chunkIsFree)) {
+        // The hive's own strain set, as every other placement here uses; the strain-less lookup recorded normal-set
+        // pieces in strain hives.
+        for (PieceMatch match : HivePieceMatcher.matchesFromRegistry(fromSocket, registry, chunkIsFree, location.lineageVariantOrNull())) {
             String path = match.piece().id().getPath();
             if (
                 (!path.contains("hallway_straight") && !path.contains("hallway_corner"))
@@ -1948,14 +1959,27 @@ public final class HiveRouter {
                     location.hiveFloorY(),
                     chunk.getMinBlockZ() + correction.getZ()
                 );
+                // The same settings as every other stamp: dry interiors, unbreakable or protected blocks kept, and
+                // what it overwrites salvaged first.
                 var settings = new StructurePlaceSettings()
                     .setRotation(rotation)
                     .setIgnoreEntities(true)
-                    .addProcessor(JigsawReplacementProcessor.INSTANCE);
+                    .setLiquidSettings(net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings.IGNORE_WATERLOGGING)
+                    .addProcessor(JigsawReplacementProcessor.INSTANCE)
+                    .addProcessor(HiveStructurePlacer.KEEP_PROTECTED);
+                com.alien.common.gameplay.hive.structure.carve.HiveSalvage.sweepBeforeStamp(
+                    level,
+                    location,
+                    template.getBoundingBox(settings, placeAt),
+                    com.alien.common.gameplay.hive.structure.carve.HiveSalvage.writtenCells(template, settings, placeAt)
+                );
                 if (!template.placeInWorld(level, placeAt, placeAt, settings, net.minecraft.util.RandomSource.create(), 2)) {
                     return false;
                 }
                 location.assignStructure(chunk, HiveStructureRole.HALLWAY, piece.id().toString());
+                // The repair list follows the new piece: left on the old one, the next repair stamped the old hallway
+                // (or the whole 2x1) back over the junction and closed it.
+                location.recordBuiltPlacement(chunk, piece.id().toString(), rotation);
                 return true;
             }
         }

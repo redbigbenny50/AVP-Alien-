@@ -438,6 +438,16 @@ public final class CarveSiteWork {
         }
     }
 
+    /**
+     * Forgets the per-hive crew and stuck-digger tracking when the server stops, so it does not carry into the next
+     * world.
+     */
+    public static void clearForServerStop() {
+        CREW_BOOTSTRAPPED.clear();
+        LAST_DIGGER_POS.clear();
+        STUCK_TICKS.clear();
+    }
+
     /** Locations already handed a founding crew this session. Transient - see the zero-worker gate below. */
     private static final java.util.Set<com.alien.common.gameplay.hive.id.HiveLocationId> CREW_BOOTSTRAPPED =
         new java.util.HashSet<>();
@@ -624,6 +634,17 @@ public final class CarveSiteWork {
                 for (BlockPos cell : cells) {
                     pos.set(cell);
                     var state = level.getBlockState(pos);
+                    // Unbreakable blocks (bedrock, end portal frames, reinforced deepslate) and BLib's
+                    // should-not-be-destroyed tag stay: carving removed them like any other block. Spawners are
+                    // breakable and still carved (the harvest chamber takes them); hive vents and webs are not
+                    // protected here either.
+                    if (
+                        !state.isAir()
+                            && (state.getDestroySpeed(level, pos) < 0.0F
+                                || state.is(com.blib.api.common.tag.v1.BLibBlockTags.SHOULD_NOT_BE_DESTROYED))
+                    ) {
+                        continue;
+                    }
                     if (!state.isAir()) {
                         // Play the vanilla break effect for a spread of the broken blocks rather than hundreds.
                         if (samplePositions.size() < DIG_SOUND_SAMPLES && cleared % 8 == 0) {

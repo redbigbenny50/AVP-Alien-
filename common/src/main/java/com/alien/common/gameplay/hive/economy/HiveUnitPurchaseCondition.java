@@ -16,16 +16,26 @@ public sealed interface HiveUnitPurchaseCondition {
 
     String typeId();
 
+    /**
+     * An unknown type is a decode error for that entry (skipped and logged by the loader), not a thrown exception:
+     * thrown, one bad data-pack entry could abort the whole reload.
+     */
     Codec<HiveUnitPurchaseCondition> CODEC = Codec.STRING
-        .dispatch("type", HiveUnitPurchaseCondition::typeId, HiveUnitPurchaseCondition::mapCodecByType);
+        .<String>comapFlatMap(
+            typeId -> mapCodecByTypeOrNull(typeId) != null
+                ? com.mojang.serialization.DataResult.success(typeId)
+                : com.mojang.serialization.DataResult.error(() -> "Unknown HiveUnitPurchaseCondition type: " + typeId),
+            typeId -> typeId
+        )
+        .dispatch("type", HiveUnitPurchaseCondition::typeId, HiveUnitPurchaseCondition::mapCodecByTypeOrNull);
 
-    private static MapCodec<? extends HiveUnitPurchaseCondition> mapCodecByType(String typeId) {
+    private static MapCodec<? extends HiveUnitPurchaseCondition> mapCodecByTypeOrNull(String typeId) {
         return switch (typeId) {
             case MinPopulation.TYPE -> MinPopulation.MAP_CODEC;
             case MinEntityCountInLocation.TYPE -> MinEntityCountInLocation.MAP_CODEC;
             case MaxEntityCountInLocation.TYPE -> MaxEntityCountInLocation.MAP_CODEC;
             case MaxPerRaidChamber.TYPE -> MaxPerRaidChamber.MAP_CODEC;
-            default -> throw new IllegalArgumentException("Unknown HiveUnitPurchaseCondition type: " + typeId);
+            default -> null;
         };
     }
 

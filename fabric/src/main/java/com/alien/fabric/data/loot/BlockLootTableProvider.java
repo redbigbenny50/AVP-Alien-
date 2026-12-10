@@ -220,6 +220,8 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
         dropSelf(AlienResinBlocks.SMOOTH_RESIN_STAIRS);
         dropSelf(AlienResinBlocks.SMOOTH_RESIN_WALL);
 
+        // The anchor is craftable; with no table, breaking a placed one deleted it.
+        dropSelf(AlienBlocks.ANCHOR);
         dropSelf(AlienBlocks.ROYAL_JELLY_BLOCK);
         // Scourge jelly block needs a table here too, or breaking one drops nothing.
         dropSelf(AlienBlocks.SCOURGE_JELLY_BLOCK);

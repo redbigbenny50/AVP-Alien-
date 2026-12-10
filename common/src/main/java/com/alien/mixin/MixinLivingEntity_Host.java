@@ -140,6 +140,12 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
         com.alien.common.gameplay.hive.structure.HostParking.holdInPlace(LivingEntity.class.cast(this));
     }
 
+    @org.spongepowered.asm.mixin.Unique
+    private static final String NBT_CHAIN_PARTNER = "avp_alien:ChainPartner";
+
+    @org.spongepowered.asm.mixin.Unique
+    private static final String NBT_CHAIN_METAL = "avp_alien:ChainMetal";
+
     @Inject(at = @At("HEAD"), method = "readAdditionalSaveData")
     public void readAdditionalSaveData(CompoundTag compoundTag, CallbackInfo callbackInfo) {
         this.embryoGrowthTimeInTicks = compoundTag.getInt(NBT_EMBRYO_GROWTH_TIME_IN_TICKS);
@@ -155,9 +161,27 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
             }
         }
 
+        avp_alien$unreadParasiteGenes = null;
+
+        // A mob-to-mob capture chain, saved in both mobs so the pair comes back together after an unload or restart.
+        if (compoundTag.hasUUID(NBT_CHAIN_PARTNER) && (Object) this instanceof net.minecraft.world.entity.Mob self) {
+            com.alien.common.gameplay.capture.MobChainManager.restore(
+                self.getUUID(),
+                compoundTag.getUUID(NBT_CHAIN_PARTNER),
+                compoundTag.getInt(NBT_CHAIN_METAL)
+            );
+        }
+
         if (compoundTag.contains(NBT_PARASITE_GENES)) {
             var tag = compoundTag.getCompound(NBT_PARASITE_GENES);
-            getOrCreateParasiteGeneContainer().load(tag);
+
+            // Without avp_human there is nothing to load the genes into: kept as saved and written back, so removing
+            // avp_human for a while does not wipe every host's inherited genes.
+            if (com.alien.compatibility.avp_human.AVPHuman.MOD.isLoaded()) {
+                getOrCreateParasiteGeneContainer().load(tag);
+            } else if (!tag.isEmpty()) {
+                avp_alien$unreadParasiteGenes = tag.copy();
+            }
         }
         if (compoundTag.contains(NBT_HOST_EMBED_GAME_TIME)) {
             this.hostEmbedGameTime = compoundTag.getLong(NBT_HOST_EMBED_GAME_TIME);
@@ -170,9 +194,17 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
         this.embryoIrradiated = compoundTag.getBoolean(NBT_EMBRYO_IRRADIATED);
     }
 
+    /** The saved parasite genes, kept unread while avp_human is not installed. */
+    @org.spongepowered.asm.mixin.Unique
+    private @org.jetbrains.annotations.Nullable CompoundTag avp_alien$unreadParasiteGenes;
+
+    // Only state that is set is written: every living entity is saved through here, and the defaults (0, false, no
+    // genes) read back the same when a key is missing.
     @Inject(at = @At("HEAD"), method = "addAdditionalSaveData")
     public void addAdditionalSaveData(CompoundTag compoundTag, CallbackInfo callbackInfo) {
-        compoundTag.putInt(NBT_EMBRYO_GROWTH_TIME_IN_TICKS, embryoGrowthTimeInTicks);
+        if (embryoGrowthTimeInTicks != 0) {
+            compoundTag.putInt(NBT_EMBRYO_GROWTH_TIME_IN_TICKS, embryoGrowthTimeInTicks);
+        }
 
         embryoTypeOption.ifSome(embryoType -> {
             var resourceLocation = BuiltInRegistries.ENTITY_TYPE.getKey(embryoType);
@@ -181,16 +213,52 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
 
         var tag = new CompoundTag();
         getOrCreateParasiteGeneContainer().save(tag);
-        compoundTag.put(NBT_PARASITE_GENES, tag);
+
+        if (tag.isEmpty() && avp_alien$unreadParasiteGenes != null) {
+            tag = avp_alien$unreadParasiteGenes.copy();
+        }
+
+        if (!tag.isEmpty()) {
+            compoundTag.put(NBT_PARASITE_GENES, tag);
+        }
+
+        var self = (net.minecraft.world.entity.LivingEntity) (Object) this;
+        var chainPartner = self.level().isClientSide()
+            ? null
+            : com.alien.common.gameplay.capture.MobChainManager.savedPartnerOf(self.getUUID());
+
+        if (chainPartner != null) {
+            compoundTag.putUUID(NBT_CHAIN_PARTNER, chainPartner);
+            compoundTag.putInt(
+                NBT_CHAIN_METAL,
+                self instanceof net.minecraft.world.entity.Mob mob
+                    ? com.alien.common.gameplay.capture.MobChainManager.metalOf(mob)
+                    : 0
+            );
+        }
         if (this.hostEmbedGameTime != Long.MIN_VALUE) {
             compoundTag.putLong(NBT_HOST_EMBED_GAME_TIME, this.hostEmbedGameTime);
         }
 
-        compoundTag.putInt(NBT_SUPPRESSION_DOSE_COUNT, suppressionDoseCount);
-        compoundTag.putInt(NBT_JELLY_TOXICITY, jellyToxicity);
-        compoundTag.putBoolean(NBT_SUPPRESSION_SPENT, suppressionSpent);
-        compoundTag.putBoolean(NBT_EMBRYO_WITHERED, embryoWithered);
-        compoundTag.putBoolean(NBT_EMBRYO_IRRADIATED, embryoIrradiated);
+        if (suppressionDoseCount != 0) {
+            compoundTag.putInt(NBT_SUPPRESSION_DOSE_COUNT, suppressionDoseCount);
+        }
+
+        if (jellyToxicity != 0) {
+            compoundTag.putInt(NBT_JELLY_TOXICITY, jellyToxicity);
+        }
+
+        if (suppressionSpent) {
+            compoundTag.putBoolean(NBT_SUPPRESSION_SPENT, true);
+        }
+
+        if (embryoWithered) {
+            compoundTag.putBoolean(NBT_EMBRYO_WITHERED, true);
+        }
+
+        if (embryoIrradiated) {
+            compoundTag.putBoolean(NBT_EMBRYO_IRRADIATED, true);
+        }
     }
 
     /**

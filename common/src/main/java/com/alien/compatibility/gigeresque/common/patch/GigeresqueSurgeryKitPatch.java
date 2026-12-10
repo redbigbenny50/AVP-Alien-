@@ -36,8 +36,13 @@ public class GigeresqueSurgeryKitPatch {
     private static void applySurgeryKitBehavior(Player player, LivingEntity livingEntity, ItemStack itemStack) {
         player.getCooldowns().addCooldown(itemStack.getItem(), CommonMod.config.generalConfigs.surgeryKitCooldownTicks);
 
-        if (!player.isCreative() || !player.isSpectator()) {
-            itemStack.hurtAndBreak(1, player, livingEntity.getEquipmentSlotForItem(itemStack));
+        // Creative and spectator players don't wear the kit down ("||" made this always true), and the wear goes to the
+        // hand the player used, not a slot worked out from the patient.
+        if (!player.isCreative() && !player.isSpectator()) {
+            var slot = player.getMainHandItem() == itemStack
+                ? net.minecraft.world.entity.EquipmentSlot.MAINHAND
+                : net.minecraft.world.entity.EquipmentSlot.OFFHAND;
+            itemStack.hurtAndBreak(1, player, slot);
         }
 
         if (player instanceof ServerPlayer serverPlayer) {

@@ -86,6 +86,17 @@ public final class RoyalBootstrapResolver {
         for (var attempt = 0; attempt < ATTEMPTS_PER_VARIANT; attempt++) {
             var player = players.get(level.random.nextInt(players.size()));
             var candidateChunk = randomChunkNear(level, player);
+
+            // Only ground that is already loaded and running: reading blocks in an unloaded chunk loaded (or generated)
+            // it
+            // on the server thread, up to 24 times every 30 seconds. A miss just waits for the next try.
+            if (
+                !level.getChunkSource().hasChunk(candidateChunk.x, candidateChunk.z)
+                    || !level.isPositionEntityTicking(candidateChunk.getMiddleBlockPosition(level.getSeaLevel()))
+            ) {
+                continue;
+            }
+
             var position = findUndergroundPosition(level, candidateChunk);
 
             if (position == null) {

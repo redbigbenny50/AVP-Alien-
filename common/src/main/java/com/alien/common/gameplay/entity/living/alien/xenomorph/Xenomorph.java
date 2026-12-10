@@ -379,11 +379,27 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
     }
 
     /**
-     * Whether any block is in the razor-wire tag. Cached per tag reload, since it is asked on every walkable node.
+     * Whether any block is in the razor-wire tag. Cached until the tags reload ({@link #forgetRazorWireTag}), since it
+     * is asked on every walkable node; it was looked up every time.
      */
     private static boolean hasAnyRazorWire() {
-        var tags = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getTag(AlienBlockTags.HUMAN_RAZOR_WIRE);
-        return tags.isPresent() && tags.get().size() > 0;
+        var known = razorWireKnown;
+
+        if (known < 0) {
+            var tags = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getTag(AlienBlockTags.HUMAN_RAZOR_WIRE);
+            known = tags.isPresent() && tags.get().size() > 0 ? 1 : 0;
+            razorWireKnown = known;
+        }
+
+        return known == 1;
+    }
+
+    /** -1 unknown, 0 none, 1 some. */
+    private static volatile int razorWireKnown = -1;
+
+    /** Tags reloaded: the razor-wire answer is worked out again on the next ask. */
+    public static void forgetRazorWireTag() {
+        razorWireKnown = -1;
     }
 
     /** Rejects an otherwise-walkable node if the entity's body would intersect human razor wire. */
@@ -1561,10 +1577,10 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         return canFrenziedRaidBreakoutBlock(level().getBlockState(pos), pos) ? pos : null;
     }
 
-    /** The hardness ceiling an ordinary dig respects - kept identical to {@code DigToTargetGoal.DESTROY_TIME_LIMIT}. */
+    /** The hardness ceiling an ordinary dig respects. */
     private static final float SHOULDER_BREAK_DESTROY_TIME_LIMIT = 6.0F;
 
-    /** Break progress per pass while walking; same as {@code DigToTargetGoal.BREAKING_SPEED}. */
+    /** Break progress per pass while walking. */
     private static final float SHOULDER_BREAK_BASE_SPEED = 50.0F;
 
     /** Running breaks blocks at four times the walking rate. */

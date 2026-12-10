@@ -107,6 +107,11 @@ public final class ContainmentDetector {
         ANCHORS.remove(entityId);
     }
 
+    /** Records where a loaded alien is (from its tick), so stillness is known before its chunk unloads. */
+    public static void sample(net.minecraft.world.entity.Entity entity, long gameTime) {
+        isStill(entity, gameTime);
+    }
+
     private static boolean isStill(net.minecraft.world.entity.Entity entity, long gameTime) {
         var anchor = ANCHORS.get(entity.getUUID());
         if (anchor == null) {

@@ -250,7 +250,7 @@ public final class XenomorphTargetSensors {
             }
             // Build-free mode stamps no structure pieces, so the slab stands in for "inside the hive": without this the
             // leash would strip every target from every worker. The slab is still narrower than the claim.
-            if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+            if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
                 return !location.withinSlab(target.blockPosition().getY())
                     || !location.claimedChunks().contains(new ChunkPos(target.blockPosition()));
             }

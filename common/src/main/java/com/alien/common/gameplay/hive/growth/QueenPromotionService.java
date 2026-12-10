@@ -48,6 +48,7 @@ public final class QueenPromotionService {
         }
         if (
             location.daughterHivesFounded() >= com.alien.common.gameplay.hive.config.BuildFreeMode.daughterSlots(
+                location,
                 config.maxDaughterHivesPerLocation()
             )
         ) {
@@ -107,7 +108,7 @@ public final class QueenPromotionService {
             candidate.getType().getDescriptionId(),
             candidate.blockPosition(),
             location.daughterHivesFounded(),
-            com.alien.common.gameplay.hive.config.BuildFreeMode.daughterSlots(config.maxDaughterHivesPerLocation())
+            com.alien.common.gameplay.hive.config.BuildFreeMode.daughterSlots(location, config.maxDaughterHivesPerLocation())
         );
 
         DaughterQueenAnnouncements.announceRaised(level, candidate);

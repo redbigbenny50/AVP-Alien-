@@ -205,6 +205,11 @@ public final class NukeConversion {
     private static void convertVats(ServerLevel level, HiveLocation location) {
         var built = new java.util.HashSet<>(location.structureRoleByChunk().keySet());
         built.addAll(location.structurePieceByChunk().keySet());
+        // A build-free hive has no built pieces: its vats sit in clusters and its resin across the claim, so the whole
+        // claim is walked instead (vats from older cluster spots included).
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()) {
+            built.addAll(location.claimedChunks());
+        }
 
         for (var chunkPos : built) {
             if (!level.isLoaded(chunkPos.getWorldPosition())) {
@@ -262,7 +267,7 @@ public final class NukeConversion {
         lineage.setDimension(level.dimension());
 
         oldLineage.removeLocation(location.id());
-        location.setLineageFactionId(lineageId);
+        com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.reassignLineage(location, lineageId);
         lineage.addLocation(location);
 
         return true;

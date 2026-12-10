@@ -95,6 +95,17 @@ public final class HiveLocationReserves {
         return identity.add(entry);
     }
 
+    /**
+     * Banks a live member leaving the world. Host-born and persistent xenos carry their own genes and data, so they go
+     * in whole (identity entries); others as a count. Either falls back to the uncapped brood bank when full.
+     * {@return false} only when this hive refuses the alien outright (another strain): then it must stay in the world.
+     */
+    public boolean bankLiveMember(com.alien.common.gameplay.entity.living.alien.Alien alien) {
+        var carriesUniqueGenes = alien.isPersistenceRequired() || alien.isHostBorn();
+        var returned = carriesUniqueGenes ? addReturningIdentityMember(alien) : addReturningMember(alien.getType(), 1);
+        return returned || addBrood(alien.getType(), 1);
+    }
+
     /** Banks a host-born member into the brood bank. Uncapped; still variant-gated. */
     public boolean addBrood(EntityType<?> type, int count) {
         if (count <= 0 || !accepts(type)) {
@@ -140,6 +151,55 @@ public final class HiveLocationReserves {
      */
     public boolean canSpawn(EntityType<?> type) {
         return accepts(type) && (getReliableCount(type) > 0 || brood.getCount() > 0);
+    }
+
+    /**
+     * Takes up to {@code count} of this caste: same-type brood first, then the main bank, the same two
+     * {@link #getCount(EntityType)} adds up. {@return how many were taken} Every site that checks getCount and then
+     * spends must spend through here: taking from the main bank alone left brood-backed units unspent (BLib clamps the
+     * bank at zero), so purchases and promotions were free and members could exist twice.
+     */
+    public int consume(EntityType<?> type, int count) {
+        if (count <= 0) {
+            return 0;
+        }
+
+        var fromBrood = Math.min(count, brood.getCount(type));
+
+        if (fromBrood > 0) {
+            brood.add(type, -fromBrood);
+        }
+
+        var fromBank = Math.min(count - fromBrood, underlying.getCount(type));
+
+        if (fromBank > 0) {
+            underlying.add(type, -fromBank);
+        }
+
+        return fromBrood + fromBank;
+    }
+
+    /** Brood members of this caste only. */
+    public int broodCount(EntityType<?> type) {
+        return brood.getCount(type);
+    }
+
+    /** Moves every identity member (full saved data) to {@code to}. {@return how many moved} */
+    public int moveIdentityTo(HiveLocationReserves to, Predicate<EntityType<?>> keep) {
+        var moved = 0;
+
+        for (var type : identity.getAvailableEntityTypes()) {
+            if (keep.test(type)) {
+                continue;
+            }
+
+            for (var entry = identity.removeFirst(type); entry != null; entry = identity.removeFirst(type)) {
+                to.restoreIdentity(entry);
+                moved++;
+            }
+        }
+
+        return moved;
     }
 
     /** Type-specific availability: main bank plus same-type brood (wildcards aren't counted per type). */

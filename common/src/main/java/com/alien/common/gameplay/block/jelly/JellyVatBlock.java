@@ -178,18 +178,34 @@ public class JellyVatBlock extends BaseEntityBlock {
         @Nullable BlockEntity blockEntity,
         ItemStack tool
     ) {
-        if (!level.isClientSide && blockEntity instanceof JellyVatBlockEntity vat) {
-            if (hasSilkTouch(level, tool)) {
-                popResource(level, pos, new ItemStack(this));
-            }
-            // Contents drop either way; silk touch additionally returns the vat block above.
-            for (ItemStack drop : contentsFor(vat.getJellyType(), vat.getFillLevel())) {
-                popResource(level, pos, drop);
-            }
+        // Silk touch returns the vat itself. The contents drop in onRemove, however the vat goes.
+        if (!level.isClientSide && blockEntity instanceof JellyVatBlockEntity && hasSilkTouch(level, tool)) {
+            popResource(level, pos, new ItemStack(this));
         }
         // Award tool damage / stats without the default block drop (we handled drops above).
         player.awardStat(net.minecraft.stats.Stats.BLOCK_MINED.get(this));
         player.causeFoodExhaustion(0.005F);
+    }
+
+    /**
+     * The stored jelly drops whenever the vat goes: a player, an explosion, a command, the hive or another mod. Only a
+     * player's break used to drop it, so any other removal deleted it.
+     */
+    @Override
+    protected void onRemove(
+        @org.jetbrains.annotations.NotNull BlockState state,
+        @org.jetbrains.annotations.NotNull Level level,
+        @org.jetbrains.annotations.NotNull BlockPos pos,
+        @org.jetbrains.annotations.NotNull BlockState newState,
+        boolean movedByPiston
+    ) {
+        if (!state.is(newState.getBlock()) && !level.isClientSide && level.getBlockEntity(pos) instanceof JellyVatBlockEntity vat) {
+            for (ItemStack drop : contentsFor(vat.getJellyType(), vat.getFillLevel())) {
+                popResource(level, pos, drop);
+            }
+        }
+
+        super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
     /** The item stacks representing {@code fill} levels of {@code type}: a full block at MAX_FILL, else raw items. */

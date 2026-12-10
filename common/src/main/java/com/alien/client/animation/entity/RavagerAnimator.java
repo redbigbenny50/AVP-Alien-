@@ -77,9 +77,13 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.LARGE);
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(Ravager animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(animatable.level());
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
@@ -101,7 +105,7 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
         // Crawl posture one-shots, edge-driven off the synced crawl flag; a leg-loss collapse plays the drop at double
         // speed with half the hold. Runs before attacks so a posture change pre-empts a swing.
         if (crawlOneShotHoldTicks > 0) {
-            crawlOneShotHoldTicks--;
+            crawlOneShotHoldTicks -= tickGate.step();
             return;
         }
         boolean crawlingNow = ravager.getCrawlingManager().isCrawling();
@@ -170,10 +174,10 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
                 && !ravager.isUnderWater()
                 && !isCrawling
         ) {
-            airborneTicks++;
+            airborneTicks += tickGate.step();
 
             // Fire once, when the count equals the floor; re-dispatching restarts the clip.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
+            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;
@@ -251,6 +255,12 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
 
     private float calculateWindupAnimationSpeed(Ravager ravager) {
         var animation = getAnimation(ravager, RavagerAnimationRefs.SPECIAL_ATTACK_WARMUP_ANIMATION_NAME);
+
+        // Same guard as above: a missing clip must not crash the render thread.
+        if (animation == null) {
+            return 1.0f;
+        }
+
         return (float) (animation.length() / RavagerSpecialCleaveAttack.WINDUP.defaultDurationInTicks());
     }
 }

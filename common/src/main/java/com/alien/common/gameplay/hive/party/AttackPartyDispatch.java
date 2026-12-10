@@ -67,7 +67,11 @@ public final class AttackPartyDispatch {
         }
 
         // Scales with claims but is capped by attackPartyMaxSize.
-        var attackCap = com.alien.common.gameplay.hive.empress.EmpressCaps.scale(location, config.attackPartyMaxSize());
+        var attackCap = com.alien.common.gameplay.hive.empress.EmpressCaps.partyCap(
+            location,
+            config.attackPartyMaxSize(),
+            config.attackPartyMaxSizeEmpress()
+        );
         var desiredSize = Math.min(
             attackCap,
             Math.max(

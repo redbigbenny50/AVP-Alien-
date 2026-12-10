@@ -74,6 +74,16 @@ public final class ConvoyArrival {
             if (source == null || !ownedBy(source, reinforcement)) {
                 source = nearestAliveLocation(lineage, reinforcement);
             }
+            // Queens are never banked, so a founder queen would be lost here. She comes back as a real queen at the
+            // hive the refund goes to instead (a daughter handed off on the way keeps her identity, moved over from the
+            // gone destination); a queen inside a hive she doesn't found is cut loose and walks out to found again.
+            if (source != null && source.isAlive()) {
+                if (destinationLocation != null && destinationLocation.pendingFounderTag() != null && source.pendingFounderTag() == null) {
+                    source.setPendingFounderTag(destinationLocation.pendingFounderTag());
+                    destinationLocation.setPendingFounderTag(null);
+                }
+                materializeFounderQueens(server, source, reinforcement.composition());
+            }
             refundToLocation(source, reinforcement.composition(), reinforcement.id().toString());
             return;
         }
@@ -92,6 +102,33 @@ public final class ConvoyArrival {
         );
     }
 
+    /** Spawns the saved empress at the destination's centre; kept on file if she can't be added yet. */
+    private static void seatCarriedEmpress(MinecraftServer server, com.alien.common.gameplay.hive.location.HiveLocation destination) {
+        var level = server.getLevel(destination.dimension());
+        var saved = destination.pendingEmpressTag();
+
+        if (level == null || saved == null) {
+            return;
+        }
+
+        var centre = destination.centerPos();
+        var created = net.minecraft.world.entity.EntityType.create(saved, level).orElse(null);
+
+        if (created == null) {
+            Alien.LOGGER.warn("Hive: the empress carried to {} could not be rebuilt from her save; kept on file", destination.id());
+            return;
+        }
+
+        created.moveTo(centre.getX() + 0.5, centre.getY(), centre.getZ() + 0.5, level.random.nextFloat() * 360F, 0F);
+
+        if (level.addFreshEntity(created)) {
+            destination.setPendingEmpressTag(null);
+            Alien.LOGGER.info("Hive: empress {} arrived by succession convoy at {}", created.getUUID(), destination.id());
+        } else {
+            Alien.LOGGER.warn("Hive: the empress carried to {} was refused by the level; kept on file", destination.id());
+        }
+    }
+
     private static void arriveMigration(MinecraftServer server, Convoy.Migration migration, LineageFactionData lineage) {
         ConvoyMemberTracker.recallMaterializedMembers(server, migration);
         var destination = HiveLocationRegistry.INSTANCE.get(migration.destinationLocationId());
@@ -102,7 +139,13 @@ public final class ConvoyArrival {
                 migration.id(),
                 migration.destinationLocationId()
             );
-            refundToLocation(nearestAliveLocation(lineage, migration), migration.composition(), migration.id().toString());
+            var refundLocation = nearestAliveLocation(lineage, migration);
+            refundToLocation(refundLocation, migration.composition(), migration.id().toString());
+
+            // The biomass it carried goes there too; it was dropped.
+            if (refundLocation != null && migration.biomassPayload() > 0) {
+                refundLocation.setBiomass(refundLocation.biomass() + migration.biomassPayload());
+            }
             return;
         }
 
@@ -113,8 +156,11 @@ public final class ConvoyArrival {
             destination.setBiomass(destination.biomass() + migration.biomassPayload());
         }
 
-        // An empress never arrives: the flag is still set and persisted so older saves decode, but an evacuated empress
-        // is exiled instead (see EmpressExileService).
+        // An empress carried by a succession convoy (EmpressSchism) is seated here as herself. An evacuated empress is
+        // exiled instead (see EmpressExileService), so only the succession convoy leaves her saved data here.
+        if (migration.carriesEmpress() && destination.pendingEmpressTag() != null) {
+            seatCarriedEmpress(server, destination);
+        }
 
         Alien.LOGGER.info(
             "Migration {} arrived at location {} (lineage {}); composition + {} biomass payload delivered",
@@ -160,7 +206,7 @@ public final class ConvoyArrival {
         var spawnedCount = ConvoyMaterialization.spawnNextRaidWave(
             serverLevel,
             raid,
-            RaidWaveProfileRegistry.forVariant(lineage.variant()),
+            RaidWaveProfileRegistry.forRaid(raid, lineage),
             spawnPos,
             targetPlayer,
             server.overworld().getGameTime()
@@ -316,8 +362,12 @@ public final class ConvoyArrival {
             LocationMembership.join(destinationLocation, queen);
 
             // The location was minted at a placeholder Y with no queen chamber; tag her so DaughterHiveSiting picks a
-            // real underground site and commissions the chamber.
-            queen.setPendingDaughterLocationId(destinationLocation.id().value().toString());
+            // real underground site and commissions the chamber. Only when the seat is hers: a second royal (a convoy
+            // turned home to a hive that already has a founder) must not carry a tag for a hive she doesn't found, or
+            // her own hive would never get an eggsack.
+            if (queen.getUUID().equals(destinationLocation.founderId())) {
+                queen.setPendingDaughterLocationId(destinationLocation.id().value().toString());
+            }
 
             // A convoy daughter skips HiveLocationFoundingService, which announces the ones that found on foot.
             com.alien.common.gameplay.hive.growth.DaughterQueenAnnouncements.announceArrival(level, queen);

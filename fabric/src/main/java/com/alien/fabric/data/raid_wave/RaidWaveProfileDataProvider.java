@@ -83,6 +83,22 @@ public class RaidWaveProfileDataProvider implements DataProvider {
                 )
             )
         );
+        profilesById.put(
+            RaidWaveProfileRegistry.profileIdFor(AlienVariant.IRRADIATED),
+            profile(
+                new VariantRaidEntities(
+                    AlienEntityTypes.IRRADIATED_WARRIOR.get(),
+                    AlienEntityTypes.IRRADIATED_PROWLER.get(),
+                    AlienEntityTypes.IRRADIATED_SPITTER.get(),
+                    AlienEntityTypes.IRRADIATED_CHRYSALIS.get(),
+                    AlienEntityTypes.IRRADIATED_RAZOR_CLAW.get(),
+                    AlienEntityTypes.IRRADIATED_BURSTER.get(),
+                    AlienEntityTypes.IRRADIATED_RAVAGER.get(),
+                    AlienEntityTypes.IRRADIATED_CARRIER.get(),
+                    AlienEntityTypes.IRRADIATED_HARBINGER.get()
+                )
+            )
+        );
     }
 
     /**

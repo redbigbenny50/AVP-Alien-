@@ -222,6 +222,11 @@ public final class NukeStrike {
     private static void halveSurvivingVats(ServerLevel level, HiveLocation location) {
         var built = new java.util.HashSet<>(location.structureRoleByChunk().keySet());
         built.addAll(location.structurePieceByChunk().keySet());
+        // A build-free hive has no built pieces: its vats sit in clusters and its resin across the claim, so the whole
+        // claim is walked instead (vats from older cluster spots included).
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()) {
+            built.addAll(location.claimedChunks());
+        }
 
         for (var chunkPos : built) {
             if (!level.isLoaded(chunkPos.getWorldPosition())) {

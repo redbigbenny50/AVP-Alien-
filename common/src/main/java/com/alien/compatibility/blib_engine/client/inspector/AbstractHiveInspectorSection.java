@@ -24,7 +24,7 @@ public abstract class AbstractHiveInspectorSection implements InspectorSection<F
 
     private @Nullable ResourceLocation lastRequestedFactionId;
 
-    private long lastRequestGameTick = Long.MIN_VALUE;
+    private long lastRequestGameTick = Long.MIN_VALUE / 2;
 
     /** Typed faction-type id this section renders for (e.g. {@code avp_alien:location}). */
     protected abstract ResourceLocation supportedFactionTypeId();
@@ -67,12 +67,12 @@ public abstract class AbstractHiveInspectorSection implements InspectorSection<F
             return y;
         }
 
-        // Poll once per client game tick, gated on game time so the rate doesn't follow FPS; a selection change also
-        // refreshes at once.
+        // Poll twice a second, gated on game time so the rate doesn't follow FPS; a selection change also refreshes at
+        // once. Every tick made the server build a full hive snapshot 20 times a second while the screen was open.
         var level = Minecraft.getInstance().level;
         var currentTick = level != null ? level.getGameTime() : 0L;
         var selectionChanged = !factionId.equals(lastRequestedFactionId);
-        if (selectionChanged || currentTick != lastRequestGameTick) {
+        if (selectionChanged || currentTick - lastRequestGameTick >= 10L || currentTick < lastRequestGameTick) {
             Alien.MOD.networking().sendToServer(new C2SRequestHiveInspectionPayload(factionId));
             lastRequestedFactionId = factionId;
             lastRequestGameTick = currentTick;

@@ -9,7 +9,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.Container;
-import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -207,6 +206,9 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
         return blockEntity;
     }
 
+    /** Saved entries for items whose mod is not installed: kept and written back, never shown or dropped. */
+    private final net.minecraft.nbt.ListTag itemsUnread = new net.minecraft.nbt.ListTag();
+
     /**
      * Saves and loads the item list, as {@code ChestBlockEntity} does: the base class only saves the custom name, so
      * without this the contents were lost on chunk unload. The loot-table check runs first so an unopened loot
@@ -218,7 +220,7 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
         this.items = NonNullList.withSize(CONTAINER_SIZE, ItemStack.EMPTY);
 
         if (!tryLoadLootTable(tag)) {
-            ContainerHelper.loadAllItems(tag, this.items, registries);
+            com.blib.api.common.inventory.v1.UnreadItems.loadAllItems(tag, this.items, registries, itemsUnread);
         }
     }
 
@@ -227,7 +229,7 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
         super.saveAdditional(tag, registries);
 
         if (!trySaveLootTable(tag)) {
-            ContainerHelper.saveAllItems(tag, this.items, registries);
+            com.blib.api.common.inventory.v1.UnreadItems.saveAllItems(tag, this.items, true, registries, itemsUnread);
         }
     }
 }

@@ -40,6 +40,13 @@ public class ResinVentBlock extends BaseEntityBlock {
         @NotNull BlockState blockState2,
         boolean bl
     ) {
+        // Only when the vent itself goes. Vanilla calls this for every state change too, including the vent's own
+        // dormant on/off flips, which deregistered it from its hive and could turn it to basalt beside fire.
+        if (blockState.is(blockState2.getBlock())) {
+            super.onRemove(blockState, level, blockPos, blockState2, bl);
+            return;
+        }
+
         // Read the block entity before super: vanilla's onRemove calls removeBlockEntity, so reading it afterwards
         // returns null and the vent is never deregistered. The vent manager never checks the world, so a missed
         // removeVent leaves a ghost vent the hive keeps counting and spawning through.

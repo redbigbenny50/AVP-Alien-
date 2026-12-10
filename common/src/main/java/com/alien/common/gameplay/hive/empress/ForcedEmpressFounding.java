@@ -75,8 +75,16 @@ public final class ForcedEmpressFounding {
         }
 
         var anchor = pickAnchor(level, queen);
+        // Build-free: no descent into rock. Where placed if the config says so, else the open space nearest her that
+        // has room for her sack (where she stands if there is none).
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+            var open = com.alien.common.gameplay.hive.config.BuildFreeMode.queenFoundsWherePlaced()
+                ? null
+                : com.alien.common.gameplay.hive.lifecycle.BuildFreeSiteFinder.find(level, queen.chunkPosition(), queen.getBlockY());
+            anchor = open != null ? open : queen.blockPosition();
+        }
 
-        FORCED_PENDING.add(queen.getUUID());
+        queen.getLifecyclePhaseManager().setForcedEmpressPending(true);
         queen.getLifecyclePhaseManager().beginForcedDescent(anchor);
 
         Alien.LOGGER.info(
@@ -86,13 +94,6 @@ public final class ForcedEmpressFounding {
         );
         return true;
     }
-
-    /**
-     * Queens fed a jelly block who are still digging to their forced anchor. The flag must survive the descent, since
-     * the location it marks doesn't exist yet. Memory only: a restart mid-dig just costs the speed-up.
-     */
-    private static final java.util.Set<java.util.UUID> FORCED_PENDING =
-        java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
      * Called when a queen founds: if she was a forced one, marks the location and starts her emergence, so she doesn't
@@ -105,9 +106,11 @@ public final class ForcedEmpressFounding {
         Queen queen,
         com.alien.common.gameplay.hive.location.HiveLocation location
     ) {
-        if (!FORCED_PENDING.remove(queen.getUUID())) {
+        // The flag lives on the queen (saved with her), since the location it marks doesn't exist until she founds.
+        if (!queen.getLifecyclePhaseManager().isForcedEmpressPending()) {
             return false;
         }
+        queen.getLifecyclePhaseManager().setForcedEmpressPending(false);
 
         location.setForcedEmpressFounding(true);
         beginForcedEmergence(level, queen, location);

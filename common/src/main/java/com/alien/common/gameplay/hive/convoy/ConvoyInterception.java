@@ -43,7 +43,7 @@ public final class ConvoyInterception {
             spawnedCount = ConvoyMaterialization.spawnNextRaidWave(
                 level,
                 raid,
-                RaidWaveProfileRegistry.forVariant(lineage.variant()),
+                RaidWaveProfileRegistry.forRaid(raid, lineage),
                 spawnPos,
                 player,
                 server.overworld().getGameTime()

@@ -89,7 +89,10 @@ public final class EmpressLastStand {
                     continue;
                 }
 
-                donor.localReserves().underlying().add(type, -1);
+                if (donor.localReserves().consume(type, 1) == 0) {
+                    continue;
+                }
+
                 seat.localReserves().underlying().add(type, 1);
                 moved++;
                 progress = true;

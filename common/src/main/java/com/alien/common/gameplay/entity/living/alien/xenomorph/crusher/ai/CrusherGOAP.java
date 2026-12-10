@@ -14,6 +14,8 @@ public class CrusherGOAP {
         .apply(XenomorphGOAP::applyBaseGraph)
         .apply(b -> XenomorphGOAP.addLungePackage(b, LUNGE_CONFIG))
         .apply(XenomorphGOAP::addAnchorBreakPackage)
+        // The charge was built but never added, so crushers never used it.
+        .apply(CrusherChargeGOAP::apply)
         .build();
 
     public static Agent.Builder<Crusher> applyAgentProperties(Agent.Builder<Crusher> agentBuilder) {

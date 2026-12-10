@@ -17,7 +17,12 @@ public class RavagerAreaAttackUtil {
             .getEntitiesOfClass(
                 LivingEntity.class,
                 searchBox,
-                target -> target != ravager && target.isAlive() && isInAttackCone(ravager, target, rangeInBlocks, coneAngleInDegrees)
+                // Only what the ravager may target, as the razor claw's sweep: its swings hit allied xenos, eggs,
+                // facehuggers and captive hosts.
+                target -> target != ravager
+                    && target.isAlive()
+                    && com.alien.common.util.AlienPredicates.canTarget(ravager, target)
+                    && isInAttackCone(ravager, target, rangeInBlocks, coneAngleInDegrees)
             );
     }
 

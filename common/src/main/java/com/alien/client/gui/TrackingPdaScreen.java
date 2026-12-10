@@ -616,7 +616,8 @@ public class TrackingPdaScreen extends Screen {
         }
         String message = "MU/TH/UR tracker: " + row.name() + " at " + posText(row)
             + " (" + shortDim(row.dimension().location().toString()) + ") [" + distanceText(row) + "]";
-        mc.getConnection().sendChat(message);
+        // Names saved before the filter may still hold characters chat refuses.
+        mc.getConnection().sendChat(net.minecraft.util.StringUtil.filterText(message));
     }
 
     private void acknowledgeLost() {
@@ -813,7 +814,9 @@ public class TrackingPdaScreen extends Screen {
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
         if (renaming) {
-            if (codePoint >= 32 && codePoint != 127 && renameBuffer.length() < 32) {
+            // Only characters chat allows: a name with a section sign was shared to chat, and the server kicks anyone
+            // whose chat message has one.
+            if (net.minecraft.util.StringUtil.isAllowedChatCharacter(codePoint) && renameBuffer.length() < 32) {
                 renameBuffer += codePoint;
             }
             return true;

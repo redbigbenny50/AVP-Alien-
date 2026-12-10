@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class MixinServerLevel_GatedEntitySpawnDeny {
 
     /** Game tick of the last refusal logged, so a spawner pointed at a gated type cannot fill the log. */
-    private static long avp_alien$lastRefusalLogTick = Long.MIN_VALUE;
+    private static long avp_alien$lastRefusalLogTick = Long.MIN_VALUE / 2;
 
     private static final long avp_alien$REFUSAL_LOG_INTERVAL_TICKS = 200L;
 

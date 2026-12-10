@@ -364,8 +364,7 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     }
 
     public void setDigging(boolean value) {
-        // `digging` is transient but isDiggingSynced persists, so compare the synced value or a reload could leave her
-        // animating a dig forever.
+        // The synced flag is compared too, so a value set on a fresh entity still reaches clients.
         if (isDiggingSynced.get() != value) {
             isDiggingSynced.set(value);
         }
@@ -672,17 +671,40 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         this.crownedAtGameTime = compoundTag.getLong("CrownedAtGameTime");
         empressOvipositorManager.load(compoundTag);
         empressData.load(compoundTag);
+
+        // A descent in progress carries on after a reload. Before, only vanilla's NoGravity was saved: she came back
+        // floating with no dig and no anchor, and never founded. Older saves without the clean mark drop the flag.
+        if (compoundTag.contains(DESCENT_ANCHOR_TAG)) {
+            beginForcedDescent(BlockPos.of(compoundTag.getLong(DESCENT_ANCHOR_TAG)));
+        } else if (!compoundTag.getBoolean(NO_GRAVITY_CLEAN_TAG)) {
+            setNoGravity(false);
+        }
     }
+
+    private static final String DESCENT_ANCHOR_TAG = "DescentAnchor";
+
+    /** Marks a save whose NoGravity flag is her own (a dig's is never written), as for the queen. */
+    private static final String NO_GRAVITY_CLEAN_TAG = "NoGravityClean";
 
     @Override
     public void addAdditionalSaveData(@NotNull CompoundTag compoundTag) {
         super.addAdditionalSaveData(compoundTag);
         compoundTag.putLong("CrownedAtGameTime", crownedAtGameTime);
-        incapacitationManager.save(compoundTag);
         empressOvipositorManager.save(compoundTag);
         empressData.save(compoundTag);
         // Save the down state too, or a downed empress stands back up on relog with her bar reset.
         incapacitationManager.save(compoundTag);
+
+        if (descentAnchor != null) {
+            compoundTag.putLong(DESCENT_ANCHOR_TAG, descentAnchor.asLong());
+        }
+
+        // A dig turns her gravity off and sets it again itself, so its flag is not written.
+        if (digging) {
+            compoundTag.remove("NoGravity");
+        }
+
+        compoundTag.putBoolean(NO_GRAVITY_CLEAN_TAG, true);
     }
 
     public static EntityType<? extends Alien> getType(AlienVariant alienVariant) {

@@ -101,7 +101,14 @@ public class CrusherHeadBlockEntityRenderer implements BlockEntityRenderer<Crush
         poseStack.popPose();
     }
 
+    /** One display stack per head, built once: the renderer draws every frame and only reads the stack. */
+    private static final java.util.Map<CrusherHeadVariant, ItemStack> STACKS = new java.util.EnumMap<>(CrusherHeadVariant.class);
+
     private static ItemStack itemStackFor(CrusherHeadVariant variant) {
+        return STACKS.computeIfAbsent(variant, CrusherHeadBlockEntityRenderer::newStack);
+    }
+
+    private static ItemStack newStack(CrusherHeadVariant variant) {
         return switch (variant) {
             case CRUSHER -> new ItemStack(AlienItems.CRUSHER_HEAD.get());
             case ABERRANT -> new ItemStack(AlienItems.ABERRANT_CRUSHER_HEAD.get());

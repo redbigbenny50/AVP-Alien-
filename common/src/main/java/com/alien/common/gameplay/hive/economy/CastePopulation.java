@@ -78,6 +78,34 @@ public final class CastePopulation {
         return loaded + location.localReserves().getReliableCount(entityType);
     }
 
+    /**
+     * Xenomorph members that exist as entities in chunks not loaded now: known to the location but not loaded. A banked
+     * member leaves the known set when it is discarded into the bank, so these are the ones still standing in their
+     * chunks, mostly members a server stop left in place (the shutdown guard never banks). Counted only where reading
+     * them as absent does harm: after a restart such a hive read as nearly empty, bought up to 50 extra workers, and a
+     * queenless one could be killed as empty. Kept out of the population cap and the boss bar, which stay loaded plus
+     * banked.
+     */
+    public static int awayXenomorphCount(HiveLocation location) {
+        var count = 0;
+
+        for (var entry : location.knownMembersByType().entrySet()) {
+            if (!entry.getKey().is(AlienEntityTypeTags.XENOMORPHS)) {
+                continue;
+            }
+
+            var loaded = location.loadedMembersByType().get(entry.getKey());
+
+            for (var id : entry.getValue()) {
+                if (loaded == null || !loaded.contains(id)) {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
     /** Count loaded xenomorphs plus reserve xenomorphs, matching the hive boss-bar source of truth. */
     public static int totalReliableXenomorphPopulation(HiveLocation location) {
         // No capture keeps a hive alive: a captured member (chain, lead, cord, net, carried off) is not counted.

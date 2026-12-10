@@ -59,6 +59,28 @@ public final class HiveStatsSidebarHandler {
         }
     }
 
+    /**
+     * Takes the sidebar down when the server stops. The objective and its rows are saved in scoreboard.dat but who had
+     * it on is not, so after a restart everyone kept seeing a frozen "Nearest Hive" sidebar; the sidebar the server had
+     * before is put back.
+     */
+    public static void serverStopping(MinecraftServer server) {
+        var scoreboard = server.getScoreboard();
+        var objective = scoreboard.getObjective(OBJECTIVE_NAME);
+
+        if (objective != null) {
+            if (scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR) == objective) {
+                scoreboard.setDisplayObjective(DisplaySlot.SIDEBAR, previousSidebarObjective);
+            }
+
+            scoreboard.removeObjective(objective);
+        }
+
+        ENABLED_PLAYERS.clear();
+        previousSidebarObjective = null;
+        tickCounter = 0;
+    }
+
     public static boolean isEnabled(UUID playerId) {
         return ENABLED_PLAYERS.contains(playerId);
     }

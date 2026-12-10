@@ -90,6 +90,24 @@ public class ReinforcementProfileDataProvider implements DataProvider {
                 )
             )
         );
+        profilesById.put(
+            ReinforcementProfileRegistry.profileIdFor(AlienVariant.IRRADIATED),
+            profile(
+                new VariantReinforcementEntities(
+                    AlienEntityTypes.IRRADIATED_RUNNER.get(),
+                    AlienEntityTypes.IRRADIATED_DRONE.get(),
+                    AlienEntityTypes.IRRADIATED_WARRIOR.get(),
+                    AlienEntityTypes.IRRADIATED_PROWLER.get(),
+                    AlienEntityTypes.IRRADIATED_CHRYSALIS.get(),
+                    AlienEntityTypes.IRRADIATED_RAZOR_CLAW.get(),
+                    AlienEntityTypes.IRRADIATED_BURSTER.get(),
+                    AlienEntityTypes.IRRADIATED_RAVAGER.get(),
+                    AlienEntityTypes.IRRADIATED_CARRIER.get(),
+                    AlienEntityTypes.IRRADIATED_PRAETORIAN.get(),
+                    AlienEntityTypes.IRRADIATED_CRUSHER.get()
+                )
+            )
+        );
     }
 
     private static ReinforcementProfile profile(VariantReinforcementEntities entities) {

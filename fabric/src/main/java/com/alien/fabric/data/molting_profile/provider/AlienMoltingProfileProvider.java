@@ -186,6 +186,16 @@ public class AlienMoltingProfileProvider {
                 MoltingProfileConstants.PRAETORIAN_PHASES
             )
         );
+        // The irradiated predalien grows and molts like the other strains' predaliens; with no profile it never did.
+        biConsumer.accept(
+            "irradiated_predalien",
+            new MoltingProfile(
+                AlienEntityTypes.IRRADIATED_PREDALIEN.get(),
+                MoltingProfileConstants.PRAETORIAN_START_SCALE,
+                MoltingProfileConstants.PRAETORIAN_END_SCALE,
+                MoltingProfileConstants.PRAETORIAN_PHASES
+            )
+        );
     }
 
     private static void providePredalienProfiles(BiConsumer<String, MoltingProfile> biConsumer) {

@@ -84,7 +84,7 @@ public final class CatchUpEngine {
 
         while (
             claimsThisRun < claimLimit
-                && location.claimedChunks().size() < config.maxChunksPerLocation()
+                && location.claimedChunks().size() < com.alien.common.gameplay.hive.config.BuildFreeMode.claimChunkCap(location, config)
                 && lineageTotal < config.maxChunksPerLineage()
         ) {
             // A queen-founded hive doesn't spend on expansion until its queen is reproductive, so it can pay for her
@@ -101,7 +101,7 @@ public final class CatchUpEngine {
 
             // Build-free: territory is filled by presence, not bought. Hive members fill claims free, with no cost and
             // no population-ratio gate; the configured radius is the only bound.
-            var buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
+            var buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location);
             var cost = buildFree ? 0 : BiomassIncome.claimCost(location, config);
 
             if (!buildFree) {

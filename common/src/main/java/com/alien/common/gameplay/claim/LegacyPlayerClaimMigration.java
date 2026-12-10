@@ -27,6 +27,12 @@ public final class LegacyPlayerClaimMigration {
             .getDataStorage()
             .computeIfAbsent(new SavedData.Factory<>(LegacyData::new, LegacyData::load, null), DATA_NAME);
 
+        // Once only. The legacy file was never marked, so every start re-claimed chunks players had since unclaimed
+        // and topped their bought slots back up.
+        if (legacy.migrated || legacy.ownersByClaim.isEmpty() && legacy.extraSlotsByOwner.isEmpty()) {
+            return;
+        }
+
         for (var entry : legacy.extraSlotsByOwner.entrySet()) {
             var owner = entry.getKey();
             var targetSlots = Math.max(0, entry.getValue());
@@ -51,6 +57,9 @@ public final class LegacyPlayerClaimMigration {
                 Alien.MOD.territory().claimPlayerChunk(level, chunk, entry.getValue());
             }
         }
+
+        legacy.migrated = true;
+        legacy.setDirty();
     }
 
     private static final class LegacyData extends SavedData {
@@ -71,13 +80,24 @@ public final class LegacyPlayerClaimMigration {
 
         private final Map<UUID, Integer> extraSlotsByOwner = new HashMap<>();
 
+        private static final String NBT_MIGRATED = "Migrated";
+
+        private boolean migrated;
+
+        /** The file as read, written back with the migrated mark so the old record is kept. */
+        private CompoundTag raw = new CompoundTag();
+
         @Override
         public @NotNull CompoundTag save(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider provider) {
+            tag.merge(raw);
+            tag.putBoolean(NBT_MIGRATED, migrated);
             return tag;
         }
 
         private static LegacyData load(CompoundTag tag, HolderLookup.Provider provider) {
             var data = new LegacyData();
+            data.raw = tag.copy();
+            data.migrated = tag.getBoolean(NBT_MIGRATED);
 
             if (tag.contains(NBT_CLAIMS, Tag.TAG_LIST)) {
                 var claimTags = tag.getList(NBT_CLAIMS, Tag.TAG_COMPOUND);

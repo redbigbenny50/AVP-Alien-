@@ -328,12 +328,59 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
     /** How far a facehugger smells a bound sacrifice: no line of sight needed. */
     private static final double BOUND_SCENT_RANGE = 32.0D;
 
-    /** Re-searched every second: many facehuggers share a hive, and this is a box search. */
+    /** Re-searched every second. */
     private static final int BOUND_SCENT_INTERVAL = 20;
+
+    /**
+     * Every bound sacrifice in a level, found once a second for all its facehuggers together: many facehuggers share a
+     * hive and bound sacrifices are few, so one pass over the level's entities is cheaper than a 64-block box search
+     * per facehugger. Cleared when the server stops (the entities hold their level, so a weak map would not let it go).
+     */
+    private static final java.util.Map<net.minecraft.world.level.Level, BoundSacrifices> BOUND_BY_LEVEL =
+        new java.util.HashMap<>();
+
+    /** Forgets the per-level bound sacrifices when the server stops. */
+    public static void clearBoundScent() {
+        BOUND_BY_LEVEL.clear();
+    }
+
+    private static final class BoundSacrifices {
+
+        long tick = Long.MIN_VALUE / 2;
+
+        java.util.List<net.minecraft.world.entity.LivingEntity> entities = java.util.List.of();
+    }
+
+    private static java.util.List<net.minecraft.world.entity.LivingEntity> boundSacrificesIn(
+        net.minecraft.server.level.ServerLevel level
+    ) {
+        var cache = BOUND_BY_LEVEL.computeIfAbsent(level, $ -> new BoundSacrifices());
+        var now = level.getGameTime();
+
+        if (now - cache.tick >= BOUND_SCENT_INTERVAL || now < cache.tick) {
+            cache.tick = now;
+            var found = new java.util.ArrayList<net.minecraft.world.entity.LivingEntity>();
+
+            for (var entity : level.getAllEntities()) {
+                if (
+                    entity instanceof net.minecraft.world.entity.LivingEntity living
+                        && com.alien.common.util.AlienPredicates.isBoundSacrifice(living)
+                ) {
+                    found.add(living);
+                }
+            }
+
+            cache.entities = found;
+        }
+
+        return cache.entities;
+    }
 
     private java.util.List<net.minecraft.world.entity.LivingEntity> boundScent = java.util.List.of();
 
-    private long boundScentTick = Long.MIN_VALUE;
+    // Half of Long.MIN_VALUE: "never" must stay far in the past when subtracted from a game time. Long.MIN_VALUE
+    // itself overflows to a negative number there, which reads as "just now" forever.
+    private long boundScentTick = Long.MIN_VALUE / 2;
 
     /**
      * Bound sacrifices this facehugger can smell, cached for a second. Added to what it sees, and ranked first.
@@ -343,13 +390,24 @@ public class Facehugger extends Parasite implements EntitySenseCacheUser, GOAPUs
     public java.util.List<net.minecraft.world.entity.LivingEntity> boundSacrificesNearby() {
         var now = level().getGameTime();
 
-        if (now - boundScentTick >= BOUND_SCENT_INTERVAL) {
+        if (
+            (now - boundScentTick >= BOUND_SCENT_INTERVAL || now < boundScentTick)
+                && level() instanceof net.minecraft.server.level.ServerLevel serverLevel
+        ) {
             boundScentTick = now;
-            boundScent = level().getEntitiesOfClass(
-                net.minecraft.world.entity.LivingEntity.class,
-                getBoundingBox().inflate(BOUND_SCENT_RANGE),
-                entity -> com.alien.common.util.AlienPredicates.isBoundSacrifice(entity) && isValidHost(entity)
-            );
+            var range = getBoundingBox().inflate(BOUND_SCENT_RANGE);
+            java.util.List<net.minecraft.world.entity.LivingEntity> near = java.util.List.of();
+
+            for (var entity : boundSacrificesIn(serverLevel)) {
+                if (entity.isAlive() && range.intersects(entity.getBoundingBox()) && isValidHost(entity)) {
+                    if (near.isEmpty()) {
+                        near = new java.util.ArrayList<>(2);
+                    }
+                    near.add(entity);
+                }
+            }
+
+            boundScent = near;
         }
 
         return boundScent;

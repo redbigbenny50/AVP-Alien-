@@ -50,6 +50,11 @@ public class AcidBlockDamageUtil {
                 return;
             }
 
+            // Acid eats blocks only where mobs may grief: not with mobGriefing off, and not in a player's claim.
+            if (!mayEat(level, blockPos)) {
+                return;
+            }
+
             damageBlock(acid, blockPos, level);
         } else {
             spawnClientSideParticles(acid, level);
@@ -125,6 +130,15 @@ public class AcidBlockDamageUtil {
         }
     }
 
+    private static boolean mayEat(Level level, BlockPos blockPos) {
+        if (!level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING)) {
+            return false;
+        }
+
+        return !(level instanceof net.minecraft.server.level.ServerLevel serverLevel)
+            || !com.alien.Alien.MOD.territory().isPlayerClaimed(serverLevel, new net.minecraft.world.level.ChunkPos(blockPos));
+    }
+
     private static void spawnClientSideParticles(Acid acid, Level level) {
         if (acid.isIrradiated()) {
             return;
@@ -144,7 +158,9 @@ public class AcidBlockDamageUtil {
     private static boolean canAcidDestroyBlock(Acid acid, BlockPos blockPos, Level level) {
         var blockState = level.getBlockState(blockPos);
 
-        if (blockState.isAir()) {
+        // Nor anything that holds things: the block is broken without drops, so a shulker box or a modded storage block
+        // lost everything in it. Every xenomorph breaking path skips block entities for the same reason.
+        if (blockState.isAir() || blockState.hasBlockEntity()) {
             return false;
         }
 

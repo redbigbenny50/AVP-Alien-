@@ -17,6 +17,9 @@ import org.jetbrains.annotations.NotNull;
 
 public class XenomorphHeadBlockEntityRenderer implements BlockEntityRenderer<XenomorphHeadBlockEntity> {
 
+    /** One display stack per head item, built once: the renderer draws every frame and only reads the stack. */
+    private static final java.util.Map<net.minecraft.world.item.Item, ItemStack> STACKS = new java.util.IdentityHashMap<>();
+
     @Override
     public void render(
         @NotNull XenomorphHeadBlockEntity entity,
@@ -64,7 +67,7 @@ public class XenomorphHeadBlockEntityRenderer implements BlockEntityRenderer<Xen
         try {
             mc.getItemRenderer()
                 .renderStatic(
-                    new ItemStack(entry.head().get()),
+                    STACKS.computeIfAbsent(entry.head().get(), ItemStack::new),
                     ItemDisplayContext.FIXED,
                     packedLight,
                     packedOverlay,

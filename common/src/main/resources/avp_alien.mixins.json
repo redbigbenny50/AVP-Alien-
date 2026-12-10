@@ -6,6 +6,7 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "WoodTypeInvoker",
+    "StructureTemplateAccessor",
     "MixinBlockBehaviour_HiveBreachFlag",
     "MixinBlockBehaviour_ResinConversion",
     "MixinBlockBehaviour_XenomorphsIgnoreLeaves",

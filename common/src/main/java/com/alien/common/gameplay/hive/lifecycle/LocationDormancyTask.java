@@ -57,14 +57,9 @@ public final class LocationDormancyTask {
      * (the members are saved in those chunks), so every decision that kills or shrinks a hive by headcount asks this
      * first.
      */
+    /** The same answer as the loaded tick task, from its one-second cache rather than another walk of the claim. */
     public static boolean anyClaimedChunkLoaded(ServerLevel level, HiveLocation location) {
-        for (var chunk : location.claimedChunks()) {
-            if (level.getChunkSource().hasChunk(chunk.x, chunk.z)) {
-                return true;
-            }
-        }
-
-        return false;
+        return com.alien.common.gameplay.hive.tick.HiveLocationLoadedTickTask.hasLoadedClaimedChunk(level, location);
     }
 
     /**
@@ -156,7 +151,8 @@ public final class LocationDormancyTask {
 
         boolean zeroNow = anyClaimedChunkLoaded
             && location.founderId() == null
-            && (CastePopulation.totalReliableXenomorphPopulation(location) == 0 || strandedBank)
+            && (CastePopulation.totalReliableXenomorphPopulation(location) + CastePopulation.awayXenomorphCount(location) == 0
+                || strandedBank)
             && location.ageInTicks() >= HiveLocationRegistry.INSTANCE.config().locationBootstrapGraceTicks();
         if (zeroNow) {
             var since = ZERO_POP_SINCE_TICK.putIfAbsent(location, currentTick);

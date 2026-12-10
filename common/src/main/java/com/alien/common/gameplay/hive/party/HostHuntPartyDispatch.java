@@ -25,7 +25,7 @@ public final class HostHuntPartyDispatch {
     public static void tryRun(MinecraftServer server, HiveLocation location, HiveConfig config) {
         // Build-free toggle: host hunts leave by the surface door, which a prebuilt interior doesn't have. Gated at
         // entry so a switched-off party costs nothing.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !config.buildFreeHostSurfacePartiesEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !config.buildFreeHostSurfacePartiesEnabled()) {
             return;
         }
         // Three-day cooldown (PARTY_COOLDOWN_TICKS): a party is an event, not a conveyor belt that drains the reserves.
@@ -63,7 +63,11 @@ public final class HostHuntPartyDispatch {
         // Launch from the vent nearest the loaded hosts; if every vent is a tier away (Nether shelves), plant a surface
         // vent on the hosts' shelf. The party is drawn before any vent is dug, so an empty reserve leaves no stray
         // vent.
-        var hostCap = com.alien.common.gameplay.hive.empress.EmpressCaps.scale(location, config.hostHuntPartyMaxSize());
+        var hostCap = com.alien.common.gameplay.hive.empress.EmpressCaps.partyCap(
+            location,
+            config.hostHuntPartyMaxSize(),
+            config.hostHuntPartyMaxSizeEmpress()
+        );
         var desiredSize = Math.min(
             hostCap,
             Math.max(

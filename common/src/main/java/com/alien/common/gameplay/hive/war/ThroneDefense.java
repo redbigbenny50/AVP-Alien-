@@ -160,6 +160,37 @@ public final class ThroneDefense {
         if (hostiles.isEmpty()) {
             return; // Nothing hostile is loaded.
         }
+
+        // Build-free: no throne room, so the reaction is to an enemy coming within buildFreeHarbingerRevealRadius
+        // blocks of the queen herself (or the hive centre while she is not loaded), and the harbinger appears in a
+        // free spot beside her rather than at a chunk's middle, which in a prebuilt map is often inside a wall.
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()) {
+            var anchor = queenOrCentre(level, location);
+            var radius = Math.max(1, HiveLocationRegistry.INSTANCE.config().buildFreeHarbingerRevealRadius());
+            var intruder = intruderNear(level, anchor, radius, hostiles);
+            if (intruder == null) {
+                return;
+            }
+            var at = freeCellNear(level, type, anchor);
+            var spawned = HiveLoadedSpawner.trySpawnFromReserves(level, location, type, at);
+            if (!(spawned instanceof Mob harbinger)) {
+                return;
+            }
+            if (location.isInLastStand()) {
+                WarMobilization.applyLastStand(harbinger);
+            }
+            harbinger.setTarget(intruder);
+            revealed.add(harbinger.getUUID());
+            announceChallenge(level, harbinger);
+            Alien.LOGGER.info(
+                "War: hive {} revealed a harbinger at {} - an enemy came within {} blocks of its queen.",
+                location.id(),
+                at,
+                radius
+            );
+            return;
+        }
+
         for (var chunk : sanctumChunks(location)) {
             var intruder = intruderIn(level, location, chunk, hostiles);
             if (intruder == null) {
@@ -187,13 +218,76 @@ public final class ThroneDefense {
         }
     }
 
+    /** The queen's position if she is loaded, else the hive's founding centre. */
+    private static BlockPos queenOrCentre(ServerLevel level, HiveLocation location) {
+        var founderId = location.founderId();
+        if (founderId != null && level.getEntity(founderId) instanceof Mob queen && queen.isAlive()) {
+            return queen.blockPosition();
+        }
+        return location.centerPos();
+    }
+
+    /** A living enemy within {@code radius} blocks of {@code anchor}, or null. */
+    @Nullable
+    private static net.minecraft.world.entity.LivingEntity intruderNear(
+        ServerLevel level,
+        BlockPos anchor,
+        int radius,
+        Set<UUID> enemyMembers
+    ) {
+        var radiusSqr = (double) radius * radius;
+        var centre = net.minecraft.world.phys.Vec3.atCenterOf(anchor);
+        for (var candidate : level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, new AABB(anchor).inflate(radius))) {
+            if (
+                candidate.isAlive() && enemyMembers.contains(candidate.getUUID()) && candidate.position().distanceToSqr(centre) <= radiusSqr
+            ) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A cell near {@code anchor} where the harbinger fits: solid ground below and nothing in its body's box. Searches
+     * outward a few blocks, then falls back to the anchor itself (the queen stands there, so it is open).
+     */
+    private static BlockPos freeCellNear(ServerLevel level, EntityType<?> type, BlockPos anchor) {
+        var pos = new BlockPos.MutableBlockPos();
+        for (var r = 1; r <= 5; r++) {
+            for (var dx = -r; dx <= r; dx++) {
+                for (var dz = -r; dz <= r; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) {
+                        continue; // this ring only
+                    }
+                    for (var dy = -2; dy <= 2; dy++) {
+                        pos.set(anchor.getX() + dx, anchor.getY() + dy, anchor.getZ() + dz);
+                        if (!level.hasChunkAt(pos)) {
+                            continue;
+                        }
+                        var below = pos.below();
+                        if (level.getBlockState(below).getCollisionShape(level, below).isEmpty()) {
+                            continue;
+                        }
+                        if (
+                            level.noCollision(type.getSpawnAABB(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5))
+                                && level.getFluidState(pos).isEmpty()
+                        ) {
+                            return pos.immutable();
+                        }
+                    }
+                }
+            }
+        }
+        return anchor;
+    }
+
     /** The only two rooms that pull a harbinger: the raid chambers and the queen's own. */
     private static List<ChunkPos> sanctumChunks(HiveLocation location) {
         var chunks = new ArrayList<ChunkPos>();
 
         // Build-free: there is no throne chamber, so the sanctum is the ground around the queen (a configured radius).
         // Keyed to her position so it stays a reaction to reaching her, not a hive-wide alarm.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             var radius = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.config()
                 .buildFreeHarbingerRevealRadius();
             var center = new ChunkPos(location.centerPos());
@@ -217,7 +311,7 @@ public final class ThroneDefense {
 
     private static boolean isThroneChunk(HiveLocation location, ChunkPos chunk) {
         // Build-free: the queen's own chunk is the throne.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             return chunk.equals(new ChunkPos(location.centerPos()));
         }
         var id = location.structurePieceByChunk().get(chunk);
@@ -344,8 +438,9 @@ public final class ThroneDefense {
                 continue;
             }
 
-            if (!location.localReserves().addReturningMember(harbinger.getType(), 1)) {
-                location.localReserves().addBrood(harbinger.getType(), 1);
+            // Whole when it carries its own genes; kept in the world if the hive refuses it outright.
+            if (!location.localReserves().bankLiveMember(harbinger)) {
+                continue;
             }
 
             harbinger.discard();

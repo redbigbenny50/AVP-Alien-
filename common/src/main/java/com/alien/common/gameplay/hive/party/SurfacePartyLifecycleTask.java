@@ -117,7 +117,7 @@ public final class SurfacePartyLifecycleTask {
             return;
         }
         var centerChunk = new ChunkPos(location.centerPos());
-        if (chebyshev(candidate, centerChunk) > config.maxTerritoryRadiusChunks()) {
+        if (chebyshev(candidate, centerChunk) > com.alien.common.gameplay.hive.config.BuildFreeMode.claimRadiusChunks(location, config)) {
             return;
         }
         var owner = HiveLocationRegistry.INSTANCE.getByChunk(location.dimension(), candidate);

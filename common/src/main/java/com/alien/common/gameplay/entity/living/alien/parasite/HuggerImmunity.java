@@ -27,6 +27,12 @@ public final class HuggerImmunity {
 
     /** True if huggers must currently leave this host alone. */
     public static boolean isImmune(Entity host) {
+        // Server only: these maps are filled on the server, and in singleplayer the client thread reading them at the
+        // same time could corrupt them. Attaching is decided on the server anyway.
+        if (host.level().isClientSide) {
+            return false;
+        }
+
         var until = IMMUNE_UNTIL.get(host);
         if (until == null) {
             return false;

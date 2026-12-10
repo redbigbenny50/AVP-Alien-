@@ -110,6 +110,7 @@ public final class HiveLocationMergeHandler {
         transferMemberIndexes(survivor, absorbed);
         transferLocationFactionMembers(survivor, absorbed);
         remapConvoys(lineage, absorbed.id(), survivor);
+        transferStructure(survivor, absorbed);
 
         absorbed.setRemovalReason(new HiveLocationRemovalReason.Migrated(survivor.id().value()));
         HiveLocationRegistry.INSTANCE.unregister(absorbed.id());
@@ -188,13 +189,63 @@ public final class HiveLocationMergeHandler {
     }
 
     private static void transferReserves(HiveLocation survivor, HiveLocation absorbed) {
-        for (var type : new ArrayList<>(absorbed.localReserves().getAvailableEntityTypes())) {
-            var count = absorbed.localReserves().getCount(type);
+        var from = absorbed.localReserves();
+        var to = survivor.localReserves();
+
+        // Identity members (full saved data: names, genes, persistence) move whole; they were deleted with the
+        // absorbed location.
+        from.moveIdentityTo(to, type -> false);
+
+        for (var type : new ArrayList<>(from.getAvailableEntityTypes())) {
+            // Brood stays brood (off the member cap, usable as wildcards) rather than becoming ordinary bank.
+            var brood = from.broodCount(type);
+            if (brood > 0 && to.addBrood(type, brood)) {
+                from.consume(type, brood);
+            }
+
+            var count = from.getCount(type);
             if (count <= 0) {
                 continue;
             }
-            if (survivor.localReserves().addReturningMember(type, count)) {
-                absorbed.localReserves().underlying().add(type, -count);
+            if (to.addReturningMember(type, count)) {
+                from.consume(type, count);
+            }
+        }
+    }
+
+    /**
+     * The absorbed hive's built rooms and the saved daughter queen its convoy is bringing. The rooms were dropped, so
+     * they lost upkeep and repair and their chunks lost spawn denial; the queen's saved data was deleted while her
+     * convoy, remapped to the survivor, arrived with nobody to seat. Open doorways (frontier sockets) are not carried:
+     * the survivor grows from its own plan.
+     */
+    private static void transferStructure(HiveLocation survivor, HiveLocation absorbed) {
+        for (var entry : absorbed.structureRoleByChunk().entrySet()) {
+            survivor.structureRoleByChunk().putIfAbsent(entry.getKey(), entry.getValue());
+        }
+
+        for (var entry : absorbed.structurePieceByChunk().entrySet()) {
+            survivor.structurePieceByChunk().putIfAbsent(entry.getKey(), entry.getValue());
+        }
+
+        for (var entry : absorbed.builtPlacements().entrySet()) {
+            survivor.builtPlacements().putIfAbsent(entry.getKey(), entry.getValue());
+        }
+
+        // A travelling empress follows the merge (only one empress can hold a lineage, so there is never a second).
+        if (absorbed.pendingEmpressTag() != null && survivor.pendingEmpressTag() == null) {
+            survivor.setPendingEmpressTag(absorbed.pendingEmpressTag());
+        }
+
+        if (absorbed.pendingFounderTag() != null) {
+            if (survivor.pendingFounderTag() == null) {
+                survivor.setPendingFounderTag(absorbed.pendingFounderTag());
+            } else {
+                Alien.LOGGER.warn(
+                    "Hive: merging {} into {}: both hold a travelling daughter queen; only the survivor's is kept",
+                    absorbed.id(),
+                    survivor.id()
+                );
             }
         }
     }
@@ -275,7 +326,7 @@ public final class HiveLocationMergeHandler {
 
         if (convoy instanceof Convoy.Raid raid) {
             var returnLocationWasAbsorbed = absorbedId.equals(raid.returnLocationId());
-            return new Convoy.Raid(
+            var remapped = new Convoy.Raid(
                 raid.id(),
                 raid.lineageFactionId(),
                 raid.dimension(),
@@ -304,6 +355,16 @@ public final class HiveLocationMergeHandler {
                 raid.dispatchedTick(),
                 raid.expiresAtTick()
             );
+            // The constructor resets these, which turned a 3-wave revenge raid into a 5-wave one after any merge.
+            remapped.setWaveCount(raid.waveCount());
+            remapped.setTargetOfflineSinceTick(raid.targetOfflineSinceTick());
+            if (raid.isRevenge()) {
+                remapped.markRevenge();
+            }
+            if (raid.isRescue()) {
+                remapped.markRescue();
+            }
+            return remapped;
         }
 
         return convoy;

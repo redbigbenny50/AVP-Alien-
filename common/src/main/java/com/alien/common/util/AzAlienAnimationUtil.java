@@ -25,6 +25,35 @@ public class AzAlienAnimationUtil {
 
     public static final AzTrackHandle<Alien> BODY = AzTrackHandle.declare("body");
 
+    /** Speed steps a paced clip is rounded to, so commands can be built once and reused (0.05 up to 4x). */
+    private static final float PACE_STEP = 0.05F;
+
+    private static final int PACE_STEPS = 80;
+
+    /** Built paced-loop commands by clip name, then by speed step. */
+    private static final java.util.Map<String, AzCommand<?>[]> PACED_LOOPS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * A looping body clip played at a speed (1 is as authored), for gaits matched every frame to the ground covered.
+     * Commands are cached per clip and per 0.05 speed step, so a renderer asking every frame builds nothing.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T extends Alien> AzCommand<T> pacedLoop(String clip, float speed) {
+        var step = Math.max(1, Math.min(PACE_STEPS, Math.round(speed / PACE_STEP)));
+        var bySpeed = PACED_LOOPS.computeIfAbsent(clip, $ -> new AzCommand<?>[PACE_STEPS + 1]);
+        var command = bySpeed[step];
+
+        if (command == null) {
+            command = AzCommand.<T>idempotent()
+                .play(BODY, clip, com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors.LOOP)
+                .setSpeed(BODY, step * PACE_STEP)
+                .build();
+            bySpeed[step] = command;
+        }
+
+        return (AzCommand<T>) command;
+    }
+
     public static final AzTrackHandle<Alien> HEAD = AzTrackHandle.declare("head");
 
     public static final AzTrackHandle<Alien> LEFT_ARM = AzTrackHandle.declare("leftarm");

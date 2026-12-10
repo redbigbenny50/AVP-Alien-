@@ -24,7 +24,8 @@ public class IrradiatedResinWebBlock extends ResinWebBlock {
             return;
         }
 
-        if (HumanPredicates.canBeIrradiated(entity) && entity instanceof LivingEntity livingEntity) {
+        // Server only: the client added its own unsynced copy to its player.
+        if (!level.isClientSide() && HumanPredicates.canBeIrradiated(entity) && entity instanceof LivingEntity livingEntity) {
             livingEntity.addEffect(
                 new MobEffectInstance(HumanMobEffects.getRadiationHolder(), RadiationStatusEffect.SHORT_EFFECT_DURATION_IN_TICKS, 0)
             );

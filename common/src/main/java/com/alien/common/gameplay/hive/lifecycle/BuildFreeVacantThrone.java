@@ -28,7 +28,7 @@ public final class BuildFreeVacantThrone {
 
     /** True if she took the throne. False changes nothing, so the caller carries on with its own refusal. */
     public static boolean tryTake(Queen queen, @Nullable HiveLocation location) {
-        if (!BuildFreeMode.isEnabled() || location == null) {
+        if (!BuildFreeMode.isEnabled(location) || location == null) {
             return false;
         }
         if (!(queen.level() instanceof ServerLevel level)) {

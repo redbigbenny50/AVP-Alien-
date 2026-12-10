@@ -75,9 +75,13 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
         XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.QUADRUPED);
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(Burster animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(animatable.level());
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
@@ -152,10 +156,10 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
         var verticallyAirborne = Math.abs(burster.getDeltaMovement().y) > AIRBORNE_VERTICAL_EPSILON;
 
         if (!burster.onGround() && verticallyAirborne && !burster.isUnderWater() && !isCrawling) {
-            airborneTicks++;
+            airborneTicks += tickGate.step();
 
             // Fire once, when the count equals the floor; re-dispatching restarts the clip.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
+            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;

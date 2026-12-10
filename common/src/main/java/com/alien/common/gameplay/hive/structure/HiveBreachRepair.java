@@ -60,6 +60,9 @@ public final class HiveBreachRepair {
     /** A chunk's width plus a margin, squared - "still in that chunk" without a hard edge to stand behind. */
     private static final double PLAYER_HOLD_RANGE_SQUARED = 20.0 * 20.0;
 
+    /** How recently a player must have hit a mob to count as fighting (10 seconds). */
+    private static final int RECENT_FIGHT_TICKS = 200;
+
     /**
      * How long a piece is left alone after a successful re-stamp: 2 minutes. A room that keeps re-breaking (built into
      * an aquifer or lava) could otherwise hold the whole shared repair/construction workforce (see
@@ -85,7 +88,9 @@ public final class HiveBreachRepair {
         final java.util.Set<UUID> ducted = new java.util.HashSet<>();
 
         /** Game time the reserves were last tapped for this breach, so a hole cannot drain the bank. */
-        long lastReserveCallAt = Long.MIN_VALUE;
+        // Halved so now - lastReserveCallAt cannot overflow: at MIN_VALUE the cooldown read as never over, and the
+        // first reserve call never happened.
+        long lastReserveCallAt = Long.MIN_VALUE / 2;
 
         RepairJob(List<BlockPos> breachCells) {
             this.breachCells = breachCells;
@@ -532,7 +537,12 @@ public final class HiveBreachRepair {
                 }
 
                 // Already engaged: the garrison has them, so the crew can work behind the fight.
-                if (player.getLastHurtByMob() != null || player.getLastHurtMob() != null) {
+                // By time, not by reference: the last mob a player hit stays set until it dies, so one old hit on a
+                // fleeing mob meant the player never held a breach again.
+                if (
+                    player.getLastHurtByMob() != null
+                        || (player.getLastHurtMob() != null && player.tickCount - player.getLastHurtMobTimestamp() < RECENT_FIGHT_TICKS)
+                ) {
                     continue;
                 }
 

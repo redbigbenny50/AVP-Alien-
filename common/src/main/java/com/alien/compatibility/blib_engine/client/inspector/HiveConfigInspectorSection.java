@@ -45,7 +45,9 @@ public final class HiveConfigInspectorSection implements InspectorSection<Factio
 
     private @Nullable ResourceLocation lastRenderedFactionId;
 
-    private long lastRequestGameTick = Long.MIN_VALUE;
+    // Half of Long.MIN_VALUE: "never" must stay far in the past when subtracted from a game time. Long.MIN_VALUE
+    // itself overflows to a negative number there, which reads as "just now" forever.
+    private long lastRequestGameTick = Long.MIN_VALUE / 2;
 
     @Override
     public String id() {

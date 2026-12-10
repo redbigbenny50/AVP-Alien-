@@ -116,9 +116,13 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
     private static final String ANCHOR_TAG = "lifecycleAnchor";
 
+    private static final String BUILD_FREE_SITE_PENDING_TAG = "buildFreeSitePending";
+
     private static final String HIBERNATION_TICKS_REMAINING_TAG = "lifecycleHibernationTicksRemaining";
 
     private static final String RAISED_BY_HIVE_TAG = "lifecycleRaisedByHive";
+
+    private static final String FORCED_EMPRESS_TAG = "lifecycleForcedEmpress";
 
     private static final String WILD_SPAWNED_TAG = "lifecycleWildSpawned";
 
@@ -215,6 +219,22 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
      * hive-raised daughter (who skips the sleep) after her location membership is gone. Persisted.
      */
     private boolean raisedByHive;
+
+    /**
+     * Fed a royal jelly block and still digging to her forced anchor ({@code ForcedEmpressFounding}): she becomes an
+     * empress when she founds. Persisted, so a restart or relog mid-dig does not cost the player the jelly block.
+     */
+    private boolean forcedEmpressPending;
+
+    /** See {@link #forcedEmpressPending}. */
+    public boolean isForcedEmpressPending() {
+        return forcedEmpressPending;
+    }
+
+    /** See {@link #forcedEmpressPending}. */
+    public void setForcedEmpressPending(boolean pending) {
+        this.forcedEmpressPending = pending;
+    }
 
     public QueenLifecyclePhaseManager(Queen queen) {
         this.queen = queen;
@@ -425,6 +445,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             // No founder check needed: isAlreadyEstablished() runs earlier in tick() and hands any founder off.
 
             faction.membership().removeMember(member);
+            com.alien.common.gameplay.hive.location.HiveLocation.forgetMember(factionId, uuid);
             released = true;
         }
 
@@ -658,6 +679,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
      */
     public void beginForcedDescent(BlockPos target) {
         this.anchor = target;
+        this.buildFreeSitePending = false;
         this.phase = QueenLifecyclePhase.LOCATION;
         this.hibernationTicksRemaining = 0;
         queen.isHibernating.set(false);
@@ -668,8 +690,12 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         );
     }
 
+    /** Build-free: the anchor is only the chunk she is heading for, to be searched for open space once it loads. */
+    private boolean buildFreeSitePending;
+
     /** Reads her situation and commits a hive anchor (chunk-center XZ + weighted target Y), then enters LOCATION. */
     private void enterLocation() {
+        buildFreeSitePending = false;
         // Build-free + queenFoundsWherePlaced, or the ordinary-play queenFoundsWhereStanding flag: she founds on the
         // spot,
         // like the End branch below. The two flags stay separate because the build-free one also zeroes daughter slots.
@@ -744,6 +770,34 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             Alien.LOGGER.info(
                 "Queen lifecycle: {} is on a flat world and cannot found here - walking to {} on the surface (no dig)",
                 queen.getUUID(),
+                anchor
+            );
+            return;
+        }
+
+        // Build-free, picking her own spot: she never carves, so she settles in an open cavern or other open space with
+        // room for her sack (BuildFreeSiteFinder), never inside rock. A chunk not loaded yet is searched once she
+        // reaches it.
+        if (
+            queen.level() instanceof ServerLevel buildFreeLevel
+                && com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+                && !com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(buildFreeLevel)
+        ) {
+            var openChunk = pickAnchorChunk();
+            var found = buildFreeLevel.hasChunk(openChunk.x, openChunk.z)
+                ? com.alien.common.gameplay.hive.lifecycle.BuildFreeSiteFinder.find(buildFreeLevel, openChunk, queen.getBlockY())
+                : null;
+            if (queen.isDigging()) {
+                queen.setDigging(false);
+            }
+            this.buildFreeSitePending = found == null;
+            this.anchor = found != null ? found : openChunk.getMiddleBlockPosition(queen.getBlockY());
+            this.phase = QueenLifecyclePhase.LOCATION;
+            blockedDigAttempts = 0;
+            Alien.LOGGER.info(
+                "Queen lifecycle: {} (build-free) {} - anchor {}",
+                queen.getUUID(),
+                found != null ? "found an open space to settle in" : "heading for chunk " + openChunk + " to look for open space",
                 anchor
             );
             return;
@@ -857,6 +911,25 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
             // Defensive: a LOCATION-phase queen with no committed anchor (partial/legacy state) recomputes one.
             enterLocation();
             return;
+        }
+
+        // Build-free: the chosen chunk wasn't loaded when she picked it. Once it is, look for the open space in it; if
+        // it
+        // has none (solid rock all through), the surface above it is open by definition.
+        if (buildFreeSitePending && queen.level() instanceof ServerLevel pendingLevel) {
+            var pendingChunk = new ChunkPos(anchor);
+            if (pendingLevel.hasChunk(pendingChunk.x, pendingChunk.z)) {
+                buildFreeSitePending = false;
+                var found = com.alien.common.gameplay.hive.lifecycle.BuildFreeSiteFinder.find(pendingLevel, pendingChunk, anchor.getY());
+                anchor = found != null
+                    ? found
+                    : new BlockPos(
+                        anchor.getX(),
+                        com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.groundStandY(pendingLevel, anchor.getX(), anchor.getZ()),
+                        anchor.getZ()
+                    );
+                Alien.LOGGER.info("Queen lifecycle: {} (build-free) settling at {}", queen.getUUID(), anchor);
+            }
         }
 
         // The location_move GOAP package clip-digs her toward the anchor; wait until she arrives.
@@ -1419,13 +1492,14 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         }
         return !state.hasBlockEntity()
             && state.getDestroySpeed(level, pos) >= 0.0F
-            && !state.is(AlienBlockTags.XENOMORPH_IMMUNE);
+            && !state.is(AlienBlockTags.XENOMORPH_IMMUNE)
+            && !state.is(com.blib.api.common.tag.v1.BLibBlockTags.SHOULD_NOT_BE_DESTROYED);
     }
 
     /**
-     * Whether she may clip past this block on her way to her site, without breaking it. Everything diggable, plus a
-     * hive's own webs and vents: a daughter raised inside her mother's hive must be able to leave it, and those are
-     * xenomorph-immune only so that xenos don't tear them down.
+     * Whether she may clip past this block on her way to her site, without breaking it. Everything diggable, plus any
+     * hive's webs and vents (not only her own hive's): a daughter raised inside her mother's hive must be able to leave
+     * it, and those are xenomorph-immune only so that xenos don't tear them down. Clipping breaks nothing.
      */
     public static boolean canClipThrough(Level level, BlockPos pos) {
         if (isDiggable(level, pos)) {
@@ -1516,12 +1590,17 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
     /**
      * As above, at an arbitrary position. Public because HiveManager also calls it for a queen who settles where she
-     * stands, so she isn't left sealed in terrain.
+     * stands, so she isn't left sealed in terrain. In build-free mode and on flat worlds nothing solid is cleared (a
+     * queen there founds where she stands, often inside a prebuilt base or map); only liquid is still sealed and
+     * drained.
      */
     public static void clearArrivalPocket(Queen queen, @Nullable BlockPos anchor) {
         if (anchor == null || !(queen.level() instanceof ServerLevel serverLevel)) {
             return;
         }
+
+        var carveSolid = !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+            && !com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.isFlatWorld(serverLevel);
 
         var resin = com.alien.common.data.AlienVariantTypes.getFor(queen.getVariant())
             .resin()
@@ -1550,8 +1629,9 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
                         serverLevel.setBlock(pos, rim ? resin : Blocks.AIR.defaultBlockState(), 3);
                         continue;
                     }
-                    // Nothing to clear for air; never carve undiggable blocks (immune/unbreakable/block-entities).
-                    if (state.isAir() || !isDiggable(serverLevel, pos)) {
+                    // Nothing to clear for air; never carve undiggable blocks (immune/unbreakable/block-entities), and
+                    // nothing solid at all where the hive does not dig.
+                    if (!carveSolid || state.isAir() || !isDiggable(serverLevel, pos)) {
                         continue;
                     }
                     serverLevel.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
@@ -1867,6 +1947,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
 
         this.wildSpawned = compoundTag.getBoolean(WILD_SPAWNED_TAG);
         this.raisedByHive = compoundTag.getBoolean(RAISED_BY_HIVE_TAG);
+        this.forcedEmpressPending = compoundTag.getBoolean(FORCED_EMPRESS_TAG);
+        this.buildFreeSitePending = compoundTag.getBoolean(BUILD_FREE_SITE_PENDING_TAG);
     }
 
     @Override
@@ -1876,6 +1958,8 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         compoundTag.putInt(HIBERNATION_TICKS_REMAINING_TAG, hibernationTicksRemaining);
         compoundTag.putBoolean(WILD_SPAWNED_TAG, wildSpawned);
         compoundTag.putBoolean(RAISED_BY_HIVE_TAG, raisedByHive);
+        compoundTag.putBoolean(FORCED_EMPRESS_TAG, forcedEmpressPending);
+        compoundTag.putBoolean(BUILD_FREE_SITE_PENDING_TAG, buildFreeSitePending);
         if (anchor != null) {
             compoundTag.putLong(ANCHOR_TAG, anchor.asLong());
         }

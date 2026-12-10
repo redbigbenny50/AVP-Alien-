@@ -16,13 +16,45 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class StrainTextures {
 
-    private static final Map<String, ResourceLocation> RESOLVED = new ConcurrentHashMap<>();
+    /**
+     * Resolved locations by name parts, then by strain. Looked up without building a key, since renderers ask every
+     * frame. Forgotten when the resource packs are reloaded (see {@link #forgetAfterReload}).
+     */
+    private static final Map<String, Map<String, ResourceLocation[]>> ENTITY = new ConcurrentHashMap<>();
+
+    private static final Map<String, Map<String, ResourceLocation[]>> BLOCK = new ConcurrentHashMap<>();
+
+    /** The first loaded pack when the cache was filled; a reload opens every pack anew, so this object changes. */
+    private static Object packsSeen;
+
+    private static long nextReloadCheckNanos;
 
     private StrainTextures() {}
 
+    /**
+     * Empties the cache once the resource packs have been reloaded (F3+T, the pack screen), so a pack that adds or
+     * removes a strain texture shows at once. Looked at no more than once a second, as asking is not free.
+     */
+    private static void forgetAfterReload() {
+        var now = System.nanoTime();
+
+        if (now < nextReloadCheckNanos) {
+            return;
+        }
+
+        nextReloadCheckNanos = now + 1_000_000_000L;
+        Object first = Minecraft.getInstance().getResourceManager().listPacks().findFirst().orElse(null);
+
+        if (first != packsSeen) {
+            packsSeen = first;
+            ENTITY.clear();
+            BLOCK.clear();
+        }
+    }
+
     /** An entity texture for this strain; see the class doc. */
     public static ResourceLocation entity(AlienVariant variant, String before, String after) {
-        return resolve("e", variant, before, after);
+        return resolve(ENTITY, "e", variant, before, after);
     }
 
     public static ResourceLocation entity(AlienVariant variant, String name) {
@@ -31,20 +63,35 @@ public final class StrainTextures {
 
     /** A block texture for this strain; see the class doc. */
     public static ResourceLocation block(AlienVariant variant, String before, String after) {
-        return resolve("b", variant, before, after);
+        return resolve(BLOCK, "b", variant, before, after);
     }
 
-    private static ResourceLocation resolve(String kind, AlienVariant variant, String before, String after) {
-        return RESOLVED.computeIfAbsent(kind + ':' + variant.name() + ':' + before + '|' + after, key -> {
+    private static ResourceLocation resolve(
+        Map<String, Map<String, ResourceLocation[]>> cache,
+        String kind,
+        AlienVariant variant,
+        String before,
+        String after
+    ) {
+        forgetAfterReload();
+        var byVariant = cache.computeIfAbsent(before, $ -> new ConcurrentHashMap<>())
+            .computeIfAbsent(after, $ -> new ResourceLocation[AlienVariant.values().length]);
+        var resolved = byVariant[variant.ordinal()];
+
+        if (resolved == null) {
             var plain = location(kind, before + after);
 
             if (variant.resourcePrefix().isEmpty()) {
-                return plain;
+                resolved = plain;
+            } else {
+                var own = location(kind, before + variant.resourcePrefix() + after);
+                resolved = Minecraft.getInstance().getResourceManager().getResource(own).isPresent() ? own : plain;
             }
 
-            var own = location(kind, before + variant.resourcePrefix() + after);
-            return Minecraft.getInstance().getResourceManager().getResource(own).isPresent() ? own : plain;
-        });
+            byVariant[variant.ordinal()] = resolved;
+        }
+
+        return resolved;
     }
 
     private static ResourceLocation location(String kind, String name) {

@@ -54,20 +54,34 @@ public final class BuildFreeClusters {
         if (!config.buildFreeAdditionalEggClusters()) {
             return List.of();
         }
-        return clusterChunks(location, from, config.buildFreeEggClusterAmount(), 0L);
+        return clusterChunks(location, from, EGG_FIRST, Math.min(config.buildFreeEggClusterAmount(), MAX_EGG_CLUSTERS));
     }
 
-    /** As {@link #eggClusterChunks}, for jelly vats. Offset seed so vats and eggs never land on the same chunk. */
+    /** As {@link #eggClusterChunks}, for jelly vats. Its own run of the order, so vats and eggs never share a chunk. */
     public static List<ChunkPos> jellyClusterChunks(HiveLocation location, ChunkPos from) {
         var config = HiveLocationRegistry.INSTANCE.config();
-        return clusterChunks(location, from, config.buildFreeJellyClusterAmount(), 0x9E3779B9L);
+        return clusterChunks(location, from, JELLY_FIRST, Math.min(config.buildFreeJellyClusterAmount(), MAX_JELLY_CLUSTERS));
     }
 
     /** As {@link #eggClusterChunks}, for the scourge vats. */
     public static List<ChunkPos> scourgeClusterChunks(HiveLocation location, ChunkPos from) {
         var config = HiveLocationRegistry.INSTANCE.config();
-        return clusterChunks(location, from, config.buildFreeScourgeClusterAmount(), 0x7F4A7C15L);
+        return clusterChunks(location, from, SCOURGE_FIRST, Math.min(config.buildFreeScourgeClusterAmount(), MAX_SCOURGE_CLUSTERS));
     }
+
+    // Each kind owns a fixed run of the hive's chunk order (sized by the config maxima), so the kinds never overlap and
+    // changing one kind's amount never moves another kind's clusters.
+    private static final int MAX_EGG_CLUSTERS = 8;
+
+    private static final int MAX_JELLY_CLUSTERS = 6;
+
+    private static final int MAX_SCOURGE_CLUSTERS = 1;
+
+    private static final int EGG_FIRST = 0;
+
+    private static final int JELLY_FIRST = EGG_FIRST + MAX_EGG_CLUSTERS;
+
+    private static final int SCOURGE_FIRST = JELLY_FIRST + MAX_JELLY_CLUSTERS;
 
     /**
      * Stamps the tendril disc for a cluster chunk if it isn't already there. Idempotent: it only writes cells that
@@ -118,8 +132,7 @@ public final class BuildFreeClusters {
                 if (
                     state.getCollisionShape(level, pos).isEmpty()
                         || !state.getFluidState().isEmpty()
-                        || state.hasBlockEntity()
-                        || state.getDestroySpeed(level, pos) < 0.0F
+                        || com.alien.common.gameplay.hive.structure.HiveBlockProtection.skipForStamp(level, pos, state)
                         || !hasHeadroom(level, pos.getX(), floorY + 1, pos.getZ())
                 ) {
                     continue;
@@ -147,6 +160,19 @@ public final class BuildFreeClusters {
         }
         var floorY = HiveLocation.NO_GROUND;
         int[][] probes = { { 0, 0 }, { -3, -3 }, { 3, 3 }, { -3, 3 }, { 3, -3 } };
+        // Keep a known floor while its tendril disc is still there. Re-measuring from scratch read a vat grown on the
+        // middle column as the floor (its top is a standing cell), which hid every slot and stranded that cluster's
+        // jelly.
+        if (entry != null && entry[0] != HiveLocation.NO_GROUND && level.hasChunk(chunk.x, chunk.z)) {
+            var check = new BlockPos.MutableBlockPos();
+            for (var probe : probes) {
+                check.set(chunk.getMiddleBlockX() + probe[0], (int) entry[0], chunk.getMiddleBlockZ() + probe[1]);
+                if (level.getBlockState(check).is(AlienBlockTags.RESIN_TENDRILS)) {
+                    entry[1] = now;
+                    return entry;
+                }
+            }
+        }
         for (var probe : probes) {
             floorY = location.standingFloorY(level, chunk.getMiddleBlockX() + probe[0], chunk.getMiddleBlockZ() + probe[1]);
             if (floorY != HiveLocation.NO_GROUND) {
@@ -179,40 +205,63 @@ public final class BuildFreeClusters {
     }
 
     /**
-     * Picks {@code count} chunks spread through the territory, deterministically. Skips the centre: the queen's egg
-     * ring.
+     * Picks this kind's {@code count} chunks, deterministically, from the run starting at {@code first} of the hive's
+     * fixed chunk order, and returns those the hive has claimed (a cluster in a chunk not claimed yet appears when it
+     * is). The order covers the whole territory box, claimed or not, so a cluster never moves as the claim grows; a
+     * moved cluster used to strand its vats, their jelly and its eggs. Skips the centre: the queen's egg ring.
      */
-    private static List<ChunkPos> clusterChunks(HiveLocation location, ChunkPos from, int count, long salt) {
+    private static List<ChunkPos> clusterChunks(HiveLocation location, ChunkPos from, int first, int count) {
         if (count <= 0) {
             return List.of();
         }
 
-        var center = new ChunkPos(location.centerPos());
-        var radius = BuildFreeMode.territoryRadiusChunks(location);
-        var candidates = new ArrayList<ChunkPos>();
+        var order = chunkOrder(location);
+        var chosen = new ArrayList<ChunkPos>();
+        for (var i = first; i < Math.min(order.size(), first + count); i++) {
+            var candidate = order.get(i);
+            if (location.claimedChunks().contains(candidate)) {
+                chosen.add(candidate);
+            }
+        }
+        chosen.sort(Comparator.comparingInt(c -> Math.max(Math.abs(c.x - from.x), Math.abs(c.z - from.z))));
+        return chosen;
+    }
 
+    /** Each hive's chunk order, cached since it only depends on the hive's id, centre and the base radius. */
+    private static final java.util.Map<HiveLocation, CachedOrder> ORDERS =
+        java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private record CachedOrder(
+        long centre,
+        int radius,
+        List<ChunkPos> order
+    ) {}
+
+    /**
+     * Every chunk of the territory box but the centre, in a fixed shuffle seeded by the hive's id. Uses the base
+     * radius, not the empress one, so a hive gaining an empress keeps its clusters where they are.
+     */
+    private static List<ChunkPos> chunkOrder(HiveLocation location) {
+        var center = new ChunkPos(location.centerPos());
+        var radius = Math.max(1, HiveLocationRegistry.INSTANCE.config().buildFreeTerritoryRadiusChunks());
+        var cached = ORDERS.get(location);
+        if (cached != null && cached.centre() == center.toLong() && cached.radius() == radius) {
+            return cached.order();
+        }
+
+        var candidates = new ArrayList<ChunkPos>();
         for (var dx = -radius; dx <= radius; dx++) {
             for (var dz = -radius; dz <= radius; dz++) {
-                if (dx == 0 && dz == 0) {
-                    continue;
-                }
-                var candidate = new ChunkPos(center.x + dx, center.z + dz);
-                if (location.claimedChunks().contains(candidate)) {
-                    candidates.add(candidate);
+                if (dx != 0 || dz != 0) {
+                    candidates.add(new ChunkPos(center.x + dx, center.z + dz));
                 }
             }
         }
-        if (candidates.isEmpty()) {
-            return List.of();
-        }
-
-        // Deterministic shuffle by a hash of chunk and salt: same hive, same chunks; different kinds, different chunks.
-        var seed = location.id().value().hashCode() + salt;
+        var seed = (long) location.id().value().hashCode();
         candidates.sort(Comparator.comparingLong(c -> mix(seed, c.x, c.z)));
-
-        var chosen = new ArrayList<>(candidates.subList(0, Math.min(count, candidates.size())));
-        chosen.sort(Comparator.comparingInt(c -> Math.max(Math.abs(c.x - from.x), Math.abs(c.z - from.z))));
-        return chosen;
+        var order = List.copyOf(candidates);
+        ORDERS.put(location, new CachedOrder(center.toLong(), radius, order));
+        return order;
     }
 
     /**

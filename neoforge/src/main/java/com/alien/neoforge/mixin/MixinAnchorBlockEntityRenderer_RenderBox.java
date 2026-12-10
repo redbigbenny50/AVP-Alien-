@@ -1,7 +1,7 @@
 package com.alien.neoforge.mixin;
 
 import com.alien.client.render.block.AnchorBlockEntityRenderer;
-import com.alien.common.gameplay.block.entity.capture.anchor.AnchorBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Mixin;
 
@@ -16,10 +16,11 @@ import org.spongepowered.asm.mixin.Mixin;
 public class MixinAnchorBlockEntityRenderer_RenderBox {
 
     /**
-     * Merged into the renderer (not an @Overwrite: the class doesn't declare it). It takes precedence over the
-     * interface default like a normal override.
+     * Merged into the renderer (not an @Overwrite: the class doesn't declare it). It takes the erased
+     * {@link BlockEntity} parameter because NeoForge calls the interface method by that signature, and a mixin gets no
+     * bridge method: with the anchor's own type it was never called, and the chain was still culled.
      */
-    public AABB getRenderBoundingBox(AnchorBlockEntity blockEntity) {
+    public AABB getRenderBoundingBox(BlockEntity blockEntity) {
         return AABB.INFINITE;
     }
 }

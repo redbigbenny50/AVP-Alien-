@@ -79,9 +79,13 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
         XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.QUADRUPED);
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(Runner animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(animatable.level());
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
@@ -155,9 +159,9 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
             }
             airborneTicks = 0;
         } else {
-            airborneTicks++;
+            airborneTicks += tickGate.step();
 
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
+            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
                 dispatcher.jump();
                 jumpPlayed = true;
             }

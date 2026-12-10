@@ -455,17 +455,26 @@ public class FieldManualScreen extends Screen {
         }
     }
 
+    /**
+     * The icon for an item id, made once per id and kept: this runs for every icon every frame. A bad id (a typo or a
+     * resource pack override) shows nothing instead of throwing, which crashed the screen.
+     */
     private static ItemStack stackFromId(String id) {
         if (id == null || id.isBlank() || "minecraft:air".equals(id)) {
             return ItemStack.EMPTY;
         }
-        ResourceLocation location = ResourceLocation.parse(id);
-        if (!BuiltInRegistries.ITEM.containsKey(location)) {
-            return ItemStack.EMPTY;
-        }
-        Item item = BuiltInRegistries.ITEM.get(location);
-        return new ItemStack(item);
+        return STACKS.computeIfAbsent(id, key -> {
+            ResourceLocation location = ResourceLocation.tryParse(key);
+            if (location == null || !BuiltInRegistries.ITEM.containsKey(location)) {
+                return ItemStack.EMPTY;
+            }
+            Item item = BuiltInRegistries.ITEM.get(location);
+            return new ItemStack(item);
+        });
     }
+
+    /** Icons by item id; only drawn, never changed. */
+    private static final java.util.Map<String, ItemStack> STACKS = new java.util.HashMap<>();
 
     private void drawManualImage(GuiGraphics graphics, int x, int y, int width, int height, ManualElement element) {
         if (element.image() == null || element.image().isBlank()) {

@@ -28,7 +28,7 @@ public final class SurfacePartyDispatch {
     public static void tryRun(MinecraftServer server, HiveLocation location, HiveConfig config) {
         // Build-free toggle: a prebuilt interior has no real surface (the heightmap reports the roof). Gated at entry
         // so a switched-off party costs nothing.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !config.buildFreeSurfacePartiesEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !config.buildFreeSurfacePartiesEnabled()) {
             return;
         }
         // Three-day cooldown (PARTY_COOLDOWN_TICKS): a party is an event, not a conveyor belt that drains the reserves.
@@ -53,7 +53,11 @@ public final class SurfacePartyDispatch {
         }
 
         // Size scales with claims but is capped.
-        var surfaceCap = com.alien.common.gameplay.hive.empress.EmpressCaps.scale(location, config.surfacePartyMaxSize());
+        var surfaceCap = com.alien.common.gameplay.hive.empress.EmpressCaps.partyCap(
+            location,
+            config.surfacePartyMaxSize(),
+            config.surfacePartyMaxSizeEmpress()
+        );
         var desiredSize = Math.min(
             surfaceCap,
             Math.max(

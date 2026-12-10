@@ -183,6 +183,7 @@ public final class AbstractSpreadAttempt {
         // slots).
         if (
             sourceLocation.daughterHivesFounded() >= com.alien.common.gameplay.hive.config.BuildFreeMode.daughterSlots(
+                sourceLocation,
                 config.maxDaughterHivesPerLocation()
             )
         ) {
@@ -196,7 +197,10 @@ public final class AbstractSpreadAttempt {
                 "Source has seeded "
                     + sourceLocation.daughterHivesFounded()
                     + "/"
-                    + com.alien.common.gameplay.hive.config.BuildFreeMode.daughterSlots(config.maxDaughterHivesPerLocation())
+                    + com.alien.common.gameplay.hive.config.BuildFreeMode.daughterSlots(
+                        sourceLocation,
+                        config.maxDaughterHivesPerLocation()
+                    )
                     + " daughter hives."
             );
             return null;
@@ -684,7 +688,7 @@ public final class AbstractSpreadAttempt {
             // The heavy is spent; the queen it becomes is added to the convoy rather than drained from reserves.
             var promotable = promotableIn(location);
             if (promotable != null) {
-                location.localReserves().underlying().add(promotable, -1);
+                location.localReserves().consume(promotable, 1);
             }
             composition.add(queenType, 1);
 

@@ -125,7 +125,7 @@ public final class WarMobilization {
 
     /**
      * The last stand when the queen falls: health, damage and speed up by {@code LAST_STAND_BONUS}. Transient
-     * modifiers, so nothing needs cleaning up when the war ends or the entity reloads.
+     * modifiers, so a reload drops them; when the war ends, {@link #endLastStand} takes them off loaded members.
      */
     public static void applyLastStand(LivingEntity fighter) {
         bump(fighter.getAttribute(Attributes.ATTACK_DAMAGE));
@@ -144,6 +144,32 @@ public final class WarMobilization {
             new AttributeModifier(LAST_STAND_MODIFIER, LAST_STAND_BONUS, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL)
         );
         return true;
+    }
+
+    /** The war is over: loaded survivors lose the last-stand bonus (it was never removed, so they kept it). */
+    public static void endLastStand(ServerLevel level, HiveLocation location) {
+        for (var members : location.loadedMembersByType().values()) {
+            for (var uuid : members) {
+                if (level.getEntity(uuid) instanceof LivingEntity member) {
+                    for (
+                        var attribute : new net.minecraft.world.entity.ai.attributes.AttributeInstance[] {
+                            member.getAttribute(Attributes.ATTACK_DAMAGE),
+                            member.getAttribute(Attributes.MOVEMENT_SPEED),
+                            member.getAttribute(Attributes.MAX_HEALTH)
+                        }
+                    ) {
+                        if (attribute != null) {
+                            attribute.removeModifier(LAST_STAND_MODIFIER);
+                        }
+                    }
+
+                    // Health above the restored maximum comes down to it.
+                    if (member.getHealth() > member.getMaxHealth()) {
+                        member.setHealth(member.getMaxHealth());
+                    }
+                }
+            }
+        }
     }
 
     private static void applyLastStandToField(ServerLevel level, HiveLocation location) {

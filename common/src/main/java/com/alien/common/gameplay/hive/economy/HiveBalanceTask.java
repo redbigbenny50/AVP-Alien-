@@ -134,6 +134,7 @@ public final class HiveBalanceTask {
     /** Drops the birth clocks when the server stops, so they don't carry into the next world. */
     public static void clear() {
         LAST_UNLOADED_BIRTH.clear();
+        CHRYSALISES_SINCE_CRUSHER.clear();
     }
 
     private static void evaluate(MinecraftServer server, HiveLocation location, LineageFactionData lineage, int populationPerChunk) {
@@ -198,7 +199,9 @@ public final class HiveBalanceTask {
         }
 
         var pop = CastePopulation.popByCaste(location);
-        var totalPop = pop.values().stream().mapToInt(Integer::intValue).sum();
+        // Members standing in unloaded chunks count here: after a restart they are not loaded and not banked, and the
+        // hive bought workers to replace a population it still had.
+        var totalPop = pop.values().stream().mapToInt(Integer::intValue).sum() + CastePopulation.awayXenomorphCount(location);
 
         if (totalPop >= UNLOADED_WORKER_CAP) {
             return;
@@ -582,7 +585,7 @@ public final class HiveBalanceTask {
 
         for (var i = 0; i < purchase.inputEntities().size(); i++) {
             var count = purchase.inputEntities().get(i).count();
-            location.localReserves().underlying().add(inputTypes.get(i), -count);
+            location.localReserves().consume(inputTypes.get(i), count);
         }
         location.localReserves().tryAdd(purchase.outputEntity(), 1);
         return true;

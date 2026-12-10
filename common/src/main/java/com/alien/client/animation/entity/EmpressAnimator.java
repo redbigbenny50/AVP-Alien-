@@ -83,9 +83,13 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.ROYAL);
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(Empress animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(animatable.level());
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
@@ -140,7 +144,7 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
             return;
         }
         if (incapacitatedHoldTicks > 0) {
-            incapacitatedHoldTicks--;
+            incapacitatedHoldTicks -= tickGate.step();
             return;
         }
         if (downNow) {
@@ -164,7 +168,7 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
             return;
         }
         if (digOneShotHoldTicks > 0) {
-            digOneShotHoldTicks--;
+            digOneShotHoldTicks -= tickGate.step();
             return;
         }
         if (diggingNow) {
@@ -193,13 +197,13 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
         }
 
         if (screamHoldTicks > 0) {
-            screamHoldTicks--;
+            screamHoldTicks -= tickGate.step();
             return;
         }
 
         // Sack transitions: blocking one-shots, like the crawl pair below.
         if (sackOneShotHoldTicks > 0) {
-            sackOneShotHoldTicks--;
+            sackOneShotHoldTicks -= tickGate.step();
             return;
         }
 
@@ -224,7 +228,7 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
         // double speed with half the hold. Above the attack block so a posture change pre-empts a swing; the server
         // blocks new attacks for the same window.
         if (crawlOneShotHoldTicks > 0) {
-            crawlOneShotHoldTicks--;
+            crawlOneShotHoldTicks -= tickGate.step();
             return;
         }
         boolean crawlingNow = empress.getCrawlingManager().isCrawling();

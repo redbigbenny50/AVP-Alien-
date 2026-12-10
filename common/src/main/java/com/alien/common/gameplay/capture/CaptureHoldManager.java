@@ -71,6 +71,12 @@ public final class CaptureHoldManager {
     /** The capture chain metal of each held mob (see CaptureChainMetal). Absent means the original look. */
     private static final Map<UUID, Integer> METAL = new HashMap<>();
 
+    /** Forgets every hold when the server stops, so the next world does not re-tether mobs with the same ids. */
+    public static void clear() {
+        HELD.clear();
+        METAL.clear();
+    }
+
     public static int metalOf(Mob mob) {
         return METAL.getOrDefault(mob.getUUID(), 0);
     }

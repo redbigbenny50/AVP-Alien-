@@ -40,23 +40,34 @@ public final class WarSimulation {
      * happen to divide.
      */
     public static boolean claimRound(long gameTime) {
-        // A game time behind the last round means another world was opened; the round is due.
-        if (gameTime >= lastRoundTick && gameTime - lastRoundTick < ROUND_INTERVAL_TICKS) {
+        // No round fought yet is always due (gameTime - Long.MIN_VALUE overflows to a negative number, which would read
+        // as "not due" forever). A game time behind the last round means another world was opened; the round is due.
+        if (lastRoundTick != Long.MIN_VALUE && gameTime >= lastRoundTick && gameTime - lastRoundTick < ROUND_INTERVAL_TICKS) {
             return false;
         }
         lastRoundTick = gameTime;
         return true;
     }
 
-    /**
-     * Trades one round of casualties between two hives. Returns true if either side was emptied; the caller then ends
-     * the war as it would on loaded chunks.
-     */
-    public static boolean fightRound(RandomSource random, HiveLocation first, HiveLocation second) {
+    /** How a simulated round left the war. */
+    public enum Outcome {
+        /** Both sides still standing; the war goes on. */
+        ONGOING,
+        /** One side (or both) has nothing left; the caller ends the war as it would on loaded chunks. */
+        DECIDED,
+        /**
+         * Neither bank could pay a single loss, though both sides still count members out in the world. On paper
+         * nothing more can fall, so the war would never end: it ends as a draw, with no loser.
+         */
+        STALEMATE
+    }
+
+    /** Trades one round of casualties between two hives. */
+    public static Outcome fightRound(RandomSource random, HiveLocation first, HiveLocation second) {
         int firstStrength = strengthOf(first);
         int secondStrength = strengthOf(second);
         if (firstStrength <= 0 || secondStrength <= 0) {
-            return true; // somebody was already finished before the round began
+            return Outcome.DECIDED; // somebody was already finished before the round began
         }
 
         int firstLosses = casualties(random, secondStrength);
@@ -79,7 +90,11 @@ public final class WarSimulation {
             );
         }
 
-        return strengthOf(first) <= 0 || strengthOf(second) <= 0;
+        if (strengthOf(first) <= 0 || strengthOf(second) <= 0) {
+            return Outcome.DECIDED;
+        }
+
+        return firstTaken == 0 && secondTaken == 0 ? Outcome.STALEMATE : Outcome.ONGOING;
     }
 
     /** Everything a hive can bring: bodies it is tracking, bodies in the bank, and its queen. */

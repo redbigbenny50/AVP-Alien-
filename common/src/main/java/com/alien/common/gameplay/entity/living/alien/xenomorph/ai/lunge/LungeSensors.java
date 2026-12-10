@@ -38,7 +38,14 @@ public class LungeSensors {
     }
 
     private static boolean isLungeCooldownExpired(Xenomorph xenomorph, LungeConfig config) {
-        var ticksSinceLastLunge = xenomorph.tickCount - xenomorph.getXenomorphData().getLastLungeTick();
+        var last = xenomorph.getXenomorphData().getLastLungeTick();
+        // tickCount restarts at 0 on every load while the saved tick does not, so a mark from before the load counts as
+        // long past (as SpitterData does); otherwise lunging stopped for hours after a relog.
+        if (xenomorph.tickCount < last) {
+            return true;
+        }
+
+        var ticksSinceLastLunge = xenomorph.tickCount - last;
         return ticksSinceLastLunge >= config.cooldownInTicks();
     }
 

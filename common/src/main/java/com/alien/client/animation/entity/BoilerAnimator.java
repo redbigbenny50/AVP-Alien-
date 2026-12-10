@@ -69,9 +69,13 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
         XenomorphPlantedLimbs.register(modifiers, XenomorphPlantedLimbs.Profile.BOILER);
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(Boiler animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(animatable.level());
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
@@ -97,10 +101,10 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
         var verticallyAirborne = Math.abs(boiler.getDeltaMovement().y) > AIRBORNE_VERTICAL_EPSILON;
 
         if (!boiler.onGround() && verticallyAirborne && !boiler.isUnderWater() && !isCrawling) {
-            airborneTicks++;
+            airborneTicks += tickGate.step();
 
             // Fire once, on the tick the count reaches the floor; re-dispatching restarts the clip.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
+            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;

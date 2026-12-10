@@ -88,14 +88,12 @@ public final class EmpressExileService {
     /** Drops every reserve that is not royal guard. */
     private static void stripToGuard(HiveLocation location) {
         var reserves = location.localReserves();
-        for (var type : java.util.List.copyOf(reserves.underlying().getAvailableEntityTypes())) {
+        // Both banks, brood included: stripping the main bank alone left the brood behind.
+        for (var type : java.util.List.copyOf(reserves.getAvailableEntityTypes())) {
             if (isRoyalGuard(type)) {
                 continue;
             }
-            var count = reserves.getCount(type);
-            if (count > 0) {
-                reserves.underlying().add(type, -count);
-            }
+            reserves.consume(type, reserves.getCount(type));
         }
     }
 }

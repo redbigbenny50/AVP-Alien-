@@ -75,6 +75,35 @@ public final class HostChamberSlots {
      * {@code resin_webs} cells with an open front, deterministically thinned so captives spread out.
      */
     public static List<Spot> hostSpots(ServerLevel level, HiveLocation location, ChunkPos origin) {
+        // Worked out at most once per BUILD_FREE_SPOT_TTL_TICKS per chamber: carriers inside the hive ask every tick,
+        // and each answer read 32 x 32 blocks. Occupancy is still checked live by the callers.
+        var perLocation = CHAMBER_SPOTS.computeIfAbsent(location, key -> new java.util.HashMap<>());
+        var now = level.getGameTime();
+        var cached = perLocation.get(origin.toLong());
+
+        if (cached != null && now - cached.tick() < BUILD_FREE_SPOT_TTL_TICKS && now >= cached.tick()) {
+            return cached.spots();
+        }
+
+        // The chamber spans four chunks; reading one that isn't loaded would load it on the server thread.
+        for (var dx = 0; dx <= 1; dx++) {
+            for (var dz = 0; dz <= 1; dz++) {
+                if (!level.hasChunk(origin.x + dx, origin.z + dz)) {
+                    return List.of();
+                }
+            }
+        }
+
+        var spots = List.copyOf(readHostSpots(level, location, origin));
+        perLocation.put(origin.toLong(), new CachedSpots(now, spots));
+        return spots;
+    }
+
+    /** Each hive's host chamber spots by chamber origin chunk, with when they were read. Weak keys. */
+    private static final java.util.Map<HiveLocation, java.util.Map<Long, CachedSpots>> CHAMBER_SPOTS =
+        java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private static List<Spot> readHostSpots(ServerLevel level, HiveLocation location, ChunkPos origin) {
         int y = location.hiveFloorY() + FEET_ABOVE_FLOOR;
         int minX = origin.x << 4;
         int minZ = origin.z << 4;
@@ -164,7 +193,7 @@ public final class HostChamberSlots {
         // Build-free: hosts are webbed in place anywhere in the slab, preferring spots near eggs. HostParking.embed
         // does the
         // webbing as usual; only the spot source differs.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             return firstFreeBuildFreeSpot(level, location);
         }
 
@@ -192,7 +221,7 @@ public final class HostChamberSlots {
     public static int freeSpotCount(ServerLevel level, HiveLocation location) {
         var free = 0;
 
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             for (var spot : buildFreeSpots(level, location)) {
                 if (!isSpotOccupied(level, spot.pos())) {
                     free++;
@@ -227,7 +256,7 @@ public final class HostChamberSlots {
      * {@link #buildFreeSpots}.
      */
     public static List<Spot> allHostSpots(ServerLevel level, HiveLocation location) {
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()) {
             return buildFreeSpots(level, location);
         }
         var all = new ArrayList<Spot>();

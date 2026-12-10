@@ -123,7 +123,7 @@ public final class InternalHostPartyDispatch {
             // claim
             // within the band (as InteriorSweepDuty.isInsideHive), and the withinSlab check below still runs.
             var candidateChunk = new ChunkPos(candidate.blockPosition());
-            var inside = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()
+            var inside = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()
                 ? location.claimedChunks().contains(candidateChunk)
                 : location.structurePieceByChunk().containsKey(candidateChunk);
             if (!inside) {

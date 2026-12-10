@@ -118,7 +118,7 @@ public final class HiveLocationClaims {
     public static int releaseDisconnectedClaims(ServerLevel level, HiveLocation location) {
         // Build-free: no contiguity prune. Claims come from xenomorphs walking anywhere in the territory box, so
         // isolated pockets are normal and temporary; the radius box already bounds everything.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             return 0;
         }
 

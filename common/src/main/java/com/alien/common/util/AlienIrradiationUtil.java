@@ -38,9 +38,12 @@ public final class AlienIrradiationUtil {
                 return true;
             }
             case NORMAL, NETHER -> {
-                AlienTransitionUtil.transitionIntoVariant(alien, AlienVariant.IRRADIATED);
+                // True only when it really became irradiated (and the old one was discarded); a caste with no
+                // irradiated form, or a failed swap, leaves this one in place.
+                var result = AlienTransitionUtil.transitionIntoVariant(alien, AlienVariant.IRRADIATED);
 
-                return true;
+                return result instanceof AlienTransitionUtil.AlienTransitionResult.Result(var transition)
+                    && transition instanceof com.blib.api.common.entity.v1.EntityTransitionUtil.EntityTransitionResult.Success<?>;
             }
             case IRRADIATED -> {
                 return false;

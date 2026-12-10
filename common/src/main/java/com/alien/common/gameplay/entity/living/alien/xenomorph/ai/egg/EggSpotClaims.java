@@ -23,20 +23,22 @@ public final class EggSpotClaims {
 
     private record Claim(
         UUID carrier,
-        long expiresAtGameTime
+        long expiresAtGameTime,
+        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension
     ) {}
 
     private static final Map<BlockPos, Claim> CLAIMS = new HashMap<>();
 
     /** Reserve {@code spot} for {@code carrier}, or refresh a claim it already holds. */
     public static void claim(ServerLevel level, BlockPos spot, UUID carrier) {
-        CLAIMS.put(spot.immutable(), new Claim(carrier, level.getGameTime() + CLAIM_LIFETIME_TICKS));
+        CLAIMS.put(spot.immutable(), new Claim(carrier, level.getGameTime() + CLAIM_LIFETIME_TICKS, level.dimension()));
     }
 
     /** True if somebody other than {@code carrier} currently holds this spot. */
     public static boolean isClaimedByOther(ServerLevel level, BlockPos spot, UUID carrier) {
         var claim = CLAIMS.get(spot);
-        if (claim == null) {
+        // A claim at the same coordinates in another dimension is not this spot.
+        if (claim == null || !claim.dimension().equals(level.dimension())) {
             return false;
         }
         if (level.getGameTime() > claim.expiresAtGameTime()) {

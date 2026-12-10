@@ -18,6 +18,25 @@ public class FlammableBlockRegistry {
     public static void initialize() {
         var fireBlock = (FireBlock) Blocks.FIRE;
 
+        // Everything else in the resin tag (the resin facades, and any resin block added later) once tags are loaded,
+        // so Fabric burns the same blocks as NeoForge, which reads the tag.
+        net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents.TAGS_LOADED.register((registries, client) -> {
+            if (client) {
+                return;
+            }
+
+            for (var block : net.minecraft.core.registries.BuiltInRegistries.BLOCK) {
+                var state = block.defaultBlockState();
+
+                if (
+                    state.is(com.alien.common.registry.tag.AlienBlockTags.RESIN)
+                        && !state.is(com.alien.common.registry.tag.AlienBlockTags.NETHER_RESIN)
+                ) {
+                    fireBlock.setFlammable(block, 0, 20);
+                }
+            }
+        });
+
         setFlammable(fireBlock, AlienResinBlocks.RESIN);
         setFlammable(fireBlock, AlienResinBlocks.RESIN_BRICKS);
         setFlammable(fireBlock, AlienResinBlocks.RESIN_BRICK_SLAB);

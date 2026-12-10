@@ -115,12 +115,15 @@ public class EggLayingSensors {
         }
         // Build-free: no chambers can exist, so the cap is configured: the queen's cluster size plus, if enabled, the
         // outlying clusters (buildFreeEggClusterAmount x buildFreeEggClusterSize).
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             var buildFreeConfig = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.config();
-            var buildFreeCap = buildFreeConfig.buildFreeQueenEggClusterSize()
-                + (buildFreeConfig.buildFreeAdditionalEggClusters()
-                    ? buildFreeConfig.buildFreeEggClusterAmount() * buildFreeConfig.buildFreeEggClusterSize()
-                    : 0);
+            // Counts the egg clusters that exist now (in claimed chunks), not the configured amount: otherwise, until
+            // they are claimed, the eggs they would hold all piled into the queen's clutch.
+            var clusters = com.alien.common.gameplay.hive.config.BuildFreeClusters
+                .eggClusterChunks(location, new net.minecraft.world.level.ChunkPos(location.centerPos()))
+                .size();
+            var buildFreeCap = Math.max(0, buildFreeConfig.buildFreeQueenEggClusterSize())
+                + clusters * Math.max(1, buildFreeConfig.buildFreeEggClusterSize());
             return countSameVariantOvomorphs(level, location, fallbackVariant) < buildFreeCap;
         }
 

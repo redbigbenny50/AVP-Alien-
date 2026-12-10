@@ -101,16 +101,12 @@ public class HiveVentManager {
      * cap; the caller filters by depth.
      */
     public Set<BlockPos> getVentsWithinChunk(net.minecraft.world.level.ChunkPos chunkPos) {
-        var result = new java.util.HashSet<BlockPos>();
-        for (var pos : allVents()) {
-            if (pos.getX() >> 4 == chunkPos.x && pos.getZ() >> 4 == chunkPos.z) {
-                result.add(pos);
-            }
-        }
-        return result;
+        // From the chunk index (a copy, as before, so callers may change it), not a walk of every vent.
+        return new java.util.HashSet<>(hiveVentCache.getVentsForChunk(chunkPos));
     }
 
+    /** Every vent is in both maps (added and removed together), so this is the count without copying the set. */
     public int ventCount() {
-        return hiveVentCache.allVents().size();
+        return kindByVent.size();
     }
 }

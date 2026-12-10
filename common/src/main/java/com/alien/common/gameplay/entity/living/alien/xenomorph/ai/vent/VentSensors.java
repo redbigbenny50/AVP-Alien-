@@ -37,7 +37,9 @@ public class VentSensors {
                 return false;
             }
 
-            var ticksSinceLastVent = xenomorph.tickCount - ventBuilder.getVentData().getLastVentCreationTick();
+            var lastVent = ventBuilder.getVentData().getLastVentCreationTick();
+            // A mark from before the last load (tickCount restarts at 0) counts as long past, as for lunges.
+            var ticksSinceLastVent = xenomorph.tickCount < lastVent ? Long.MAX_VALUE : xenomorph.tickCount - lastVent;
 
             if (ticksSinceLastVent < VENT_COOLDOWN_IN_TICKS) {
                 return false;

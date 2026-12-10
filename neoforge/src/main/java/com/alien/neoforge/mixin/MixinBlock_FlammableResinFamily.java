@@ -24,9 +24,28 @@ public class MixinBlock_FlammableResinFamily implements IBlockExtension {
         @NotNull BlockPos pos,
         @NotNull Direction direction
     ) {
+        // 0, as Fabric's registry: resin burns but never carries fire along a hive's walls. At 1 fire spread through
+        // hives on NeoForge only.
         return state.is(AlienBlockTags.RESIN) && !state.is(AlienBlockTags.NETHER_RESIN)
-            ? 1
+            ? 0
             : IBlockExtension.super.getFireSpreadSpeed(state, level, pos, direction);
+    }
+
+    /**
+     * Where fire may sit, as vanilla (and so Fabric) decides it: only next to a block with ignite odds above 0.
+     * NeoForge asks the burn odds instead, which let fire cling to resin walls and ceilings on NeoForge only. Resin
+     * next to fire still burns away (burn odds 20).
+     */
+    @Override
+    public boolean isFlammable(
+        @NotNull BlockState state,
+        @NotNull BlockGetter level,
+        @NotNull BlockPos pos,
+        @NotNull Direction direction
+    ) {
+        return state.is(AlienBlockTags.RESIN) && !state.is(AlienBlockTags.NETHER_RESIN)
+            ? false
+            : IBlockExtension.super.isFlammable(state, level, pos, direction);
     }
 
     @Override

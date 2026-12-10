@@ -145,7 +145,7 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
     ) {
         var bodyYaw = Mth.rotLerp(partialTick, host.yBodyRotO, host.yBodyRot);
         var headYaw = Mth.rotLerp(partialTick, host.yHeadRotO, host.yHeadRot) - bodyYaw;
-        var headPitch = Mth.rotLerp(partialTick, host.getXRot(), host.xRotO);
+        var headPitch = Mth.rotLerp(partialTick, host.xRotO, host.getXRot());
         var hostHeight = standingHeight(host);
 
         // Per-individual size: when the profile declares the hitbox height it was tuned for, scale to this host's
@@ -191,7 +191,7 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
     ) {
         var bodyYaw = Mth.rotLerp(partialTick, host.yBodyRotO, host.yBodyRot);
         var headYaw = Mth.rotLerp(partialTick, host.yHeadRotO, host.yHeadRot) - bodyYaw;
-        var headPitch = Mth.rotLerp(partialTick, host.getXRot(), host.xRotO);
+        var headPitch = Mth.rotLerp(partialTick, host.xRotO, host.getXRot());
 
         var xPivot = data.pivot().x;
         var yPivot = data.pivot().y;
@@ -226,7 +226,7 @@ public class FacehuggerModelRenderer extends AzEntityModelRenderer<Facehugger> {
     ) {
         var bodyYaw = Mth.rotLerp(partialTick, host.yBodyRotO, host.yBodyRot);
         var headYaw = Mth.rotLerp(partialTick, host.yHeadRotO, host.yHeadRot) - bodyYaw;
-        var headPitch = Mth.rotLerp(partialTick, host.getXRot(), host.xRotO);
+        var headPitch = Mth.rotLerp(partialTick, host.xRotO, host.getXRot());
 
         var hostX = Mth.lerp(partialTick, host.xOld, host.getX());
         var hostY = Mth.lerp(partialTick, host.yOld, host.getY());

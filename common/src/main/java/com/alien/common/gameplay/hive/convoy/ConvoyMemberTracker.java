@@ -196,6 +196,11 @@ public final class ConvoyMemberTracker {
 
     private static final int STALL_CHECK_INTERVAL_TICKS = 40;
 
+    /** Forgets stalled-member tracking when the server stops, so it does not carry into the next world. */
+    public static void clearForServerStop() {
+        STALL_WATCH.clear();
+    }
+
     /** Transient: a restart forgets the watch, so the next stall is measured from scratch. */
     private static final java.util.Map<java.util.UUID, StallWatch> STALL_WATCH = new java.util.HashMap<>();
 

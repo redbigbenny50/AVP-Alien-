@@ -20,8 +20,9 @@ import java.util.UUID;
 
 /**
  * Server-side registry of mob-to-mob capture chains (two mobs tied to each other rather than to an anchor). A per-tick
- * mutual tether keeps them within {@link #CHAIN_LENGTH}; the chain breaks past {@link #BREAK_DISTANCE} or if either mob
- * dies or unloads. Transient like {@link CaptureHoldManager}: never saved. Each pair is drawn through the held-chain
+ * mutual tether keeps them within {@link #CHAIN_LENGTH}; the chain breaks (and drops) past {@link #BREAK_DISTANCE}, if
+ * either mob dies, or if one stays missing while the other is loaded. Each mob saves its partner and the chain's metal
+ * in its own data, so a pair survives unloading and restarts together. Each pair is drawn through the held-chain
  * render, announced once via {@link S2CCaptureHoldPayload} in a canonical direction so only one ribbon is drawn.
  */
 public final class MobChainManager {
@@ -45,6 +46,56 @@ public final class MobChainManager {
 
     private static int resyncTick;
 
+    /**
+     * How long one mob may be missing (its chunk not loaded yet) while the other is loaded, before the chain breaks.
+     */
+    private static final long MISSING_GRACE_TICKS = 200L;
+
+    /** When each pair (keyed by either mob) was first seen with one side missing. */
+    private static final Map<UUID, Long> MISSING_SINCE = new HashMap<>();
+
+    /**
+     * Saved pairs with only one side loaded so far: mob to the partner its save names. A pair is only put back when
+     * both mobs' saves name each other. One side alone re-linked a chain that had already broken and dropped its item
+     * (the other mob was saved without it), so every unload and reload dropped another chain.
+     */
+    private static final Map<UUID, UUID> PENDING = new HashMap<>();
+
+    /** {@return this mob's chained partner} or null. */
+    public static @Nullable UUID partnerOf(UUID mob) {
+        return PARTNER.get(mob);
+    }
+
+    /**
+     * {@return the partner to save for this mob}: its live pair, or one its save named whose partner has not loaded
+     * yet, so a save in between does not lose it.
+     */
+    public static @Nullable UUID savedPartnerOf(UUID mob) {
+        var partner = PARTNER.get(mob);
+        return partner != null ? partner : PENDING.get(mob);
+    }
+
+    /** A loaded mob's saved pair: put back once the partner's save names this mob too. */
+    public static void restore(UUID mob, UUID partner, int metal) {
+        if (PARTNER.containsKey(mob)) {
+            return;
+        }
+
+        metal = CaptureChainMetal.valid(metal);
+        METAL.put(mob, metal);
+
+        if (!mob.equals(PENDING.get(partner))) {
+            PENDING.put(mob, partner);
+            return;
+        }
+
+        PENDING.remove(partner);
+        PENDING.remove(mob);
+        PARTNER.put(mob, partner);
+        PARTNER.put(partner, mob);
+        METAL.put(partner, metal);
+    }
+
     private MobChainManager() {}
 
     public static boolean isLinked(Mob mob) {
@@ -65,6 +116,8 @@ public final class MobChainManager {
     /** Chain two mobs together with a capture chain of this metal; both are made persistent so neither despawns. */
     public static void link(Mob a, Mob b, int metal) {
         metal = CaptureChainMetal.valid(metal);
+        PENDING.remove(a.getUUID());
+        PENDING.remove(b.getUUID());
         METAL.put(a.getUUID(), metal);
         METAL.put(b.getUUID(), metal);
         PARTNER.put(a.getUUID(), b.getUUID());
@@ -83,6 +136,7 @@ public final class MobChainManager {
      */
     @Nullable
     public static UUID unlink(Mob mob) {
+        PENDING.remove(mob.getUUID());
         UUID partnerId = PARTNER.remove(mob.getUUID());
         if (partnerId == null) {
             return null;
@@ -123,9 +177,30 @@ public final class MobChainManager {
             Mob a = ea instanceof Mob m ? m : null;
             Mob b = eb instanceof Mob m ? m : null;
 
+            // Both unloaded: the pair is saved in both mobs and waits for them. One missing while the other is here:
+            // its chunk may load in a moment, so only a pair still apart after the grace breaks.
+            if (a == null && b == null) {
+                MISSING_SINCE.remove(aId);
+                MISSING_SINCE.remove(bId);
+                continue;
+            }
+
+            if ((a == null || b == null) && (a != null ? a : b).isAlive()) {
+                var now = server.getTickCount();
+                var since = MISSING_SINCE.computeIfAbsent(aId, $ -> (long) now);
+
+                if (now - since < MISSING_GRACE_TICKS) {
+                    continue;
+                }
+            }
+
+            MISSING_SINCE.remove(aId);
+            MISSING_SINCE.remove(bId);
+
             if (a == null || b == null || !a.isAlive() || !b.isAlive() || a.level() != b.level()) {
                 toRemove.add(aId);
                 toRemove.add(bId);
+                dropChain(a != null ? a : b, aId);
                 if (a != null) {
                     broadcast(a, RELEASE);
                 }
@@ -139,6 +214,7 @@ public final class MobChainManager {
             if (dist > BREAK_DISTANCE) {
                 toRemove.add(aId);
                 toRemove.add(bId);
+                dropChain(a, aId);
                 broadcast(a, RELEASE);
                 broadcast(b, RELEASE);
                 continue;
@@ -166,6 +242,27 @@ public final class MobChainManager {
             PARTNER.remove(id);
             METAL.remove(id);
         }
+    }
+
+    /**
+     * The chain comes off whole when a pair breaks apart, at the mob still here, the way a lead drops. These paths used
+     * to free both mobs and lose the chain.
+     */
+    private static void dropChain(@Nullable Mob at, UUID pairId) {
+        if (at == null || at.level().isClientSide()) {
+            return;
+        }
+
+        var metal = METAL.getOrDefault(pairId, 0);
+        at.spawnAtLocation(CaptureChainMetal.stack(metal), 0.5F);
+    }
+
+    /** Forgets every pair when the server stops, so the next world does not re-tether mobs with the same ids. */
+    public static void clear() {
+        PARTNER.clear();
+        PENDING.clear();
+        METAL.clear();
+        MISSING_SINCE.clear();
     }
 
     /** Announce a pair in one canonical direction (smaller entity id is the "mob", the other the "holder"). */

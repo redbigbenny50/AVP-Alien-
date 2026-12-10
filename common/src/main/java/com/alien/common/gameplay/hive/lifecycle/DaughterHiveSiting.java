@@ -79,7 +79,26 @@ public final class DaughterHiveSiting {
             return; // column not loaded yet, look again later
         }
 
-        if (!exemptFromSiteRules(level) && centreBreaksRules(level, location)) {
+        // Build-free: she never carves, so her centre must be an open space she can stand in with room for her sack. A
+        // centre in rock is moved to the open space BuildFreeSiteFinder picks in that chunk (or the ground above it).
+        var buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)
+            && !location.isEndStyleHive()
+            && !location.isFoundInPlace();
+        if (buildFree && !com.alien.common.gameplay.hive.config.BuildFreeMode.queenFoundsWherePlaced()) {
+            var centre = location.centerPos();
+            if (!isOpenCell(level, centre, (int) Math.ceil(queen.getBbHeight()))) {
+                var chunk = new ChunkPos(centre);
+                var open = BuildFreeSiteFinder.find(level, chunk, centre.getY());
+                var site = open != null
+                    ? open
+                    : new BlockPos(
+                        centre.getX(),
+                        HiveGroundRule.groundStandY(level, centre.getX(), centre.getZ()),
+                        centre.getZ()
+                    );
+                moveCentreTo(level, queen, location, site);
+            }
+        } else if (!buildFree && !exemptFromSiteRules(level) && centreBreaksRules(level, location)) {
             var site = findSite(level, queen, location);
             if (site == null) {
                 queen.recordDaughterSitingFailure(level.getGameTime() + RETRY_BACKOFF_TICKS);
@@ -140,7 +159,7 @@ public final class DaughterHiveSiting {
             queen.getUUID(),
             location.id(),
             location.centerPos(),
-            com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+            com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)
                 ? " (build-free: no chamber)"
                 : hasQueenChamber(location) ? " - queen chamber commissioned" : " - queen chamber could not be commissioned"
         );
@@ -165,6 +184,10 @@ public final class DaughterHiveSiting {
             : HiveLocationRegistry.INSTANCE.getByChunk(level.dimension(), new ChunkPos(queen.blockPosition()));
 
         if (location == null || !queen.getUUID().equals(location.founderId())) {
+            // A tag pointing at a live hive someone else founds is stale: drop it, or her own eggsack waits forever.
+            if (tagged != null && tagged.founderId() != null && !queen.getUUID().equals(tagged.founderId())) {
+                queen.setPendingDaughterLocationId(null);
+            }
             return null; // not hers (yet)
         }
         if (
@@ -203,6 +226,21 @@ public final class DaughterHiveSiting {
         return location;
     }
 
+    /** Solid, dry floor under {@code feet} and {@code height} open, dry cells from the feet up. */
+    private static boolean isOpenCell(ServerLevel level, BlockPos feet, int height) {
+        var below = feet.below();
+        if (level.getBlockState(below).getCollisionShape(level, below).isEmpty() || !level.getFluidState(below).isEmpty()) {
+            return false;
+        }
+        for (var dy = 0; dy < Math.max(2, height); dy++) {
+            var cell = feet.above(dy);
+            if (!level.getBlockState(cell).getCollisionShape(level, cell).isEmpty() || !level.getFluidState(cell).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Flat worlds and found-where-standing modes waive the site rules for every queen, and here too. */
     private static boolean exemptFromSiteRules(ServerLevel level) {
         return SpreadZoneCheck.isFlatWorld(level)
@@ -226,7 +264,7 @@ public final class DaughterHiveSiting {
         // A dry centre can still sit under a seabed or in an aquifer: the whole chamber band must be dry, as findSite
         // asks of a new site. Build-free hives carve no chamber.
         if (
-            !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+            !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)
                 && !ChamberBand.scan(level, new ChunkPos(centre), centre.getY(), centre.getY()).isDry(centre.getY())
         ) {
             return true;
@@ -236,7 +274,7 @@ public final class DaughterHiveSiting {
 
     /** Outside build-free, a hive with no queen chamber and no dig in progress was never given one. */
     private static boolean needsChamber(HiveLocation location) {
-        return !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+        return !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)
             && !hasQueenChamber(location)
             && !location.hasActiveCarveSite();
     }
@@ -268,7 +306,7 @@ public final class DaughterHiveSiting {
         var budget = new int[] { MAX_POCKET_CHECKS };
         // Whether the chamber band at a floor Y is dry. Every candidate is in the centre chunk, so it depends on Y
         // alone: one sweep per search, then a lookup per candidate.
-        var chamberBand = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+        var chamberBand = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)
             ? null
             : ChamberBand.scan(level, chunk, minY, Math.min(maxY, targetY + MAX_CLIMB_BLOCKS));
 
@@ -425,7 +463,7 @@ public final class DaughterHiveSiting {
      * location's own}
      */
     private static boolean hasStaleFoundingCore(HiveLocation location) {
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() || hasBuiltQueenChamber(location)) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) || hasBuiltQueenChamber(location)) {
             return false;
         }
 
@@ -455,7 +493,7 @@ public final class DaughterHiveSiting {
 
         // A carve site keeps the floor Y it was commissioned at, so an unbuilt core is dropped and recommissioned at
         // the new depth (same chamber chunks, since the site is in the centre chunk).
-        var recommission = !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+        var recommission = !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)
             && hasQueenChamber(location)
             && !hasBuiltQueenChamber(location)
             && location.hasActiveCarveSite();
@@ -468,11 +506,15 @@ public final class DaughterHiveSiting {
 
         var halfWidth = Math.max(1, (int) Math.ceil(queen.getBbWidth() / 2.0));
         var height = Math.max(2, (int) Math.ceil(queen.getBbHeight()));
-        for (var dx = -halfWidth; dx <= halfWidth; dx++) {
+        // A build-free hive never carves: its site is already open space, so nothing is cleared.
+        var carve = !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location);
+        for (var dx = -halfWidth; carve && dx <= halfWidth; dx++) {
             for (var dz = -halfWidth; dz <= halfWidth; dz++) {
                 for (var dy = 0; dy < height; dy++) {
                     var pos = site.offset(dx, dy, dz);
-                    if (!level.getBlockState(pos).isAir()) {
+                    var state = level.getBlockState(pos);
+                    // A map maker's #blib:should_not_be_destroyed blocks stay.
+                    if (!state.isAir() && !com.alien.common.gameplay.hive.structure.HiveBlockProtection.isProtected(level, pos, state)) {
                         level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     }
                 }

@@ -212,6 +212,12 @@ public final class LineageConvoyTickTask {
             return 0;
         }
 
+        // Once a second, spread across raids: the search box spans from the convoy to its target (often hundreds of
+        // blocks) and ran every tick. A frenzied xeno nearby waits at most a second to join.
+        if (Math.floorMod(server.getTickCount() + raid.hashCode(), 20) != 0) {
+            return 0;
+        }
+
         var level = server.getLevel(raid.dimension());
         if (level == null) {
             return 0;
@@ -345,6 +351,13 @@ public final class LineageConvoyTickTask {
                 reinforcement.composition().getCount()
             );
             return null;
+        }
+
+        // A daughter handed off on the way travels as the gone location's saved founder tag; move it to the hive she
+        // now goes to, so she arrives there as herself instead of as a new queen.
+        if (destination != null && destination.pendingFounderTag() != null && source.pendingFounderTag() == null) {
+            source.setPendingFounderTag(destination.pendingFounderTag());
+            destination.setPendingFounderTag(null);
         }
 
         Alien.LOGGER.info(

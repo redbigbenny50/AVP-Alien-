@@ -81,13 +81,24 @@ public final class DroneLimbHitboxes {
         if (!attackType.isNone()) {
             // The claw must resolve to the same side the dispatcher chose, or the arm boxes land on the wrong side.
             // MirroredAttackSide keys off the synced attack start time so both ends agree.
-            var animation = attackType == Drone.BITE
-                ? DroneAnimationRefs.ATTACK_BITE_ANIMATION_NAME
-                : attackType == Drone.CLAW
-                    ? (MirroredAttackSide.useLeftArm(drone)
-                        ? DroneAnimationRefs.ATTACK_CLAW_LEFT_ANIMATION_NAME
-                        : DroneAnimationRefs.ATTACK_CLAW_RIGHT_ANIMATION_NAME)
-                    : DroneAnimationRefs.ATTACK_TAIL_ANIMATION_NAME;
+            // The crawl attacks use the crawl clips the dispatcher plays; they fell through to the standing tail swipe,
+            // so a prone drone's limb boxes were not where its limbs were drawn.
+            String animation;
+            if (attackType == Drone.BITE) {
+                animation = DroneAnimationRefs.ATTACK_BITE_ANIMATION_NAME;
+            } else if (attackType == Drone.CLAW) {
+                animation = MirroredAttackSide.useLeftArm(drone)
+                    ? DroneAnimationRefs.ATTACK_CLAW_LEFT_ANIMATION_NAME
+                    : DroneAnimationRefs.ATTACK_CLAW_RIGHT_ANIMATION_NAME;
+            } else if (attackType == Drone.CRAWL_CLAW) {
+                animation = MirroredAttackSide.useLeftArm(drone)
+                    ? DroneAnimationRefs.CRAWL_ATTACK_LEFT_ANIMATION_NAME
+                    : DroneAnimationRefs.CRAWL_ATTACK_RIGHT_ANIMATION_NAME;
+            } else if (attackType == Drone.CRAWL_BITE) {
+                animation = DroneAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME;
+            } else {
+                animation = DroneAnimationRefs.ATTACK_TAIL_ANIMATION_NAME;
+            }
             var elapsed = Math.max(0.0D, drone.level().getGameTime() - drone.attackStartedAtGameTime.get() + partialTick);
             var duration = Math.max(1, drone.attackDurationInTicks.get());
             return new AnimationTime(animation, elapsed * PROFILE.animationLengthSeconds(animation) / duration);

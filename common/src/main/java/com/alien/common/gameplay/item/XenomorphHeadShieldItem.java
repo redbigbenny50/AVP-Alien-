@@ -44,7 +44,8 @@ public class XenomorphHeadShieldItem extends Item implements BLibShieldItem {
         }
 
         var damageDealt = (int) Math.max(1, Math.ceil(damage));
-        stack.hurtAndBreak(damageDealt, user, EquipmentSlot.MAINHAND);
+        // The hand actually holding the shield: on a break, the right hand's animation and item effects.
+        stack.hurtAndBreak(damageDealt, user, user.getOffhandItem() == stack ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND);
 
         if (source.is(DamageTypeTags.IS_EXPLOSION)) {
             return BlockResult.blockedAndDisabled(60);

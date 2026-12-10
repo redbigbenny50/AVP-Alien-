@@ -32,10 +32,18 @@ public class HiveConfigScreen extends Screen {
 
     private int scrollOffset;
 
+    /** {@code baseY}: where the row sits with no scrolling. */
     private record Row(
         HiveConfigSchema.Field field,
-        EditBox box
+        EditBox box,
+        Button set,
+        int baseY
     ) {}
+
+    /** The rows are drawn between these: below the title, above the Done button. */
+    private static final int LIST_TOP = 36;
+
+    private static final int LIST_BOTTOM_MARGIN = 36;
 
     /**
      * Opens the screen; call this from a common-side packet handler, never {@code new HiveConfigScreen(...)} directly.
@@ -72,22 +80,61 @@ public class HiveConfigScreen extends Screen {
 
                 // Apply per field, not one save-all button: one refused command among many would be impossible to pin
                 // down.
-                addRenderableWidget(
+                var set = addRenderableWidget(
                     Button.builder(Component.literal("Set"), b -> apply(field, box))
                         .bounds(this.width - 80, y, 40, 16)
                         .build()
                 );
 
-                rows.add(new Row(field, box));
+                rows.add(new Row(field, box, set, y));
                 y += ROW_HEIGHT;
             }
         }
+
+        // The list scrolls (mouse wheel): rows past the window's height could not be reached before.
+        scrollOffset = Math.min(scrollOffset, maxScroll());
+        layoutRows();
 
         addRenderableWidget(
             Button.builder(Component.literal("Done"), b -> onClose())
                 .bounds(this.width / 2 - 50, this.height - 26, 100, 20)
                 .build()
         );
+    }
+
+    private int maxScroll() {
+        if (rows.isEmpty()) {
+            return 0;
+        }
+
+        var listBottom = rows.get(rows.size() - 1).baseY() + ROW_HEIGHT;
+        return Math.max(0, listBottom - (this.height - LIST_BOTTOM_MARGIN));
+    }
+
+    /** Moves every row by the scroll, and hides the ones outside the list area so they can't be clicked. */
+    private void layoutRows() {
+        for (var row : rows) {
+            var y = row.baseY() - scrollOffset;
+            var shown = y >= LIST_TOP && y + ROW_HEIGHT - 4 <= this.height - LIST_BOTTOM_MARGIN;
+
+            row.box().setY(y);
+            row.set().setY(y);
+            row.box().visible = shown;
+            row.set().visible = shown;
+        }
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        var max = maxScroll();
+
+        if (max > 0) {
+            scrollOffset = (int) Math.max(0, Math.min(max, scrollOffset - scrollY * ROW_HEIGHT));
+            layoutRows();
+            return true;
+        }
+
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     /** Sends the existing chat command rather than a custom packet, so it goes through the same validation and save. */
@@ -112,7 +159,7 @@ public class HiveConfigScreen extends Screen {
 
         for (var row : rows) {
             var y = row.box().getY();
-            if (y < 30 || y > this.height - 40) {
+            if (!row.box().visible) {
                 continue;
             }
             graphics.drawString(this.font, row.field().name(), 20, y + 4, 0xFFFFFF, false);

@@ -90,7 +90,16 @@ public final class StrandedMemberRecovery {
 
         // "Nearest hive" is the membership test: a stranded alien is outside the structure, so BroodBankTask's interior
         // test can't serve. It also stops a neighbouring hive banking someone else's stray.
-        for (var alien : level.getEntitiesOfClass(Alien.class, box, a -> isOurs(level, location, a))) {
+        // Eggs and facehuggers are not members that walk home: an egg in a far nursery was banked and removed.
+        for (
+            var alien : level.getEntitiesOfClass(
+                Alien.class,
+                box,
+                a -> !(a instanceof com.alien.common.gameplay.entity.living.alien.ovomorph.Ovomorph)
+                    && !(a instanceof com.alien.common.gameplay.entity.living.alien.parasite.Parasite)
+                    && isOurs(level, location, a)
+            )
+        ) {
             tick(alien, location);
         }
     }
@@ -108,7 +117,9 @@ public final class StrandedMemberRecovery {
      * @return true if the alien was banked and removed
      */
     public static boolean tick(Alien alien, HiveLocation location) {
-        if (!(alien.level() instanceof ServerLevel level) || alien.tickCount % CHECK_INTERVAL_TICKS != 0) {
+        // No per-alien tick gate: the sweep already runs every 200 ticks, and 200 being a multiple of 40 meant the same
+        // one alien in forty was checked every time and the rest never.
+        if (!(alien.level() instanceof ServerLevel level)) {
             return false;
         }
 
@@ -167,8 +178,9 @@ public final class StrandedMemberRecovery {
             return false;
         }
 
-        // Anything with a job (party, convoy, marked return) is legitimately out there.
-        if (alien.partyMembership() != null || alien.isMarkedForReserveReturn()) {
+        // Anything with a job (party, convoy, marked return) is legitimately out there. A convoy member banked here was
+        // refunded to its raid as well.
+        if (alien.partyMembership() != null || alien.convoyMembership() != null || alien.isMarkedForReserveReturn()) {
             return false;
         }
         // A xeno in a fight is not stranded: a defender holding its ground makes no progress toward home. Anything with
@@ -193,6 +205,7 @@ public final class StrandedMemberRecovery {
                 || alien.isPoisoned()
                 || alien.getType().is(com.alien.common.registry.tag.AlienEntityTypeTags.QUEENS)
                 || alien.partyMembership() != null
+                || alien.convoyMembership() != null
                 || alien.isMarkedForReserveReturn()
                 || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(alien)
                 || !location.claimedChunks().contains(new net.minecraft.world.level.ChunkPos(alien.blockPosition()))
@@ -382,6 +395,7 @@ public final class StrandedMemberRecovery {
                 || alien.isLeashed()
                 || alien.isNoAi()
                 || alien.partyMembership() != null
+                || alien.convoyMembership() != null
                 || alien.isMarkedForReserveReturn()
                 || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(alien)
                 || com.alien.compatibility.avp_predator.PredatorNetProxy.isNetted(alien)
@@ -576,14 +590,30 @@ public final class StrandedMemberRecovery {
      * the centre.
      */
     private static boolean bankAndRemove(Alien alien, HiveLocation location, ServerLevel level) {
-        var returned = location.localReserves().addReturningMember(alien.getType(), 1);
+        // Host-born and persistent xenos carry their own genes and data, so they bank whole (identity entries), as the
+        // unload handler does; a plain count would give them the royal's genes when they come back out.
+        var carriesUniqueGenes = alien.isPersistenceRequired() || alien.isHostBorn();
+        var returned = carriesUniqueGenes
+            ? location.localReserves().addReturningIdentityMember(alien)
+            : location.localReserves().addReturningMember(alien.getType(), 1);
 
         if (!returned) {
             // A full reserve must not lose the unit: same fallback the brood bank uses elsewhere.
-            location.localReserves().addBrood(alien.getType(), 1);
+            returned = location.localReserves().addBrood(alien.getType(), 1);
+        }
+
+        // Refused outright (another strain's alien in this claim): it stays in the world. It used to be deleted with
+        // nothing banked.
+        if (!returned) {
+            PROGRESS.remove(alien);
+            STILL.remove(alien);
+            return false;
         }
 
         PROGRESS.remove(alien);
+        // Off any party roster it is on (surface and internal parties track members without stamping them), or the
+        // party banked it a second time when it resolved.
+        com.alien.common.gameplay.hive.party.PartyMemberDeath.untrack(alien);
         alien.discard();
 
         com.alien.Alien.LOGGER.info(

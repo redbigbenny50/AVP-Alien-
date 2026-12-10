@@ -11,9 +11,8 @@ public class LootTableModifier {
 
     public static void initialize() {
         LootTableEvents.MODIFY.register((key, builder, source, provider) -> {
-            if (!source.isBuiltin()) {
-                return;
-            }
+            // Every table, a data pack's replacement included, as NeoForge's loot event does: the built-in-only check
+            // meant a pack that replaced a vanilla table lost these on Fabric only.
 
             // Archaeology loot
             addColdOceanRuinsSherdLoot(key, builder);

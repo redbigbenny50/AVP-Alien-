@@ -35,7 +35,9 @@
 		"${mod_id}.fabric.mixins.json"
 	],
 	"breaks": {
-		"gigeresque": "<${gigeresque_version}"
+		"gigeresque": "<${gigeresque_version}",
+		"avp_human": "<${avp_human_version_fabric}",
+		"avp_predator": "<${avp_predator_version_fabric}"
 	},
 	"depends": {
 		"fabricloader": ">=${fabric_loader_version}",

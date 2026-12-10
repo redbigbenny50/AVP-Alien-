@@ -240,7 +240,9 @@ public abstract class Parasite extends Alien {
     protected void doPush(@NotNull Entity entity) {
         super.doPush(entity);
 
-        if (canAttachToHost(entity)) {
+        // Server only: the client does not know which players are immune after tearing one off, so it mounted a ghost
+        // hugger on their face. The server's passenger packet mounts it on clients.
+        if (!level().isClientSide && canAttachToHost(entity)) {
             startRiding(entity);
         }
     }

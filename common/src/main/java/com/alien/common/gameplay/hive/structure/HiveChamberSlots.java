@@ -23,6 +23,9 @@ public final class HiveChamberSlots {
     /** Jelly vats generated per vault. */
     public static final int VATS_PER_VAULT = 10;
 
+    /** Jelly vats per build-free jelly or scourge cluster. */
+    public static final int VATS_PER_CLUSTER = 6;
+
     private static final int PREFERRED_SPACING = 3; // aim for this spread first...
 
     private static final int EGG_FLOOR_SPACING = 2; // ...eggs keep at least one clear block between them
@@ -36,7 +39,7 @@ public final class HiveChamberSlots {
     /** The egg-bed standing positions for an egg-chamber chunk. */
     public static List<BlockPos> eggBedSlots(ServerLevel level, HiveLocation location, ChunkPos chamber) {
         // Build-free honours buildFreeEggClusterSize (max 6, the same as a chamber).
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()) {
             var size = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.config().buildFreeEggClusterSize();
             return slots(level, location, chamber, Math.max(1, Math.min(EGG_BEDS_PER_CHAMBER, size)), EGG_FLOOR_SPACING);
         }
@@ -45,7 +48,11 @@ public final class HiveChamberSlots {
 
     /** The vat positions for a jelly-vault chunk. */
     public static List<BlockPos> vatSlots(ServerLevel level, HiveLocation location, ChunkPos chamber) {
-        return slots(level, location, chamber, VATS_PER_VAULT, VAT_FLOOR_SPACING);
+        // A build-free jelly cluster holds 6 vats, as specced; a built vault holds 10.
+        var count = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()
+            ? VATS_PER_CLUSTER
+            : VATS_PER_VAULT;
+        return slots(level, location, chamber, count, VAT_FLOOR_SPACING);
     }
 
     /** Air, or the hive's own resin growth (veins/webs) - neither blocks an egg bed or a jelly vat. */
@@ -61,7 +68,7 @@ public final class HiveChamberSlots {
      */
     private static List<BlockPos> slots(ServerLevel level, HiveLocation location, ChunkPos chamber, int count, int floorSpacing) {
         // In build-free, hiveFloorY() is the bottom of the band, so a cluster's floor is measured where it really is.
-        boolean buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive();
+        boolean buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive();
         int floorY = buildFree
             ? com.alien.common.gameplay.hive.config.BuildFreeClusters.clusterFloorY(level, location, chamber)
             : location.hiveFloorY();

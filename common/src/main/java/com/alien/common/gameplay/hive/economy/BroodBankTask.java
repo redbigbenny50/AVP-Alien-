@@ -42,7 +42,7 @@ public final class BroodBankTask {
         // a hive with no vents banks nothing.
         var endStyle = com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(level);
         // Build-free scans the claim too: structurePieceByChunk is empty in this mode.
-        var buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
+        var buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location);
         var chunks = endStyle || buildFree
             ? location.claimedChunks()
             : location.structurePieceByChunk().keySet();
@@ -65,6 +65,16 @@ public final class BroodBankTask {
         // still prefer a vent and only bank in place after the grace or when unwatched, so it doesn't look like a
         // despawn.
         var retreating = isSuppressingWorkers(level, location);
+        var now = level.getGameTime();
+        // When this retreat began, so a worker that can't reach a vent banks in place about 120 s after the retreat
+        // started (not after its own age, which resets on every chunk load).
+        long retreatStart;
+        if (retreating) {
+            retreatStart = RETREAT_STARTED.computeIfAbsent(location, key -> now);
+        } else {
+            RETREAT_STARTED.remove(location);
+            retreatStart = now;
+        }
 
         for (
             var alien : level.getEntitiesOfClass(
@@ -87,9 +97,16 @@ public final class BroodBankTask {
             if (endStyle) {
                 continue; // end-style: vent-only, never in place
             }
-            var graceExpired = alien.isMarkedForReserveReturn()
-                ? level.getGameTime() - alien.reserveReturnMarkedAtTick() >= ABSORB_GRACE_TICKS
-                : alien.tickCount >= ABSORB_AGE_TICKS + ABSORB_GRACE_TICKS;
+            boolean graceExpired;
+            if (retreating && isWorkerType(alien.getType()) && isRetreatable(alien) && !isAbsorbable(location, alien)) {
+                // A retreating worker: banks in place once the retreat is ~120 s old, or at once if no player can see
+                // it (so it never blinks out in front of someone).
+                graceExpired = now - retreatStart >= ABSORB_GRACE_TICKS || !isWatched(level, alien);
+            } else {
+                graceExpired = alien.isMarkedForReserveReturn()
+                    ? now - alien.reserveReturnMarkedAtTick() >= ABSORB_GRACE_TICKS
+                    : alien.tickCount >= ABSORB_AGE_TICKS + ABSORB_GRACE_TICKS;
+            }
             if (graceExpired) {
                 absorb(level, location, alien, alien.blockPosition());
                 continue;
@@ -106,7 +123,41 @@ public final class BroodBankTask {
      * Whether workers should be kept in the bank right now. Shared with the ambient spawner so it doesn't un-bank them.
      */
     public static boolean isSuppressingWorkers(ServerLevel level, HiveLocation location) {
-        return underAttack(level, location) && hasSoldiersLeft(location);
+        // Cached for the tick: the ambient spawner asks for each reserve type on each of its attempts, and the
+        // intruder check scans the whole territory.
+        var now = level.getGameTime();
+        var cached = SUPPRESSING_CACHE.get(location);
+        if (cached != null && cached[0] == now) {
+            return cached[1] != 0L;
+        }
+        var result = hasSoldiersLeft(location) && underAttack(level, location);
+        SUPPRESSING_CACHE.put(location, new long[] { now, result ? 1L : 0L });
+        return result;
+    }
+
+    /** Per-hive result of {@link #isSuppressingWorkers} for one game tick. Weak, so a removed hive is dropped. */
+    private static final java.util.Map<HiveLocation, long[]> SUPPRESSING_CACHE = new java.util.WeakHashMap<>();
+
+    /** Game tick each hive's current worker retreat began. Weak, so a removed hive is dropped. */
+    private static final java.util.Map<HiveLocation, Long> RETREAT_STARTED = new java.util.WeakHashMap<>();
+
+    /** How far a player can be and still count as watching a worker bank in place. */
+    private static final double WATCH_RANGE = 48.0;
+
+    /** Whether a survival or creative player within {@link #WATCH_RANGE} has a clear line of sight to this alien. */
+    private static boolean isWatched(ServerLevel level, Alien alien) {
+        for (var player : level.players()) {
+            if (player.isSpectator()) {
+                continue;
+            }
+            if (player.distanceToSqr(alien) > WATCH_RANGE * WATCH_RANGE) {
+                continue;
+            }
+            if (player.hasLineOfSight(alien)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -114,7 +165,7 @@ public final class BroodBankTask {
      * war already stands the whole task down in {@code run}.
      */
     private static boolean underAttack(ServerLevel level, HiveLocation location) {
-        return com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+        return com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)
             && !com.alien.common.gameplay.hive.tick.HiveTerritoryAggroTask
                 .intrudersInTerritory(level, location)
                 .isEmpty();
@@ -125,13 +176,36 @@ public final class BroodBankTask {
      * once none are left.
      */
     private static boolean hasSoldiersLeft(HiveLocation location) {
-        // Banked soldiers, then soldiers still standing. Either means the workers stay down.
-        if (location.localReserves().getReliableCountMatching(type -> !isWorkerType(type)) > 0) {
+        // Banked soldiers, then soldiers still standing. Either means the workers stay down. The queen, the empress and
+        // the young are not soldiers: counting them kept workers banked for as long as the queen lived.
+        if (location.localReserves().getReliableCountMatching(BroodBankTask::isSoldierType) > 0) {
             return true;
         }
-        var total = CastePopulation.totalReliableXenomorphPopulation(location);
-        var workers = location.localReserves().getReliableCountMatching(BroodBankTask::isWorkerType);
-        return total > workers;
+        var captured = com.alien.common.gameplay.hive.location.HiveCaptives.capturedOf(location);
+        for (var entry : location.loadedMembersByType().entrySet()) {
+            if (!isSoldierType(entry.getKey())) {
+                continue;
+            }
+            for (var id : entry.getValue()) {
+                if (!captured.contains(id)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** A fighting caste: any xenomorph that is not a worker, a royal, or still growing up. */
+    private static boolean isSoldierType(net.minecraft.world.entity.EntityType<?> type) {
+        return type.is(AlienEntityTypeTags.XENOMORPHS)
+            && !isWorkerType(type)
+            && !type.is(AlienEntityTypeTags.QUEENS)
+            && !type.is(AlienEntityTypeTags.EMPRESSES)
+            && !type.is(AlienEntityTypeTags.CHESTBURSTERS)
+            && !type.is(AlienEntityTypeTags.PREDALIEN_CHESTBURSTERS)
+            && !type.is(AlienEntityTypeTags.ADOLESCENTS)
+            && !type.is(AlienEntityTypeTags.PREDALIEN_ADOLESCENTS)
+            && !type.is(AlienEntityTypeTags.CHRYSALISES);
     }
 
     /** Drones and runners: the everyday workers. */
@@ -234,7 +308,11 @@ public final class BroodBankTask {
             : alien.isMarkedForReserveReturn()
                 ? location.localReserves().addReturningIdentityMember(alien)
                     || location.localReserves().addBrood(alien.getType(), 1)
-                : location.localReserves().addBrood(alien.getType(), 1);
+                // A host-born adult keeps its own genes: banked whole, as the unload handler does, not as a count.
+                : alien.isHostBorn() || alien.isPersistenceRequired()
+                    ? location.localReserves().addReturningIdentityMember(alien)
+                        || location.localReserves().addBrood(alien.getType(), 1)
+                    : location.localReserves().addBrood(alien.getType(), 1);
         if (!returned) {
             return; // variant mismatch (logged by the bank): leave it be rather than delete it
         }
@@ -248,6 +326,8 @@ public final class BroodBankTask {
             0.6F,
             0.9F
         );
+        // Off any party roster, or the party banks it again when it resolves.
+        com.alien.common.gameplay.hive.party.PartyMemberDeath.untrack(alien);
         alien.discard();
     }
 

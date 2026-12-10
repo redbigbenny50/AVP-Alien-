@@ -32,14 +32,28 @@ public final class EndEmpressDuel {
     private static final long PATIENCE_TICKS = 10L * 60L * 20L;
 
     /** Loaded duelists this sweep; transient, consulted by the entity base's targeting. */
-    private static final java.util.Set<UUID> DUELISTS = new java.util.HashSet<>();
+    private static final Map<net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>, java.util.Set<UUID>> DUELISTS =
+        new HashMap<>();
 
     /** First tick each rival PAIR (key: lower uuid + "|" + higher uuid) was seen unresolved. Transient. */
-    private static final Map<String, Long> PAIR_SINCE = new HashMap<>();
+    private static final Map<net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>, Map<String, Long>> PAIR_SINCE_BY_LEVEL =
+        new HashMap<>();
 
     /** True while this entity is one half of a running leadership duel - other xenomorphs must not target it. */
     public static boolean isDuelist(UUID id) {
-        return DUELISTS.contains(id);
+        for (var duelists : DUELISTS.values()) {
+            if (duelists.contains(id)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Forgets every duel when the server stops. */
+    public static void clear() {
+        DUELISTS.clear();
+        PAIR_SINCE_BY_LEVEL.clear();
     }
 
     public static void tick(ServerLevel level) {
@@ -58,9 +72,13 @@ public final class EndEmpressDuel {
             }
         }
 
-        DUELISTS.clear();
+        // Per dimension: every End-style level sweeps on the same tick, and one shared set let the last level wipe the
+        // others' duelists and pair timers.
+        var levelDuelists = DUELISTS.computeIfAbsent(level.dimension(), $ -> new java.util.HashSet<>());
+        var pairSince = PAIR_SINCE_BY_LEVEL.computeIfAbsent(level.dimension(), $ -> new HashMap<>());
+        levelDuelists.clear();
         if (empresses.size() < 2) {
-            PAIR_SINCE.clear();
+            pairSince.clear();
             return;
         }
 
@@ -82,11 +100,11 @@ public final class EndEmpressDuel {
 
                 var key = pairKey(a.getUUID(), b.getUUID());
                 pairsSeen.add(key);
-                PAIR_SINCE.putIfAbsent(key, now);
+                pairSince.putIfAbsent(key, now);
 
                 if (a.distanceToSqr(b) <= ENGAGE_RANGE * ENGAGE_RANGE) {
-                    DUELISTS.add(a.getUUID());
-                    DUELISTS.add(b.getUUID());
+                    levelDuelists.add(a.getUUID());
+                    levelDuelists.add(b.getUUID());
                     if (a.getTarget() != b) {
                         a.setTarget(b);
                     }
@@ -96,15 +114,15 @@ public final class EndEmpressDuel {
                     continue;
                 }
 
-                if (now - PAIR_SINCE.get(key) >= PATIENCE_TICKS) {
+                if (now - pairSince.get(key) >= PATIENCE_TICKS) {
                     // They cannot meet. The junior crown yields the field.
                     var junior = a.crownedAtGameTime() >= b.crownedAtGameTime() ? a : b;
                     exileJunior(junior);
-                    PAIR_SINCE.remove(key);
+                    pairSince.remove(key);
                 }
             }
         }
-        PAIR_SINCE.keySet().retainAll(pairsSeen);
+        pairSince.keySet().retainAll(pairsSeen);
     }
 
     private static void exileJunior(Empress junior) {

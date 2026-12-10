@@ -294,18 +294,23 @@ public class CrawlingManager implements NBTSerializable {
             return;
         }
 
-        attributeInstance.removeModifier(CRAWLING_MOVEMENT_SPEED_MODIFIER);
-
         if (!isCrawling()) {
+            attributeInstance.removeModifier(CRAWLING_MOVEMENT_SPEED_MODIFIER);
             return;
         }
 
+        // Changed only when the slowdown does: removing and re-adding it every tick marked the speed changed each time,
+        // and every change sends the attribute to everyone watching.
+        var amount = -getCrawlSlowdown(entity);
+        var current = attributeInstance.getModifier(CRAWLING_MOVEMENT_SPEED_MODIFIER);
+
+        if (current != null && current.amount() == amount && current.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL) {
+            return;
+        }
+
+        attributeInstance.removeModifier(CRAWLING_MOVEMENT_SPEED_MODIFIER);
         attributeInstance.addTransientModifier(
-            new AttributeModifier(
-                CRAWLING_MOVEMENT_SPEED_MODIFIER,
-                -getCrawlSlowdown(entity),
-                AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
-            )
+            new AttributeModifier(CRAWLING_MOVEMENT_SPEED_MODIFIER, amount, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL)
         );
     }
 

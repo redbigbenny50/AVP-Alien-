@@ -71,7 +71,7 @@ public class EmpressOvipositorManager implements NBTSerializable {
             // to the centre and grow it there.
             var founding = foundingLocationOrNull();
             if (founding != null) {
-                if (!com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !isSeated(founding)) {
+                if (!com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(founding) && !isSeated(founding)) {
                     com.alien.Alien.LOGGER.info(
                         "Empress {} grew her sack off the centre of her founding hive - dropping it to re-seat",
                         empress.getUUID()
@@ -163,7 +163,7 @@ public class EmpressOvipositorManager implements NBTSerializable {
 
     /** Same rule as the queen's: the eggsack can't form until the core is carved. Build-free never excavates. */
     private static boolean foundingCoreStillExcavating(HiveLocation location) {
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             return false;
         }
 
@@ -180,7 +180,20 @@ public class EmpressOvipositorManager implements NBTSerializable {
      * within a chunk of the centre, never in build-free mode, and does nothing once seated.
      */
     private void seatAtFoundingCentre(HiveLocation location) {
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() || !isNearHiveCenter(location)) {
+        // Build-free: no chamber to seat her in, so lay the same resin pad under her that a build-free queen gets. Her
+        // sack needs resin under her and at its support points, and spreading resin is locked until the sack forms.
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
+            if (!isStandingOnVariantResin()) {
+                com.alien.common.gameplay.entity.living.alien.xenomorph.queen.OvipositorManager.stampBuildFreePad(
+                    empress.level(),
+                    empress.blockPosition(),
+                    strainResinBone().defaultBlockState(),
+                    AlienVariantTypes.getFor(empress.getVariant()).resinBlockTag()
+                );
+            }
+            return;
+        }
+        if (!isNearHiveCenter(location)) {
             return;
         }
 
@@ -238,7 +251,12 @@ public class EmpressOvipositorManager implements NBTSerializable {
                     continue;
                 }
                 pos.set(centreX + dx, floorY, centreZ + dz);
-                if (!level.getBlockState(pos).is(resinTag)) {
+                var existing = level.getBlockState(pos);
+                // Bedrock, protected blocks and anything holding things stay (HiveBlockProtection).
+                if (
+                    !existing.is(resinTag)
+                        && !com.alien.common.gameplay.hive.structure.HiveBlockProtection.skipForStamp(level, pos, existing)
+                ) {
                     level.setBlock(pos, floorState, 3);
                 }
             }
@@ -381,7 +399,9 @@ public class EmpressOvipositorManager implements NBTSerializable {
             .filter(entry -> entry.getKey().is(AlienEntityTypeTags.XENOMORPHS))
             .mapToInt(entry -> entry.getValue().size())
             .sum();
-        return loadedXenoCount > 2;
+        // A build-free hive spawns nothing until her sack forms, so while founding there is no one to wait for.
+        return loadedXenoCount > 2
+            || (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.reproductiveEstablished());
     }
 
     private boolean tryPayCreationCost() {

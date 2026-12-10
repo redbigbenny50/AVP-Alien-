@@ -15,9 +15,15 @@ public class ExplosiveXenomorphUtil {
 
         getBlockArea(xenomorph.blockPosition(), (int) radius, (int) radius, (int) radius)
             .stream()
+            // Open cells resting on a floor only: acid falls to the floor anyway, and filling the whole cube spawned up
+            // to
+            // 125 entities in one tick per explosion.
             .filter(blockPos -> {
-                var blockState = xenomorph.level().getBlockState(blockPos);
-                return blockState.isAir() || blockState.canBeReplaced();
+                var level = xenomorph.level();
+                var blockState = level.getBlockState(blockPos);
+                var below = blockPos.below();
+                return (blockState.isAir() || blockState.canBeReplaced())
+                    && level.getBlockState(below).isFaceSturdy(level, below, net.minecraft.core.Direction.UP);
             })
             .forEach(blockPos -> AcidBleedUtil.spawnAcid(xenomorph, acidAmount, blockPos.getCenter()));
     }

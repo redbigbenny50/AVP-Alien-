@@ -95,11 +95,7 @@ public class WarriorAnimationDispatcher {
      * @param speed the playback speed
      */
     public void run(float speed) {
-        AzCommand.<Warrior>idempotent()
-            .play(AzAlienAnimationUtil.BODY, WarriorAnimationRefs.RUN_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(warrior);
+        AzAlienAnimationUtil.<Warrior>pacedLoop(WarriorAnimationRefs.RUN_ANIMATION_NAME, speed).dispatchForEntity(warrior);
     }
 
     public void swim() {
@@ -117,11 +113,7 @@ public class WarriorAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walk(float speed) {
-        AzCommand.<Warrior>idempotent()
-            .play(AzAlienAnimationUtil.BODY, WarriorAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(warrior);
+        AzAlienAnimationUtil.<Warrior>pacedLoop(WarriorAnimationRefs.WALK_ANIMATION_NAME, speed).dispatchForEntity(warrior);
     }
 
     public void biteAttack() {
@@ -216,11 +208,7 @@ public class WarriorAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walkCarry(float speed) {
-        AzCommand.<Warrior>idempotent()
-            .play(AzAlienAnimationUtil.BODY, WarriorAnimationRefs.WALK_CARRY_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(warrior);
+        AzAlienAnimationUtil.<Warrior>pacedLoop(WarriorAnimationRefs.WALK_CARRY_ANIMATION_NAME, speed).dispatchForEntity(warrior);
     }
 
     /** Laden and standing still: the carry clip held on its last frame (the idle clip has no arm keys). */

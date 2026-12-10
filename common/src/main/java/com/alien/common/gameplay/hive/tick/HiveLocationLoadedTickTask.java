@@ -300,7 +300,7 @@ public final class HiveLocationLoadedTickTask {
 
         // Structure growth: one piece off an open frontier socket every 200 ticks, so the hive expands visibly.
         if (cadenceTick % 200L == 0L) {
-            if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+            if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
                 // Build-free mode: no pieces are commissioned. The gate lives here because this is where both the
                 // router and the
                 // planner are dispatched. Read live from config: turning it on stops building, it doesn't un-build.
@@ -329,13 +329,35 @@ public final class HiveLocationLoadedTickTask {
         }
     }
 
+    /**
+     * Each location's answer, kept for {@link #LOADED_CHUNK_CACHE_TICKS}: this is asked several times a tick for every
+     * live hive, loaded or not, and walked up to every claimed chunk each time. A second's delay noticing a chunk load
+     * or unload changes nothing here. Weak, so a removed location drops out.
+     */
+    private static final java.util.Map<HiveLocation, long[]> LOADED_CHUNK_CACHE =
+        java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private static final long LOADED_CHUNK_CACHE_TICKS = 20L;
+
     public static boolean hasLoadedClaimedChunk(ServerLevel level, HiveLocation location) {
+        var now = level.getGameTime();
+        var cached = LOADED_CHUNK_CACHE.get(location);
+
+        if (cached != null && now >= cached[0] && now - cached[0] < LOADED_CHUNK_CACHE_TICKS) {
+            return cached[1] != 0L;
+        }
+
+        var loaded = false;
+
         for (var chunk : location.claimedChunks()) {
             if (level.getChunkSource().hasChunk(chunk.x, chunk.z)) {
-                return true;
+                loaded = true;
+                break;
             }
         }
-        return false;
+
+        LOADED_CHUNK_CACHE.put(location, new long[] { now, loaded ? 1L : 0L });
+        return loaded;
     }
 
     private static boolean isPlayerNearby(ServerLevel level, HiveLocation location) {

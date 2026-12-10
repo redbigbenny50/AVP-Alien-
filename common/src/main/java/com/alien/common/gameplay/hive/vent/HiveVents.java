@@ -95,7 +95,7 @@ public final class HiveVents {
 
         // Build-free: no pieces are built, so the slab is the hive. Inside the claim and slab is STRUCTURE, which also
         // covers mapmakers' hand-placed vents; otherwise a prebuilt base's roof would make top-floor vents SURFACE.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             return location.claimedChunks().contains(chunk) && location.withinSlab(vent.getY())
                 ? VentKind.STRUCTURE
                 : isNearSurface(level, vent, surfaceBandBlocks) ? VentKind.SURFACE : VentKind.FRONTIER;

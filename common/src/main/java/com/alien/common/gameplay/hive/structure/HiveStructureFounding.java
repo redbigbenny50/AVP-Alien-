@@ -256,11 +256,24 @@ public final class HiveStructureFounding {
         }
 
         var placeAt = new BlockPos(originChunk.getMinBlockX(), location.hiveFloorY(), originChunk.getMinBlockZ());
+        // The same settings as every other stamp: dry interiors, and unbreakable or protected blocks left in place.
         var settings = new StructurePlaceSettings()
             .setRotation(Rotation.NONE)
             .setIgnoreEntities(true)
-            .addProcessor(JigsawReplacementProcessor.INSTANCE);
-        boolean placed = templateOpt.get().placeInWorld(level, placeAt, placeAt, settings, RandomSource.create(), 2);
+            .setLiquidSettings(net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings.IGNORE_WATERLOGGING)
+            .addProcessor(JigsawReplacementProcessor.INSTANCE)
+            .addProcessor(HiveStructurePlacer.KEEP_PROTECTED);
+        var template = templateOpt.get();
+        // Ores and containers in the cells it writes are salvaged first, as for any stamp.
+        com.alien.common.gameplay.hive.structure.carve.HiveSalvage.sweepBeforeStamp(
+            level,
+            location,
+            template.getBoundingBox(settings, placeAt),
+            com.alien.common.gameplay.hive.structure.carve.HiveSalvage.writtenCells(template, settings, placeAt)
+        );
+        boolean placed = HiveBuildSuppression.without(
+            () -> template.placeInWorld(level, placeAt, placeAt, settings, RandomSource.create(), 2)
+        );
         if (!placed) {
             Alien.LOGGER.warn("Queen chamber placement returned false at {}.", placeAt);
         }

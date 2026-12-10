@@ -849,6 +849,8 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             // so harvesting one is as safe as for any other strain.
             if (getVariant() == AlienVariant.IRRADIATED) {
                 IrradiatedDetonation.detonate(this);
+                // The lead or cord it was tied with comes back first: discard skips the death loot that returns it.
+                untie(null);
                 discard();
                 return isHurt;
             }

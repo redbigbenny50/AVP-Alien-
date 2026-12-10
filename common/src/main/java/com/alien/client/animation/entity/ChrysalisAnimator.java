@@ -78,9 +78,13 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.LARGE);
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(Chrysalis animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(animatable.level());
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
@@ -123,7 +127,7 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
             } else if (rollAnimationTicks > 10) {
                 dispatcher.rollLoop();
             }
-            rollAnimationTicks++;
+            rollAnimationTicks += tickGate.step();
             return;
         }
 
@@ -203,10 +207,10 @@ public class ChrysalisAnimator extends AzEntityAnimator<Chrysalis> {
         var verticallyAirborne = Math.abs(chrysalis.getDeltaMovement().y) > AIRBORNE_VERTICAL_EPSILON;
 
         if (!chrysalis.onGround() && verticallyAirborne && !chrysalis.isUnderWater() && !isCrawling) {
-            airborneTicks++;
+            airborneTicks += tickGate.step();
 
             // Fire once, when the count equals the floor; re-dispatching restarts the clip.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
+            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;

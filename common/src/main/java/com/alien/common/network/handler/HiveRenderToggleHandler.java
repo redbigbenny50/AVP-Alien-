@@ -54,11 +54,21 @@ public final class HiveRenderToggleHandler {
         }
         tickCounter = 0;
 
+        // Players who logged out are dropped (as the class comment always said); a relog starts with it off, as the
+        // client does.
+        ENABLED_PLAYERS.removeIf(id -> server.getPlayerList().getPlayer(id) == null);
+
         for (var sp : server.getPlayerList().getPlayers()) {
             if (ENABLED_PLAYERS.contains(sp.getUUID())) {
                 push(sp);
             }
         }
+    }
+
+    /** Server stop: nobody has it on in the next world. */
+    public static void clearAll() {
+        ENABLED_PLAYERS.clear();
+        tickCounter = 0;
     }
 
     /** Whether the given player currently has the overlay enabled (server-authoritative). */

@@ -71,7 +71,13 @@ public final class QueenHeadRamAttack {
 
         for (var victim : xenomorph.level().getEntitiesOfClass(LivingEntity.class, box)) {
             // Her own kind aren't shoved, or opening a wall would scatter her escort.
-            if (victim == xenomorph || xenomorph.isAlliedTo(victim) || victim instanceof Xenomorph) {
+            // Nor anything else of the hive (eggs, facehuggers, captive hosts): only what she may target.
+            if (
+                victim == xenomorph
+                    || xenomorph.isAlliedTo(victim)
+                    || victim instanceof Xenomorph
+                    || !com.alien.common.util.AlienPredicates.canTarget(xenomorph, victim)
+            ) {
                 continue;
             }
 

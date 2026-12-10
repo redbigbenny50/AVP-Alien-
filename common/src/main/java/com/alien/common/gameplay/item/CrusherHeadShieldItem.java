@@ -81,7 +81,8 @@ public class CrusherHeadShieldItem extends Item implements BLibShieldItem, Shiel
         }
 
         var damageDealt = (int) Math.max(1, Math.ceil(damage));
-        stack.hurtAndBreak(damageDealt, user, EquipmentSlot.MAINHAND);
+        // The hand actually holding the shield: on a break, the right hand's animation and item effects.
+        stack.hurtAndBreak(damageDealt, user, user.getOffhandItem() == stack ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND);
 
         if (source.is(DamageTypeTags.IS_EXPLOSION)) {
             return BlockResult.blockedAndDisabled(60);
@@ -186,7 +187,13 @@ public class CrusherHeadShieldItem extends Item implements BLibShieldItem, Shiel
                     var blockState = level.getBlockState(pos);
                     var collisionShape = blockState.getCollisionShape(level, pos);
                     if (!collisionShape.isEmpty() && collisionShape.bounds().move(pos).intersects(probeBox)) {
-                        BlockBreakProgressManager.damage(level, pos, WALL_IMPACT_DAMAGE);
+                        // Still a wall that stops the dash, but only cracked where the player could break it by hand
+                        // (not adventure mode or spawn protection), and never a block that holds things: a shulker
+                        // box or resin container would lose its contents, as every xeno breaking path avoids.
+                        if (player.mayBuild() && level.mayInteract(player, pos) && !blockState.hasBlockEntity()) {
+                            BlockBreakProgressManager.damage(level, pos, WALL_IMPACT_DAMAGE);
+                        }
+
                         damaged = true;
                     }
                 }

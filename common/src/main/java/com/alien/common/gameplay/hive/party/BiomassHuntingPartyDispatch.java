@@ -24,7 +24,7 @@ public final class BiomassHuntingPartyDispatch {
 
     public static void tryRun(MinecraftServer server, HiveLocation location, HiveConfig config) {
         // Build-free toggle, checked at entry so a disabled party type costs nothing.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !config.buildFreeBiomassSurfacePartiesEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !config.buildFreeBiomassSurfacePartiesEnabled()) {
             return;
         }
         // Three-day cooldown: back-to-back parties drained reserves as fast as the hive bred, so nothing got promoted.
@@ -63,7 +63,11 @@ public final class BiomassHuntingPartyDispatch {
         var spawnPos = surfaceVents.get(serverLevel.random.nextInt(surfaceVents.size()));
 
         // Size scales with claims but is capped; bonus spitters ride on top of this budget.
-        var biomassCap = com.alien.common.gameplay.hive.empress.EmpressCaps.scale(location, config.biomassHuntingPartyMaxSize());
+        var biomassCap = com.alien.common.gameplay.hive.empress.EmpressCaps.partyCap(
+            location,
+            config.biomassHuntingPartyMaxSize(),
+            config.biomassHuntingPartyMaxSizeEmpress()
+        );
         var desiredSize = Math.min(
             biomassCap,
             Math.max(

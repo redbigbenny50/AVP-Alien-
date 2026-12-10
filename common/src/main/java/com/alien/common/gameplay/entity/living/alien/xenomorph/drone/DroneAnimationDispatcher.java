@@ -110,11 +110,7 @@ public class DroneAnimationDispatcher {
      * @param speed the playback speed
      */
     public void run(float speed) {
-        AzCommand.<Drone>idempotent()
-            .play(AzAlienAnimationUtil.BODY, DroneAnimationRefs.RUN_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(drone);
+        AzAlienAnimationUtil.<Drone>pacedLoop(DroneAnimationRefs.RUN_ANIMATION_NAME, speed).dispatchForEntity(drone);
     }
 
     public void swim() {
@@ -132,11 +128,7 @@ public class DroneAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walk(float speed) {
-        AzCommand.<Drone>idempotent()
-            .play(AzAlienAnimationUtil.BODY, DroneAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(drone);
+        AzAlienAnimationUtil.<Drone>pacedLoop(DroneAnimationRefs.WALK_ANIMATION_NAME, speed).dispatchForEntity(drone);
     }
 
     /** Laden gait: an egg on the back, or a host held to the chest. */
@@ -152,11 +144,7 @@ public class DroneAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walkCarry(float speed) {
-        AzCommand.<Drone>idempotent()
-            .play(AzAlienAnimationUtil.BODY, DroneAnimationRefs.WALK_CARRY_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(drone);
+        AzAlienAnimationUtil.<Drone>pacedLoop(DroneAnimationRefs.WALK_CARRY_ANIMATION_NAME, speed).dispatchForEntity(drone);
     }
 
     /** Laden and standing still: the carry pose, held. */

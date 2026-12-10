@@ -113,9 +113,13 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.ROYAL);
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(Queen animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(animatable.level());
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
@@ -195,7 +199,7 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
 
         // SCREAM_DURATION_TICKS is the same value the stun uses, so the pose holds for exactly as long as she screams.
         if (screamHoldTicks > 0) {
-            screamHoldTicks--;
+            screamHoldTicks -= tickGate.step();
             return;
         }
 
@@ -236,7 +240,7 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
         // Let a dig one-shot finish before anything else takes the track. Higher-priority states (incapacitated,
         // bound struggle, hibernate) sit above this and still interrupt.
         if (digOneShotHoldTicks > 0) {
-            digOneShotHoldTicks--;
+            digOneShotHoldTicks -= tickGate.step();
             return;
         }
 

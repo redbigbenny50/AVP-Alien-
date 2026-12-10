@@ -25,7 +25,9 @@ public final class RenameTrackerHandler {
         if (!TrackedQueensRequestHandler.carriesPda(sp)) {
             return;
         }
-        String name = payload.newName().trim();
+        // Stripped of anything chat refuses (the section sign): the name is shared to chat, and the server kicks a
+        // player whose message holds one.
+        String name = net.minecraft.util.StringUtil.filterText(payload.newName()).trim();
         if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) {
             return;
         }

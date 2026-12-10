@@ -70,11 +70,38 @@ public final class HiveLocationBossBar {
     public void tick(MinecraftServer server, AlienVariant variant, LineageFactionData lineage) {
         decayPeak();
         decayEvacuating();
+        // The count walks every identity entry with a faction lookup each, and it ran up to three times a tick for
+        // every hive, watched or not. Now once a tick while someone sees the bar, and once a second while nobody does.
+        if (!bossEvent.getPlayers().isEmpty() || --ticksUntilUnwatchedCount <= 0 || cachedCount < 0) {
+            cachedCount = ownedXenomorphCount();
+            ticksUntilUnwatchedCount = UNWATCHED_COUNT_INTERVAL_TICKS;
+        }
         updateEngagement(server);
         var xenomorphCount = updateProgress(lineage);
-        updateColorAndTitle(variant, xenomorphCount);
+        lastXenomorphCount = xenomorphCount;
+
+        // The title is only built while someone sees the bar: every live hive ticks this, loaded or not, and a new
+        // Component per hive per tick with no viewer was pure waste. A player joining gets a fresh one first.
+        if (bossEvent.getPlayers().isEmpty()) {
+            titleStale = true;
+        } else {
+            updateColorAndTitle(variant, xenomorphCount);
+            titleStale = false;
+        }
+
         updateTrackingPlayers(server, variant);
     }
+
+    private int lastXenomorphCount;
+
+    /** This tick's count (see tick); -1 until the first. */
+    private int cachedCount = -1;
+
+    private int ticksUntilUnwatchedCount;
+
+    private static final int UNWATCHED_COUNT_INTERVAL_TICKS = 20;
+
+    private boolean titleStale = true;
 
     private void decayPeak() {
         var elapsed = location.peakDecayElapsedTicks() + 1L;
@@ -119,7 +146,7 @@ public final class HiveLocationBossBar {
 
             // The fight has started: take the snapshot once, then hold it.
             if (engagementBaseline <= 0) {
-                engagementBaseline = Math.max(1, ownedXenomorphCount());
+                engagementBaseline = Math.max(1, cachedCount);
             }
             return;
         }
@@ -131,12 +158,12 @@ public final class HiveLocationBossBar {
         }
 
         if (engagementBaseline <= 0) {
-            engagementBaseline = Math.max(1, ownedXenomorphCount());
+            engagementBaseline = Math.max(1, cachedCount);
         }
     }
 
     private int updateProgress(LineageFactionData lineage) {
-        var total = ownedXenomorphCount();
+        var total = cachedCount;
 
         // Unused for now; future lineage-level display rules may use it.
         if (lineage == null) {
@@ -254,6 +281,11 @@ public final class HiveLocationBossBar {
                 && AlienPredicates.isValidTarget(variant, player);
 
             if (inRangeNow && !bossEvent.getPlayers().contains(player)) {
+                if (titleStale) {
+                    updateColorAndTitle(variant, lastXenomorphCount);
+                    titleStale = false;
+                }
+
                 bossEvent.addPlayer(player);
             }
         }

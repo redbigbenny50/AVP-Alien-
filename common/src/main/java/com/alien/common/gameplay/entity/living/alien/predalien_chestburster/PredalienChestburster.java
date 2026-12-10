@@ -95,6 +95,12 @@ public class PredalienChestburster extends Xenomorph implements GOAPUser<Predali
         super.tick();
         // growthManager.tick() is not called here: Xenomorph.tick already ticks the inherited one.
         cocoonClock.tick();
+
+        // As the other chestbursters: eat a spent egg / spent facehugger lying next to us to skip a molt phase (and
+        // clear the litter), but not from inside a cocoon.
+        if (!getCocoonManager().isLocked()) {
+            com.alien.common.gameplay.entity.living.alien.MoltFeeding.tickFeeding(this);
+        }
     }
 
     @Override

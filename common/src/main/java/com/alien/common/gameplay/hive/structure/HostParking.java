@@ -15,8 +15,12 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Plants a delivered host feet-first into a host-chamber web spot (see {@link HostChamberSlots}), facing the open
  * interior, and keeps it from despawning. Players are only slowed by the web and can cut themselves free; mobs are also
- * frozen with {@link Mob#setNoAi(boolean)} and {@link FreeMob#removeFreedom()}. Breaking the web {@link #releaseAt
- * releases} the captive.
+ * held: their AI step is skipped while parked (MixinMob_IncapacitateHost, not the saved NoAI flag) and
+ * {@link FreeMob#removeFreedom()} stops their planner. Breaking the web {@link #releaseAt releases} the captive, and a
+ * parked mob whose web is gone some other way walks free on its own (see {@link #holdInPlace}).
+ * <p>
+ * Not the saved NoAI flag: with it, a mob whose web vanished without being broken (or whose hive mod was removed)
+ * stayed frozen forever. The parked mark lives in this mod's own host data, so it goes with the mod.
  */
 public final class HostParking {
 
@@ -26,17 +30,15 @@ public final class HostParking {
     private static final double RELEASE_RADIUS = 1.5;
 
     /**
-     * True if this host is webbed into a host chamber right now. Keyed off {@code isNoAi()}, which only {@link #embed}
-     * sets and {@link #release} clears; the embed stamp is checked too so unrelated NoAI mobs don't count. Parked hosts
-     * are not hunted again or killed by xenomorphs.
+     * True if this host is webbed into a host chamber right now: the embed stamp, which only {@link #embed} sets and
+     * {@link #release} clears. Parked hosts are not hunted again or killed by xenomorphs.
      */
     public static boolean isParked(LivingEntity host) {
         if (host instanceof Player player) {
             return isPlayerParked(player);
         }
 
-        return host instanceof Mob mob
-            && mob.isNoAi()
+        return host instanceof Mob
             && host instanceof Host hostState
             && hostState.getEmbedGameTime() != Long.MIN_VALUE;
     }
@@ -100,6 +102,7 @@ public final class HostParking {
     /** Undoes an embed: AI back on, no longer the hive's cargo, and briefly immune to being re-taken. */
     public static void release(LivingEntity host) {
         if (host instanceof Mob mob) {
+            // Parked before this change: the saved NoAI flag was the hold, so it comes off too.
             mob.setNoAi(false);
             if (mob instanceof FreeMob freeMob) {
                 freeMob.restoreFreedom();
@@ -137,11 +140,28 @@ public final class HostParking {
 
         var spot = MOB_SPOTS.computeIfAbsent(mob, LivingEntity::position);
 
+        // Once a second: no web left around the spot (removed without being broken, replaced, or its mod gone) means
+        // nothing holds the mob any more, so it walks free.
+        if ((mob.tickCount + mob.getId()) % 20 == 0 && !webNear(mob.level(), BlockPos.containing(spot))) {
+            release(mob);
+            return;
+        }
+
         if (mob.position().distanceToSqr(spot) > 0.04) {
             mob.getNavigation().stop();
             mob.teleportTo(spot.x, spot.y, spot.z);
             mob.setDeltaMovement(Vec3.ZERO);
         }
+    }
+
+    private static boolean webNear(net.minecraft.world.level.Level level, BlockPos spot) {
+        for (var pos : BlockPos.betweenClosed(spot.offset(-1, -1, -1), spot.offset(1, 2, 1))) {
+            if (level.getBlockState(pos).is(com.alien.common.registry.tag.AlienBlockTags.RESIN_WEBS)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Embeds {@code host} at {@code spot}, facing {@code facing}. Server-side. */
@@ -156,7 +176,6 @@ public final class HostParking {
 
         if (host instanceof Mob mob) {
             mob.setPersistenceRequired();
-            mob.setNoAi(true);
             if (mob instanceof FreeMob freeMob) {
                 freeMob.removeFreedom();
             }

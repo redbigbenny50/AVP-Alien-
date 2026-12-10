@@ -173,8 +173,14 @@ public class Alien {
         MOD.events().onTagsUpdated().register(Alien::onTagsUpdated);
 
         MOD.events().onFactionsLoaded().register(Alien::rebuildHiveRegistryFromFactions);
+        MOD.events().onServerStopping().register(com.alien.common.network.handler.HiveStatsSidebarHandler::serverStopping);
+        MOD.events().onServerStopping().register(server -> com.alien.common.network.handler.HiveRenderToggleHandler.clearAll());
+        MOD.events().onServerStarting().register(server -> SERVER_IN_THIS_JVM = true);
+        MOD.events().onServerStopped().register(server -> SERVER_IN_THIS_JVM = false);
         MOD.events().onServerStopped().register(server -> HiveLocationRegistry.INSTANCE.clear());
         MOD.events().onServerStopped().register(server -> com.alien.common.gameplay.hive.structure.HivePieceRegistry.INSTANCE.clear());
+        // Read the 48 hive piece templates at server start, not on the first hive tick in play.
+        MOD.events().onServerStarted().register(server -> com.alien.common.gameplay.hive.structure.HivePieceRegistry.get(server));
 
         // Hive: defensive cleanup when any lineage faction is removed.
         MOD.events()
@@ -208,6 +214,14 @@ public class Alien {
             com.alien.common.gameplay.hive.economy.HiveBalanceTask.clear();
             com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.clear();
             com.alien.common.gameplay.hive.lifecycle.TravellingDaughters.clear();
+            com.alien.common.gameplay.hive.structure.carve.CarveSiteWork.clearForServerStop();
+            com.alien.common.gameplay.hive.convoy.ConvoyMemberTracker.clearForServerStop();
+            com.alien.common.gameplay.hive.lifecycle.IrradiatedConversionSweep.clearForServerStop();
+            com.alien.common.gameplay.hive.empress.EmpressCandidatePicker.clearForServerStop();
+            com.alien.common.gameplay.entity.living.alien.parasite.facehugger.Facehugger.clearBoundScent();
+            com.alien.common.gameplay.capture.CaptureHoldManager.clear();
+            com.alien.common.gameplay.capture.MobChainManager.clear();
+            com.alien.common.gameplay.hive.empress.EndEmpressDuel.clear();
             // Let go of the stopped server so a quit single-player world isn't kept in memory.
             configLoadedFor = null;
             currentServer = null;
@@ -222,6 +236,15 @@ public class Alien {
             ) {
                 com.alien.common.gameplay.hive.party.HostStruggle.end(player);
                 com.alien.common.gameplay.entity.living.alien.parasite.HuggerStruggle.end(player);
+            }
+
+            // A queen leaving the world any way (discarded, handed to a convoy, captured, unloaded) takes her
+            // incapacitation bar off players' screens; only her death did.
+            if (
+                entity instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen queen
+                    && !queen.level().isClientSide
+            ) {
+                queen.getIncapacitationManager().onRemoved();
             }
         });
 
@@ -328,8 +351,25 @@ public class Alien {
         }
     }
 
-    private static void onTagsUpdated(RegistryAccess registryAccess, boolean flag) {
+    private static void onTagsUpdated(RegistryAccess registryAccess, boolean fromClientPacket) {
+        com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph.forgetRazorWireTag();
+
+        // A data pack reload may change the hive piece templates: read again on next use.
+        if (!fromClientPacket) {
+            com.alien.common.gameplay.hive.structure.HivePieceRegistry.INSTANCE.markStale();
+        }
+
+        // In single player the client's copy of the tags arrives on the render thread while the server thread reads
+        // these maps, and rebuilding them there raced it. The server in this JVM has already built them from the same
+        // tags, so the client skips it; a client on a remote server still builds its own.
+        if (fromClientPacket && SERVER_IN_THIS_JVM) {
+            return;
+        }
+
         GrowthStageRegistry.rebuildLookupMappings();
         InfectionRegistry.rebuildLookupMappings();
     }
+
+    /** Whether a server (dedicated or single player) is running in this JVM; see onTagsUpdated. */
+    private static volatile boolean SERVER_IN_THIS_JVM;
 }

@@ -321,6 +321,9 @@ public final class HiveDebugCommands {
     /** One-shot confirm tokens per player, cleared on use so a repeated chat click can't fire twice. */
     private static final Map<UUID, String> PENDING_WIPE = new HashMap<>();
 
+    /** Stands in for the server console (and command blocks) in {@link #PENDING_WIPE}. */
+    private static final UUID CONSOLE_WIPE_ID = new UUID(0L, 0L);
+
     /** Drops unconfirmed wipe requests when the server stops, so a token never carries into another world. */
     public static void clearPendingWipes() {
         PENDING_WIPE.clear();
@@ -364,7 +367,8 @@ public final class HiveDebugCommands {
         }
 
         var token = Long.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextLong() & 0xFFFFFFL);
-        var playerId = source.getEntity() == null ? null : source.getEntity().getUUID();
+        // The console and command blocks have no entity: they share one fixed id, so they can confirm too.
+        var playerId = source.getEntity() == null ? CONSOLE_WIPE_ID : source.getEntity().getUUID();
         if (playerId != null) {
             PENDING_WIPE.put(playerId, token);
         }
@@ -433,7 +437,8 @@ public final class HiveDebugCommands {
     private static int wipeAllConfirmed(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
         var given = StringArgumentType.getString(ctx, WIPE_CONFIRM_ARG);
-        var playerId = source.getEntity() == null ? null : source.getEntity().getUUID();
+        // The console and command blocks have no entity: they share one fixed id, so they can confirm too.
+        var playerId = source.getEntity() == null ? CONSOLE_WIPE_ID : source.getEntity().getUUID();
 
         if ("cancel".equalsIgnoreCase(given)) {
             if (playerId != null) {
@@ -734,7 +739,8 @@ public final class HiveDebugCommands {
         try {
             var updated = com.alien.common.gameplay.hive.config.HiveConfigSchema
                 .withParsedValue(HiveLocationRegistry.INSTANCE.config(), name, value);
-            HiveLocationRegistry.INSTANCE.setConfig(updated);
+            // Clamped like the settings screen and the file load, so an out-of-range value can't break the hive.
+            HiveLocationRegistry.INSTANCE.setConfig(com.alien.common.gameplay.hive.config.HiveConfigFile.clampSetting(updated));
         } catch (RuntimeException exception) {
             ctx.getSource()
                 .sendFailure(
@@ -750,7 +756,13 @@ public final class HiveDebugCommands {
             .sendSuccess(
                 () -> Component.literal(name + " = " + value + " (saved)")
                     .append(
-                        Component.literal("  existing hives keep values captured when they were founded")
+                        Component.literal(
+                            "buildFreeModeEnabled".equals(name)
+                                ? "  only hives founded from now on use the new mode; existing hives keep theirs"
+                                : name.startsWith("buildFree")
+                                    ? "  applies now to every build-free hive"
+                                    : "  existing hives keep values captured when they were founded"
+                        )
                             .withStyle(ChatFormatting.DARK_GRAY)
                     ),
                 true
@@ -1314,7 +1326,7 @@ public final class HiveDebugCommands {
             source.sendFailure(
                 Component.literal(
                     "This hive has no near-surface vent, so it cannot dispatch that party. Surface-spawn parties "
-                        + "seed those vents - run force_party surface_spawn first."
+                        + "seed those vents - run /avp hive trigger party surface_spawn first."
                 )
             );
             return 0;
@@ -1345,7 +1357,7 @@ public final class HiveDebugCommands {
                 source.sendFailure(
                     Component.literal(
                         "A " + partyType + " party is ALREADY active (one at a time). Run "
-                            + "/avp_alien debug hive clear_parties to drop it, then dispatch again."
+                            + "/avp hive remove parties to drop it, then dispatch again."
                     )
                 );
                 return 0;
@@ -1365,7 +1377,7 @@ public final class HiveDebugCommands {
                 source.sendFailure(
                     Component.literal(
                         "No DRONES in the reserve pool - host hunts are drones only. Let the hive grow some, or use "
-                            + "/avp_alien debug hive add_reserve."
+                            + "/avp hive supply reserve."
                     )
                 );
                 return 0;
@@ -1404,7 +1416,7 @@ public final class HiveDebugCommands {
         source.sendFailure(
             Component.literal(
                 "Dispatch refused. Most likely: a party of that type is already active, or the reserves are empty "
-                    + "(check /avp_alien debug hive inspect_location)."
+                    + "(check /avp hive inspect location)."
             )
         );
         return 0;
@@ -1449,6 +1461,7 @@ public final class HiveDebugCommands {
             return 0;
         }
         com.alien.common.gameplay.hive.structure.HostParking.embed(level, villager, spot.pos(), spot.facing());
+        com.alien.common.gameplay.hive.party.HostCaptureTask.webInPlace(level, target, spot.pos());
         level.addFreshEntity(villager);
         final var placed = spot;
         source.sendSuccess(() -> Component.literal("Webbed a test villager at " + placed.pos() + " facing " + placed.facing() + "."), true);
@@ -3042,7 +3055,12 @@ public final class HiveDebugCommands {
         var radius = IntegerArgumentType.getInteger(ctx, "radius");
 
         var centerChunk = new ChunkPos(location.centerPos());
-        var serverLevel = ctx.getSource().getLevel();
+        // The hive's own dimension, not the caller's: run from elsewhere, it claimed chunks in the wrong world.
+        var serverLevel = ctx.getSource().getServer().getLevel(location.dimension());
+        if (serverLevel == null) {
+            ctx.getSource().sendFailure(Component.literal("That hive's dimension is not loaded."));
+            return 0;
+        }
         var added = 0;
 
         for (var dx = -radius; dx <= radius; dx++) {
@@ -3265,7 +3283,7 @@ public final class HiveDebugCommands {
         ReinforcementDispatcher.scanAndDispatch(ctx.getSource().getServer());
         ctx.getSource()
             .sendSuccess(
-                () -> Component.literal("Triggered ReinforcementDispatcher.scanAndDispatch — see /list_convoys for results"),
+                () -> Component.literal("Triggered ReinforcementDispatcher.scanAndDispatch — see /avp hive list convoys for results"),
                 true
             );
         return 1;
@@ -3289,7 +3307,7 @@ public final class HiveDebugCommands {
             .sendSuccess(
                 () -> Component.literal(
                     ok
-                        ? "Migration dispatched from " + locationId + " — see /list_convoys for the convoy"
+                        ? "Migration dispatched from " + locationId + " — see /avp hive list convoys for the convoy"
                         : "Migration declined (no sister destination, or lineage data missing)"
                 ),
                 true
@@ -3314,7 +3332,7 @@ public final class HiveDebugCommands {
                 () -> Component.literal(
                     ok
                         ? "Raid dispatched against " + player.getGameProfile().getName()
-                            + " from largest eligible source — see /list_convoys"
+                            + " from largest eligible source — see /avp hive list convoys"
                         : "Raid declined (no eligible source — needs a HARBINGER in a location with " +
                             HiveLocationRegistry.INSTANCE.config().raidMinLocationSizeChunks() + "+ chunks, " +
                             "and reserves that satisfy the " + waveProfile.totalSize() + "-member " +
@@ -3409,7 +3427,7 @@ public final class HiveDebugCommands {
         ctx.getSource()
             .sendSuccess(
                 () -> Component.literal(
-                    "EmpressEmergenceTask.scanAndStart fired — see /list_emerging for results"
+                    "EmpressEmergenceTask.scanAndStart fired — see /avp hive list emerging for results"
                 ),
                 true
             );

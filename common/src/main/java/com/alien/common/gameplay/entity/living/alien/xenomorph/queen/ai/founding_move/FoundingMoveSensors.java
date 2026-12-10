@@ -80,9 +80,9 @@ public final class FoundingMoveSensors {
      * {@code BuildFreeVacantThrone}). The goal reading this stands down whenever she has a target.
      */
     private static boolean isSacklessBuildFreeRuler(Xenomorph xenomorph) {
-        return com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
-            && xenomorph instanceof Queen queen
-            && !queen.hasOvipositor();
+        return xenomorph instanceof Queen queen
+            && !queen.hasOvipositor()
+            && com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(foundingLocationOrNull(xenomorph));
     }
 
     private static boolean isAtFoundingCenter(Xenomorph xenomorph) {

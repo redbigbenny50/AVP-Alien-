@@ -133,7 +133,7 @@ public final class EggRestockTask {
      * {@code DropOffEggAction.eggDestinationChunks} so the task that makes eggs and the one that places them agree.
      */
     private static java.util.List<net.minecraft.world.level.ChunkPos> eggBedChunks(HiveLocation location) {
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             return com.alien.common.gameplay.hive.config.BuildFreeClusters
                 .eggClusterChunks(location, new net.minecraft.world.level.ChunkPos(location.centerPos()));
         }
@@ -205,7 +205,7 @@ public final class EggRestockTask {
     private static BlockPos groundedSpawnPos(ServerLevel level, HiveLocation location, BlockPos anchor) {
         // Start from the hive floor under her, not her own height (she may be on a ledge or her ovipositor). Build-free
         // starts from the anchor: its hiveFloorY() is the bottom of the band, deep in rock.
-        var startY = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()
+        var startY = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()
             ? anchor.getY()
             : location.hiveFloorY() + 1;
         var cursor = new BlockPos(anchor.getX(), startY, anchor.getZ());

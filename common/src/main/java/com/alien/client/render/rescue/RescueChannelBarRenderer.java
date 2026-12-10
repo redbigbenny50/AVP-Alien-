@@ -24,7 +24,41 @@ public final class RescueChannelBarRenderer {
     /** Beyond this the bar is not drawn - it is a tactical cue, not a map marker. */
     private static final double MAX_VIEW_DISTANCE = 48.0;
 
+    /**
+     * The xenomorphs channelling a rescue, found once per game tick rather than by walking every rendered entity every
+     * frame. Almost always empty.
+     */
+    private static java.util.List<Alien> channelling = java.util.List.of();
+
+    private static long channellingTick = Long.MIN_VALUE / 2;
+
+    private static java.lang.ref.WeakReference<net.minecraft.client.multiplayer.ClientLevel> channellingLevel =
+        new java.lang.ref.WeakReference<>(null);
+
     private RescueChannelBarRenderer() {}
+
+    private static java.util.List<Alien> channelling(net.minecraft.client.multiplayer.ClientLevel level) {
+        var now = level.getGameTime();
+
+        if (now != channellingTick || channellingLevel.get() != level) {
+            channellingTick = now;
+            channellingLevel = new java.lang.ref.WeakReference<>(level);
+            java.util.List<Alien> found = java.util.List.of();
+
+            for (var entity : level.entitiesForRendering()) {
+                if (entity instanceof Alien alien && alien.getRescueChannelProgress() > 0.0F) {
+                    if (found.isEmpty()) {
+                        found = new java.util.ArrayList<>(2);
+                    }
+                    found.add(alien);
+                }
+            }
+
+            channelling = found;
+        }
+
+        return channelling;
+    }
 
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffers, Vec3 cameraPos) {
         var minecraft = Minecraft.getInstance();
@@ -32,8 +66,14 @@ public final class RescueChannelBarRenderer {
             return;
         }
 
-        for (var entity : minecraft.level.entitiesForRendering()) {
-            if (!(entity instanceof Alien alien)) {
+        var found = channelling(minecraft.level);
+
+        if (found.isEmpty()) {
+            return;
+        }
+
+        for (var alien : found) {
+            if (alien.isRemoved()) {
                 continue;
             }
             var progress = alien.getRescueChannelProgress();

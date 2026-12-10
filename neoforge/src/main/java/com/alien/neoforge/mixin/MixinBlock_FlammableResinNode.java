@@ -22,8 +22,22 @@ public class MixinBlock_FlammableResinNode implements IBlockExtension {
     ) {
         return AlienVariantTypes.getFor(state)
             .isSomeAnd(alienVariantType -> alienVariantType != AlienVariantTypes.NETHER)
-                ? 1
+                ? 0
                 : IBlockExtension.super.getFireSpreadSpeed(state, level, pos, direction);
+    }
+
+    /** As {@code MixinBlock_FlammableResinFamily}: resin never carries fire, so fire does not sit on it. */
+    @Override
+    public boolean isFlammable(
+        @NotNull BlockState state,
+        @NotNull BlockGetter level,
+        @NotNull BlockPos pos,
+        @NotNull Direction direction
+    ) {
+        return AlienVariantTypes.getFor(state)
+            .isSomeAnd(alienVariantType -> alienVariantType != AlienVariantTypes.NETHER)
+                ? false
+                : IBlockExtension.super.isFlammable(state, level, pos, direction);
     }
 
     @Override

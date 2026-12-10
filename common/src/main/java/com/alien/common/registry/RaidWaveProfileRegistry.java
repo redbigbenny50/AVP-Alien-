@@ -41,6 +41,26 @@ public final class RaidWaveProfileRegistry {
         return RaidWaveProfile.fallback();
     }
 
+    /**
+     * The profile a raid was drawn from: rescue, revenge (empress or not) or its strain's. Arrival, interception and
+     * the boss bar all use this. They used the strain's profile for every raid, whose pools have none of the revenge
+     * roster's elites, so a revenge or rescue raid with only elites left never fielded another wave and hung forever.
+     */
+    public static RaidWaveProfile forRaid(
+        com.alien.common.gameplay.hive.convoy.Convoy.Raid raid,
+        com.alien.common.gameplay.hive.faction.LineageFactionData lineage
+    ) {
+        if (raid.isRescue()) {
+            return rescue();
+        }
+
+        if (raid.isRevenge()) {
+            return lineage.empressId() != null ? revengeEmpress() : revenge();
+        }
+
+        return forVariant(lineage.variant());
+    }
+
     public static RaidWaveProfile forVariant(AlienVariant variant) {
         var profile = PROFILES.get(profileIdFor(variant));
         if (profile != null) {

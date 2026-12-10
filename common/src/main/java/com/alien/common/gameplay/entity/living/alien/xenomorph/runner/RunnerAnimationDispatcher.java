@@ -95,11 +95,7 @@ public class RunnerAnimationDispatcher {
      * @param speed the playback speed
      */
     public void run(float speed) {
-        AzCommand.<Runner>idempotent()
-            .play(AzAlienAnimationUtil.BODY, RunnerAnimationRefs.RUN_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(runner);
+        AzAlienAnimationUtil.<Runner>pacedLoop(RunnerAnimationRefs.RUN_ANIMATION_NAME, speed).dispatchForEntity(runner);
     }
 
     public void swim() {
@@ -117,11 +113,7 @@ public class RunnerAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walk(float speed) {
-        AzCommand.<Runner>idempotent()
-            .play(AzAlienAnimationUtil.BODY, RunnerAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(runner);
+        AzAlienAnimationUtil.<Runner>pacedLoop(RunnerAnimationRefs.WALK_ANIMATION_NAME, speed).dispatchForEntity(runner);
     }
 
     /** Crew gait, at the drone's convention speed for diggers. */

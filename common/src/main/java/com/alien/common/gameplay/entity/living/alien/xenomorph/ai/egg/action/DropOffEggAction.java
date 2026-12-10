@@ -819,7 +819,7 @@ public class DropOffEggAction {
         com.alien.common.gameplay.hive.location.HiveLocation location,
         ChunkPos from
     ) {
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             var clusters = com.alien.common.gameplay.hive.config.BuildFreeClusters
                 .eggClusterChunks(location, from);
             for (var cluster : clusters) {

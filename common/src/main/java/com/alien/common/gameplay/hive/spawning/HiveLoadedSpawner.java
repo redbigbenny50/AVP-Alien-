@@ -78,7 +78,7 @@ public final class HiveLoadedSpawner {
             // Build-free raises the ambient ceiling (hiveSpawnerMinimumLoadedXenomorphs is a maximum despite its name),
             // since a whole building is far larger than a chamber cluster. Parties, raids and vent defenders spawn on
             // top of it.
-            var loadedCap = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+            var loadedCap = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)
                 ? config.buildFreeActiveXenomorphs()
                 : config.hiveSpawnerMinimumLoadedXenomorphs();
             if (loadedCount >= loadedCap) {
@@ -386,8 +386,8 @@ public final class HiveLoadedSpawner {
             // drone and this spawns it straight back out every tick. Once the soldiers are spent, the workers pour out
             // as the last stand.
             if (
-                com.alien.common.gameplay.hive.economy.BroodBankTask.isSuppressingWorkers(level, location)
-                    && (type.is(AlienEntityTypeTags.DRONES) || type.is(AlienEntityTypeTags.RUNNERS))
+                (type.is(AlienEntityTypeTags.DRONES) || type.is(AlienEntityTypeTags.RUNNERS))
+                    && com.alien.common.gameplay.hive.economy.BroodBankTask.isSuppressingWorkers(level, location)
             ) {
                 continue;
             }

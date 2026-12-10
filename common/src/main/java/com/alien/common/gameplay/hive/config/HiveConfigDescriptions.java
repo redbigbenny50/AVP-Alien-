@@ -19,113 +19,115 @@ public final class HiveConfigDescriptions {
         // ---------- Build-free (structureless) mode ----------
         put(
             "buildFreeModeEnabled",
-            "THE MASTER SWITCH FOR STRUCTURELESS MODE - every other setting in this section does nothing while this is false. Hives claim, spread resin, lay eggs and fight, but never dig or build. For adventure "
-                + "maps and prebuilt bases. Everything below only matters when this is true."
+            "THE MASTER SWITCH FOR STRUCTURELESS MODE - hives founded while this is true claim, spread resin, lay eggs and fight, but never dig or build. For adventure "
+                + "maps and prebuilt bases. Each hive keeps the type it was founded as, so switching this only changes hives founded afterwards. The settings below apply to build-free hives."
         );
         put(
             "buildFreeQueenFoundsWherePlaced",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. true: the queen founds exactly where you put her - use this for a set piece. false: she still travels "
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. true: the queen founds exactly where you put her - use this for a set piece. false: she still travels "
                 + "and picks her own spot, she just never carves. NOTE: true forces daughter queens to 0, because a "
                 + "daughter could neither found inside her mother's territory nor dig elsewhere."
         );
         put(
             "buildFreeTerritoryRadiusChunks",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How far the hive's territory reaches, in chunks from the queen. 9 gives a 19x19 area."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. How far the hive's territory reaches, in chunks from the queen. 9 gives a 19x19 area."
         );
         put(
             "buildFreeEmpressTerritoryRadiusChunks",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Same, for a hive under an empress. 11 gives 23x23."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Same, for a hive under an empress. 11 gives 23x23."
         );
         put(
             "buildFreeSlabHalfHeight",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How far the hive reaches ABOVE and BELOW the queen, in blocks. 24 gives a 48-block band centred on her - "
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. How far the hive reaches ABOVE and BELOW the queen, in blocks. 24 gives a 48-block band centred on her - "
                 + "raise it for a tall building so upper and lower floors are inside the hive."
         );
         put(
             "buildFreeActiveXenomorphs",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How many xenomorphs wander the hive at rest. Raise it for a big building, lower it for a small one. "
-                + "Fights spawn extra on top of this, so it is not a hard limit on what you will face."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. How many xenomorphs wander the hive at rest. Raise it for a big building, lower it for a small one. "
+                + "Fights spawn extra on top of this, so it is not a hard limit on what you will face. Max 60."
         );
         put(
             "buildFreeDaughterSlots",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How many daughter queens this hive may ever send out to found their own. 0 keeps it a single hive. "
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. How many daughter queens this hive may ever send out to found their own. 0 keeps it a single hive. "
                 + "Max 4. Forced to 0 if the queen founds where placed."
         );
         put(
             "buildFreeRaidsEnabled",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Whether hives send raids at players who have angered them. Turn off for a map where you want the "
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Whether hives send raids at players who have angered them. Turn off for a map where you want the "
                 + "aliens to stay where you put them."
         );
         put(
             "buildFreeSurfacePartiesEnabled",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Whether hives send scouting parties to the surface. Turn OFF for an indoor map - the game reads the "
-                + "roof as the surface, so they will spend themselves on the skyline."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Whether hives send scouting parties to the surface. Turn OFF for an indoor map - the game reads the "
+                + "roof as the surface, so they will spend themselves on the skyline. NOTE: when this is off, the parties that leave through "
+                + "surface vents are off too, because only scouting parties make those vents: host parties, biomass parties and "
+                + "revenge attack parties."
         );
         put(
             "buildFreeHostSurfacePartiesEnabled",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Whether hives send parties out to capture hosts. Same advice: off for indoor maps."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Whether hives send parties out to capture hosts. Same advice: off for indoor maps. "
+                + "Needs Surface Parties on: these parties leave through the surface vents that scouting parties make."
         );
         put(
             "buildFreeBiomassSurfacePartiesEnabled",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Whether hives send parties out to gather biomass. Same advice: off for indoor maps."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Whether hives send parties out to gather biomass. Same advice: off for indoor maps. "
+                + "Needs Surface Parties on: these parties leave through the surface vents that scouting parties make."
         );
         put(
             "buildFreeQueenEggClusterSize",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Eggs laid in a ring around the queen herself. Max 30."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Eggs laid in a ring around the queen herself. Max 30."
         );
         put(
             "buildFreeAdditionalEggClusters",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Whether extra egg clusters appear out in the territory as well as around the queen."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Whether extra egg clusters appear out in the territory as well as around the queen."
         );
         put(
             "buildFreeEggClusterSize",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Eggs in each of those outlying clusters. Max 6."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Eggs in each of those outlying clusters. Max 6."
         );
         put(
             "buildFreeEggClusterAmount",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How many outlying egg clusters. Max 8."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. How many outlying egg clusters. Max 8."
         );
         put(
             "buildFreeJellyClusterAmount",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Clusters of royal jelly vats scattered through the territory - the hive's stores, and worth raiding. "
-                + "Max 6."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Clusters of royal jelly vats scattered through the territory - the hive's stores, and worth raiding. "
+                + "6 vats per cluster. Max 6."
         );
         put(
             "buildFreeScourgeClusterAmount",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Clusters of scourge jelly vats. Max 1."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Clusters of scourge jelly vats. Max 1."
         );
         put(
             "buildFreeVentVerticalGap",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Minimum vertical spacing between vents in blocks. Roughly one vent level per storey."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Height of one vent storey in blocks, counted up from the bottom of the hive band. The per-chunk vent limit applies to each "
+                + "storey separately, so this is roughly one vent level per floor of a building."
         );
         put(
             "buildFreeVentsPerChunkPerTier",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How many vents may share one chunk at the same height."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. How many vents may share one chunk at the same height."
         );
         put(
             "buildFreeVentChunkGap",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How many chunks must separate vent-bearing chunks. Higher means fewer, more spread out doors."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. How many chunks must separate vent-bearing chunks. Higher means fewer, more spread out doors."
         );
         put(
             "buildFreeVentMaxPerHive",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. Hard ceiling on vents per hive, whatever the spacing rules allow. Lower it if the walls look "
-                + "perforated."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Hard ceiling on vents per hive, whatever the spacing rules allow. Counts every vent the hive "
+                + "owns, including surface and invasion vents. Lower it if the walls look perforated."
         );
         put(
             "buildFreeInvasionClaimBiomassCost",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. What a rival hive pays, in biomass, to seize a chunk near your hive as a foothold to attack from."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Biomass an invading hive pays for each beachhead chunk it takes in a rival's territory."
         );
         put(
             "buildFreeInvasionReachChunks",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How far beyond its own territory a rival hive may buy that foothold."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. How far apart, in chunks between the two hive centres, a hive may invade. 19 lets two touching "
+                + "territories reach each other even with a 2-chunk gap between them."
         );
         put(
             "buildFreeHarbingerRevealRadius",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How close an intruder must get to the queen before the harbinger appears to defend her."
-        );
-        put(
-            "buildFreeWorkerRetreatVentTimeoutSeconds",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How long a retreating worker tries to reach a vent before hiding where it stands."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. How close, in blocks, an intruder must get to the queen before the harbinger appears to defend her."
         );
 
         // ---------- Commonly tuned general fields ----------
@@ -175,8 +177,8 @@ public final class HiveConfigDescriptions {
         );
         put(
             "queenFrontEndPhasesEnabled",
-            "LEAVE THIS TRUE. It is a development switch: false stops queens developing, settling and founding "
-                + "entirely, so no hive is ever created."
+            "LEAVE THIS TRUE. It is a development switch: false skips the queen's developing, travelling and sleeping "
+                + "steps, so every queen founds a hive at once wherever she stands."
         );
         put(
             "queenFoundsWhereStanding",
@@ -187,8 +189,12 @@ public final class HiveConfigDescriptions {
         );
         put(
             "buildFreeInvasionBeachheadChunks",
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. How many chunks a hive claims "
-                + "immediately when it lands in a new area, as its starting foothold."
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. How many beachhead chunks one "
+                + "invading hive may hold inside one rival's territory. 0 turns invasions off. Max 6. An invasion: a hive "
+                + "sends up to 20 warriors, prowlers, spitters and runners at a rival of about its size (80% to 115% of "
+                + "its members); the runners open a vent in the rival's border, which buys that chunk and starts a war. "
+                + "A defender that wins takes the chunk back and may invade in return. 3 days between invasions of the "
+                + "same pair, and none while either side is at war."
         );
         put(
             "protoHiveStageInterval",
@@ -557,7 +563,8 @@ public final class HiveConfigDescriptions {
         );
         put(
             "surfacePartyMaxSizeEmpress",
-            "The most members a surface party may have while an empress rules the lineage. Normally higher."
+            "The most members a surface party may have while an empress rules the lineage. 0 (the default) uses the "
+                + "normal limit raised by empressCapPercent."
         );
         put(
             "surfacePartyVentDropChance",
@@ -593,7 +600,8 @@ public final class HiveConfigDescriptions {
         );
         put(
             "biomassHuntingPartyMaxSizeEmpress",
-            "The most members a hunting party may have while an empress rules the lineage. Normally higher."
+            "The most members a hunting party may have while an empress rules the lineage. 0 (the default) uses the "
+                + "normal limit raised by empressCapPercent."
         );
         put(
             "biomassHuntingPartyBonusSpitterCount",
@@ -618,7 +626,8 @@ public final class HiveConfigDescriptions {
         );
         put(
             "hostHuntPartyMaxSizeEmpress",
-            "The most members a host hunt may have while an empress rules the lineage. Normally higher."
+            "The most members a host hunt may have while an empress rules the lineage. 0 (the default) uses the "
+                + "normal limit raised by empressCapPercent."
         );
         put(
             "hostHuntPartyDurationTicks",
@@ -639,7 +648,8 @@ public final class HiveConfigDescriptions {
         );
         put(
             "attackPartyMaxSizeEmpress",
-            "The most members an attack party may have while an empress rules the lineage. Normally higher."
+            "The most members an attack party may have while an empress rules the lineage. 0 (the default) uses the "
+                + "normal limit raised by empressCapPercent."
         );
         put(
             "attackPartyCooldownTicks",

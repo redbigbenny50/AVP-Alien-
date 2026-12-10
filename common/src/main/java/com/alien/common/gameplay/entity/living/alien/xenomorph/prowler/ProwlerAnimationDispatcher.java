@@ -100,11 +100,7 @@ public class ProwlerAnimationDispatcher {
      * @param speed the playback speed
      */
     public void run(float speed) {
-        AzCommand.<Prowler>idempotent()
-            .play(AzAlienAnimationUtil.BODY, ProwlerAnimationRefs.RUN_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(prowler);
+        AzAlienAnimationUtil.<Prowler>pacedLoop(ProwlerAnimationRefs.RUN_ANIMATION_NAME, speed).dispatchForEntity(prowler);
     }
 
     public void swim() {
@@ -122,11 +118,7 @@ public class ProwlerAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walk(float speed) {
-        AzCommand.<Prowler>idempotent()
-            .play(AzAlienAnimationUtil.BODY, ProwlerAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(prowler);
+        AzAlienAnimationUtil.<Prowler>pacedLoop(ProwlerAnimationRefs.WALK_ANIMATION_NAME, speed).dispatchForEntity(prowler);
     }
 
     public void biteAttack() {

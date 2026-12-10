@@ -105,6 +105,8 @@ public final class HiveLocation {
 
     private static final String NBT_PENDING_FOUNDER = "PendingFounder";
 
+    private static final String NBT_PENDING_EMPRESS = "PendingEmpress";
+
     private static final String NBT_EMPRESS_RESCUES_RECEIVED = "EmpressRescuesReceived";
 
     private static final String NBT_COMBAT_RESPITE_REMAINING_TICKS = "CombatRespiteRemainingTicks";
@@ -163,6 +165,10 @@ public final class HiveLocation {
 
     private static final String NBT_FOUND_IN_PLACE = "FoundInPlace";
 
+    private static final String NBT_BUILD_FREE = "BuildFree";
+
+    private static final String NBT_INVASION = "Invasion";
+
     private static final String NBT_SIEGE_COMBAT_TICKS = "SiegeCombatTicks";
 
     private static final String NBT_WAR_ENEMIES = "WarEnemies";
@@ -209,6 +215,8 @@ public final class HiveLocation {
     private static final String NBT_GRUDGE_PLAYER_ID = "GrudgePlayerId";
 
     private static final String NBT_RESCUE_CAMPAIGN = "RescueCampaign";
+
+    private static final String NBT_BREACH_CELLS = "BreachCells";
 
     private static final String NBT_KNOWN_MEMBERS_BY_TYPE = "KnownMembersByType";
 
@@ -286,6 +294,12 @@ public final class HiveLocation {
      * as herself: same UUID, genes and name. Null otherwise; cleared when she is seated.
      */
     private @Nullable net.minecraft.nbt.CompoundTag pendingFounderTag;
+
+    /**
+     * The saved empress travelling here by succession convoy, seated when the convoy arrives (same UUID, genes and
+     * name). She used to be discarded with nothing bringing her back, so the lineage kept a crown pointing at nobody.
+     */
+    private @Nullable net.minecraft.nbt.CompoundTag pendingEmpressTag;
 
     /**
      * How many times an empress has refilled this hive's firewall fund from a sibling. Never decrements - the point is
@@ -468,6 +482,24 @@ public final class HiveLocation {
         this.foundInPlace = true;
     }
 
+    /**
+     * Founded in build-free mode. Stamped at founding and saved, so each hive keeps the type it was founded as: turning
+     * the setting on or off only changes hives founded afterwards. A carved hive has no clusters to use, and a
+     * build-free hive has no rooms to build from, so switching an existing hive over would break it.
+     */
+    private boolean buildFree;
+
+    public boolean isBuildFree() {
+        return buildFree;
+    }
+
+    /** Build-free invasion bookkeeping (InvasionDispatch): the party on its way, cooldowns, beachheads. Saved. */
+    private final com.alien.common.gameplay.hive.war.InvasionState invasion = new com.alien.common.gameplay.hive.war.InvasionState();
+
+    public com.alien.common.gameplay.hive.war.InvasionState invasion() {
+        return invasion;
+    }
+
     /** Accumulated active-combat time (ticks) - the siege clock territory attrition keys on. */
     private long siegeCombatTicks;
 
@@ -609,6 +641,8 @@ public final class HiveLocation {
         this.dimension = dimension;
         this.centerPos = centerPos;
         this.founderId = founderId;
+        // A new hive takes the mode the config has now and keeps it, so switching the setting later never breaks it.
+        this.buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
     }
 
     private HiveLocation(HiveLocationId id) {
@@ -711,7 +745,7 @@ public final class HiveLocation {
             return centerPos.getY() - com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.VERTICAL_SLAB_HALF_HEIGHT;
         }
         // Build-free: also centred on the queen, so a queen placed mid-structure still covers the floors below her.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (buildFree) {
             return centerPos.getY() - com.alien.common.gameplay.hive.config.BuildFreeMode.slabHalfHeight();
         }
         return centerPos.getY();
@@ -724,7 +758,7 @@ public final class HiveLocation {
         if (endStyleHive) {
             return centerPos.getY() + com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.VERTICAL_SLAB_HALF_HEIGHT;
         }
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (buildFree) {
             return centerPos.getY() + com.alien.common.gameplay.hive.config.BuildFreeMode.slabHalfHeight();
         }
         return centerPos.getY() + SLAB_HEIGHT;
@@ -744,7 +778,7 @@ public final class HiveLocation {
      * {@link #NO_GROUND}.
      */
     public int standingFloorY(net.minecraft.world.level.Level level, int x, int z) {
-        if (!com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() || endStyleHive) {
+        if (!buildFree || endStyleHive) {
             return hiveFloorY();
         }
         if (!level.hasChunk(x >> 4, z >> 4)) {
@@ -1353,7 +1387,9 @@ public final class HiveLocation {
     /** How often the ledger is actually swept. The memory is measured in days; the sweep need not be per-visit. */
     private static final long TERRITORY_VISIT_PRUNE_INTERVAL_TICKS = 1200L;
 
-    private long lastVisitPruneTick = Long.MIN_VALUE;
+    // Half of Long.MIN_VALUE: "never" must stay far in the past when subtracted from a game time. Long.MIN_VALUE
+    // itself overflows to a negative number there, which reads as "just now" forever.
+    private long lastVisitPruneTick = Long.MIN_VALUE / 2;
 
     /**
      * Records a first visit and forgets ones too old to matter. Later visits don't overwrite the first, so this is an
@@ -1405,6 +1441,41 @@ public final class HiveLocation {
 
     public Map<EntityType<?>, Set<UUID>> loadedMembersByType() {
         return loadedMembersByType;
+    }
+
+    /**
+     * Drops a member that left this location (a daughter cut loose to found her own hive, a founder leaving the hive
+     * that adopted her) from its loaded and known member sets. Leaving the location faction alone doesn't do it: those
+     * sets are filled by territory and only emptied on unload, so she would still count as this hive's queen.
+     */
+    public static void forgetMember(ResourceLocation locationFactionId, UUID uuid) {
+        var location = HiveLocationRegistry.INSTANCE.get(HiveLocationId.of(locationFactionId));
+        if (location == null) {
+            return;
+        }
+        var changed = removeFrom(location.loadedMembersByType, uuid);
+        changed |= removeFrom(location.knownMembersByType, uuid);
+        if (
+            changed && Alien.MOD.factions().get(location.lineageFactionId()) instanceof com.blib.api.common.faction.v1.Faction<?> faction
+                && faction.data() instanceof LineageFactionData lineage
+        ) {
+            lineage.markDirty();
+        }
+    }
+
+    private static boolean removeFrom(Map<EntityType<?>, Set<UUID>> byType, UUID uuid) {
+        var changed = false;
+        var iterator = byType.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            if (entry.getValue().remove(uuid)) {
+                changed = true;
+                if (entry.getValue().isEmpty()) {
+                    iterator.remove();
+                }
+            }
+        }
+        return changed;
     }
 
     /**
@@ -1470,6 +1541,15 @@ public final class HiveLocation {
 
     public void setPendingFounderTag(@Nullable net.minecraft.nbt.CompoundTag tag) {
         this.pendingFounderTag = tag;
+    }
+
+    /** See the {@code pendingEmpressTag} field. */
+    public @Nullable net.minecraft.nbt.CompoundTag pendingEmpressTag() {
+        return pendingEmpressTag;
+    }
+
+    public void setPendingEmpressTag(@Nullable net.minecraft.nbt.CompoundTag tag) {
+        this.pendingEmpressTag = tag;
     }
 
     /** See the {@code exiled} field javadoc - an exiled empress remnant, alive but no longer counted. */
@@ -1684,6 +1764,9 @@ public final class HiveLocation {
         if (pendingFounderTag != null) {
             tag.put(NBT_PENDING_FOUNDER, pendingFounderTag.copy());
         }
+        if (pendingEmpressTag != null) {
+            tag.put(NBT_PENDING_EMPRESS, pendingEmpressTag.copy());
+        }
         if (empressRescuesReceived > 0) {
             tag.putInt(NBT_EMPRESS_RESCUES_RECEIVED, empressRescuesReceived);
         }
@@ -1762,6 +1845,10 @@ public final class HiveLocation {
         // Saved unconditionally; inside the combat block above, a never-fought End-style hive lost it on every save.
         tag.putBoolean(NBT_END_STYLE_HIVE, endStyleHive);
         tag.putBoolean(NBT_FOUND_IN_PLACE, foundInPlace);
+        tag.putBoolean(NBT_BUILD_FREE, buildFree);
+        if (!invasion.isEmpty()) {
+            tag.put(NBT_INVASION, invasion.save());
+        }
         if (!supportPillarChunks.isEmpty()) {
             tag.putLongArray(NBT_SUPPORT_PILLAR_CHUNKS, supportPillarChunks.stream().mapToLong(Long::longValue).toArray());
         }
@@ -1902,6 +1989,21 @@ public final class HiveLocation {
             tag.put(NBT_RESCUE_CAMPAIGN, rescueCampaign.save());
         }
 
+        // Broken corridor and wall blocks outside the stamped pieces. Saved because nothing can re-detect them: they
+        // have no template, so a hole made just before a restart was never repaired.
+        if (!flaggedBreachCells.isEmpty()) {
+            var cells = new ListTag();
+
+            for (var cell : flaggedBreachCells.entrySet()) {
+                var row = new CompoundTag();
+                row.putLong("Pos", cell.getKey().asLong());
+                row.put("State", net.minecraft.nbt.NbtUtils.writeBlockState(cell.getValue()));
+                cells.add(row);
+            }
+
+            tag.put(NBT_BREACH_CELLS, cells);
+        }
+
         var knownMembersTag = new ListTag();
         for (var entry : knownMembersByType.entrySet()) {
             var members = entry.getValue();
@@ -1987,6 +2089,9 @@ public final class HiveLocation {
         location.pendingFounderTag = tag.contains(NBT_PENDING_FOUNDER, net.minecraft.nbt.Tag.TAG_COMPOUND)
             ? tag.getCompound(NBT_PENDING_FOUNDER)
             : null;
+        location.pendingEmpressTag = tag.contains(NBT_PENDING_EMPRESS, net.minecraft.nbt.Tag.TAG_COMPOUND)
+            ? tag.getCompound(NBT_PENDING_EMPRESS)
+            : null;
         location.empressRescuesReceived = Math.max(0, tag.getInt(NBT_EMPRESS_RESCUES_RECEIVED));
         // Older saves load with the constructor defaults (fund available, nothing accrued), so no migration is needed.
         location.firewallFundAvailable = !tag.contains(NBT_FIREWALL_FUND_AVAILABLE) || tag.getBoolean(NBT_FIREWALL_FUND_AVAILABLE);
@@ -2037,6 +2142,13 @@ public final class HiveLocation {
         }
         location.endStyleHive = tag.getBoolean(NBT_END_STYLE_HIVE);
         location.foundInPlace = tag.getBoolean(NBT_FOUND_IN_PLACE);
+        // Saves from before hives kept their own mode take the current setting once, then keep it.
+        location.buildFree = tag.contains(NBT_BUILD_FREE)
+            ? tag.getBoolean(NBT_BUILD_FREE)
+            : com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
+        if (tag.contains(NBT_INVASION, net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            location.invasion.load(tag.getCompound(NBT_INVASION));
+        }
         for (var packed : tag.getLongArray(NBT_SUPPORT_PILLAR_CHUNKS)) {
             location.supportPillarChunks.add(packed);
         }
@@ -2156,6 +2268,21 @@ public final class HiveLocation {
         }
 
         location.grudgePlayerId = tag.hasUUID(NBT_GRUDGE_PLAYER_ID) ? tag.getUUID(NBT_GRUDGE_PLAYER_ID) : null;
+        var breachCells = tag.getList(NBT_BREACH_CELLS, Tag.TAG_COMPOUND);
+
+        for (var i = 0; i < breachCells.size() && i < MAX_FLAGGED_BREACH_CELLS; i++) {
+            var row = breachCells.getCompound(i);
+            var state = net.minecraft.nbt.NbtUtils.readBlockState(
+                BuiltInRegistries.BLOCK.asLookup(),
+                row.getCompound("State")
+            );
+
+            // A block whose mod is gone reads as air: nothing to put back.
+            if (!state.isAir()) {
+                location.flaggedBreachCells.put(BlockPos.of(row.getLong("Pos")), state);
+            }
+        }
+
         location.rescueCampaign = tag.contains(NBT_RESCUE_CAMPAIGN)
             ? com.alien.common.gameplay.hive.party.RescueCampaign.load(tag.getCompound(NBT_RESCUE_CAMPAIGN))
             : null;

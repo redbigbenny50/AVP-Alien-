@@ -65,9 +65,13 @@ public class ResinContainerAnimator extends AzBlockAnimator<ResinContainerBlockE
         return ANIMATION;
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(ResinContainerBlockEntity container, float partialTicks) {
         super.setCustomAnimations(container, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(container.getLevel());
 
         var open = container.isOpen();
 
@@ -79,7 +83,7 @@ public class ResinContainerAnimator extends AzBlockAnimator<ResinContainerBlockE
         }
 
         if (transitionHoldTicks > 0) {
-            transitionHoldTicks--;
+            transitionHoldTicks -= tickGate.step();
             return;
         }
 

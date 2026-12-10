@@ -99,7 +99,7 @@ public final class LineageDeathHandler {
                 location.isAlive()
                     && location.founderId() == null
                     && LocationDormancyTask.anyClaimedChunkLoaded(serverLevel, location)
-                    && CastePopulation.totalReliableXenomorphPopulation(location) == 0
+                    && CastePopulation.totalReliableXenomorphPopulation(location) + CastePopulation.awayXenomorphCount(location) == 0
             ) {
                 killable.add(location);
             }

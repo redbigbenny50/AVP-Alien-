@@ -41,10 +41,22 @@ public final class CaptureHoldClientState {
     /** mob network id -> hold. */
     private static final Map<Integer, Entry> HELD = new ConcurrentHashMap<>();
 
+    /** The world the holds belong to; a new one (relog, portal) forgets them all, as network ids start over. */
+    private static java.lang.ref.WeakReference<net.minecraft.world.level.Level> heldLevel = new java.lang.ref.WeakReference<>(null);
+
     private CaptureHoldClientState() {}
+
+    private static void forgetOnWorldChange(@Nullable net.minecraft.world.level.Level level) {
+        if (level != null && heldLevel.get() != level) {
+            heldLevel = new java.lang.ref.WeakReference<>(level);
+            HELD.clear();
+            METAL.clear();
+        }
+    }
 
     public static void put(int mobId, int holderId) {
         var level = net.minecraft.client.Minecraft.getInstance().level;
+        forgetOnWorldChange(level);
         var mob = level == null ? null : level.getEntity(mobId);
         var existing = HELD.get(mobId);
 
@@ -71,6 +83,7 @@ public final class CaptureHoldClientState {
         METAL.remove(mobId);
     }
 
+    /** Forgets every hold. Also done by itself when the world changes. */
     public static void clear() {
         HELD.clear();
         METAL.clear();
@@ -80,6 +93,7 @@ public final class CaptureHoldClientState {
     private static final Map<Integer, Integer> METAL = new ConcurrentHashMap<>();
 
     public static void putMetal(int mobId, int metal) {
+        forgetOnWorldChange(net.minecraft.client.Minecraft.getInstance().level);
         METAL.put(mobId, metal);
     }
 
@@ -98,6 +112,7 @@ public final class CaptureHoldClientState {
 
         if (System.currentTimeMillis() - entry.lastSeenMillis > EXPIRY_MILLIS) {
             HELD.remove(mob.getId(), entry);
+            METAL.remove(mob.getId());
             return null;
         }
 
@@ -106,6 +121,7 @@ public final class CaptureHoldClientState {
         } else if (!entry.mobUuid.equals(mob.getUUID())) {
             // The id now belongs to a different entity: that hold is long over.
             HELD.remove(mob.getId(), entry);
+            METAL.remove(mob.getId());
             return null;
         }
 

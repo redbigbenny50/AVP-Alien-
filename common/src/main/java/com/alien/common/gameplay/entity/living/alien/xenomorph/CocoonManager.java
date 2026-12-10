@@ -343,6 +343,12 @@ public class CocoonManager implements NBTSerializable {
             return false;
         }
 
+        // The old body goes before the new one is added (it must give up its UUID), so a form whose mod is missing
+        // (a predalien without avp_predator) would be refused with the old body already gone. It stays as it is.
+        if (com.alien.compatibility.AlienModGates.missingModFor(targetType) != null) {
+            return false;
+        }
+
         var created = targetType.create(serverLevel);
 
         if (!(created instanceof Xenomorph newXenomorph)) {

@@ -95,9 +95,46 @@ public final class HiveStructurePlacer {
             // waterlogs.
             .setLiquidSettings(LiquidSettings.IGNORE_WATERLOGGING)
             // Replace each jigsaw with its final_state (air here), so no raw jigsaw blocks remain at doorway seams.
-            .addProcessor(JigsawReplacementProcessor.INSTANCE);
+            .addProcessor(JigsawReplacementProcessor.INSTANCE)
+            .addProcessor(KEEP_PROTECTED);
         return new ResolvedPlacement(template, placeAt, settings);
     }
+
+    /**
+     * Leaves unbreakable blocks (bedrock, end portal frames, reinforced deepslate) and BLib's should-not-be-destroyed
+     * tag where they are: the stamp wrote over them like anything else. Not the xenomorph-immune tag, which also holds
+     * the hive's own vents and webs that a re-stamp must clear. Spawners are breakable and still go to the harvest
+     * capture. Placement only, never saved, so the processor type is never read.
+     */
+    static final net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor KEEP_PROTECTED =
+        new net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor() {
+
+            @Override
+            public net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo processBlock(
+                net.minecraft.world.level.LevelReader level,
+                BlockPos offset,
+                BlockPos pos,
+                net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo blockInfo,
+                net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo relativeBlockInfo,
+                StructurePlaceSettings settings
+            ) {
+                var existing = level.getBlockState(relativeBlockInfo.pos());
+
+                if (
+                    existing.getDestroySpeed(level, relativeBlockInfo.pos()) < 0.0F
+                        || existing.is(com.blib.api.common.tag.v1.BLibBlockTags.SHOULD_NOT_BE_DESTROYED)
+                ) {
+                    return null;
+                }
+
+                return relativeBlockInfo;
+            }
+
+            @Override
+            protected net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType<?> getType() {
+                return net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType.NOP;
+            }
+        };
 
     /** The world half of placement: template stamp + liquid drain. No roles, no sockets. See {@link #place}. */
     public static boolean placeWorld(ServerLevel level, HiveLocation location, PieceMatch match) {
@@ -113,7 +150,12 @@ public final class HiveStructurePlacer {
         // vanish.
         var pieceBox = resolved.template().getBoundingBox(resolved.settings(), placeAt);
 
-        HiveSalvage.sweepBeforeStamp(level, location, pieceBox);
+        HiveSalvage.sweepBeforeStamp(
+            level,
+            location,
+            pieceBox,
+            HiveSalvage.writtenCells(resolved.template(), resolved.settings(), placeAt)
+        );
 
         boolean placed = resolved.template()
             .placeInWorld(level, placeAt, placeAt, resolved.settings(), RandomSource.create(), 2);

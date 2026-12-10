@@ -20,6 +20,11 @@ public final class EmpressCandidatePicker {
 
     private EmpressCandidatePicker() {}
 
+    /** Forgets the seat retry times when the server stops; they are game times from the world that stopped. */
+    public static void clearForServerStop() {
+        SEAT_RETRY_AT.clear();
+    }
+
     /**
      * Seats that were crowned and then surrendered the crown on load, mapped to the tick they may be tried again.
      * <p>

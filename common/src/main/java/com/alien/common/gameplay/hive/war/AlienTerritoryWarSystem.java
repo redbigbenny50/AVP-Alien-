@@ -421,13 +421,23 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
 
                 // If either side isn't loaded the fight plays out on paper (WarSimulation), and only then can an
                 // unloaded hive be judged spent.
-                if (!weAreSpent && !theyAreSpent && !bothLoaded(server, location, enemy)) {
-                    if (
-                        simulationRoundDue
-                            && WarSimulation.fightRound(server.overworld().getRandom(), location, enemy)
-                    ) {
+                // One round per pair: both sides list each other as enemies, so the pair is fought from the side with
+                // the
+                // lower id only (it was fought twice a round, once from each side).
+                if (
+                    !weAreSpent && !theyAreSpent && !bothLoaded(server, location, enemy)
+                        && simulationRoundDue
+                        && location.id().value().compareTo(enemy.id().value()) < 0
+                ) {
+                    var outcome = WarSimulation.fightRound(server.overworld().getRandom(), location, enemy);
+
+                    if (outcome == WarSimulation.Outcome.DECIDED) {
                         weAreSpent = isSimulationSpent(location);
                         theyAreSpent = isSimulationSpent(enemy);
+                    } else if (outcome == WarSimulation.Outcome.STALEMATE) {
+                        // A draw: nobody is marked as having lost.
+                        concludeWar(level, location, enemyId, null);
+                        continue;
                     }
                 }
 
@@ -512,13 +522,30 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
         // A survivor does not stay buffed once the fighting stops.
         if (!location.isAtWar()) {
             location.setLastStand(false);
+
+            if (level != null) {
+                WarMobilization.endLastStand(level, location);
+            }
         }
         markLineageDirty(location);
         var enemy = HiveLocationRegistry.INSTANCE.get(HiveLocationId.of(enemyId));
         if (enemy != null) {
             enemy.removeWarEnemy(location.id().value());
             markLineageDirty(enemy);
+
+            // The other side's last stand ends with the war too (only this side's was ended before).
+            if (!enemy.isAtWar()) {
+                enemy.setLastStand(false);
+
+                var enemyLevel = level != null ? level.getServer().getLevel(enemy.dimension()) : null;
+                if (enemyLevel != null) {
+                    WarMobilization.endLastStand(enemyLevel, enemy);
+                }
+            }
         }
+
+        // Invasion beachheads: a defender that won takes them back (and may invade in return).
+        InvasionDispatch.onWarConcluded(level, location, enemy, victorId);
 
         // Both sides pull their survivors out of each other's ground, done here while each still knows the enemy.
         if (level != null) {
@@ -909,6 +936,13 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
      * Locks two hives into a war: each records the other, and the pairing is announced. Symmetric on purpose - a war
      * has no aggressor once it is running, and either side reaching zero members ends it for both.
      */
+    /** An invasion's vent has been opened in the defender's ground: the war starts now (InvasionDispatch). */
+    public static void declareInvasionWar(ServerLevel level, HiveLocation invader, HiveLocation defender) {
+        invader.pendingWars().remove(defender.id().value());
+        defender.pendingWars().remove(invader.id().value());
+        declareWar(level, invader.id().value(), defender.id().value());
+    }
+
     private static void declareWar(ServerLevel level, ResourceLocation firstId, ResourceLocation secondId) {
         var first = hiveLocation(firstId);
         var second = hiveLocation(secondId);

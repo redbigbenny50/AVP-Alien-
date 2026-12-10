@@ -19,6 +19,25 @@ public final class HiveStampEviction {
 
     private HiveStampEviction() {}
 
+    /**
+     * Only ordinary vanilla hostiles that would despawn anyway: never another mod's mobs (a yautja and its gear),
+     * bosses, or anything named, leashed, kept or riding. Those were deleted with no drops.
+     */
+    private static boolean isCaveVermin(Monster monster) {
+        var key = EntityType.getKey(monster.getType());
+
+        return "minecraft".equals(key.getNamespace())
+            && !monster.requiresCustomPersistence()
+            && !monster.isPersistenceRequired()
+            && !monster.hasCustomName()
+            && !monster.isLeashed()
+            && !monster.isPassenger()
+            && !monster.isVehicle()
+            && !(monster instanceof net.minecraft.world.entity.monster.warden.Warden)
+            && !(monster instanceof net.minecraft.world.entity.boss.wither.WitherBoss)
+            && !(monster instanceof net.minecraft.world.entity.monster.ElderGuardian);
+    }
+
     public static void evict(ServerLevel level, HiveLocation location, Iterable<ChunkPos> footprint) {
         int floorY = location.hiveFloorY();
         int evicted = 0;
@@ -38,7 +57,7 @@ public final class HiveStampEviction {
                 var monster : level.getEntitiesOfClass(
                     Monster.class,
                     box,
-                    m -> m.isAlive() && !Alien.MOD_ID.equals(EntityType.getKey(m.getType()).getNamespace())
+                    m -> m.isAlive() && isCaveVermin(m)
                 )
             ) {
                 monster.discard();

@@ -1254,8 +1254,11 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             ? compoundTag.getString("PendingDaughterLocation")
             : null;
         // Older saves wrote the no-gravity flag of a dig or a hang, which are not saved themselves, so she came back
-        // floating. Both set it again on their next tick.
-        setNoGravity(false);
+        // floating; both set it again on their next tick. Saves since then drop that flag themselves (and say so), so a
+        // no-gravity set by a command or a structure is kept.
+        if (!compoundTag.getBoolean(NO_GRAVITY_CLEAN_TAG)) {
+            setNoGravity(false);
+        }
         ovipositorManager.load(compoundTag);
         queenData.load(compoundTag);
         lifecyclePhaseManager.load(compoundTag);
@@ -1265,6 +1268,9 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         incapacitationManager.load(compoundTag);
         incapacitationManager.onLoaded(); // a downed queen must not come back with her AI switched on
     }
+
+    /** Marks a save whose NoGravity flag is her own (a dig's or a hang's is never written), so loading can trust it. */
+    private static final String NO_GRAVITY_CLEAN_TAG = "NoGravityClean";
 
     @Override
     public void addAdditionalSaveData(@NotNull CompoundTag compoundTag) {
@@ -1282,6 +1288,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         if (digging || suspended) {
             compoundTag.remove("NoGravity");
         }
+        compoundTag.putBoolean(NO_GRAVITY_CLEAN_TAG, true);
         ovipositorManager.save(compoundTag);
         queenData.save(compoundTag);
         lifecyclePhaseManager.save(compoundTag);

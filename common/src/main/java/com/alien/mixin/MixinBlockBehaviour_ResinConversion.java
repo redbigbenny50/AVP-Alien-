@@ -35,6 +35,12 @@ public class MixinBlockBehaviour_ResinConversion {
             return;
         }
 
+        // Only resin that is gone (burnt away to air or fire). A state change, a strain retint or a hive re-stamp put
+        // something else there, and converting then overwrote it with burnt resin.
+        if (!newBlockState.isAir() && !(newBlockState.getBlock() instanceof net.minecraft.world.level.block.BaseFireBlock)) {
+            return;
+        }
+
         // Veins and webs burn away and leave nothing.
         if (blockState.is(AlienBlockTags.RESIN_VEINS) || blockState.is(AlienBlockTags.RESIN_WEBS)) {
             return;

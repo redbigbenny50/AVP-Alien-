@@ -67,9 +67,11 @@ public class AlienDataGenerator implements DataGeneratorEntrypoint {
         pack.addProvider(AlienJukeboxSongsProvider::new);
 
         // Custom providers.
-        // Gene bonuses: off for datagen only (avp_human is modCompileOnly, so its Genes class is missing at runtime).
-        // The generated JSON still ships; to regenerate, add avp_human to the runtime classpath and re-enable.
-        // pack.addProvider(GeneBonusDataSubProvider::new);
+        // Gene bonuses need avp_human's classes, which fabric/build.gradle puts on the datagen classpath
+        // (modRuntimeOnly). Still behind isLoaded(), so datagen without avp_human just skips them.
+        if (com.alien.compatibility.avp_human.AVPHuman.MOD.isLoaded()) {
+            pack.addProvider(com.alien.fabric.data.gene_bonus_data.GeneBonusDataSubProvider::new);
+        }
 
         pack.addProvider(MoltingProfileSubProvider::new);
         pack.addProvider(GrowthStageSubProvider::new);

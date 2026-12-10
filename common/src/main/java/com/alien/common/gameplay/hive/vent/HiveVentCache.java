@@ -15,14 +15,19 @@ public class HiveVentCache extends Cache<BlockPos, Void> {
 
     private final Map<SectionPos, Set<BlockPos>> ventPositionsBySectionPos;
 
+    /** The same positions by chunk column (ChunkPos as a long), so a chunk's vents need no walk of every vent. */
+    private final Map<Long, Set<BlockPos>> ventPositionsByChunk;
+
     public HiveVentCache() {
         this.ventPositionsBySectionPos = new HashMap<>();
+        this.ventPositionsByChunk = new HashMap<>();
     }
 
     @Override
     protected void onAddToCache(BlockPos id, @Nullable Void oldValue, Void newValue) {
         var sectionPos = SectionPos.of(id);
         ventPositionsBySectionPos.computeIfAbsent(sectionPos, $ -> new HashSet<>()).add(id);
+        ventPositionsByChunk.computeIfAbsent(chunkKey(id), $ -> new HashSet<>()).add(id);
 
         super.onAddToCache(id, oldValue, newValue);
     }
@@ -45,7 +50,22 @@ public class HiveVentCache extends Cache<BlockPos, Void> {
             return ventPositions;
         });
 
+        ventPositionsByChunk.computeIfPresent(chunkKey(id), ($1, ventPositions) -> {
+            ventPositions.remove(id);
+            return ventPositions.isEmpty() ? null : ventPositions;
+        });
+
         super.onRemoveFromCache(id, value);
+    }
+
+    private static long chunkKey(BlockPos pos) {
+        return net.minecraft.world.level.ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4);
+    }
+
+    /** The vents in one chunk column, at any Y; a read-only view, empty when there are none. */
+    public Set<BlockPos> getVentsForChunk(net.minecraft.world.level.ChunkPos chunkPos) {
+        var vents = ventPositionsByChunk.get(chunkPos.toLong());
+        return vents == null ? Set.of() : java.util.Collections.unmodifiableSet(vents);
     }
 
     public Set<BlockPos> getVentsForSection(BlockPos blockPos) {

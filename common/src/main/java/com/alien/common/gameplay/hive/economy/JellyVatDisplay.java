@@ -63,7 +63,7 @@ public final class JellyVatDisplay {
             var slots = HiveChamberSlots.vatSlots(level, location, chamber);
             // Per chamber, not per hive: in build-free hiveFloorY() is the bottom of the band, deep in rock.
             int slotRow;
-            if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()) {
+            if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()) {
                 var clusterFloor = com.alien.common.gameplay.hive.config.BuildFreeClusters.clusterFloorY(level, location, chamber);
                 if (clusterFloor == HiveLocation.NO_GROUND) {
                     continue;
@@ -216,7 +216,7 @@ public final class JellyVatDisplay {
         // Build-free: scattered vat clusters instead of vault chambers. They exist so NukeConversion has vats to
         // retint, and
         // they double as loot. Every vat operation goes through this method, so routing the mode here covers them all.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             var center = new ChunkPos(location.centerPos());
             var clusters = type == JellyType.ROYAL
                 ? com.alien.common.gameplay.hive.config.BuildFreeClusters.jellyClusterChunks(location, center)

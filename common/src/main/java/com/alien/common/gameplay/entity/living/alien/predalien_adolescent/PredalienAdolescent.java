@@ -113,6 +113,8 @@ public class PredalienAdolescent extends Xenomorph implements GOAPUser<Predalien
     @Override
     public void tick() {
         super.tick();
+        // As the other adolescents: eat a spent egg / spent facehugger lying next to us to skip a molt phase.
+        com.alien.common.gameplay.entity.living.alien.MoltFeeding.tickFeeding(this);
 
         if (level().isClientSide) {
             return;

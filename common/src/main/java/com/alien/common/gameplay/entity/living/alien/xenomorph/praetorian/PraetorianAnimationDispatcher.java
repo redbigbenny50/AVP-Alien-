@@ -58,11 +58,7 @@ public class PraetorianAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walk(float speed) {
-        AzCommand.<Praetorian>idempotent()
-            .play(AzAlienAnimationUtil.BODY, PraetorianAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(praetorian);
+        AzAlienAnimationUtil.<Praetorian>pacedLoop(PraetorianAnimationRefs.WALK_ANIMATION_NAME, speed).dispatchForEntity(praetorian);
     }
 
     public void run() {
@@ -76,11 +72,7 @@ public class PraetorianAnimationDispatcher {
      * @param speed the playback speed
      */
     public void run(float speed) {
-        AzCommand.<Praetorian>idempotent()
-            .play(AzAlienAnimationUtil.BODY, PraetorianAnimationRefs.RUN_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(praetorian);
+        AzAlienAnimationUtil.<Praetorian>pacedLoop(PraetorianAnimationRefs.RUN_ANIMATION_NAME, speed).dispatchForEntity(praetorian);
     }
 
     public void swim() {
@@ -92,11 +84,7 @@ public class PraetorianAnimationDispatcher {
     }
 
     public void crawl(float speed) {
-        AzCommand.<Praetorian>idempotent()
-            .play(AzAlienAnimationUtil.BODY, PraetorianAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(praetorian);
+        AzAlienAnimationUtil.<Praetorian>pacedLoop(PraetorianAnimationRefs.CRAWL_ANIMATION_NAME, speed).dispatchForEntity(praetorian);
     }
 
     public void crawlHold() {

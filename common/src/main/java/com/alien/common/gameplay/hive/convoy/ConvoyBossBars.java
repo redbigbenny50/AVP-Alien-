@@ -97,7 +97,7 @@ public final class ConvoyBossBars {
 
     private static float progress(Convoy convoy, LineageFactionData lineage, int initialCount, long currentTick) {
         if (convoy instanceof Convoy.Raid raid) {
-            return raidProgress(raid, RaidWaveProfileRegistry.forVariant(lineage.variant()), currentTick);
+            return raidProgress(raid, RaidWaveProfileRegistry.forRaid(raid, lineage), currentTick);
         }
 
         var initial = Math.max(1, initialCount);

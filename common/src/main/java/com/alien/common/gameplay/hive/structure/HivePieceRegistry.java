@@ -13,8 +13,8 @@ import java.util.Map;
 
 /**
  * Parsed hive structure pieces (footprint, typed sockets, functional positions) loaded from the .nbt templates, so the
- * planner can ask which pieces attach to a socket. Loaded lazily on first {@link #get(MinecraftServer)}, once the
- * server's template manager exists, and cleared on server stop.
+ * planner can ask which pieces attach to a socket. Loaded at server start (and lazily by {@link #get(MinecraftServer)}
+ * if asked earlier), read again after a data pack reload, and cleared on server stop.
  */
 public final class HivePieceRegistry {
 
@@ -98,6 +98,14 @@ public final class HivePieceRegistry {
 
     public boolean isLoaded() {
         return loaded;
+    }
+
+    /**
+     * The templates may have changed (a data pack reload): the next {@link #get(MinecraftServer)} reads them again. The
+     * current pieces stay until then.
+     */
+    public void markStale() {
+        loaded = false;
     }
 
     /** Drops all loaded pieces. Call on server stop; the next {@link #get(MinecraftServer)} reloads. */

@@ -22,4 +22,16 @@ public final class EmpressCaps {
         var percent = HiveLocationRegistry.INSTANCE.config().empressCapPercent();
         return Math.max(baseCap, (int) Math.round(baseCap * (percent / 100.0D)));
     }
+
+    /**
+     * A party's size ceiling: {@code baseCap} for an ordinary hive. Under empress influence, {@code empressCap} when it
+     * is set (above 0), else the base raised by {@code empressCapPercent} as {@link #scale} does. Never less than the
+     * base.
+     */
+    public static int partyCap(HiveLocation location, int baseCap, int empressCap) {
+        if (!location.isEmpressInfluenced()) {
+            return baseCap;
+        }
+        return empressCap > 0 ? Math.max(baseCap, empressCap) : scale(location, baseCap);
+    }
 }

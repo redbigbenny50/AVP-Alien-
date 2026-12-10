@@ -44,7 +44,8 @@ public final class CaptureChainBinding implements CaptureRules.Binding {
         var anchor = anchorOf(mob);
 
         while (anchor != null) {
-            anchor.release("a frozen yautja thawed above the capture threshold and broke free");
+            // The chain drops at the anchor, as on every other break-free path; release alone lost it.
+            anchor.releaseAndDrop("a frozen yautja thawed above the capture threshold and broke free");
             anchor = anchorOf(mob);
         }
     }

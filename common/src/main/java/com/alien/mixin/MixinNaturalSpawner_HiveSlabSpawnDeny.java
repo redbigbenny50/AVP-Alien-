@@ -34,7 +34,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
 
     /** Game tick of the last ground-truth diagnostic line, so a busy tick can't flood the log. */
-    private static long avp_alien$lastGroundTruthLogTick = Long.MIN_VALUE;
+    private static long avp_alien$lastGroundTruthLogTick = Long.MIN_VALUE / 2;
 
     /** Five seconds between diagnostic lines. */
     private static final long avp_alien$GROUND_TRUTH_LOG_INTERVAL_TICKS = 100L;
@@ -66,15 +66,11 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
         var chunk = new ChunkPos(pos);
         var location = HiveLocationRegistry.INSTANCE.getByChunk(level.dimension(), chunk);
 
-        // Net 1, bookkeeping: a chunk with a built piece is hive interior. Real spawn_overrides can't be used, since
-        // pieces are stamped from templates and no StructureStart exists. The role map is a superset of the piece map;
-        // the slab test is loosest (derived from the centre), so it goes last.
-        if (
-            location != null
-                && (location.structurePieceByChunk().containsKey(chunk)
-                    || location.structureRoleByChunk().containsKey(chunk)
-                    || location.withinSlab(pos.getY()))
-        ) {
+        // Net 1, bookkeeping: inside the hive's slab band, in its ground. Real spawn_overrides can't be used, since
+        // pieces are stamped from templates and no StructureStart exists. A chunk with a built piece used to deny at
+        // any height, so a deep hive stopped every surface spawn (animals too) over its whole footprint; now the
+        // band decides, and a piece reaching outside it is still caught by the block check (net 3).
+        if (location != null && location.withinSlab(pos.getY())) {
             cir.setReturnValue(false);
             return;
         }

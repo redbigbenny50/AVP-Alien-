@@ -101,6 +101,15 @@ public final class EmpressSchism {
             true,
             level.getGameTime()
         );
+        // She travels as her saved data on the destination, and is seated there when the convoy arrives
+        // (ConvoyArrival.arriveMigration). If she can't be saved she stays here instead of being deleted.
+        var saved = new net.minecraft.nbt.CompoundTag();
+        if (!empress.saveAsPassenger(saved)) {
+            Alien.LOGGER.warn("Empress {} could not be saved for her succession convoy; she stays at {}", empress.getUUID(), from.id());
+            return;
+        }
+
+        to.setPendingEmpressTag(saved);
         lineage.convoys().add(convoy);
         lineage.markDirty();
 

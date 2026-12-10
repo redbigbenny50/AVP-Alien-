@@ -192,6 +192,7 @@ public class RoyalCocoon extends Mob {
 
     public void setAdolescentSized(boolean value) {
         entityData.set(ADOLESCENT_SIZED, value);
+        refreshDimensions();
     }
 
     /** Applied to both the drawn model and the hitbox. */
@@ -217,12 +218,25 @@ public class RoyalCocoon extends Mob {
         return isAdolescentSized() ? dimensions.scale(ADOLESCENT_SCALE) : dimensions;
     }
 
+    /**
+     * The hitbox follows the size flag on both sides. Vanilla only re-measures on a pose or scale change, so the
+     * adolescent-sized cocoon was drawn at 60% with a full-size hitbox.
+     */
     @Override
+    public void onSyncedDataUpdated(@NotNull net.minecraft.network.syncher.EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
 
+        if (ADOLESCENT_SIZED.equals(key)) {
+            refreshDimensions();
+        }
+    }
+
+    @Override
     public void readAdditionalSaveData(@NotNull CompoundTag compoundTag) {
         super.readAdditionalSaveData(compoundTag);
 
         entityData.set(ADOLESCENT_SIZED, compoundTag.getBoolean(ADOLESCENT_TAG));
+        refreshDimensions();
 
         if (compoundTag.hasUUID(OCCUPANT_TAG)) {
             this.occupantId = compoundTag.getUUID(OCCUPANT_TAG);

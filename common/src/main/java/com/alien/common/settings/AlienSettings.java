@@ -429,8 +429,8 @@ public final class AlienSettings {
 
         // The file's wording is for someone editing JSON; on the screen the switch says ON and OFF.
         description = description.replace(
-            "STRUCTURELESS MODE ONLY - ignored unless Structureless Mode is on. ",
-            "Only used while Structureless Mode is on. "
+            "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. ",
+            "Used by hives founded in Structureless Mode. "
         )
             .replace("true:", "On:")
             .replace("false:", "Off:");

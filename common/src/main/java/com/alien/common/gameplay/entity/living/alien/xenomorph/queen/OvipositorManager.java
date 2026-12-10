@@ -220,7 +220,7 @@ public class OvipositorManager implements NBTSerializable {
         // Build-free: stamp resin under her own feet and leave her there. hiveFloorY() is the bottom of the band, deep
         // in
         // rock, so the normal path below would bury her.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()) {
             stampBuildFreeResinGround(location);
             return;
         }
@@ -462,7 +462,7 @@ public class OvipositorManager implements NBTSerializable {
         // Build-free: nothing is ever excavated, so nothing may wait on excavation. Founding only ends when the
         // ovipositor
         // is created, so a build-free queen waiting on a carve would never lay, and the hive would never get workers.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             return false;
         }
 
@@ -507,7 +507,12 @@ public class OvipositorManager implements NBTSerializable {
                 pos.set(centerX + dx, floorY, centerZ + dz);
                 // Fill any cell that isn't already this strain's resin, solid or air; leave existing strain resin
                 // alone.
-                if (!level.getBlockState(pos).is(resinTag)) {
+                var existing = level.getBlockState(pos);
+                // Bedrock, protected blocks and anything holding things stay (HiveBlockProtection).
+                if (
+                    !existing.is(resinTag)
+                        && !com.alien.common.gameplay.hive.structure.HiveBlockProtection.skipForStamp(level, pos, existing)
+                ) {
                     level.setBlock(pos, floorState, 3);
                 }
             }
@@ -524,13 +529,36 @@ public class OvipositorManager implements NBTSerializable {
      * floated: per column only the top solid block with open space above is changed, and empty columns are left alone.
      */
     private void stampBuildFreeResinGround(HiveLocation location) {
-        var level = queen.level();
-        var floorState = strainResinBone(queen).defaultBlockState();
-        var resinTag = AlienVariantTypes.getFor(queen.getVariant()).resinBlockTag();
-        var feet = queen.blockPosition();
+        var stamped = stampBuildFreePad(
+            queen.level(),
+            queen.blockPosition(),
+            strainResinBone(queen).defaultBlockState(),
+            AlienVariantTypes.getFor(queen.getVariant()).resinBlockTag()
+        );
+
+        // Charged only when resin was actually laid: a pad already down (or nowhere to lay one) used to cost the full
+        // floor share again on every refill of the founding tank.
+        if (stamped > 0) {
+            var floorCost = HiveLocationRegistry.INSTANCE.config().ovipositorCreationBiomassCost();
+            location.setBiomass(Math.max(0, location.biomass() - floorCost));
+        }
+    }
+
+    /**
+     * The build-free pad itself, shared with the empress: re-skins the ground around {@code feet} out to
+     * {@link #BUILD_FREE_PAD_RADIUS}. Per column only the top solid block with open space above is changed (looking a
+     * block up and four down), and protected or block-entity blocks are kept. Returns how many blocks were laid.
+     */
+    public static int stampBuildFreePad(
+        net.minecraft.world.level.Level level,
+        BlockPos feet,
+        net.minecraft.world.level.block.state.BlockState floorState,
+        net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> resinTag
+    ) {
         var radiusSq = BUILD_FREE_PAD_RADIUS * BUILD_FREE_PAD_RADIUS;
         var pos = new BlockPos.MutableBlockPos();
         var above = new BlockPos.MutableBlockPos();
+        var stamped = 0;
 
         for (var dx = -BUILD_FREE_PAD_RADIUS; dx <= BUILD_FREE_PAD_RADIUS; dx++) {
             for (var dz = -BUILD_FREE_PAD_RADIUS; dz <= BUILD_FREE_PAD_RADIUS; dz++) {
@@ -551,16 +579,19 @@ public class OvipositorManager implements NBTSerializable {
                     if (!(aboveState.isAir() || aboveState.canBeReplaced())) {
                         break; // buried - not a floor surface
                     }
-                    if (!state.is(resinTag) && !state.hasBlockEntity() && state.getDestroySpeed(level, pos) >= 0.0F) {
+                    // Keeps a map maker's #blib:should_not_be_destroyed floors, as carving and cluster stamps do.
+                    if (
+                        !state.is(resinTag)
+                            && !com.alien.common.gameplay.hive.structure.HiveBlockProtection.skipForStamp(level, pos, state)
+                    ) {
                         level.setBlock(pos, floorState, 3);
+                        stamped++;
                     }
                     break;
                 }
             }
         }
-
-        var floorCost = HiveLocationRegistry.INSTANCE.config().ovipositorCreationBiomassCost();
-        location.setBiomass(Math.max(0, location.biomass() - floorCost));
+        return stamped;
     }
 
     /** Covers every eggsack support point ({@code canOvipositorFit}). */

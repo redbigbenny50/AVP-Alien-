@@ -5,9 +5,7 @@ import com.alien.common.registry.init.item.AlienArmorItems;
 import com.alien.common.registry.init.item.AlienItems;
 import com.alien.common.registry.init.item.block.IrradiatedAlienResinBlockItems;
 import com.alien.common.registry.tag.AlienItemTags;
-import com.alien.compatibility.avp_human.AVPHuman;
 import com.blib.api.common.tag.v1.CommonItemTags;
-import com.human.common.registry.tag.HumanItemTags;
 import net.fabricmc.fabric.api.datagen.v1.FabricDataOutput;
 import net.fabricmc.fabric.api.datagen.v1.provider.FabricTagProvider;
 import net.minecraft.core.HolderLookup;
@@ -119,20 +117,28 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
                 AlienItems.VECTOR_POTTERY_SHERD.get()
             );
 
-        if (AVPHuman.MOD.isLoaded()) {
-            getOrCreateTagBuilder(HumanItemTags.RADIOACTIVE_ITEMS)
-                .add(
-                    AlienItems.IRRADIATED_CHITIN.get(),
-                    AlienItems.PLATED_IRRADIATED_CHITIN.get(),
-                    AlienItems.IRRADIATED_RESIN_BALL.get(),
-                    IrradiatedAlienResinBlockItems.IRRADIATED_RESIN.get(),
-                    IrradiatedAlienResinBlockItems.IRRADIATED_RESIN_NODE.get(),
-                    IrradiatedAlienResinBlockItems.IRRADIATED_RESIN_VEIN.get(),
-                    IrradiatedAlienResinBlockItems.IRRADIATED_RESIN_WEB.get()
-                );
-            getOrCreateTagBuilder(HumanItemTags.URANIUM_NUGGET_LIKE)
-                .add(AlienItems.IRRADIATED_CHITIN.get());
-        }
+        // avp_human's tags, named by string: avp_human is compile-only here, so an isLoaded() check is always false
+        // during datagen and these were never written (same trap as siblingEntityTag in AlienEntityTypeTagProvider).
+        // The entries are this mod's own items; without avp_human the tags are simply never read.
+        getOrCreateTagBuilder(siblingItemTag("avp_human", "radioactive_items"))
+            .add(
+                AlienItems.IRRADIATED_CHITIN.get(),
+                AlienItems.PLATED_IRRADIATED_CHITIN.get(),
+                AlienItems.IRRADIATED_RESIN_BALL.get(),
+                IrradiatedAlienResinBlockItems.IRRADIATED_RESIN.get(),
+                IrradiatedAlienResinBlockItems.IRRADIATED_RESIN_NODE.get(),
+                IrradiatedAlienResinBlockItems.IRRADIATED_RESIN_VEIN.get(),
+                IrradiatedAlienResinBlockItems.IRRADIATED_RESIN_WEB.get()
+            );
+        getOrCreateTagBuilder(siblingItemTag("avp_human", "uranium_nugget_like"))
+            .add(AlienItems.IRRADIATED_CHITIN.get());
+    }
+
+    private static net.minecraft.tags.TagKey<net.minecraft.world.item.Item> siblingItemTag(String namespace, String path) {
+        return net.minecraft.tags.TagKey.create(
+            net.minecraft.core.registries.Registries.ITEM,
+            ResourceLocation.fromNamespaceAndPath(namespace, path)
+        );
     }
 
     private void addAutomatedTagItems() {

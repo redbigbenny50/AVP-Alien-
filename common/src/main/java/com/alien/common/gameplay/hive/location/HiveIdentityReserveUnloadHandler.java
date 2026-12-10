@@ -13,6 +13,12 @@ public final class HiveIdentityReserveUnloadHandler {
 
     private HiveIdentityReserveUnloadHandler() {}
 
+    /**
+     * Put on a queen just before she is discarded for a hand-off (after her saved copy was taken), so the removal
+     * diagnostic logs it as routine rather than as a vanished queen.
+     */
+    public static final String HANDED_OFF_TAG = "avp_alien.handed_off";
+
     public static boolean returnUnloaded(com.alien.common.gameplay.entity.living.alien.Alien alien) {
         // A daughter still walking to her site (LOCATION phase) is handed to a founder convoy when she unloads, so her
         // hive still gets founded while no player is around (see AbstractSpreadAttempt.tryHandOffTravellingQueen).
@@ -111,8 +117,9 @@ public final class HiveIdentityReserveUnloadHandler {
     }
 
     /**
-     * Sends an unloading, still-travelling daughter queen on to her site as a founder convoy. She already paid for
-     * herself when she was promoted, so nothing is charged again.
+     * Sends an unloading, still-travelling daughter queen (raised by a hive, or adopted into one) on to her site as a
+     * founder convoy. Nothing is charged: a raised daughter was paid for when she was promoted, and an adopted queen
+     * was never part of the hive's reserves.
      *
      * @return true if she was handed over and should be discarded
      */
@@ -126,8 +133,13 @@ public final class HiveIdentityReserveUnloadHandler {
         ) {
             return false; // seated, developing or hibernating: not travelling
         }
-        // Only a daughter a hive raised: a wild, adopted or player-placed queen keeps walking as herself.
+        // Only a daughter a hive raised (or adopted into one): a wild or player-placed queen keeps walking as herself.
         if (!queen.getLifecyclePhaseManager().isRaisedDaughter()) {
+            return false;
+        }
+        // A queen fed a jelly block is digging to become an empress; a convoy founding would make her an ordinary
+        // queen.
+        if (queen.getLifecyclePhaseManager().isForcedEmpressPending()) {
             return false;
         }
         // Already delivered: a daughter who arrived by convoy is seated at her new hive and keeps her saved LOCATION
@@ -212,6 +224,7 @@ public final class HiveIdentityReserveUnloadHandler {
         // She is discarded next; drop her memberships so her lineage does not list a queen that no longer exists.
         removeHiveOwnership(queen);
         lineage.markDirty();
+        queen.addTag(HANDED_OFF_TAG);
         return true;
     }
 

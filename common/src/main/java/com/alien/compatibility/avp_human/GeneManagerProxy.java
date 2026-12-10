@@ -27,22 +27,6 @@ public sealed interface GeneManagerProxy {
         }
     }
 
-    /**
-     * Temporary diagnostic for the ovomorph royal-promotion gene report; remove once settled. Returns "active=N
-     * dormant=M", or "avp_human-absent" for the empty proxy, read from the same storage {@code GeneContainer.transfer}
-     * moves.
-     */
-    default String describeGeneCounts() {
-        return switch (this) {
-            case EMPTY ignored -> "avp_human-absent";
-            case Wrapper wrapper -> {
-                var container = wrapper.geneManager().getGeneContainer();
-                yield "active=" + container.getActiveGeneMap().getBackingMap().size()
-                    + " dormant=" + container.getDormantGeneMap().getBackingMap().size();
-            }
-        };
-    }
-
     default void transfer(GeneManagerProxy other, boolean activateDormantGenes) {
         transfer(other.getGeneContainer(), activateDormantGenes);
     }

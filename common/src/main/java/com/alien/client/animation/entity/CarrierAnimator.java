@@ -85,9 +85,13 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.LARGE);
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(Carrier animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(animatable.level());
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
@@ -179,10 +183,10 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
         var verticallyAirborne = Math.abs(carrier.getDeltaMovement().y) > AIRBORNE_VERTICAL_EPSILON;
 
         if (!carrier.onGround() && verticallyAirborne && !carrier.isUnderWater() && !isCrawling) {
-            airborneTicks++;
+            airborneTicks += tickGate.step();
 
             // Fire once, when the count equals the floor; re-dispatching restarts the clip.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP) {
+            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;
@@ -230,36 +234,40 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
         }
 
         var bakedModel = context().boneCache().getBakedModel();
-        var offsets = new Vector3d[CarrierSpine.COUNT];
-        var rotations = new Vector3f[CarrierSpine.COUNT];
+        // Filled in place: the arrays and vectors are this carrier's from earlier frames, so nothing is allocated.
+        var data = CarrierSpineBoneCache.getOrCreate(carrier.getId(), CarrierSpine.COUNT);
+        var offsets = data.modelPositions();
+        var rotations = data.rotations();
 
         for (var spine : CarrierSpine.values()) {
             var bone = bakedModel.getBoneOrNull(spine.getBoneName());
+            var index = spine.getPassengerIndex();
 
-            if (bone != null) {
-                bone.setTrackingMatrices(true);
-                var worldPos = bone.getWorldPosition();
-
-                // Matrix tracking updates after this pass, during rendering, so the world position here is from the
-                // previous
-                // render. Subtract that render's tick position, not the interpolated one, so the facehugger renderer
-                // applies
-                // interpolation exactly once.
-                offsets[spine.getPassengerIndex()] = new Vector3d(
-                    worldPos.x - prevEntityX,
-                    worldPos.y - prevEntityY,
-                    worldPos.z - prevEntityZ
-                );
-
-                rotations[spine.getPassengerIndex()] = new Vector3f(
-                    bone.getRotX(),
-                    bone.getRotY(),
-                    bone.getRotZ()
-                );
+            if (bone == null) {
+                offsets[index] = null;
+                rotations[index] = null;
+                continue;
             }
+
+            bone.setTrackingMatrices(true);
+            // The world-space matrix's translation, read directly (what getWorldPosition works out, without
+            // allocating).
+            var world = bone.getWorldSpaceMatrix();
+
+            // Matrix tracking updates after this pass, during rendering, so the world position here is from the
+            // previous render. Subtract that render's tick position, not the interpolated one, so the facehugger
+            // renderer applies interpolation exactly once.
+            if (offsets[index] == null) {
+                offsets[index] = new Vector3d();
+            }
+            offsets[index].set(world.m30() - prevEntityX, world.m31() - prevEntityY, world.m32() - prevEntityZ);
+
+            if (rotations[index] == null) {
+                rotations[index] = new Vector3f();
+            }
+            rotations[index].set(bone.getRotX(), bone.getRotY(), bone.getRotZ());
         }
 
-        CarrierSpineBoneCache.put(carrier.getId(), offsets, rotations);
         saveCurrentEntityPosition(carrier);
     }
 

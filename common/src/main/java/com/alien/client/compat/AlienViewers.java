@@ -255,6 +255,13 @@ public final class AlienViewers {
             return loaded;
         }
 
+        // The jar's files never change while the game runs, so the slow pair-by-pair read below (one lookup for every
+        // pair of alien types, thousands) runs once per session; the viewers rebuild their pages on every join and
+        // reload.
+        if (jarStages != null) {
+            return jarStages;
+        }
+
         var ids = new ArrayList<ResourceLocation>();
         for (var type : BuiltInRegistries.ENTITY_TYPE) {
             var id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
@@ -271,8 +278,15 @@ public final class AlienViewers {
                 }
             }
         }
-        return stages;
+        jarStages = List.copyOf(stages);
+        return jarStages;
     }
+
+    /** The growth stages read from the jar, once (see stages()). */
+    private static @org.jetbrains.annotations.Nullable List<Stage> jarStages;
+
+    /** The infection pairs found in the jar, once (see infectionsFromJar()). */
+    private static @org.jetbrains.annotations.Nullable List<JsonObject> jarInfections;
 
     private static List<ViewerPage> evolution() {
         var stages = stages();
@@ -429,14 +443,23 @@ public final class AlienViewers {
             }
         }
 
-        var pages = new ArrayList<ViewerPage>();
-        for (var parasite : parasites) {
-            for (var embryo : embryos) {
-                var json = read(parasite.getPath() + "_produces_" + embryo.getPath());
-                if (json != null) {
-                    safely(() -> page(json), pages);
+        // Read pair by pair from the jar once per session (see stages()); the pages are rebuilt from the kept files.
+        if (jarInfections == null) {
+            var found = new ArrayList<JsonObject>();
+            for (var parasite : parasites) {
+                for (var embryo : embryos) {
+                    var json = read(parasite.getPath() + "_produces_" + embryo.getPath());
+                    if (json != null) {
+                        found.add(json);
+                    }
                 }
             }
+            jarInfections = List.copyOf(found);
+        }
+
+        var pages = new ArrayList<ViewerPage>();
+        for (var json : jarInfections) {
+            safely(() -> page(json), pages);
         }
         return pages;
     }

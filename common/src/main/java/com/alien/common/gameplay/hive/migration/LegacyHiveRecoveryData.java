@@ -40,6 +40,34 @@ public final class LegacyHiveRecoveryData extends SavedData {
 
     private static final String NBT_LEGACY_PURGED = "LegacyPurged";
 
+    private static final String NBT_APPLIED_SNAPSHOTS = "AppliedSnapshots";
+
+    /**
+     * Legacy snapshots already recovered once. The old files are never deleted, so recovery runs at every start: an
+     * applied snapshot never gets its reserves copied again, and one whose hive has since died is not brought back.
+     */
+    private final Set<String> appliedSnapshots = new HashSet<>();
+
+    /** Whether this save predates {@link #appliedSnapshots} (recovery ran, but nothing was recorded). */
+    private boolean appliedSnapshotsUnrecorded;
+
+    public boolean isSnapshotApplied(String snapshotId) {
+        return appliedSnapshots.contains(snapshotId);
+    }
+
+    public void markSnapshotApplied(String snapshotId) {
+        if (appliedSnapshots.add(snapshotId)) {
+            setDirty();
+        }
+    }
+
+    /** {@return true once} for a save from before applied snapshots were recorded; see LegacyHiveRecovery. */
+    public boolean takeAppliedSnapshotsUnrecorded() {
+        var unrecorded = appliedSnapshotsUnrecorded;
+        appliedSnapshotsUnrecorded = false;
+        return unrecorded;
+    }
+
     private boolean legacyDetected;
 
     /** See {@link #legacyPurged()}. */
@@ -188,6 +216,12 @@ public final class LegacyHiveRecoveryData extends SavedData {
         tag.putBoolean(NBT_KILL_ALL_LEGACY_QUEENS, killAllLegacyQueens);
         tag.putBoolean(NBT_LEGACY_PURGED, legacyPurged);
 
+        var appliedList = new ListTag();
+        for (var snapshotId : appliedSnapshots) {
+            appliedList.add(net.minecraft.nbt.StringTag.valueOf(snapshotId));
+        }
+        tag.put(NBT_APPLIED_SNAPSHOTS, appliedList);
+
         var memberList = new ListTag();
         for (var entry : memberLocations.entrySet()) {
             var row = new CompoundTag();
@@ -231,6 +265,15 @@ public final class LegacyHiveRecoveryData extends SavedData {
         data.wakeAllLegacyQueens = tag.getBoolean(NBT_WAKE_ALL_LEGACY_QUEENS);
         data.killAllLegacyQueens = tag.getBoolean(NBT_KILL_ALL_LEGACY_QUEENS);
         data.legacyPurged = tag.getBoolean(NBT_LEGACY_PURGED);
+
+        if (tag.contains(NBT_APPLIED_SNAPSHOTS, Tag.TAG_LIST)) {
+            var list = tag.getList(NBT_APPLIED_SNAPSHOTS, Tag.TAG_STRING);
+            for (var i = 0; i < list.size(); i++) {
+                data.appliedSnapshots.add(list.getString(i));
+            }
+        } else {
+            data.appliedSnapshotsUnrecorded = data.recoveryApplied;
+        }
 
         if (tag.contains(NBT_MEMBER_LOCATIONS, Tag.TAG_LIST)) {
             var list = tag.getList(NBT_MEMBER_LOCATIONS, Tag.TAG_COMPOUND);

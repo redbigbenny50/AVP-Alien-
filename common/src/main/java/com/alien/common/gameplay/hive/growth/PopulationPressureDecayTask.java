@@ -24,10 +24,6 @@ public final class PopulationPressureDecayTask {
     private static final long SIEGE_CLOCK_CAP_TICKS = 30L * 60L * 20L;
 
     public static void scanAll(MinecraftServer server) {
-        // No chunk decay in build-free mode: territory is a fixed configured box, so there is nothing to push back.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()) {
-            return;
-        }
         var config = HiveLocationRegistry.INSTANCE.config();
 
         for (var location : HiveLocationRegistry.INSTANCE.all()) {
@@ -35,6 +31,10 @@ public final class PopulationPressureDecayTask {
                 continue; // end-style: a fixed footprint never decays while the hive lives
             }
             if (!location.isAlive() || location.isInhibited()) {
+                continue;
+            }
+            // No chunk decay for a build-free hive: its territory is a fixed configured box, nothing to push back.
+            if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
                 continue;
             }
             // Empress-influenced hives don't decay: her raised member cap isn't matched by populationPerChunk, so
@@ -135,14 +135,18 @@ public final class PopulationPressureDecayTask {
             .filter(chunk -> location.chunkClaimTicks().getOrDefault(chunk, 0L) > foundingClaimTick)
             // Never release a chunk with built structure; the chamber systems key on claimed structure chunks.
             .filter(chunk -> !location.structurePieceByChunk().containsKey(chunk))
-            .filter(chunk -> HiveLocationClaims.wouldRemainConnectedAfterRelease(location, chunk))
-            .max(
+            // Outermost first, then the connectivity search only until one passes: the same chunk as searching every
+            // candidate and taking the outermost (the order is total), without a full search for each candidate.
+            .sorted(
                 Comparator.<ChunkPos>comparingInt(chunk -> chebyshev(chunk, centerChunk))
                     .thenComparingInt(chunk -> manhattan(chunk, centerChunk))
                     .thenComparingLong(chunk -> location.chunkClaimTicks().getOrDefault(chunk, 0L))
                     .thenComparingInt(chunk -> chunk.x)
                     .thenComparingInt(chunk -> chunk.z)
+                    .reversed()
             )
+            .filter(chunk -> HiveLocationClaims.wouldRemainConnectedAfterRelease(location, chunk))
+            .findFirst()
             .orElse(null);
     }
 

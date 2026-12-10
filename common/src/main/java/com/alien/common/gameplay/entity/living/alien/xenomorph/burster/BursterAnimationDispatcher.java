@@ -90,11 +90,7 @@ public class BursterAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walk(float speed) {
-        AzCommand.<Burster>idempotent()
-            .play(AzAlienAnimationUtil.BODY, BursterAnimationRefs.WALK_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(burster);
+        AzAlienAnimationUtil.<Burster>pacedLoop(BursterAnimationRefs.WALK_ANIMATION_NAME, speed).dispatchForEntity(burster);
     }
 
     public void run() {
@@ -108,11 +104,7 @@ public class BursterAnimationDispatcher {
      * @param speed the playback speed
      */
     public void run(float speed) {
-        AzCommand.<Burster>idempotent()
-            .play(AzAlienAnimationUtil.BODY, BursterAnimationRefs.RUN_ANIMATION_NAME, AzPlayBehaviors.LOOP)
-            .setSpeed(AzAlienAnimationUtil.BODY, speed)
-            .build()
-            .dispatchForEntity(burster);
+        AzAlienAnimationUtil.<Burster>pacedLoop(BursterAnimationRefs.RUN_ANIMATION_NAME, speed).dispatchForEntity(burster);
     }
 
     public void crawl() {

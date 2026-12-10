@@ -17,6 +17,10 @@ public final class AckLostTrackersHandler {
         if (!(player instanceof ServerPlayer sp)) {
             return;
         }
+        // Only someone carrying a Tracking PDA, like the other tracker requests: the list is shared by every player.
+        if (!TrackedQueensRequestHandler.carriesPda(sp)) {
+            return;
+        }
         TrackedQueenRegistry.getOrCreate(sp.server).ifSome(TrackedQueenRegistry::clearLost);
     }
 }

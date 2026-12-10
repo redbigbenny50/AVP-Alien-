@@ -216,6 +216,12 @@ public class RazorClaw extends Xenomorph implements GOAPUser<RazorClaw> {
         var buff = dodgeBuffTicks.get();
 
         if (buff > 0) {
+            // The buff's tick count is saved but its speed modifier is not, so after a reload the buff showed with no
+            // speed. Applying it here is safe to repeat (the modifier is only added when missing).
+            if (buff - 1 > 0) {
+                applyDodgeSpeedModifier();
+            }
+
             dodgeBuffTicks.set(buff - 1);
             spawnDodgeBuffParticles();
 

@@ -370,7 +370,8 @@ public abstract class Alien extends Monster implements DataUser {
             return tabled;
         }
 
-        // Aliens outside the table (ovipositors, cocoons) still answer through their own type checks.
+        // Aliens outside the table (the ovipositor and the empress ovipositor) still answer through their own type
+        // checks.
         if (isAberrant()) {
             return AlienVariant.ABERRANT;
         } else if (isIrradiated()) {
@@ -735,6 +736,12 @@ public abstract class Alien extends Monster implements DataUser {
         if (!level().isClientSide && ConvoyMemberTracker.discardStaleLoadedMember(this)) {
             discard();
             return;
+        }
+
+        // Stillness is sampled while loaded, so a xeno kept in a player's cell has a record before its chunk unloads.
+        // Sampled only when asked, the first ask was at the unload, which always read "not contained" and banked it.
+        if (!level().isClientSide && (tickCount + getId()) % CONTAINMENT_SAMPLE_TICKS == 0) {
+            com.alien.common.gameplay.hive.containment.ContainmentDetector.sample(this, level().getGameTime());
         }
 
         super.tick();
@@ -1563,8 +1570,16 @@ public abstract class Alien extends Monster implements DataUser {
             });
     }
 
+    /** Ticks between containment stillness samples (see ContainmentDetector.sample). */
+    private static final int CONTAINMENT_SAMPLE_TICKS = 100;
+
     @Override
     public void remove(@NotNull RemovalReason removalReason) {
+        // Gone for good: its stillness record goes too, or the map grew by one per alien ever seen.
+        if (!level().isClientSide && removalReason.shouldDestroy()) {
+            com.alien.common.gameplay.hive.containment.ContainmentDetector.forget(getUUID());
+        }
+
         // Removed from the world alive (e.g. Mob Capturing Tool's remove(KILLED)) counts as dead to the hive, because
         // die() never runs: the seat clears, a successor is crowned, and the grudge fires. A real death has already
         // run die() and is no longer alive here, so nothing runs twice.
@@ -1588,7 +1603,16 @@ public abstract class Alien extends Monster implements DataUser {
                 && getType().is(AlienEntityTypeTags.QUEENS)
         ) {
             // Not for a queen that simply died (KILLED).
-            if (removalReason == RemovalReason.UNLOADED_TO_CHUNK || removalReason == RemovalReason.CHANGED_DIMENSION) {
+            if (getTags().contains(com.alien.common.gameplay.hive.location.HiveIdentityReserveUnloadHandler.HANDED_OFF_TAG)) {
+                // Handed to a founder convoy: routine, she arrives at her site as herself.
+                com.alien.Alien.LOGGER.info(
+                    "QUEEN-DIAG {} {} removed reason={} pos={} - handed to a founder convoy",
+                    getType().builtInRegistryHolder().key().location(),
+                    getUUID(),
+                    removalReason,
+                    blockPosition()
+                );
+            } else if (removalReason == RemovalReason.UNLOADED_TO_CHUNK || removalReason == RemovalReason.CHANGED_DIMENSION) {
                 // Routine chunk unload: one line, no stack, so it still shows in a timeline.
                 com.alien.Alien.LOGGER.info(
                     "QUEEN-DIAG {} {} removed reason={} pos={} - routine unload, should reappear on chunk load",

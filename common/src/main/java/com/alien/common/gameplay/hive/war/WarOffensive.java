@@ -321,7 +321,12 @@ public final class WarOffensive {
             && member.getTarget() == null
             && !member.isPassenger()
             && member.getPassengers().isEmpty()
-            && !EggDutyGuard.isOnEggDuty(member);
+            && !EggDutyGuard.isOnEggDuty(member)
+            // Royals and harbingers stay home: the queen is what the war is about, and harbingers only defend. Being
+            // the heaviest, they topped the list and were warped into the enemy's throne room.
+            && !member.getType().is(com.alien.common.registry.tag.AlienEntityTypeTags.QUEENS)
+            && !member.getType().is(com.alien.common.registry.tag.AlienEntityTypeTags.EMPRESSES)
+            && !member.getType().is(com.alien.common.registry.tag.AlienEntityTypeTags.HARBINGERS);
     }
 
     @Nullable

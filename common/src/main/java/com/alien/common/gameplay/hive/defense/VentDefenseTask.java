@@ -227,10 +227,10 @@ public final class VentDefenseTask {
 
     /** Back into the reserve it came from, and out of the world. */
     private static void bank(HiveLocation location, Xenomorph defender) {
-        if (!location.localReserves().addReturningMember(defender.getType(), 1)) {
-            location.localReserves().addBrood(defender.getType(), 1);
+        // Whole when it carries its own genes (host-born); kept in the world if the hive refuses it outright.
+        if (location.localReserves().bankLiveMember(defender)) {
+            defender.discard();
         }
-        defender.discard();
     }
 
     /**

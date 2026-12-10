@@ -127,6 +127,26 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
         release("no reason given");
     }
 
+    /**
+     * As {@link #release(String)}, and the chain drops at the anchor as the metal it went on as, the way a lead drops
+     * when it comes off. For the anchor being broken or crouch-clicked, and the bound mob dying or going missing; those
+     * paths used to free the mob and lose the chain.
+     */
+    public void releaseAndDrop(String reason) {
+        if (!hasChain() || !(level instanceof ServerLevel server)) {
+            release(reason);
+            return;
+        }
+
+        var metal = getChainMetal();
+        release(reason);
+        net.minecraft.world.level.block.Block.popResource(
+            server,
+            getBlockPos(),
+            com.alien.common.gameplay.capture.CaptureChainMetal.stack(metal)
+        );
+    }
+
     /** As {@link #release()}, logging the reason so a lost chain can be traced in the server log. */
     public void release(String reason) {
         if (boundMobId != null && level != null && !level.isClientSide) {
@@ -215,7 +235,7 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
         // A found-but-dead mob releases at once. A missing mob releases only after MISSING_RELEASE_TICKS with
         // every chunk it could be in loaded; while any is still loading, the clock doesn't run.
         if (entity instanceof LivingEntity found && (!found.isAlive() || found.isRemoved())) {
-            release("the bound mob died");
+            releaseAndDrop("the bound mob died");
             return;
         }
         if (!(entity instanceof LivingEntity mob)) {
@@ -224,7 +244,7 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
                     missingChecks++;
                     if (missingChecks * MISSING_CHECK_INTERVAL_TICKS >= MISSING_RELEASE_TICKS) {
                         missingChecks = 0;
-                        release(
+                        releaseAndDrop(
                             "the bound mob is gone - every chunk in chain reach is loaded and it has been missing for "
                                 + MISSING_RELEASE_TICKS / 20 + " seconds"
                         );

@@ -44,9 +44,13 @@ public class HatchManager {
     }
 
     public void tick() {
-        hatchDesireManager.tick();
-
         var level = ovomorph.level();
+
+        // Server only: the desire is synced to clients, and working it out on every client (entity searches and a
+        // sight ray per nearby mob, for every egg) cost a lot and made the client's value drift from the server's.
+        if (!level.isClientSide) {
+            hatchDesireManager.tick();
+        }
 
         if (
             // Don't hatch client-side,

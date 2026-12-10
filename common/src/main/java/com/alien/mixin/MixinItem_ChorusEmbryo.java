@@ -112,6 +112,8 @@ public class MixinItem_ChorusEmbryo {
                 SoundSource.PLAYERS
             );
             livingEntity.resetFallDistance();
+            // One teleport, as vanilla's chorus fruit: the loop went on and chained up to 16.
+            break;
         }
     }
 }

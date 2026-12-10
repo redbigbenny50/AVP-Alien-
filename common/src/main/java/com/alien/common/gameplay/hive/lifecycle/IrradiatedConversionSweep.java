@@ -30,6 +30,11 @@ public final class IrradiatedConversionSweep {
     /** Blocks examined per pass per hive: a hard ceiling on cost whatever state the hive is in. */
     private static final int BUDGET_PER_PASS = 512;
 
+    /** Forgets the sweep cursors when the server stops, so the next world starts its sweeps fresh. */
+    public static void clearForServerStop() {
+        CURSORS.clear();
+    }
+
     /** Where each hive's last pass stopped, so the next one resumes rather than restarting. */
     private static final Map<net.minecraft.resources.ResourceLocation, Integer> CURSORS = new HashMap<>();
 
@@ -85,6 +90,15 @@ public final class IrradiatedConversionSweep {
     private static void sweep(ServerLevel level, HiveLocation location) {
         var built = new java.util.ArrayList<>(location.structureRoleByChunk().keySet());
         built.addAll(location.structurePieceByChunk().keySet());
+        // A build-free hive has no built pieces: its vats sit in clusters and its resin across the claim, so the whole
+        // claim is walked instead (vats from older cluster spots included).
+        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()) {
+            for (var chunk : location.claimedChunks()) {
+                if (!built.contains(chunk)) {
+                    built.add(chunk);
+                }
+            }
+        }
 
         if (built.isEmpty()) {
             return;

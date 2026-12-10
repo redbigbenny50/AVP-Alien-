@@ -39,7 +39,7 @@ public class TrackerItem extends Item {
             return "Queen";
         }
         var name = variant.name();
-        return name.charAt(0) + name.substring(1).toLowerCase() + " Queen";
+        return name.charAt(0) + name.substring(1).toLowerCase(java.util.Locale.ROOT) + " Queen";
     }
 
     @Override

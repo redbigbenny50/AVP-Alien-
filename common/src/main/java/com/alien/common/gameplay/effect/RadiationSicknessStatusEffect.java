@@ -117,7 +117,13 @@ public class RadiationSicknessStatusEffect extends MobEffect {
 
         applySideEffects(livingEntity, amplifier);
 
-        if (remaining >= 0 && remaining < HIT_SCHEDULE.length && HIT_SCHEDULE[remaining]) {
+        // Past the curve (a player lingering in a hot zone keeps pushing the timer out) it hits at the peak rate. The
+        // schedule only covers the last stretch, so lingering used to stop the damage altogether.
+        var hit = remaining >= HIT_SCHEDULE.length
+            ? remaining % MIN_DAMAGE_INTERVAL_TICKS == 0
+            : remaining >= 0 && HIT_SCHEDULE[remaining];
+
+        if (hit) {
             livingEntity.hurt(
                 livingEntity.damageSources().source(AlienDamageTypeKeys.RADIATION_SICKNESS),
                 BASE_DAMAGE + DAMAGE_PER_AMPLIFIER * amplifier
@@ -141,7 +147,34 @@ public class RadiationSicknessStatusEffect extends MobEffect {
         }
     }
 
+    /** Ticks left below which a side effect is topped up; above it, nothing is sent. */
+    private static final int SIDE_EFFECT_REFRESH_TICKS = 20;
+
     private static void addSideEffect(LivingEntity livingEntity, net.minecraft.core.Holder<MobEffect> effect) {
-        livingEntity.addEffect(new MobEffectInstance(effect, SIDE_EFFECT_DURATION_TICKS, 0, true, true));
+        // Topped up only when it runs low: re-adding every tick sent an effect packet, re-applied attribute modifiers
+        // and ran the effects-changed advancement check, per effect, per tick.
+        var existing = livingEntity.getEffect(effect);
+
+        if (existing != null && existing.getDuration() > SIDE_EFFECT_REFRESH_TICKS) {
+            return;
+        }
+
+        if (existing != null) {
+            livingEntity.addEffect(new MobEffectInstance(effect, SIDE_EFFECT_DURATION_TICKS, 0, true, true));
+            return;
+        }
+
+        // A new effect is added on the next tick, not now: this runs while the entity's effects are being ticked, and
+        // adding one changed that map mid-loop, so every effect after this one skipped its tick.
+        if (!livingEntity.level().isClientSide) {
+            com.blib.api.common.server.v1.ServerScheduler.schedule(
+                () -> {
+                    if (livingEntity.isAlive() && !livingEntity.hasEffect(effect)) {
+                        livingEntity.addEffect(new MobEffectInstance(effect, SIDE_EFFECT_DURATION_TICKS, 0, true, true));
+                    }
+                },
+                java.time.Duration.ZERO
+            );
+        }
     }
 }

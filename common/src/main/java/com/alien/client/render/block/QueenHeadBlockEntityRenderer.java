@@ -101,7 +101,14 @@ public class QueenHeadBlockEntityRenderer implements BlockEntityRenderer<QueenHe
         poseStack.popPose();
     }
 
+    /** One display stack per head, built once: the renderer draws every frame and only reads the stack. */
+    private static final java.util.Map<QueenHeadVariant, ItemStack> STACKS = new java.util.EnumMap<>(QueenHeadVariant.class);
+
     private static ItemStack itemStackFor(QueenHeadVariant variant) {
+        return STACKS.computeIfAbsent(variant, QueenHeadBlockEntityRenderer::newStack);
+    }
+
+    private static ItemStack newStack(QueenHeadVariant variant) {
         return switch (variant) {
             case QUEEN -> new ItemStack(AlienItems.QUEEN_HEAD.get());
             case ABERRANT -> new ItemStack(AlienItems.ABERRANT_QUEEN_HEAD.get());

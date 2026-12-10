@@ -18,7 +18,7 @@ public final class BuildFreeVents {
 
     /** True when the mode is on for this hive (End-style hives keep their own rules). */
     public static boolean applies(HiveLocation location) {
-        return BuildFreeMode.isEnabled() && !location.isEndStyleHive();
+        return BuildFreeMode.isEnabled(location) && !location.isEndStyleHive();
     }
 
     /** The hive-wide ceiling - cheap enough to check every sensor tick. */

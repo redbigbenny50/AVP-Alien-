@@ -124,6 +124,30 @@ public final class HostCaptureTask {
         return host.getVehicle() == captor;
     }
 
+    /**
+     * Build-free webs the host in place: web around its feet in the hive's strain, into open or replaceable cells.
+     * (Host chambers in normal hives are already webbed.) The web is what holds a parked host: with none, it walks
+     * free.
+     */
+    public static void webInPlace(ServerLevel level, HiveLocation location, net.minecraft.core.BlockPos spot) {
+        if (!com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) || location.isEndStyleHive()) {
+            return;
+        }
+
+        var web = com.alien.common.gameplay.hive.config.BuildFreeClusters.strainWeb(location).defaultBlockState();
+        for (var cell : new net.minecraft.core.BlockPos[] { spot, spot.above() }) {
+            // Into air, or over grass, ferns or snow layers (the same open cells a host spot may use): a host webbed
+            // over grass got no web, so it was released a second later.
+            var state = level.getBlockState(cell);
+            if (state.is(com.alien.common.registry.tag.AlienBlockTags.RESIN_WEBS)) {
+                continue;
+            }
+            if (state.isAir() || (state.canBeReplaced() && state.getFluidState().isEmpty())) {
+                level.setBlock(cell, web, 3);
+            }
+        }
+    }
+
     /** The hand-off itself: the host is ducted into the hive and webbed into a free host-chamber spot. */
     public static void deliverToHostChamber(
         com.alien.common.gameplay.entity.living.alien.Alien captor,
@@ -140,15 +164,7 @@ public final class HostCaptureTask {
         // One spot fewer and one carrier fewer on its way: recount the hive's room (HostLarder).
         HostLarder.noteDelivered(captor, location);
 
-        // Build-free webs the host in place: lay web around its feet in the hive's strain, only into open air.
-        if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled() && !location.isEndStyleHive()) {
-            var web = com.alien.common.gameplay.hive.config.BuildFreeClusters.strainWeb(location).defaultBlockState();
-            for (var cell : new net.minecraft.core.BlockPos[] { spot.pos(), spot.pos().above() }) {
-                if (level.getBlockState(cell).isAir()) {
-                    level.setBlock(cell, web, 3);
-                }
-            }
-        }
+        webInPlace(level, location, spot.pos());
         level.playSound(
             null,
             spot.pos().getX() + 0.5,

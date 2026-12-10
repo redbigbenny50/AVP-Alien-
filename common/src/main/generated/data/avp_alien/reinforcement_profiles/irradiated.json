@@ -1,0 +1,50 @@
+{
+  "random": {
+    "pools": [
+      {
+        "entity": "avp_alien:irradiated_runner",
+        "weight": 3
+      },
+      {
+        "entity": "avp_alien:irradiated_drone",
+        "weight": 3
+      },
+      {
+        "entity": "avp_alien:irradiated_warrior",
+        "weight": 2
+      },
+      {
+        "entity": "avp_alien:irradiated_prowler",
+        "weight": 2
+      },
+      {
+        "entity": "avp_alien:irradiated_chrysalis",
+        "max_count": 2
+      },
+      {
+        "entity": "avp_alien:irradiated_razor_claw",
+        "max_count": 2
+      },
+      {
+        "entity": "avp_alien:irradiated_burster",
+        "max_count": 3
+      },
+      {
+        "entity": "avp_alien:irradiated_ravager",
+        "max_count": 1
+      },
+      {
+        "entity": "avp_alien:irradiated_carrier",
+        "max_count": 1
+      },
+      {
+        "entity": "avp_alien:irradiated_praetorian",
+        "max_count": 1
+      },
+      {
+        "entity": "avp_alien:irradiated_crusher",
+        "max_count": 1
+      }
+    ]
+  }
+}

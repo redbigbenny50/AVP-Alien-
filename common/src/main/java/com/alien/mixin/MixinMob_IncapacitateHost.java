@@ -19,9 +19,36 @@ public abstract class MixinMob_IncapacitateHost extends LivingEntity implements 
         super(entityType, level);
     }
 
+    /** A plain loop: this runs for every mob every tick, and a stream per call was garbage for nothing. */
+    @org.spongepowered.asm.mixin.Unique
+    private boolean avp_alien$hasParasitePassenger() {
+        for (var passenger : this.getPassengers()) {
+            if (passenger.getType().is(AlienEntityTypeTags.PARASITES)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Set while removeFreedom has silenced this mob. Vanilla saves the silent flag and the restore is not saved, so a
+     * stun or capture cut short by an unload left the mob silent for good. Its own silencing is not saved now, and a
+     * mob silenced by something else is never unsilenced by restoreFreedom.
+     */
+    @org.spongepowered.asm.mixin.Unique
+    private boolean avp_alien$freedomSilenced;
+
+    @Inject(at = @At("TAIL"), method = "addAdditionalSaveData")
+    private void avp_alien$doNotSaveFreedomSilence(net.minecraft.nbt.CompoundTag tag, CallbackInfo callbackInfo) {
+        if (avp_alien$freedomSilenced) {
+            tag.remove("Silent");
+        }
+    }
+
     @Override
     protected boolean isImmobile() {
-        if (this.getPassengers().stream().anyMatch(entity -> entity.getType().is(AlienEntityTypeTags.PARASITES))) {
+        if (avp_alien$hasParasitePassenger()) {
             return true;
         }
 
@@ -30,7 +57,7 @@ public abstract class MixinMob_IncapacitateHost extends LivingEntity implements 
 
     @Override
     public boolean isUsingItem() {
-        if (this.getPassengers().stream().anyMatch(entity -> entity.getType().is(AlienEntityTypeTags.PARASITES))) {
+        if (avp_alien$hasParasitePassenger()) {
             return false;
         }
 
@@ -44,7 +71,10 @@ public abstract class MixinMob_IncapacitateHost extends LivingEntity implements 
      */
     @Inject(at = @At("HEAD"), method = "serverAiStep", cancellable = true)
     private void avp_alien$carriedHostsDoNotAct(CallbackInfo callbackInfo) {
-        if (com.alien.common.gameplay.hive.party.HostCaptureTask.isBeingCarriedHome(this)) {
+        if (
+            com.alien.common.gameplay.hive.party.HostCaptureTask.isBeingCarriedHome(this)
+                || com.alien.common.gameplay.hive.structure.HostParking.isParked((Mob) (Object) this)
+        ) {
             callbackInfo.cancel();
         }
     }
@@ -58,7 +88,11 @@ public abstract class MixinMob_IncapacitateHost extends LivingEntity implements 
         self.yBodyRot = 0;
         self.setSpeed(0.0f);
         self.setAggressive(false);
-        self.setSilent(true);
+
+        if (!self.isSilent()) {
+            avp_alien$freedomSilenced = true;
+            self.setSilent(true);
+        }
 
         var agent = ((GOAPUser<?>) self).blib$getGOAPAgentOrNull();
 
@@ -71,7 +105,11 @@ public abstract class MixinMob_IncapacitateHost extends LivingEntity implements 
     public void restoreFreedom() {
         var self = Mob.class.cast(this);
         self.setAggressive(true);
-        self.setSilent(false);
+
+        if (avp_alien$freedomSilenced) {
+            avp_alien$freedomSilenced = false;
+            self.setSilent(false);
+        }
 
         var agent = ((GOAPUser<?>) self).blib$getGOAPAgentOrNull();
 

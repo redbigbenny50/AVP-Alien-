@@ -78,9 +78,13 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
         AzAlienTailPhysics.register(modifiers, AzAlienTailPhysics.Profile.ROYAL);
     }
 
+    private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
     @Override
     public void setCustomAnimations(Harbinger animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
+        // Counters below count game ticks, not frames (see AnimationTickGate).
+        tickGate.update(animatable.level());
 
         var posedByClip = cocoonAnimationStateTracker.run(animatable);
 
@@ -103,7 +107,7 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
         // Crawl posture transitions, edge-driven off the synced crawl flag. A leg-loss collapse plays the drop clip at
         // double speed with half the hold. Runs before attacks; the server blocks new attacks for the same window.
         if (crawlOneShotHoldTicks > 0) {
-            crawlOneShotHoldTicks--;
+            crawlOneShotHoldTicks -= tickGate.step();
             return;
         }
         boolean crawlingNow = harbinger.getCrawlingManager().isCrawling();

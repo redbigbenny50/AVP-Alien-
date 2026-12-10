@@ -57,13 +57,13 @@ public final class LegacyHiveRecovery {
 
     private static final int NEARBY_MEMBER_JOIN_RADIUS_BLOCKS = 64;
 
-    private static final String AWAKEN_ALL_COMMAND = "/avp_alien debug hive awaken_legacy_queens";
+    private static final String AWAKEN_ALL_COMMAND = "/avp hive legacy wake all";
 
-    private static final String AWAKEN_NEAREST_COMMAND = "/avp_alien debug hive awaken_nearest_legacy_queen";
+    private static final String AWAKEN_NEAREST_COMMAND = "/avp hive legacy wake nearest";
 
-    private static final String KILL_ALL_COMMAND = "/avp_alien debug hive kill_legacy_queens";
+    private static final String KILL_ALL_COMMAND = "/avp hive legacy kill all";
 
-    private static final String KILL_NEAREST_COMMAND = "/avp_alien debug hive kill_nearest_legacy_queen";
+    private static final String KILL_NEAREST_COMMAND = "/avp hive legacy kill nearest";
 
     private static final List<String> CENTER_POS_KEYS = List.of("CenterPos", "centerPos", "center", "Center");
 
@@ -92,6 +92,12 @@ public final class LegacyHiveRecovery {
                 if (!data.legacyDetected()) {
                     return;
                 }
+                // A world recovered before applied snapshots were recorded: every snapshot there was already applied,
+                // so they are recorded as such now rather than copied again.
+                if (data.takeAppliedSnapshotsUnrecorded()) {
+                    snapshots.forEach(snapshot -> data.markSnapshotApplied(snapshot.id()));
+                }
+
                 if (data.recoveryApplied() && snapshots.stream().noneMatch(snapshot -> snapshotNeedsRepair(data, snapshot))) {
                     return;
                 }
@@ -115,6 +121,11 @@ public final class LegacyHiveRecovery {
     }
 
     private static boolean snapshotNeedsRepair(LegacyHiveRecoveryData data, LegacyHiveSnapshot snapshot) {
+        // Recovered once already: a hive that has since died stays dead, and a living one already has its reserves.
+        if (data.isSnapshotApplied(snapshot.id())) {
+            return false;
+        }
+
         if (data.memberLocationCount() == 0) {
             return true;
         }
@@ -527,6 +538,10 @@ public final class LegacyHiveRecovery {
     }
 
     private static boolean repairSnapshot(MinecraftServer server, LegacyHiveRecoveryData recoveryData, LegacyHiveSnapshot snapshot) {
+        if (recoveryData.isSnapshotApplied(snapshot.id())) {
+            return false;
+        }
+
         var level = server.getLevel(snapshot.dimension());
         if (level == null) {
             Alien.LOGGER.warn(
@@ -598,6 +613,7 @@ public final class LegacyHiveRecovery {
         }
 
         lineageData.addLocation(location);
+        recoveryData.markSnapshotApplied(snapshot.id());
         return true;
     }
 

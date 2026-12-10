@@ -38,9 +38,14 @@ public final class HiveLocationSpawnGate {
         }
         // ...and never at or near the terrain surface: the slab is a fixed 16 blocks, so a shallow hive's band can poke
         // above ground. Uses the terrain height rather than canSeeSky, which misses spots under trees or overhangs.
-        var surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ());
-        if (pos.getY() >= surfaceY - SURFACE_CLEARANCE) {
-            return null;
+        // Build-free hives skip this: their band is bounded on both sides by the config, and a hive founded in a
+        // courtyard, on a rooftop or in an open hangar has every floor at the surface, so it would never spawn at all.
+        var buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive();
+        if (!buildFree) {
+            var surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ());
+            if (pos.getY() >= surfaceY - SURFACE_CLEARANCE) {
+                return null;
+            }
         }
 
         if (!location.localReserves().canSpawn(entityType)) {

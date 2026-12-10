@@ -71,9 +71,11 @@ public final class SpreadZoneCheck {
             // it. The shelf test would load the chunk to read its blocks, which this must never do. Exempt: flat worlds
             // (every position fails both), the found-where-standing config, and build-free
             // found-in-place. Rule 1 still runs in every case.
+            // Build-free waives it whichever way she founds: she never carves, so she settles in open space (a
+            // cavern, a room, a courtyard) by design, and sending her into rock left her hive unable to start.
             var foundsWhereStanding = com.alien.common.gameplay.entity.living.alien.xenomorph.queen.QueenLifecyclePhaseManager
                 .foundsWhereStanding()
-                || com.alien.common.gameplay.hive.config.BuildFreeMode.queenFoundsWherePlaced();
+                || com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
 
             if (
                 !operatorOverride && !foundsWhereStanding && !isFlatWorld(serverLevel)
@@ -383,7 +385,11 @@ public final class SpreadZoneCheck {
         if (answer == null) {
             return false; // nothing around her is loaded: unknown, so keep the rule and ask again later
         }
-        NO_COVER_BY_DIMENSION.put(level.dimension(), answer);
+        // Only "has cover" is cached for the dimension. "No cover" is one site's answer, and caching it would let every
+        // queen in the dimension found on the surface after a single unlucky probe.
+        if (!answer) {
+            NO_COVER_BY_DIMENSION.put(level.dimension(), Boolean.FALSE);
+        }
         return answer;
     }
 
@@ -425,7 +431,11 @@ public final class SpreadZoneCheck {
         return sleeperPositions;
     }
 
-    /** True for no cover, false for cover, null when no sampled column was loaded. */
+    /**
+     * True for no cover, false for cover, null when no sampled column was loaded. Cover is anything solid above her, or
+     * solid ground deep enough to dig a hive into below her (a normal world's stone; a void or sky world has none).
+     * Leaves don't render solid, so an open forest or plain reads as covered only through what lies underneath.
+     */
     private static @org.jetbrains.annotations.Nullable Boolean probeForCover(
         net.minecraft.server.level.ServerLevel level,
         BlockPos around
@@ -435,6 +445,18 @@ public final class SpreadZoneCheck {
         for (var dx = -COVER_PROBE_RADIUS; dx <= COVER_PROBE_RADIUS; dx += step) {
             for (var dz = -COVER_PROBE_RADIUS; dz <= COVER_PROBE_RADIUS; dz += step) {
                 var probe = new BlockPos.MutableBlockPos();
+                if (level.getChunkSource().hasChunk((around.getX() + dx) >> 4, (around.getZ() + dz) >> 4)) {
+                    for (var dy = MIN_BURIAL_DEPTH; dy < MIN_BURIAL_DEPTH + 8; dy++) {
+                        probe.set(around.getX() + dx, around.getY() - dy, around.getZ() + dz);
+                        if (level.isOutsideBuildHeight(probe.getY())) {
+                            break;
+                        }
+                        sampled++;
+                        if (level.getBlockState(probe).isSolidRender(level, probe)) {
+                            return false; // diggable ground under her: this world has cover
+                        }
+                    }
+                }
                 for (var dy = 1; dy <= COVER_PROBE_HEIGHT; dy++) {
                     probe.set(around.getX() + dx, around.getY() + dy, around.getZ() + dz);
                     if (level.isOutsideBuildHeight(probe.getY())) {

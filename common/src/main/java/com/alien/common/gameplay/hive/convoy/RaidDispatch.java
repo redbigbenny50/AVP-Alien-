@@ -47,15 +47,6 @@ public final class RaidDispatch {
     }
 
     public static void scanAndDispatch(MinecraftServer server) {
-        // Build-free raid toggle, gated at the scan so a switched-off raid system does no work and drains nothing.
-        // forceRaid and onQueenKilled are not gated: one is an operator command, the other a scripted consequence.
-        if (
-            com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
-                && !com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.config()
-                    .buildFreeRaidsEnabled()
-        ) {
-            return;
-        }
         var currentTick = server.overworld().getGameTime();
         var config = HiveLocationRegistry.INSTANCE.config();
 
@@ -91,6 +82,9 @@ public final class RaidDispatch {
         for (var location : lineage.locationsById().values()) {
             if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
                 continue; // End-style: no raids - convoys of every type are off
+            }
+            if (buildFreeRaidsOff(location, config)) {
+                continue;
             }
             var grudgePlayerId = location.grudgePlayerId();
             if (grudgePlayerId == null) {
@@ -413,6 +407,14 @@ public final class RaidDispatch {
         return false;
     }
 
+    /**
+     * The build-free raid toggle, checked per source hive (each keeps the mode it was founded in), before anything is
+     * drained. forceRaid and onQueenKilled are not gated: one is an operator command, the other a scripted consequence.
+     */
+    private static boolean buildFreeRaidsOff(HiveLocation location, HiveConfig config) {
+        return com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !config.buildFreeRaidsEnabled();
+    }
+
     private static List<HiveLocation> eligibleSources(
         MinecraftServer server,
         LineageFactionData lineage,
@@ -425,6 +427,9 @@ public final class RaidDispatch {
         for (var location : lineage.locationsById().values()) {
             if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
                 continue; // End-style: an End hive never stages or sources a raid, even for an overworld sibling
+            }
+            if (buildFreeRaidsOff(location, config)) {
+                continue;
             }
             if (!location.isAlive()) {
                 continue;

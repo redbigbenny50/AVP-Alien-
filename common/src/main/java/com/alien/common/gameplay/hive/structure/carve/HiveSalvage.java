@@ -76,12 +76,31 @@ public final class HiveSalvage {
      * anyway), but containers are drained by {@code capture} so their items cannot spill as well.
      */
     public static void sweepBeforeStamp(ServerLevel level, HiveLocation location, BoundingBox box) {
+        sweepBeforeStamp(level, location, box, null);
+    }
+
+    /**
+     * As {@link #sweepBeforeStamp(ServerLevel, HiveLocation, BoundingBox)}, limited to the cells the stamp writes
+     * ({@code written}, packed positions; null means the whole box). A stamp skips structure-void cells, so an ore
+     * there was copied into the queen's containers on every re-stamp while staying in place, and a player's chest there
+     * was emptied though never touched.
+     */
+    public static void sweepBeforeStamp(
+        ServerLevel level,
+        HiveLocation location,
+        BoundingBox box,
+        it.unimi.dsi.fastutil.longs.@org.jetbrains.annotations.Nullable LongSet written
+    ) {
         var pos = new BlockPos.MutableBlockPos();
 
         for (var x = box.minX(); x <= box.maxX(); x++) {
             for (var y = box.minY(); y <= box.maxY(); y++) {
                 for (var z = box.minZ(); z <= box.maxZ(); z++) {
                     pos.set(x, y, z);
+
+                    if (written != null && !written.contains(pos.asLong())) {
+                        continue;
+                    }
 
                     var state = level.getBlockState(pos);
 
@@ -93,6 +112,31 @@ public final class HiveSalvage {
                 }
             }
         }
+    }
+
+    /** The cells a template placed at {@code placeAt} with {@code settings} writes, as packed positions. */
+    public static it.unimi.dsi.fastutil.longs.LongSet writtenCells(
+        net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template,
+        net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings settings,
+        BlockPos placeAt
+    ) {
+        var cells = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        var palettes = ((com.alien.mixin.StructureTemplateAccessor) template).avp_alien$palettes();
+
+        if (palettes.isEmpty()) {
+            return cells;
+        }
+
+        for (var info : settings.getRandomPalette(palettes, placeAt).blocks()) {
+            cells.add(
+                net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate
+                    .calculateRelativePosition(settings, info.pos())
+                    .offset(placeAt)
+                    .asLong()
+            );
+        }
+
+        return cells;
     }
 
     /**

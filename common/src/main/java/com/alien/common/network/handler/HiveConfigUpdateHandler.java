@@ -22,7 +22,8 @@ public final class HiveConfigUpdateHandler {
         try {
             var current = HiveLocationRegistry.INSTANCE.config();
             var updated = HiveConfigSchema.withParsedValue(current, payload.fieldName(), payload.value());
-            HiveLocationRegistry.INSTANCE.setConfig(updated);
+            // Clamped like the settings screen and the file load, so an out-of-range value can't break the hive.
+            HiveLocationRegistry.INSTANCE.setConfig(com.alien.common.gameplay.hive.config.HiveConfigFile.clampSetting(updated));
 
             // Persist it: this is the only writer of the live config, so without the save every in-game edit was lost
             // on restart.
