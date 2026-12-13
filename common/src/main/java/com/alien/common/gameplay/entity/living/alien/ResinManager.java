@@ -329,7 +329,10 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
         return found;
     }
 
-    /** Swaps foreign resin for this strain's equivalent, preserving the blockstate and a node's stored charge. */
+    /**
+     * Swaps foreign resin for this strain's equivalent, preserving the blockstate and any block entity data (a node's
+     * stored charge, a vent's kind and owner).
+     */
     private void convertForeignResin(Level level, AlienVariantType alienVariantType) {
         for (var pos : findForeignResin(level, alienVariantType)) {
             var oldState = level.getBlockState(pos);
@@ -348,16 +351,27 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
             // withPropertiesOf keeps shared properties (vein faces, vent facing, waterlogging).
             var newState = replacement.withPropertiesOf(oldState);
 
-            // Nodes keep their spread cursors in a block entity that the swap destroys. Both strains use
-            // ResinNodeBlockEntity, so copy the saved tag across or the hive's spreading stalls.
-            var savedNode = savedNodeData(level, pos);
+            swapKeepingBlockEntity(level, pos, newState, net.minecraft.world.level.block.Block.UPDATE_ALL);
+        }
+    }
 
-            level.setBlockAndUpdate(pos, newState);
+    /**
+     * Swaps a resin block for its counterpart in another strain, keeping its block entity data. Nodes keep their spread
+     * cursors and vents their kind and owner in a block entity that the swap destroys. Every strain uses the same block
+     * entity class for each kind, so the saved tag is copied across, or the hive's spreading stalls and a stamped vent
+     * is reclassified from scratch. Shared by every strain conversion.
+     */
+    public static void swapKeepingBlockEntity(Level level, BlockPos pos, BlockState newState, int flags) {
+        var oldBlockEntity = level.getBlockEntity(pos);
+        var savedData = oldBlockEntity == null ? null : oldBlockEntity.saveWithoutMetadata(level.registryAccess());
+        var savedClass = oldBlockEntity == null ? null : oldBlockEntity.getClass();
 
-            if (savedNode != null && level.getBlockEntity(pos) instanceof ResinNodeBlockEntity converted) {
-                converted.loadWithComponents(savedNode, level.registryAccess());
-                converted.setChanged();
-            }
+        level.setBlock(pos, newState, flags);
+
+        var converted = level.getBlockEntity(pos);
+        if (savedData != null && converted != null && converted.getClass() == savedClass) {
+            converted.loadWithComponents(savedData, level.registryAccess());
+            converted.setChanged();
         }
     }
 
@@ -384,15 +398,6 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
         }
 
         return null; // some other block of theirs we have no counterpart for - leave it be
-    }
-
-    /** A node's saved tag, so its cursors survive the block swap. Null for anything that is not a node. */
-    private static @Nullable net.minecraft.nbt.CompoundTag savedNodeData(Level level, BlockPos pos) {
-        if (!(level.getBlockEntity(pos) instanceof ResinNodeBlockEntity node)) {
-            return null;
-        }
-
-        return node.saveWithoutMetadata(level.registryAccess());
     }
 
     private void seedPlacedResinNode(Level level, BlockPos resinNodePos, int totalCharge) {
@@ -466,7 +471,9 @@ public class ResinManager implements GameEventListener.Provider<ResinSpreadListe
     @Override
     public void load(CompoundTag compoundTag) {
         if (compoundTag.contains(NBT_LAST_SPREAD_TICK)) {
-            this.lastSpreadTick = compoundTag.getLong(NBT_LAST_SPREAD_TICK);
+            // A tickCount mark, and tickCount restarts at 0 on load: count it as long past, or the cooldown comes back
+            // once tickCount catches up with the old mark.
+            this.lastSpreadTick = Long.MIN_VALUE / 2;
         }
     }
 

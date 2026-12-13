@@ -81,8 +81,8 @@ public final class HostGrabImmunity {
         }
         boolean recovered = carrier.level().getGameTime() >= stun.recoversAt();
         boolean wokenByPain = carrier.getLastHurtByMob() != null
-            && carrier.getLastHurtByMobTimestamp() > stun.startedAtTick()
-            && carrier.tickCount - carrier.getLastHurtByMobTimestamp() < 5;
+            && carrier.getLastHitByMobTimestamp() > stun.startedAtTick()
+            && carrier.tickCount - carrier.getLastHitByMobTimestamp() < 5;
         if (recovered || wokenByPain) {
             wake(carrier);
         }

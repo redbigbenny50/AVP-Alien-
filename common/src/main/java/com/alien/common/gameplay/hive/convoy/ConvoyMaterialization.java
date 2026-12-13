@@ -18,7 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-final class ConvoyMaterialization {
+public final class ConvoyMaterialization {
 
     private static final int SPAWN_SEARCH_RADIUS_BLOCKS = 8;
 
@@ -33,6 +33,14 @@ final class ConvoyMaterialization {
     private static final int RAID_MAX_SPAWN_DISTANCE_BLOCKS = 24;
 
     private ConvoyMaterialization() {}
+
+    /**
+     * The nearest spot within a few blocks of {@code origin} where this type can stand on solid ground with room for
+     * its body, searched from a little above the origin downward. Never loads a chunk. Null if there is none.
+     */
+    public static @Nullable BlockPos groundSpawnPosNear(EntityType<?> entityType, ServerLevel level, BlockPos origin) {
+        return findGroundSpawnPos(entityType, level, origin, null);
+    }
 
     static int spawnAll(ServerLevel level, Convoy convoy, BlockPos spawnPos, ServerPlayer targetPlayer) {
         return spawnEntities(level, convoy, expandComposition(convoy), spawnPos, targetPlayer);
@@ -144,8 +152,13 @@ final class ConvoyMaterialization {
         ServerPlayer targetPlayer
     ) {
         var spawnedCount = 0;
+        // Paid for by the source lineage: landing in another lineage's claim must not join that hive.
+        var payer = HiveLocationRegistry.INSTANCE.get(convoy.sourceLocationId());
         for (var entityType : entityTypes) {
-            var spawned = spawnRelaxed(entityType, level, spawnPos, null);
+            var spawned = com.alien.common.gameplay.hive.spawning.ReserveSpawnUtil.paidByLineageOf(
+                payer,
+                () -> spawnRelaxed(entityType, level, spawnPos, null)
+            );
             if (spawned == null) {
                 continue;
             }
@@ -173,12 +186,17 @@ final class ConvoyMaterialization {
     ) {
         var origins = raidSpawnOrigins(level, raid, spawnPos, targetPlayer, entityTypes.size());
         var usedSpawnPositions = new HashSet<BlockPos>();
+        var payer = HiveLocationRegistry.INSTANCE.get(raid.sourceLocationId());
         var spawnedCount = 0;
 
         for (var i = 0; i < entityTypes.size(); i++) {
             var entityType = entityTypes.get(i);
             var origin = origins.get(i);
-            var spawned = spawnRaidMember(entityType, level, origin, targetPlayer, usedSpawnPositions);
+            // Paid for by the raiding lineage: landing in a third hive's claim must not join it.
+            var spawned = com.alien.common.gameplay.hive.spawning.ReserveSpawnUtil.paidByLineageOf(
+                payer,
+                () -> spawnRaidMember(entityType, level, origin, targetPlayer, usedSpawnPositions)
+            );
             if (spawned == null) {
                 continue;
             }
@@ -304,6 +322,11 @@ final class ConvoyMaterialization {
                 .finalizePrepaidSpawn(level, mob, spawnPos);
         }
         level.addFreshEntityWithPassengers(entity);
+        // Another mod can cancel the join. Count only a body that is really in the world, or the wave index and the
+        // composition move on for members that never arrived.
+        if (level.getEntity(entity.getUUID()) != entity) {
+            return null;
+        }
         return entity;
     }
 
@@ -364,6 +387,10 @@ final class ConvoyMaterialization {
     ) {
         // Stop at the terrain floor (HiveWorldHeight.searchFloor), not the build floor: under a height mod a column
         // could be walked thousands of blocks through the void. The top stays the build top for sky bases.
+        // A column in an unloaded chunk has no spawn spot: skip it whole instead of testing every cell of it.
+        if (!level.hasChunkAt(origin)) {
+            return null;
+        }
         var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.searchFloor(level, origin.getY());
         var maxY = level.getMaxBuildHeight() - 2;
         var startY = Math.clamp(origin.getY() + SPAWN_SEARCH_BLOCKS_ABOVE_ORIGIN, minY, maxY);
@@ -412,6 +439,10 @@ final class ConvoyMaterialization {
     ) {
         // Stop at the terrain floor (HiveWorldHeight.searchFloor), not the build floor: under a height mod a column
         // could be walked thousands of blocks through the void. The top stays the build top for sky bases.
+        // A column in an unloaded chunk has no spawn spot: skip it whole instead of testing every cell of it.
+        if (!level.hasChunkAt(origin)) {
+            return null;
+        }
         var minY = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.searchFloor(level, origin.getY());
         var maxY = level.getMaxBuildHeight() - 2;
         var startY = Math.clamp(origin.getY() + SPAWN_SEARCH_BLOCKS_ABOVE_ORIGIN, minY, maxY);
@@ -499,6 +530,10 @@ final class ConvoyMaterialization {
     }
 
     private static boolean canOccupy(EntityType<?> entityType, ServerLevel level, BlockPos pos) {
+        // A neighbour can sit across a chunk edge: never load a chunk just to test it.
+        if (!level.hasChunkAt(pos) || !level.hasChunkAt(pos.below())) {
+            return false;
+        }
         if (!level.getWorldBorder().isWithinBounds(pos)) {
             return false;
         }

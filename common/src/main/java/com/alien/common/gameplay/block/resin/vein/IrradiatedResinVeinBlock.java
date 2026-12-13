@@ -18,19 +18,31 @@ public class IrradiatedResinVeinBlock extends ResinVeinBlock {
         super(properties);
     }
 
+    /**
+     * Radiation is given here, not in stepOn: this block has no collision, so vanilla never calls stepOn for it. The
+     * dose is topped up about once a second rather than every tick, so standing in it doesn't resend the effect each
+     * tick.
+     */
     @Override
-    public void stepOn(@NotNull Level level, @NotNull BlockPos blockPos, @NotNull BlockState blockState, @NotNull Entity entity) {
-        if (!AVPHuman.MOD.isLoaded()) {
+    protected void entityInside(@NotNull BlockState blockState, @NotNull Level level, @NotNull BlockPos blockPos, @NotNull Entity entity) {
+        super.entityInside(blockState, level, blockPos, entity);
+
+        if (!AVPHuman.MOD.isLoaded() || level.isClientSide()) {
             return;
         }
 
-        // Server only: the client added its own unsynced copy to its player.
-        if (!level.isClientSide() && HumanPredicates.canBeIrradiated(entity) && entity instanceof LivingEntity livingEntity) {
-            livingEntity.addEffect(
-                new MobEffectInstance(HumanMobEffects.getRadiationHolder(), RadiationStatusEffect.SHORT_EFFECT_DURATION_IN_TICKS, 0)
-            );
-        }
+        if (HumanPredicates.canBeIrradiated(entity) && entity instanceof LivingEntity livingEntity) {
+            var current = livingEntity.getEffect(HumanMobEffects.getRadiationHolder());
 
-        super.stepOn(level, blockPos, blockState, entity);
+            if (
+                current == null
+                    || current.isAmbient()
+                    || current.getDuration() < RadiationStatusEffect.SHORT_EFFECT_DURATION_IN_TICKS - 20
+            ) {
+                livingEntity.addEffect(
+                    new MobEffectInstance(HumanMobEffects.getRadiationHolder(), RadiationStatusEffect.SHORT_EFFECT_DURATION_IN_TICKS, 0)
+                );
+            }
+        }
     }
 }

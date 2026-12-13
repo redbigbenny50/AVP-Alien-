@@ -429,10 +429,6 @@ public final class HostChamberSlots {
     private static final Map<HiveLocation, CachedSpots> BUILD_FREE_SPOTS =
         java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
-    /**
-     * Facing from a webbed wall cell toward the open interior: the horizontal direction (biased toward the 2x2 centre)
-     * whose neighbour is a two-tall open column. {@code null} if the cell has no open front.
-     */
     /** Air, or the hive's own resin growth - neither blocks a host from being webbed to a wall. */
     private static boolean isOpenForHost(ServerLevel level, BlockPos pos) {
         var state = level.getBlockState(pos);
@@ -441,6 +437,11 @@ public final class HostChamberSlots {
             || state.is(com.alien.common.registry.tag.AlienBlockTags.RESIN_WEBS);
     }
 
+    /**
+     * Facing from a webbed wall cell toward the open interior: the horizontal direction (biased toward the 2x2 centre)
+     * whose neighbour is a two-tall open column. {@code null} if the cell has no open front. Fronts outside the 2x2
+     * group are skipped: the egg belongs inside the chamber, and only the group's own four chunks are known loaded.
+     */
     private static Direction facing(ServerLevel level, BlockPos spot, int minX, int minZ) {
         int centreX = minX + 16;
         int centreZ = minZ + 16;
@@ -448,6 +449,9 @@ public final class HostChamberSlots {
         Direction towardZ = spot.getZ() < centreZ ? Direction.SOUTH : Direction.NORTH;
         for (Direction dir : new Direction[] { towardX, towardZ, towardX.getOpposite(), towardZ.getOpposite() }) {
             var front = spot.relative(dir);
+            if (front.getX() < minX || front.getX() > minX + 31 || front.getZ() < minZ || front.getZ() > minZ + 31) {
+                continue;
+            }
             // Resin growth spreads constantly; if a vein in front of a spot counted as an obstruction, spots would
             // vanish and
             // the hive would stop dispatching host hunts.

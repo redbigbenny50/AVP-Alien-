@@ -149,8 +149,10 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
                 }
 
                 var attackerId = attacker.id().value();
+                // Already contested (a war re-opens its frozen chunks): try the next border, or a hive at war never
+                // contested anyone else.
                 if (Alien.MOD.territory().contests().getContest(level, targetChunk, attackerId, defender).isPresent()) {
-                    return false;
+                    continue;
                 }
 
                 return Alien.MOD.territory().contests().startContest(level, targetChunk, attackerId, defender, REASON);
@@ -205,7 +207,10 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
 
         return lineage.empressId() != null
             || countTaggedMembers(location, AlienEntityTypeTags.QUEENS) > 0
-            || location.localReserves().getReliableCount() >= HiveLocationRegistry.INSTANCE.config().hiveSpawnerMinimumLoadedXenomorphs();
+            // Banked eggs can't fight, so only fighters count toward a hive's strength to project a war.
+            || location.localReserves().getReliableCountMatching(AlienTerritoryWarSystem::isFighter) >= HiveLocationRegistry.INSTANCE
+                .config()
+                .hiveSpawnerMinimumLoadedXenomorphs();
     }
 
     private static int contestPower(ServerLevel level, ChunkPos chunk, ResourceLocation factionId) {
@@ -420,12 +425,15 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
                 boolean theyAreSpent = isSpent(server, enemy);
 
                 // If either side isn't loaded the fight plays out on paper (WarSimulation), and only then can an
-                // unloaded hive be judged spent.
+                // unloaded hive be judged spent. The same when a side is loaded but every fighter it has left stands
+                // in unloaded chunks: no fight can happen on the ground, and isSpent never calls it spent, so the war
+                // never ended.
                 // One round per pair: both sides list each other as enemies, so the pair is fought from the side with
                 // the
                 // lower id only (it was fought twice a round, once from each side).
                 if (
-                    !weAreSpent && !theyAreSpent && !bothLoaded(server, location, enemy)
+                    !weAreSpent && !theyAreSpent
+                        && (!bothLoaded(server, location, enemy) || onlyAway(location) || onlyAway(enemy))
                         && simulationRoundDue
                         && location.id().value().compareTo(enemy.id().value()) < 0
                 ) {
@@ -474,7 +482,7 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
     private static boolean isSimulationSpent(HiveLocation location) {
         return !location.isAlive()
             || (CastePopulation.totalTrackedPopulation(location) <= 0
-                && location.localReserves().getReliableCount() <= 0);
+                && location.localReserves().getReliableCountMatching(AlienTerritoryWarSystem::isFighter) <= 0);
     }
 
     /**
@@ -503,12 +511,34 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
         if (level == null || !HiveLocationLoadedTickTask.hasLoadedClaimedChunk(level, location)) {
             return false;
         }
-        for (var members : location.loadedMembersByType().values()) {
-            if (!members.isEmpty()) {
+        // Eggs don't fight: rooted nursery eggs and the egg bank are left out, or a hive with nothing but eggs was
+        // never beaten and the war never ended.
+        for (var entry : location.loadedMembersByType().entrySet()) {
+            if (isFighter(entry.getKey()) && !entry.getValue().isEmpty()) {
                 return false;
             }
         }
-        return location.localReserves().getReliableCount() <= 0;
+        // Members standing in chunks that are not loaded are still alive: one loaded border chunk is not the whole
+        // hive.
+        if (CastePopulation.awayXenomorphCount(location) > 0) {
+            return false;
+        }
+        return location.localReserves().getReliableCountMatching(AlienTerritoryWarSystem::isFighter) <= 0;
+    }
+
+    /** No fighter of this hive is loaded, but some still stand in chunks that are not loaded. */
+    private static boolean onlyAway(HiveLocation location) {
+        for (var entry : location.loadedMembersByType().entrySet()) {
+            if (isFighter(entry.getKey()) && !entry.getValue().isEmpty()) {
+                return false;
+            }
+        }
+        return CastePopulation.awayXenomorphCount(location) > 0;
+    }
+
+    /** Anything but an egg. */
+    static boolean isFighter(net.minecraft.world.entity.EntityType<?> type) {
+        return !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.OVOMORPHS);
     }
 
     /** Clears the pairing on both sides and announces the outcome. The frozen chunks go back to ordinary contests. */
@@ -688,14 +718,10 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
             return false; // different strain - normal activation
         }
 
-        // Two empresses meeting is a contest: one tries to absorb the other, and a refused absorption falls through to
-        // the ordinary war declaration below, which is the proxy war (wars are empire-aware through isInEmpressWar).
-        if (
-            com.alien.common.gameplay.hive.empress.EmpressAbsorption
-                .tryResolveMeeting(graceNow, first, second)
-                || com.alien.common.gameplay.hive.empress.EmpressAbsorption
-                    .tryResolveMeeting(graceNow, second, first)
-        ) {
+        // Two empresses meeting is a contest: the larger tries once to absorb the other, and a refused absorption falls
+        // through to the ordinary war declaration below, which is the proxy war (wars are empire-aware through
+        // isInEmpressWar).
+        if (com.alien.common.gameplay.hive.empress.EmpressAbsorption.resolveMeeting(graceNow, first, second)) {
             return true; // one empire swallowed the other - there is nothing left to fight about
         }
 
@@ -919,6 +945,11 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
                 );
             }
 
+            // A hive already at war builds as it likes (tickWars clears the freeze); setting it here too made the
+            // flag flip, and log, every cycle.
+            if (location.isAtWar()) {
+                holdingBack = false;
+            }
             if (location.isBuildFrozenForWarPrep() != holdingBack) {
                 location.setBuildFrozenForWarPrep(holdingBack);
                 markLineageDirty(location);
@@ -932,10 +963,6 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
         }
     }
 
-    /**
-     * Locks two hives into a war: each records the other, and the pairing is announced. Symmetric on purpose - a war
-     * has no aggressor once it is running, and either side reaching zero members ends it for both.
-     */
     /** An invasion's vent has been opened in the defender's ground: the war starts now (InvasionDispatch). */
     public static void declareInvasionWar(ServerLevel level, HiveLocation invader, HiveLocation defender) {
         invader.pendingWars().remove(defender.id().value());
@@ -943,6 +970,10 @@ public final class AlienTerritoryWarSystem implements TerritoryContestListener {
         declareWar(level, invader.id().value(), defender.id().value());
     }
 
+    /**
+     * Locks two hives into a war: each records the other, and the pairing is announced. Symmetric on purpose - a war
+     * has no aggressor once it is running, and either side reaching zero members ends it for both.
+     */
     private static void declareWar(ServerLevel level, ResourceLocation firstId, ResourceLocation secondId) {
         var first = hiveLocation(firstId);
         var second = hiveLocation(secondId);

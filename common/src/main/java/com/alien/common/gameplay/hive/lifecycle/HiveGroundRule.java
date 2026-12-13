@@ -17,11 +17,19 @@ public final class HiveGroundRule {
 
     private HiveGroundRule() {}
 
-    /** Whether the rule governs hives in this level at all - see the class doc. */
+    /**
+     * Whether the rule governs a hive about to be founded in this level - see the class doc. Build-free here is the
+     * current setting; for a hive that already exists use {@link #loweredOrNull(ServerLevel, HiveLocation)}, which
+     * reads the mode that hive was founded in.
+     */
     public static boolean applies(ServerLevel level) {
+        return appliesInLevel(level) && !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
+    }
+
+    /** Whether this level has a ground the rule can use: not a ceiling dimension and not End-style. */
+    private static boolean appliesInLevel(ServerLevel level) {
         return !level.dimensionType().hasCeiling()
-            && !com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(level)
-            && !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
+            && !com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(level);
     }
 
     /**
@@ -59,6 +67,25 @@ public final class HiveGroundRule {
         if (!applies(level)) {
             return null;
         }
+        return lowered(level, centre);
+    }
+
+    /**
+     * As {@link #loweredOrNull(ServerLevel, BlockPos)} for an existing hive's centre, going by the build-free mode that
+     * hive was founded in rather than the current setting, so a carved hive is still lowered after the setting is
+     * switched on (and a build-free one is never lowered after it is switched off).
+     */
+    public static @Nullable BlockPos loweredOrNull(
+        ServerLevel level,
+        com.alien.common.gameplay.hive.location.HiveLocation location
+    ) {
+        if (!appliesInLevel(level) || com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
+            return null;
+        }
+        return lowered(level, location.centerPos());
+    }
+
+    private static @Nullable BlockPos lowered(ServerLevel level, BlockPos centre) {
         var standY = groundStandY(level, centre.getX(), centre.getZ());
         if (centre.getY() <= standY) {
             return null;

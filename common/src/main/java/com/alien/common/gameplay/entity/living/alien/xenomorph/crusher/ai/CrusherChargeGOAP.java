@@ -150,7 +150,8 @@ public final class CrusherChargeGOAP {
         }
 
         var awayFromCrusher = new Vec3(target.getX() - crusher.getX(), 0.0D, target.getZ() - crusher.getZ());
-        var targetMovement = target.getDeltaMovement();
+        // Known movement: a player's server-side delta movement stays near zero while they run.
+        var targetMovement = target.getKnownMovement();
         var horizontalMovement = new Vec3(targetMovement.x, 0.0D, targetMovement.z);
 
         return awayFromCrusher.lengthSqr() > 0.001D

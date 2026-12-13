@@ -89,13 +89,35 @@ public class AdolescentAnimationDispatcher {
         BITE_ATTACK.dispatchForEntity(adolescent);
     }
 
-    /** Kept under the old name for existing callers; plays the whole-body {@code attack.swipe}. */
+    /** The bite at a given speed, so the clip fills the synced attack length. */
+    public void biteAttack(float speed) {
+        playOnce(AdolescentAnimationRefs.ATTACK_BITE_ANIMATION_NAME, speed);
+    }
+
+    /** Kept under the old name; plays the whole-body {@code attack.swipe}. */
     public void rightClawAttack() {
         SWIPE_ATTACK.dispatchForEntity(adolescent);
     }
 
-    /** Nothing calls this yet; wire it where the bite is chosen while underwater. */
+    /** The swipe at a given speed, so the clip fills the synced attack length. */
+    public void rightClawAttack(float speed) {
+        playOnce(AdolescentAnimationRefs.ATTACK_SWIPE_ANIMATION_NAME, speed);
+    }
+
     public void swimBiteAttack() {
         SWIM_BITE_ATTACK.dispatchForEntity(adolescent);
+    }
+
+    /** The underwater bite at a given speed; the animator picks it for a bite while submerged. */
+    public void swimBiteAttack(float speed) {
+        playOnce(AdolescentAnimationRefs.SWIM_ATTACK_BITE_ANIMATION_NAME, speed);
+    }
+
+    private void playOnce(String clip, float speed) {
+        AzCommand.<Adolescent>replay()
+            .play(AzAlienAnimationUtil.BODY, clip, AzPlayBehaviors.PLAY_ONCE)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
+            .build()
+            .dispatchForEntity(adolescent);
     }
 }

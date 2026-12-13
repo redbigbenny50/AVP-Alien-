@@ -74,6 +74,10 @@ public class LineageFactionData extends FactionData {
 
     private static final String NBT_LINEAGE_NUMBER = "LineageNumber";
 
+    private static final String NBT_CLEARED_CHUNKS = "ClearedChunks";
+
+    private static final String NBT_CLEARED_CHUNKS_UNTIL = "ClearedChunksUntil";
+
     private static final String NBT_NEXT_LOCATION_NUMBER = "NextLocationNumber";
 
     private static final String NBT_LOCATIONS = "Locations";
@@ -129,6 +133,7 @@ public class LineageFactionData extends FactionData {
         long crownedAtGameTime
     ) {}
 
+    /** Never advanced (member shedding is switched off in HiveManager); saved and shown as-is. */
     private long ageInTicks;
 
     private boolean pendingEmpressEmergence;
@@ -173,6 +178,12 @@ public class LineageFactionData extends FactionData {
     private @Nullable UUID lineageKillCreditPlayerId;
 
     private @Nullable LineageRemovalReason removalReason;
+
+    /**
+     * Chunks of this lineage's cleared (killed or decayed) hives, keyed by {@link ChunkPos#toLong()}, with the game
+     * time their spread reprieve ends. Pruned as it is read.
+     */
+    private final Map<Long, Long> clearedChunkReprieveUntil = new HashMap<>();
 
     public LineageFactionData() {
         this.variant = DEFAULT_VARIANT;
@@ -264,7 +275,21 @@ public class LineageFactionData extends FactionData {
             .computeIfAbsent(entity.getType(), $ -> new HashSet<>())
             .add(entity.getUUID());
         if (addedKnownMember) {
+            forgetKnownElsewhere(location, entity.getUUID());
             markDirty();
+        }
+    }
+
+    /**
+     * A member is known to one location of the lineage only: the one it was last loaded in. Without this, a member that
+     * moved into a sister hive's claim stayed in the old hive's known set for life and counted as that hive's "away"
+     * member (CastePopulation.awayXenomorphCount), so an empty hive never decayed and was never spent in a war.
+     */
+    public void forgetKnownElsewhere(HiveLocation keep, UUID uuid) {
+        for (var location : locationsById.values()) {
+            if (!location.id().equals(keep.id())) {
+                removeKnownMemberByUuid(location, uuid);
+            }
         }
     }
 
@@ -410,6 +435,10 @@ public class LineageFactionData extends FactionData {
 
     public void setEmpressId(@Nullable UUID empressId) {
         this.empressId = empressId;
+        // A sovereign is not also in the line of succession: a stale record would hand her own dead id back as heir.
+        if (empressId != null) {
+            pretenders.removeIf(pretender -> pretender.id().equals(empressId));
+        }
         markDirty();
     }
 
@@ -464,6 +493,11 @@ public class LineageFactionData extends FactionData {
         if (pretenders.isEmpty()) {
             return false;
         }
+        // Never the dying sovereign's own record (left over from when she was crowned past the line).
+        pretenders.removeIf(pretender -> pretender.id().equals(empressId));
+        if (pretenders.isEmpty()) {
+            return false;
+        }
         var heir = pretenders.remove(0);
         setEmpressId(heir.id());
         return true;
@@ -471,10 +505,6 @@ public class LineageFactionData extends FactionData {
 
     public long ageInTicks() {
         return ageInTicks;
-    }
-
-    public void incrementAge() {
-        this.ageInTicks++;
     }
 
     public boolean pendingEmpressEmergence() {
@@ -557,6 +587,28 @@ public class LineageFactionData extends FactionData {
             markDirty();
         }
         return removed;
+    }
+
+    /** Gives the chunks of a cleared hive a spread reprieve until {@code untilTick}. */
+    public void recordClearedChunks(java.util.Collection<ChunkPos> chunks, long untilTick) {
+        if (chunks.isEmpty()) {
+            return;
+        }
+        for (var chunk : chunks) {
+            clearedChunkReprieveUntil.merge(chunk.toLong(), untilTick, Math::max);
+        }
+        markDirty();
+    }
+
+    /** Whether {@code chunk} belonged to a cleared hive of this lineage whose reprieve has not yet run out. */
+    public boolean isClearedChunkInReprieve(ChunkPos chunk, long now) {
+        if (clearedChunkReprieveUntil.isEmpty()) {
+            return false;
+        }
+        if (clearedChunkReprieveUntil.values().removeIf(until -> until <= now)) {
+            markDirty();
+        }
+        return clearedChunkReprieveUntil.containsKey(chunk.toLong());
     }
 
     public Map<UUID, List<Long>> killAttributionByPlayer() {
@@ -690,6 +742,13 @@ public class LineageFactionData extends FactionData {
         this.lineageNumber = tag.contains(NBT_LINEAGE_NUMBER) ? tag.getLong(NBT_LINEAGE_NUMBER) : -1L;
         this.nextLocationNumber = tag.getLong(NBT_NEXT_LOCATION_NUMBER);
 
+        clearedChunkReprieveUntil.clear();
+        var clearedChunks = tag.getLongArray(NBT_CLEARED_CHUNKS);
+        var clearedUntil = tag.getLongArray(NBT_CLEARED_CHUNKS_UNTIL);
+        for (var i = 0; i < Math.min(clearedChunks.length, clearedUntil.length); i++) {
+            clearedChunkReprieveUntil.put(clearedChunks[i], clearedUntil[i]);
+        }
+
         locationsById.clear();
         var removedMismatchedReserveEntries = 0;
         var convertedPendingFounderQueens = 0;
@@ -813,6 +872,19 @@ public class LineageFactionData extends FactionData {
             tag.putLong(NBT_LINEAGE_NUMBER, lineageNumber);
         }
         tag.putLong(NBT_NEXT_LOCATION_NUMBER, nextLocationNumber);
+
+        if (!clearedChunkReprieveUntil.isEmpty()) {
+            var clearedChunks = new long[clearedChunkReprieveUntil.size()];
+            var clearedUntil = new long[clearedChunks.length];
+            var i = 0;
+            for (var entry : clearedChunkReprieveUntil.entrySet()) {
+                clearedChunks[i] = entry.getKey();
+                clearedUntil[i] = entry.getValue();
+                i++;
+            }
+            tag.putLongArray(NBT_CLEARED_CHUNKS, clearedChunks);
+            tag.putLongArray(NBT_CLEARED_CHUNKS_UNTIL, clearedUntil);
+        }
 
         var locationsTag = new ListTag();
         for (var location : locationsById.values()) {

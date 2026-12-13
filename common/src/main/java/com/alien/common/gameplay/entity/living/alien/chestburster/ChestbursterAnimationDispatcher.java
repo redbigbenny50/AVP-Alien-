@@ -43,7 +43,7 @@ public class ChestbursterAnimationDispatcher {
         SLOW_SLITHER.dispatchForEntity(chestburster);
     }
 
-    /** Snap of the head - used when eating a spent egg / facehugger. */
+    /** Snap of the head. Nothing calls it yet: eating a spent egg or facehugger plays only a sound and particles. */
     public void biteAttack() {
         BITE_HEAD.dispatchForEntity(chestburster);
     }

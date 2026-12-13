@@ -74,6 +74,13 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Crusher animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -97,10 +104,15 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
     private void runPassiveAnimations(Crusher crusher) {
         var dispatcher = crusher.getAnimationDispatcher();
 
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
         var attackType = crusher.attackType.get();
         var attackId = crusher.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackType == CrusherChargeAttack.ATTACK) {
                 // Its own clip, not the run gait.
                 dispatcher.charge();
@@ -124,9 +136,13 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
                 // swing.
                 // The charge windup is exempt above.
                 else if (crusher.isProne() && attackType == Crusher.BITE)
-                    dispatcher.crawlBiteAttack();
+                    dispatcher.crawlBiteAttack(
+                        crawlClipSpeed(crusher, CrusherAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME)
+                    );
                 else if (crusher.isProne())
-                    dispatcher.crawlAttack(speed);
+                    dispatcher.crawlAttack(
+                        crawlClipSpeed(crusher, CrusherAnimationRefs.CRAWL_ATTACK_RIGHT_ANIMATION_NAME)
+                    );
                 else if (attackType == Crusher.HEADBUTT)
                     dispatcher.headbuttAttack(speed);
                 else if (attackType == Crusher.BITE)
@@ -141,7 +157,7 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
 
         // On a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle, then land or
         // crawl.rise on touchdown). Attacks and lunges above still win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(crusher)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(crusher, this)) {
             return;
         }
 
@@ -155,9 +171,22 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
             previousCrawling = isCrawling;
 
             if (isCrawling) {
-                dispatcher.crawlDrop(crusher.getCrawlingManager().isLegForcedCrawl() ? 2.0F : 1.0F);
+                var dropSpeed = crusher.getCrawlingManager().isLegForcedCrawl() ? 2.0F : 1.0F;
+                dispatcher.crawlDrop(dropSpeed);
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    crusher,
+                    CrusherAnimationRefs.CRAWL_DROP_ANIMATION_NAME,
+                    dropSpeed
+                );
             } else {
                 dispatcher.crawlRise();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    crusher,
+                    CrusherAnimationRefs.CRAWL_RISE_ANIMATION_NAME,
+                    1.0F
+                );
             }
             return;
         }
@@ -171,7 +200,7 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
             airborneTicks += tickGate.step();
 
             // Fire once, on the tick the count equals the floor; re-dispatching restarts the clip and freezes it.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;
@@ -183,6 +212,12 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
         } else {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    crusher,
+                    CrusherAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
                 airborneTicks = 0;
                 return;
@@ -192,6 +227,12 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
         }
 
         var isMovingOnGround = crusher.isMovingHorizontally.get() && crusher.onGround();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !crusher.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         if (crusher.isUnderWater()) {
@@ -218,6 +259,28 @@ public class CrusherAnimator extends AzEntityAnimator<Crusher> {
             AzAlienAnimationUtil.BODY.name(),
             isMovingOnGround ? (isCrawling ? "CRAWL" : "WALK/RUN") : (isCrawling ? "CRAWL_IDLE" : "IDLE")
         );
+    }
+
+    /**
+     * Speed that stretches a crawl clip over the attack's synced length. Prone swings play the crawl clip, whose length
+     * differs from the standing clip the attack was timed against; measured wrong, the clip ends early and the body
+     * sags towards its bind pose for the rest of the swing.
+     */
+    private float crawlClipSpeed(Crusher crusher, String clipName) {
+        var durationInTicks = crusher.attackDurationInTicks.get();
+
+        if (durationInTicks <= 0) {
+            return 1.0f;
+        }
+
+        var animation = getAnimation(crusher, clipName);
+
+        // A missing clip must never NPE the render thread.
+        if (animation == null) {
+            return 1.0f;
+        }
+
+        return (float) (animation.length() / durationInTicks);
     }
 
     private float calculateAttackSpeed(Crusher crusher, AttackType attackType) {

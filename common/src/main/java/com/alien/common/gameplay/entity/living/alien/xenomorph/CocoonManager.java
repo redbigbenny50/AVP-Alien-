@@ -125,7 +125,7 @@ public class CocoonManager implements NBTSerializable {
             return;
         }
 
-        this.targetType = targetType;
+        setTargetType(targetType);
         this.alternateType = alternateType;
         this.redirected = false;
         this.forcedNewEntityId = forcedNewEntityId;
@@ -146,8 +146,25 @@ public class CocoonManager implements NBTSerializable {
         return elapsedTicks;
     }
 
+    /** Server side only: the client never learns the type. Client code reads {@link #getSyncedTargetPath()}. */
     public @Nullable EntityType<?> getTargetType() {
         return targetType;
+    }
+
+    /**
+     * The registry path of what this molt will produce ("nether_spitter"), or null when none. Synced, so it is right on
+     * the client too, where {@link #getTargetType()} is always null.
+     */
+    public @Nullable String getSyncedTargetPath() {
+        var path = xenomorph.cocoonTargetPath.get();
+        return path == null || path.isEmpty() ? null : path;
+    }
+
+    private void setTargetType(@Nullable EntityType<?> type) {
+        this.targetType = type;
+        if (!xenomorph.level().isClientSide) {
+            xenomorph.cocoonTargetPath.set(type == null ? "" : BuiltInRegistries.ENTITY_TYPE.getKey(type).getPath());
+        }
     }
 
     /**
@@ -176,7 +193,7 @@ public class CocoonManager implements NBTSerializable {
         }
 
         var previousTarget = targetType;
-        this.targetType = alternateType;
+        setTargetType(alternateType);
         this.alternateType = previousTarget;
         this.redirected = true;
         return true;
@@ -232,7 +249,7 @@ public class CocoonManager implements NBTSerializable {
     }
 
     public void beginDestinationCocooning(int destinationTimeInTicks) {
-        this.targetType = null;
+        setTargetType(null);
         this.alternateType = null;
         this.redirected = false;
         this.sourceTimeInTicks = 1;
@@ -456,7 +473,7 @@ public class CocoonManager implements NBTSerializable {
         // She has emerged (or the transition aborted): consume this molt's own cage, found by identity. No-op for
         // non-royal metamorphoses.
         discardRoyalCage();
-        this.targetType = null;
+        setTargetType(null);
         this.alternateType = null;
         this.redirected = false;
         this.forcedNewEntityId = null;
@@ -592,7 +609,7 @@ public class CocoonManager implements NBTSerializable {
             var targetId = ResourceLocation.tryParse(compoundTag.getString(COCOON_TARGET_TYPE_TAG));
 
             if (targetId != null) {
-                BuiltInRegistries.ENTITY_TYPE.getOptional(targetId).ifPresent(type -> this.targetType = type);
+                BuiltInRegistries.ENTITY_TYPE.getOptional(targetId).ifPresent(this::setTargetType);
             }
         }
 

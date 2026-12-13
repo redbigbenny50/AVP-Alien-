@@ -22,7 +22,7 @@ public final class AlienLimbVisualsDataProvider extends LimbVisualsDataProvider 
 
     private static final Gson GSON = new Gson();
 
-    private static final Path ANIMATION_DIR = Path.of(
+    private static final Path ANIMATION_SUBPATH = Path.of(
         "common",
         "src",
         "main",
@@ -32,6 +32,29 @@ public final class AlienLimbVisualsDataProvider extends LimbVisualsDataProvider 
         "animations",
         "entity"
     );
+
+    /**
+     * The animation folder, found by walking up from the working directory. Datagen runs inside the fabric project (or
+     * its run folder), so the plain relative path never existed and every severed tail was written without its idle
+     * curl.
+     */
+    private static final Path ANIMATION_DIR = findAnimationDir();
+
+    private static Path findAnimationDir() {
+        var dir = Path.of("").toAbsolutePath();
+
+        while (dir != null) {
+            var candidate = dir.resolve(ANIMATION_SUBPATH);
+
+            if (Files.isDirectory(candidate)) {
+                return candidate;
+            }
+
+            dir = dir.getParent();
+        }
+
+        return ANIMATION_SUBPATH;
+    }
 
     public AlienLimbVisualsDataProvider(FabricDataOutput output) {
         super(output);
@@ -116,23 +139,23 @@ public final class AlienLimbVisualsDataProvider extends LimbVisualsDataProvider 
 
     /**
      * How high a severed tail's root (gTail1) is raised above the limb's feet so it rests on the ground, in model
-     * blocks (the mob's scale applies first). Measured from each caste's geo as the distance down to the tail's lowest
-     * point, plus 0.01. The harbinger keeps its old value: its rest-pose tail droops 3.7 blocks and would stand on its
-     * tip.
+     * blocks (the mob's scale applies first). Measured from each caste's geo WITH the idle curl below applied (on top
+     * of each bone's rest rotation, as BLib renders it), as the distance down to the tail's lowest point, plus 0.01.
+     * The curled tail dips well below its root, so a value measured on the straight rest pose buries it. Re-measure
+     * these if a caste's geo or idle clip changes.
      */
     private static double tailRenderYOffset(AlienXenomorphLimbGroups.Group group) {
         if (group.queen()) {
-            return 0.48;
+            return 2.86;
         }
 
         return switch (group.prefix()) {
-            case "empress" -> 0.48;
-            case "crusher" -> 0.34;
-            case "praetorian", "ravager", "chrysalis" -> 0.31;
-            case "carrier", "predalien", "razor_claw" -> 0.20;
-            case "prowler" -> 0.14;
-            case "harbinger" -> 0.85;
-            default -> 0.14;
+            case "empress" -> 3.31;
+            case "harbinger" -> 4.89;
+            case "runner", "prowler" -> 2.11;
+            case "crusher" -> 1.65;
+            case "praetorian", "ravager", "chrysalis", "carrier", "predalien", "razor_claw" -> 1.39;
+            default -> 1.01;
         };
     }
 
@@ -140,6 +163,8 @@ public final class AlienLimbVisualsDataProvider extends LimbVisualsDataProvider 
         var animationPath = ANIMATION_DIR.resolve(prefix + ".animation.json");
 
         if (!Files.exists(animationPath)) {
+            // Said out loud: a missing file used to mean a silently straight tail.
+            System.err.println("[avp_alien datagen] No animation for a severed " + prefix + " tail at " + animationPath);
             return Map.of();
         }
 

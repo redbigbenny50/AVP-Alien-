@@ -14,8 +14,9 @@ import java.util.List;
 
 /**
  * Which vents a party may use as a door, by the {@link VentKind} recorded at placement. Host hunts use surface vents
- * only (launch and return); biomass hunts and attack parties use surface or frontier; nothing launches from a structure
- * vent (internal ducts).
+ * only (launch and return); biomass hunts and attack parties use surface or frontier; no outbound party launches from a
+ * structure vent (internal ducts). The one exception is the internal host party's single drone, which emerges from a
+ * structure vent because it fetches a mob already inside the hive (InternalHostPartyDispatch).
  */
 public final class PartyVentUtil {
 
@@ -27,6 +28,38 @@ public final class PartyVentUtil {
      * back to the vent block.
      */
     public static @Nullable BlockPos surfaceEmergeSpot(ServerLevel level, BlockPos vent) {
+        // Every member of a party asks in the same tick; the 256-column scan is done once and shared.
+        var now = level.getGameTime();
+        if (cachedLevel.get() == level && cachedTick == now && vent.equals(cachedVent)) {
+            return pick(level, cachedCandidates);
+        }
+
+        var candidates = scanEmergeSpots(level, vent);
+        cachedLevel = new java.lang.ref.WeakReference<>(level);
+        cachedTick = now;
+        cachedVent = vent.immutable();
+        cachedCandidates = candidates;
+        return pick(level, candidates);
+    }
+
+    /** Weak, so a closed world is not held. */
+    private static java.lang.ref.WeakReference<ServerLevel> cachedLevel = new java.lang.ref.WeakReference<>(null);
+
+    private static long cachedTick = Long.MIN_VALUE;
+
+    private static @Nullable BlockPos cachedVent;
+
+    private static List<BlockPos> cachedCandidates = List.of();
+
+    private static @Nullable BlockPos pick(ServerLevel level, List<BlockPos> candidates) {
+        if (candidates.isEmpty()) {
+            return null;
+        }
+        return candidates.get(level.random.nextInt(Math.min(candidates.size(), 8)));
+    }
+
+    /** Standable spots in the vent's chunk, nearest first. */
+    private static List<BlockPos> scanEmergeSpots(ServerLevel level, BlockPos vent) {
         var chunk = new ChunkPos(vent);
         var minX = chunk.getMinBlockX();
         var minZ = chunk.getMinBlockZ();
@@ -46,12 +79,8 @@ public final class PartyVentUtil {
                 }
             }
         }
-        if (candidates.isEmpty()) {
-            return null;
-        }
-
         candidates.sort(Comparator.comparingDouble(pos -> pos.distSqr(vent)));
-        return candidates.get(level.random.nextInt(Math.min(candidates.size(), 8)));
+        return List.copyOf(candidates);
     }
 
     /** Open headroom on solid, dry ground. */
@@ -89,7 +118,9 @@ public final class PartyVentUtil {
 
     /** Every vent that opens onto the outside world - the surface doors plus the cave-mouth outposts. */
     public static List<BlockPos> findPartyVents(ServerLevel level, HiveLocation location) {
-        return new ArrayList<>(location.ventManager().ventsOfKind(VentKind.SURFACE, VentKind.FRONTIER));
+        // Every party door (VentKind.isPartyDoor), beachhead vents included: they were made as a door for attack
+        // parties, but only surface and frontier vents were listed here, so they never served as one.
+        return new ArrayList<>(location.ventManager().ventsOfKind(VentKind.SURFACE, VentKind.FRONTIER, VentKind.INVADER));
     }
 
     /** Vents a defender may safely emerge from. Never frontier: it would strand them in a cave. */

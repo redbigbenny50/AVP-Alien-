@@ -124,15 +124,16 @@ public final class ForcedEmpressFounding {
     }
 
     /**
-     * Starts her emergence into an empress on the hive she just founded, reusing {@code EmpressEmergenceRitual}. The
-     * lineage's empressId is set first, because the ritual reads it to decide which id the empress carries.
+     * Starts her emergence into an empress on the hive she just founded, reusing {@code EmpressEmergenceRitual}. She is
+     * recorded first (crowned if the crown is vacant, else filed as a pretender behind the sovereign), because the
+     * ritual reads that to decide which id the empress carries: her own either way.
      */
     public static void beginForcedEmergence(
         ServerLevel level,
         Queen queen,
         com.alien.common.gameplay.hive.location.HiveLocation location
     ) {
-        crownForcedEmpress(location, queen.getUUID());
+        crownForcedEmpress(location, queen.getUUID(), level.getGameTime());
         EmpressEmergenceRitual.start(queen, location.lineageFactionId(), level.getGameTime());
     }
 
@@ -172,7 +173,8 @@ public final class ForcedEmpressFounding {
             return false;
         }
 
-        // Mark her as evolving first, so the hive doesn't read the molt as a lost queen and raise a successor.
+        // Mark the hive as having an evolving queen (a saved marker; cleared when she emerges or the molt is
+        // abandoned).
         location.setQueenEvolving(true);
 
         lineage.addPretender(queen.getUUID(), level.getGameTime());
@@ -195,13 +197,19 @@ public final class ForcedEmpressFounding {
     }
 
     /**
-     * An uncrowned empress standing in a hive with a queen takes it over. An empress who already rules a lineage is a
-     * rival instead ({@code EmpressAbsorption}, through the war system).
+     * An uncrowned empress standing in a hive with a queen takes it over. She takes the lineage crown only when it is
+     * vacant; with a sovereign reigning elsewhere she takes the seat as a pretender and the crown stays put (the oldest
+     * empress rules). An empress who already rules a lineage is a rival instead ({@code EmpressAbsorption}, through the
+     * war system), and an exiled one never takes a hive back.
      */
     public static void tryClaimCrownlessHive(
         com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress empress
     ) {
         if (!(empress.level() instanceof ServerLevel level)) {
+            return;
+        }
+        // Exile is one-way: she guards her chamber and never takes a hive (or a crown) again.
+        if (empress.isExiled()) {
             return;
         }
         var location = HiveLocationRegistry.INSTANCE
@@ -239,11 +247,20 @@ public final class ForcedEmpressFounding {
         if (founder == null) {
             return;
         }
+        // Already her own seat (she evolved here, or took it earlier): nothing to take.
+        if (empress.getUUID().equals(founder) && empress.getUUID().equals(sitting)) {
+            return;
+        }
 
-        // Crown first, then evict: a queenless and crownless moment would make QueenSuccessionTask raise a replacement.
-        crownForcedEmpress(location, empress.getUUID());
+        // Record her first, then evict: a queenless and crownless moment would make QueenSuccessionTask raise a
+        // replacement. She is crowned only if the crown is vacant, else filed behind the sovereign.
+        var crownedAt = empress.crownedAtGameTime() != 0L ? empress.crownedAtGameTime() : level.getGameTime();
+        crownForcedEmpress(location, empress.getUUID(), crownedAt);
         // Record the seat, not just the crown; unloaded-hive occupancy checks read it.
         location.setSittingEmpressId(empress.getUUID());
+        // And the founder pointer: the eggsack gate and the displaced queen's "is this my hive" both read it. Left on
+        // the queen, the empress never grew a sack here and the queen kept walking back into her old seat.
+        location.setFounderId(empress.getUUID());
 
         for (
             var candidate : level.getEntitiesOfClass(
@@ -252,13 +269,15 @@ public final class ForcedEmpressFounding {
             )
         ) {
             if (founder.equals(candidate.getUUID())) {
-                succeedInPlace(level, candidate);
+                succeedInPlace(level, candidate, empress.getUUID());
                 break;
             }
         }
 
         Alien.LOGGER.info(
-            "Hive: empress {} assumed the crown of {} by succession",
+            empress.getUUID().equals(lineage.empressId())
+                ? "Hive: empress {} assumed the crown of {} by succession"
+                : "Hive: empress {} took the seat of {} as a pretender; the sovereign keeps the crown",
             empress.getUUID(),
             location.id()
         );
@@ -267,11 +286,13 @@ public final class ForcedEmpressFounding {
     /**
      * An empress put into a hive that already has a queen takes over its rule, bank and all. The displaced queen leaves
      * to found a daughter hive without spending one of the hive's {@code maxDaughterHivesPerLocation} slots, but the
-     * lineage cap (8 hives) and the normal spread checks still apply.
+     * lineage cap (8 hives) and the normal spread checks still apply. The caller records the incoming empress first
+     * (crowned, or a pretender behind the sovereign), so only an empress of no standing in this lineage counts as a
+     * rival here.
      *
      * @return true if the succession happened
      */
-    public static boolean succeedInPlace(ServerLevel level, Queen displaced) {
+    public static boolean succeedInPlace(ServerLevel level, Queen displaced, java.util.UUID incomingEmpressId) {
         var location = HiveLocationRegistry.INSTANCE
             .getByChunk(displaced.level().dimension(), displaced.chunkPosition());
         if (location == null || !location.isAlive()) {
@@ -282,8 +303,9 @@ public final class ForcedEmpressFounding {
         if (faction == null || !(faction.data() instanceof LineageFactionData lineage)) {
             return false;
         }
-        if (lineage.empressId() != null) {
-            return false; // the lineage already has a crown: that is a rival, not a succession
+        var crown = lineage.empressId();
+        if (crown != null && !crown.equals(incomingEmpressId) && !lineage.pretenders().contains(incomingEmpressId)) {
+            return false; // neither the crown nor in its line: that is a rival, not a succession
         }
 
         // She leaves the sack behind; it belongs to the hive she is surrendering.
@@ -300,15 +322,20 @@ public final class ForcedEmpressFounding {
         return true;
     }
 
-    /** Records her as the lineage's empress. */
+    /**
+     * Records her as the lineage's empress when the crown is vacant, otherwise as a pretender behind the reigning
+     * sovereign: a second empress never usurps the first.
+     */
     public static void crownForcedEmpress(
         com.alien.common.gameplay.hive.location.HiveLocation location,
-        java.util.UUID empressId
+        java.util.UUID empressId,
+        long crownedAtGameTime
     ) {
         var faction = Alien.MOD.factions().get(location.lineageFactionId());
         if (faction != null && faction.data() instanceof LineageFactionData lineage) {
             // No election and no maturity gate for a forced empress; the 8-hive lineage cap still applies afterwards.
-            lineage.setEmpressId(empressId);
+            // addPretender crowns her outright when there is no sovereign, and does nothing if she already is it.
+            lineage.addPretender(empressId, crownedAtGameTime);
             // This runs from a player interaction, so mark the lineage here rather than wait for the next hive tick.
             lineage.markDirty();
         }

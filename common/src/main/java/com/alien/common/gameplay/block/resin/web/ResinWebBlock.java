@@ -42,11 +42,6 @@ public class ResinWebBlock extends Block {
     }
 
     /**
-     * Cutting a captive loose counts as hostility toward the hive, so stealing from a host chamber can trigger
-     * retribution. Fires before the block is removed, the only moment the captive is still detectably webbed; the
-     * freeing itself happens in {@link #onRemove}, so explosions and pistons free captives without blaming anyone.
-     */
-    /**
      * A web with all six sides open falls when a neighbour changes. Webs in a cluster support each other; clusters left
      * floating by hive building (which sends no neighbour updates) are cleared by
      * HiveStructureUpkeep.sweepFloatingDecor.
@@ -86,6 +81,11 @@ public class ResinWebBlock extends Block {
         return true;
     }
 
+    /**
+     * Cutting a captive loose counts as hostility toward the hive, so stealing from a host chamber can trigger
+     * retribution. Fires before the block is removed, the only moment the captive is still detectably webbed; the
+     * freeing itself happens in {@link #onRemove}, so explosions and pistons free captives without blaming anyone.
+     */
     @Override
     public @NotNull BlockState playerWillDestroy(
         @NotNull Level level,

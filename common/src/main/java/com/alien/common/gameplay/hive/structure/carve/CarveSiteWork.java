@@ -26,11 +26,16 @@ import java.util.List;
  * The carve tick: advances a hive's active {@link CarveSite}. Clumps of the piece's authored air clear on a timer (dig
  * step every {@link #DIG_INTERVAL_TICKS}), resin fill trails behind as bounded {@code placeInWorld} patches once
  * {@link #FILL_START_FRACTION} of columns are dug, and completion runs one full stamp, the liquid drain and
- * {@code finalizePlacement}. Called every loaded-location tick; self-paced, so most calls are free. Never-wedge rule:
- * any failure resolves the site (legacy instant stamp, or restoring the consumed frontier socket) instead of leaving
- * it.
+ * {@code finalizePlacement}. Called every loaded-location tick; the dig and fill steps are timed, and the per-tick
+ * bookkeeping is cheap (running column counts on the site, front searches that resume where they stopped, and a fill
+ * search that returns at once when no dug column is waiting for resin). Never-wedge rule: any failure resolves the site
+ * (legacy instant stamp, or restoring the consumed frontier socket) instead of leaving it.
  */
 public final class CarveSiteWork {
+
+    /** Each site's stamped cells, for the fill's salvage sweep; dropped with the site. */
+    private static final java.util.Map<CarveSite, it.unimi.dsi.fastutil.longs.LongSet> WRITTEN_CELLS =
+        java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     private CarveSiteWork() {}
 
@@ -139,6 +144,21 @@ public final class CarveSiteWork {
 
         if (site.isFoundingCore()) {
             tickQueenDig(level, location, site, crew.unstaffed(), founderCanDig);
+        }
+
+        // She is here but held (inhibited, chained, ovipositor-bound) and no drone digs either: keep the dig clock at
+        // now, so the catch-up below never pays out the time she was stopped. Only when she is loaded: right after a
+        // reload the chunks come in before the entities, and that first tick must not forgive the unloaded debt.
+        if (
+            site.isFoundingCore()
+                && !founderCanDig
+                && crew.diggers() == 0
+                && site.nextDigTick != 0L
+                && site.nextDigTick < now
+                && location.founderId() != null
+                && level.getEntity(location.founderId()) != null
+        ) {
+            site.nextDigTick = now;
         }
 
         // A founding core with an incapacitated founder needs real diggers like any other site.
@@ -331,6 +351,8 @@ public final class CarveSiteWork {
         site.resolved = resolved;
         site.airCellsByColumn = airByColumn;
         site.workOrder = order;
+        site.digCursor = 0;
+        site.fillCursor = 0;
         return true;
     }
 
@@ -586,8 +608,13 @@ public final class CarveSiteWork {
 
     /** Up to {@code limit} columns still needing excavation, in work order - one standing spot per digger. */
     private static java.util.List<BlockPos> pendingDigFronts(CarveSite site, int limit) {
+        if (site.isFullyExcavated()) {
+            return java.util.List.of();
+        }
         var fronts = new java.util.ArrayList<BlockPos>(limit);
-        for (CarveSite.ColumnKey key : site.workOrder) {
+        var order = site.workOrder;
+        for (var i = advanceDigCursor(site); i < order.size(); i++) {
+            var key = order.get(i);
             var column = site.columns().get(key);
             if (column == null || column.isExcavated()) {
                 continue;
@@ -765,6 +792,17 @@ public final class CarveSiteWork {
             site.starved = false;
 
             var patch = new BoundingBox(minX, site.floorY(), minZ, maxX, site.reachableCeilingY(), maxZ);
+            // Salvage first, as every other stamp does: the fill writes resin into wall cells too, and an ore or a
+            // chest there just vanished. Only the cells the piece writes (worked out once per site).
+            HiveSalvage.sweepBeforeStamp(
+                level,
+                location,
+                patch,
+                WRITTEN_CELLS.computeIfAbsent(
+                    site,
+                    key -> HiveSalvage.writtenCells(site.resolved.template(), site.resolved.settings(), site.resolved.placeAt())
+                )
+            );
             HiveStructurePlacer.placeWorldPatch(level, site.resolved, patch);
             for (CarveSite.ColumnKey key : selected) {
                 site.columns().get(key).markFilled();
@@ -872,7 +910,14 @@ public final class CarveSiteWork {
      * the first unexcavated column; for fill, the first dug-but-unfilled one. Null when that track has nothing to do.
      */
     private static @Nullable CarveSite.ColumnKey nextColumn(CarveSite site, boolean fillFront) {
-        for (CarveSite.ColumnKey key : site.workOrder) {
+        // When the fill has caught up with the dig there is no dug-but-unfilled column: answer from the running
+        // counts instead of walking the whole undug remainder every tick.
+        if (fillFront && site.dugUnfilledCount() <= 0) {
+            return null;
+        }
+        var order = site.workOrder;
+        for (var i = fillFront ? advanceFillCursor(site) : advanceDigCursor(site); i < order.size(); i++) {
+            var key = order.get(i);
             var column = site.columns().get(key);
             if (column == null) {
                 continue;
@@ -882,6 +927,32 @@ public final class CarveSiteWork {
             }
         }
         return null;
+    }
+
+    /** Moves the dig cursor past columns already dug (or not in the footprint) and returns it. */
+    private static int advanceDigCursor(CarveSite site) {
+        var order = site.workOrder;
+        while (site.digCursor < order.size()) {
+            var column = site.columns().get(order.get(site.digCursor));
+            if (column != null && !column.isExcavated()) {
+                break;
+            }
+            site.digCursor++;
+        }
+        return site.digCursor;
+    }
+
+    /** Moves the fill cursor past columns already resined (or not in the footprint) and returns it. */
+    private static int advanceFillCursor(CarveSite site) {
+        var order = site.workOrder;
+        while (site.fillCursor < order.size()) {
+            var column = site.columns().get(order.get(site.fillCursor));
+            if (column != null && !column.isFilled()) {
+                break;
+            }
+            site.fillCursor++;
+        }
+        return site.fillCursor;
     }
 
     private static int cheby(CarveSite.ColumnKey a, CarveSite.ColumnKey b) {

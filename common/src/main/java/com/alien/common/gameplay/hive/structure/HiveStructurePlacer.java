@@ -103,8 +103,9 @@ public final class HiveStructurePlacer {
     /**
      * Leaves unbreakable blocks (bedrock, end portal frames, reinforced deepslate) and BLib's should-not-be-destroyed
      * tag where they are: the stamp wrote over them like anything else. Not the xenomorph-immune tag, which also holds
-     * the hive's own vents and webs that a re-stamp must clear. Spawners are breakable and still go to the harvest
-     * capture. Placement only, never saved, so the processor type is never read.
+     * the hive's own vents and webs that a re-stamp must clear. An ordinary spawner is breakable and still goes to the
+     * harvest capture; a protected one is skipped by both. Placement only, never saved, so the processor type is never
+     * read.
      */
     static final net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor KEEP_PROTECTED =
         new net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor() {
@@ -138,6 +139,15 @@ public final class HiveStructurePlacer {
 
     /** The world half of placement: template stamp + liquid drain. No roles, no sockets. See {@link #place}. */
     public static boolean placeWorld(ServerLevel level, HiveLocation location, PieceMatch match) {
+        return placeWorld(level, location, match, true);
+    }
+
+    /**
+     * As {@link #placeWorld(ServerLevel, HiveLocation, PieceMatch)}; {@code salvage} false skips the salvage sweep, for
+     * a caller that has already swept the footprint itself (a repair re-stamp sweeps before it snapshots the hive's
+     * containers, so what the sweep deposits is in the snapshot). Sweeping twice would copy ore twice.
+     */
+    public static boolean placeWorld(ServerLevel level, HiveLocation location, PieceMatch match, boolean salvage) {
         var resolved = resolvePlacement(level, location, match);
         if (resolved == null) {
             return false;
@@ -150,12 +160,14 @@ public final class HiveStructurePlacer {
         // vanish.
         var pieceBox = resolved.template().getBoundingBox(resolved.settings(), placeAt);
 
-        HiveSalvage.sweepBeforeStamp(
-            level,
-            location,
-            pieceBox,
-            HiveSalvage.writtenCells(resolved.template(), resolved.settings(), placeAt)
-        );
+        if (salvage) {
+            HiveSalvage.sweepBeforeStamp(
+                level,
+                location,
+                pieceBox,
+                HiveSalvage.writtenCells(resolved.template(), resolved.settings(), placeAt)
+            );
+        }
 
         boolean placed = resolved.template()
             .placeInWorld(level, placeAt, placeAt, resolved.settings(), RandomSource.create(), 2);

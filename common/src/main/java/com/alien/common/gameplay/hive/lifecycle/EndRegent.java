@@ -47,7 +47,9 @@ public final class EndRegent {
             if (fresh instanceof net.minecraft.world.entity.Mob mob) {
                 mob.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.MOB_SUMMONED, null);
             }
-            level.addFreshEntity(fresh);
+            if (!level.addFreshEntity(fresh)) {
+                return; // another mod refused the spawn: no regent to log or mark
+            }
             regent = fresh;
         }
 

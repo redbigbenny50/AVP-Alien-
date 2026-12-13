@@ -39,6 +39,8 @@ public final class WaypointBeamRenderer {
 
         var dimension = level.dimension();
         long gameTime = level.getGameTime();
+        // Keep the pins on their queens while the PDA is closed (pins in other dimensions too).
+        ClientWaypointStore.pollServer(gameTime);
         // partialTick only smooths the texture scroll; 0 avoids a mapping-specific Minecraft call.
         float partialTick = 0.0F;
 

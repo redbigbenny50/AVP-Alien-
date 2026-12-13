@@ -71,6 +71,9 @@ public class Chestburster extends Xenomorph implements GOAPUser<Chestburster>, C
 
     @Override
     protected void registerGoals() {
+        // Stops wandering once a molt is due, so canStartMolting() (still, no path) can pass and the molt starts when
+        // it settles, not only at the forced-molt timeout. Below fighting and fleeing.
+        goalSelector.addGoal(5, new com.alien.common.gameplay.entity.living.alien.ai.SettleToMoltGoal(this));
         this.goalSelector.addGoal(
             3,
             new AvoidEntityGoal<>(

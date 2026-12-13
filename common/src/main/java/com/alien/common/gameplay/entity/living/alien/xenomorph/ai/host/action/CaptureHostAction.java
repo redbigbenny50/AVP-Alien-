@@ -80,12 +80,41 @@ public final class CaptureHostAction {
     /** The hunter must be plausibly on the network: within territory, or this close to any of its hive's vents. */
     private static final double DUCT_ENTRY_RANGE_SQUARED = 32.0 * 32.0;
 
+    /** How long a chosen quarry is kept before the full scan runs again. */
+    private static final int QUARRY_RESCAN_TICKS = 10;
+
+    private record KeptQuarry(
+        java.lang.ref.WeakReference<LivingEntity> target,
+        int tick
+    ) {}
+
+    private static final Map<Xenomorph, KeptQuarry> QUARRY = new WeakHashMap<>();
+
     public static Action.Signal perform(Action.Context<? extends Xenomorph> context) {
         var xenomorph = context.getActor();
 
-        var target = HostSensors.findCaptureTarget(xenomorph);
+        // The quarry is kept and re-checked cheaply each tick; the full scan (a 65-block entity search and claim
+        // filters) reruns every QUARRY_RESCAN_TICKS or when the kept one stops being valid. Scanning every tick, each
+        // hunting drone did that search 20 times a second, and its pick could flip between ticks.
+        var kept = QUARRY.get(xenomorph);
+        LivingEntity target = null;
+        if (
+            kept != null
+                && xenomorph.tickCount - kept.tick() < QUARRY_RESCAN_TICKS
+                && kept.target().get() instanceof LivingEntity held
+                && held.isAlive()
+                && !held.isPassenger()
+                && !HostClaims.isClaimedByOther(held, xenomorph)
+        ) {
+            target = held;
+        }
         if (target == null) {
-            return Action.Signal.ABORT; // nothing worth taking any more
+            target = HostSensors.findCaptureTarget(xenomorph);
+            if (target == null) {
+                QUARRY.remove(xenomorph);
+                return Action.Signal.ABORT; // nothing worth taking any more
+            }
+            QUARRY.put(xenomorph, new KeptQuarry(new java.lang.ref.WeakReference<>(target), xenomorph.tickCount));
         }
         if (!HostCaptureRules.isCapturable(xenomorph, target)) {
             return Action.Signal.ABORT; // it healed, got implanted, or someone else took it
@@ -96,6 +125,21 @@ public final class CaptureHostAction {
         HostClaims.claim(target, xenomorph);
 
         if (xenomorph.distanceToSqr(target) <= GRAB_RANGE_SQUARED) {
+            // Ask about room again on the grab tick: a kept quarry skips the scan's check for up to
+            // QUARRY_RESCAN_TICKS,
+            // and another drone may have just taken the last spot.
+            if (xenomorph.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+                var deliveryLarder = com.alien.common.gameplay.hive.party.HostLarder.deliveryLocation(xenomorph);
+
+                if (
+                    deliveryLarder != null
+                        && !com.alien.common.gameplay.hive.party.HostLarder.hasRoomFor(serverLevel, deliveryLarder, xenomorph)
+                ) {
+                    HostClaims.release(target);
+                    QUARRY.remove(xenomorph);
+                    return Action.Signal.ABORT;
+                }
+            }
             HostClaims.release(target); // it is on our back now; the passenger check guards it from here
             CHASE_PROGRESS.remove(xenomorph);
             FAILED_PATH_TICKS.remove(xenomorph);
@@ -119,6 +163,9 @@ public final class CaptureHostAction {
 
         xenomorph.getLookControl().setLookAt(target, 30.0F, 30.0F);
 
+        // Final copy for the lambda below (target is assigned in two places above).
+        var quarry = target;
+
         // Run it down at combat speed and lead the target: path to where it is going, not where it is.
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/CaptureHostAction",
@@ -129,9 +176,9 @@ public final class CaptureHostAction {
                 com.alien.common.gameplay.hive.vent.DuctRouting.stepToward(
                     xenomorph,
                     com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseTarget
-                        .steady(xenomorph, target, interceptPoint(xenomorph, target))
+                        .steady(xenomorph, quarry, interceptPoint(xenomorph, quarry))
                 ),
-                chaseSpeedFor(xenomorph, target)
+                chaseSpeedFor(xenomorph, quarry)
             )
         );
 
@@ -264,7 +311,9 @@ public final class CaptureHostAction {
      */
     private static double chaseSpeedFor(Xenomorph xenomorph, LivingEntity target) {
         // Not actually running away? Walk it down. No need for a spectacle.
-        var horizontal = new Vec3(target.getDeltaMovement().x, 0.0, target.getDeltaMovement().z);
+        // Known movement, not delta movement: a player's server-side delta movement stays near zero while they walk.
+        var movement = target.getKnownMovement();
+        var horizontal = new Vec3(movement.x, 0.0, movement.z);
         if (horizontal.length() < 0.02) {
             return STALK_SPEED;
         }
@@ -289,7 +338,8 @@ public final class CaptureHostAction {
      */
     private static Vec3 interceptPoint(Xenomorph xenomorph, LivingEntity target) {
         var targetPos = target.position();
-        var velocity = target.getDeltaMovement();
+        // Known movement: for a player this is the last step their client sent (delta movement is near zero there).
+        var velocity = target.getKnownMovement();
         var horizontal = new Vec3(velocity.x, 0.0, velocity.z);
         if (horizontal.length() < 0.01) {
             return targetPos; // standing still - no need to lead it
@@ -299,8 +349,16 @@ public final class CaptureHostAction {
             return targetPos;
         }
         var ticksToArrive = xenomorph.distanceTo(target) / chaserSpeed;
-        return targetPos.add(horizontal.scale(ticksToArrive));
+        var lead = horizontal.scale(ticksToArrive);
+        // Capped, as the combat intercept is: a far-off running player would otherwise be led dozens of blocks ahead.
+        if (lead.lengthSqr() > MAX_INTERCEPT_LEAD * MAX_INTERCEPT_LEAD) {
+            lead = lead.normalize().scale(MAX_INTERCEPT_LEAD);
+        }
+        return targetPos.add(lead);
     }
+
+    /** Furthest ahead of the quarry the chase will aim, in blocks. */
+    private static final double MAX_INTERCEPT_LEAD = 16.0;
 
     public static void onFinish(Action.Context<? extends Xenomorph> context) {
         NeoMoveToPosAction.onFinish(context);

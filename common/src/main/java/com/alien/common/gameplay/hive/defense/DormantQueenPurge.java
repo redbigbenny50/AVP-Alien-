@@ -187,7 +187,13 @@ public final class DormantQueenPurge {
         var squad = new ArrayList<UUID>(SQUAD_SIZE);
 
         for (var entry : location.loadedMembersByType().entrySet()) {
-            if (squad.size() >= SQUAD_SIZE || !entry.getKey().is(AlienEntityTypeTags.XENOMORPHS)) {
+            // Fighters only: never royalty (her own queen off her sack was sent to fight the rival) or a harbinger.
+            if (
+                squad.size() >= SQUAD_SIZE || !entry.getKey().is(AlienEntityTypeTags.XENOMORPHS)
+                    || entry.getKey().is(AlienEntityTypeTags.QUEENS)
+                    || entry.getKey().is(AlienEntityTypeTags.EMPRESSES)
+                    || entry.getKey().is(AlienEntityTypeTags.HARBINGERS)
+            ) {
                 continue;
             }
             for (var uuid : entry.getValue()) {
@@ -228,13 +234,24 @@ public final class DormantQueenPurge {
         return squad;
     }
 
-    /** Free = not fighting, not hauling an egg or a host, not riding or carrying anything. */
+    /**
+     * Free = not fighting, not hauling an egg or a host, not riding or carrying anything, not someone's captive
+     * (leashed, netted, frozen, chained), not out on a party or a convoy, and not a player's own (named,
+     * growth-suppressed or caged).
+     */
     private static boolean isFree(Mob member) {
         return member.isAlive()
+            && !com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(member)
+            && !(member instanceof com.alien.common.gameplay.entity.living.alien.Alien alien
+                && (alien.partyMembership() != null || alien.convoyMembership() != null || alien.isPoisoned()))
+            && !member.hasCustomName()
             && member.getTarget() == null
             && !member.isPassenger()
             && member.getPassengers().isEmpty()
-            && !EggDutyGuard.isOnEggDuty(member);
+            && !EggDutyGuard.isOnEggDuty(member)
+            // The cage test is the costly one, so it goes last.
+            && !(member.level() instanceof net.minecraft.server.level.ServerLevel containmentLevel
+                && com.alien.common.gameplay.hive.containment.ContainmentDetector.isContained(containmentLevel, member));
     }
 
     /** Puts a loaded member in her chamber and sets her as its target. */

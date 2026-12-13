@@ -377,7 +377,6 @@ public final class HiveBreachRepair {
         return true;
     }
 
-    /** Tops the crew up to size from free drones/runners - the carve crews' freedom rules, minus the site coupling. */
     /**
      * True when this drone is on a repair crew anywhere. {@code CarveWorkers.hasRealTask} consults this, so a carve
      * site won't recruit a repairing drone and releases one drafted onto a repair crew. The recruiter makes no
@@ -405,6 +404,7 @@ public final class HiveBreachRepair {
         return false;
     }
 
+    /** Tops the crew up to size from free drones/runners - the carve crews' freedom rules, minus the site coupling. */
     private static void recruit(ServerLevel level, HiveLocation location, RepairJob job) {
         if (job.workers.size() >= CREW_SIZE) {
             return;

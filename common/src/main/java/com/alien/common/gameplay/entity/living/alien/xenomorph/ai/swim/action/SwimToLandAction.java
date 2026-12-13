@@ -11,6 +11,9 @@ public class SwimToLandAction {
 
     private static final double NAVIGATION_SPEED = 1.0;
 
+    /** How often the shore search and re-path run: once a second, as SwimToShoreAction. */
+    private static final int REPATH_INTERVAL_TICKS = 20;
+
     public static Action.Signal perform(Action.Context<? extends Xenomorph> context) {
         var xenomorph = context.getActor();
         var target = xenomorph.getTarget();
@@ -28,6 +31,13 @@ public class SwimToLandAction {
 
         if (landPos != null) {
             xenomorph.setPos(landPos.getX() + 0.5, landPos.getY(), landPos.getZ() + 0.5);
+            return Action.Signal.CONTINUE;
+        }
+
+        // The shore search (heightmap rings) and the re-path are once a second, as in SwimToShoreAction: every tick, a
+        // xeno swimming toward a target on land re-searched and restarted its path 20 times a second. The navigator
+        // keeps steering in between.
+        if (xenomorph.tickCount % REPATH_INTERVAL_TICKS != 0 && xenomorph.getNavigation().getPath() != null) {
             return Action.Signal.CONTINUE;
         }
 
@@ -55,7 +65,10 @@ public class SwimToLandAction {
     private static @Nullable BlockPos findAdjacentLandPosition(Xenomorph xenomorph) {
         var pos = xenomorph.blockPosition();
         var level = xenomorph.level();
-        var mobHeight = (int) Math.ceil(xenomorph.getBbHeight());
+        // Full standing height: the box is shrunk while under water and grows back on landing.
+        var mobHeight = (int) Math.ceil(
+            com.alien.common.gameplay.entity.living.alien.xenomorph.ai.swim.SwimSensors.standingHeight(xenomorph)
+        );
 
         for (var direction : Direction.Plane.HORIZONTAL) {
             var candidate = pos.relative(direction);

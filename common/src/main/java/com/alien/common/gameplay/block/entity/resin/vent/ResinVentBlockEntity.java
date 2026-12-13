@@ -43,7 +43,11 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
     /** Consecutive failed lookups before a vent accepts that its hive is gone. */
     private static final int ORPHAN_STRIKES_BEFORE_DORMANT = 5;
 
-    /** How often a dormant, hiveless vent looks again (three minutes), so a new hive on the ruins still adopts it. */
+    /**
+     * How often a hiveless vent looks again after its strikes run out. Once DORMANT it stops ticking altogether, so in
+     * practice this is never reached: a dormant vent wakes only when a hive claims its chunk
+     * ({@code HiveLocationClaims.reviveDormantVents}).
+     */
     private static final int DORMANT_RETRY_INTERVAL_TICKS = 20 * 180;
 
     private int orphanStrikes;
@@ -61,6 +65,42 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
     /** Deliberate placements carry an authoritative kind; stamp them current so the heal pass never re-derives them. */
     public void markKindCurrent() {
         kindClassifierVersion = KIND_CLASSIFIER_VERSION;
+    }
+
+    private static final String RETIRED_TAG = "avp_vent_retired";
+
+    /**
+     * Set on a surface vent that was retired to FRONTIER on purpose (an unreachable host door that was moved). Saved,
+     * so the once-a-second stale-frontier pass never promotes it back to SURFACE.
+     */
+    private boolean retired;
+
+    public boolean isRetired() {
+        return retired;
+    }
+
+    /**
+     * Set once the stale-frontier pass has checked this vent since it loaded. Not saved: a reload checks it once more.
+     */
+    private boolean frontierChecked;
+
+    /**
+     * {@return true the first time it is asked after this vent loads} so the stale-frontier pass checks it only once.
+     */
+    public boolean claimFrontierCheck() {
+        if (frontierChecked) {
+            return false;
+        }
+        frontierChecked = true;
+        return true;
+    }
+
+    /** Retires this vent as a FRONTIER vent for good: no pass may promote it back to SURFACE. */
+    public void retireToFrontier() {
+        this.kind = VentKind.FRONTIER;
+        this.retired = true;
+        kindClassifierVersion = KIND_CLASSIFIER_VERSION;
+        setChanged();
     }
 
     private static final String BOUND_TAG = "BoundLocationId";
@@ -124,6 +164,9 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
         if (kindClassifierVersion > 0) {
             compoundTag.putInt(KIND_CLASSIFIER_VERSION_TAG, kindClassifierVersion);
         }
+        if (retired) {
+            compoundTag.putBoolean(RETIRED_TAG, true);
+        }
         // Persist the owner: getByChunk only knows claimed chunks, so a surface vent on unclaimed ground would never be
         // re-owned after a reload.
         if (boundLocationId != null) {
@@ -138,6 +181,7 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
         kindClassifierVersion = compoundTag.contains(KIND_CLASSIFIER_VERSION_TAG)
             ? compoundTag.getInt(KIND_CLASSIFIER_VERSION_TAG)
             : 0;
+        retired = compoundTag.getBoolean(RETIRED_TAG);
         boundLocationId = compoundTag.contains(BOUND_TAG)
             ? HiveLocationId.of(net.minecraft.resources.ResourceLocation.parse(compoundTag.getString(BOUND_TAG)))
             : null;
@@ -221,6 +265,7 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
             // Genuinely ownerless: neither a claimed chunk nor a live recorded owner. Drop the binding.
             if (vent.boundLocationId != null) {
                 vent.boundLocationId = null;
+                vent.setChanged(); // saved, or the binding came back on reload
             }
             return;
         }
@@ -235,6 +280,7 @@ public class ResinVentBlockEntity extends BlockEntity implements GameEventListen
             // Strain mismatch: disown.
             if (vent.boundLocationId != null) {
                 vent.boundLocationId = null;
+                vent.setChanged(); // saved, or the binding came back on reload
             }
             return;
         }

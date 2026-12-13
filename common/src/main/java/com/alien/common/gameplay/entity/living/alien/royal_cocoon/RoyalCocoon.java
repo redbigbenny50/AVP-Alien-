@@ -68,10 +68,8 @@ public class RoyalCocoon extends Mob {
      */
     @Override
     public boolean fireImmune() {
-        // Nether and irradiated, the same two strains Alien.fireImmune names.
-        return getType().is(AlienEntityTypeTags.NETHER_ALIENS)
-            || getType().is(AlienEntityTypeTags.IRRADIATED_ALIENS)
-            || super.fireImmune();
+        // Nether only, as Alien.fireImmune: an irradiated queen burns, so her cocoon does too.
+        return getType().is(AlienEntityTypeTags.NETHER_ALIENS) || super.fireImmune();
     }
 
     /** A cocoon takes exactly what its strain takes - see StrainHazardImmunity. */
@@ -334,7 +332,9 @@ public class RoyalCocoon extends Mob {
             serverLevel.getEntity(occupantId) instanceof Xenomorph occupant
                 && occupant.cocoonState.get() != CocoonState.NONE
         ) {
-            occupant.discard();
+            // Removed as killed, not discarded: the hive treats it as a death (seats clear, a successor is crowned).
+            // Discarded, a founder queen molting into an empress stayed founder of a hive that then never moved on.
+            occupant.remove(net.minecraft.world.entity.Entity.RemovalReason.KILLED);
         }
     }
 
@@ -342,6 +342,9 @@ public class RoyalCocoon extends Mob {
         if (!(level() instanceof ServerLevel)) {
             return;
         }
-        spawnAtLocation(AlienResinBlocks.RESIN.get(), 3);
+        // The cocoon's own strain of resin, so a nether or irradiated hive's blocks stay its strain.
+        var strainType = com.alien.common.data.AlienVariantTypes.getFor(getVariant());
+        var resin = strainType == null ? AlienResinBlocks.RESIN.get() : strainType.resin().get();
+        spawnAtLocation(resin, 3);
     }
 }

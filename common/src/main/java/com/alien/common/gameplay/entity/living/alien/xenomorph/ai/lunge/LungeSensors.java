@@ -39,9 +39,10 @@ public class LungeSensors {
 
     private static boolean isLungeCooldownExpired(Xenomorph xenomorph, LungeConfig config) {
         var last = xenomorph.getXenomorphData().getLastLungeTick();
-        // tickCount restarts at 0 on every load while the saved tick does not, so a mark from before the load counts as
-        // long past (as SpitterData does); otherwise lunging stopped for hours after a relog.
+        // tickCount restarts at 0 on every load, so a mark ahead of it is from before the load: clear it (load also
+        // does) so it can't come back as a phantom cooldown once tickCount catches up.
         if (xenomorph.tickCount < last) {
+            xenomorph.getXenomorphData().setLastLungeTick(Long.MIN_VALUE / 2);
             return true;
         }
 
@@ -74,9 +75,11 @@ public class LungeSensors {
             return false;
         }
 
-        var minimumVerticalLungeRange = xenomorph.getBbHeight() * xenomorph.getBbHeight();
+        // Squared, like every other range here, so compare it with dy squared: "far enough vertically" is one body
+        // height.
+        var minimumVerticalLungeRangeSquared = xenomorph.getBbHeight() * xenomorph.getBbHeight();
         var isTargetTooCloseHorizontally = horizontalDistanceSquared < minimumRangeSquared;
-        var isTargetTooCloseVertically = dy <= minimumVerticalLungeRange;
+        var isTargetTooCloseVertically = verticalDistanceSquared <= minimumVerticalLungeRangeSquared;
 
         return !isTargetTooCloseHorizontally || !isTargetTooCloseVertically;
     }

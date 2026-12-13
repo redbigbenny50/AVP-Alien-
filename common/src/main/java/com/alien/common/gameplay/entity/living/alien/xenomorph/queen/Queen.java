@@ -698,7 +698,7 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
 
     private void resetQueenSpawnCooldown() {
         QueenSpawnChunkData.getOrCreate(level())
-            .ifSome(queenSpawnChunkData -> queenSpawnChunkData.getSpawnCooldown().reset());
+            .ifSome(QueenSpawnChunkData::resetSpawnCooldown);
     }
 
     @Override
@@ -1105,9 +1105,11 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
         }
         // A queen on her way to found digs through rock. Noclip is not saved, and the dig wind-up turns it off for a
         // while, so after a reload (or a fight mid-dig) she can sit inside rock; that must not suffocate her.
+        // An irradiated queen's dig is ended where she is (QueenLifecyclePhaseManager.tick), which can be inside rock.
         if (
             source.is(net.minecraft.world.damagesource.DamageTypes.IN_WALL)
-                && lifecyclePhaseManager.getPhase() == QueenLifecyclePhase.LOCATION
+                && (lifecyclePhaseManager.getPhase() == QueenLifecyclePhase.LOCATION
+                    || com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(this))
         ) {
             return true;
         }
@@ -1151,11 +1153,21 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
             // so no damage
             // filter is needed here.
 
-            // An operator kill (no attacker entity: /kill, /damage, the void) ends her instead of grinding the bar.
-            if (downedAttacker == null && downedDirect == null) {
+            // An operator kill (/kill, the void) ends her instead of grinding the bar.
+            if (damageSource.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) {
                 setIncapacitated(false);
                 setNoAi(false);
-                return super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
+                return finishingHurt(damageSource);
+            }
+            // Damage she is immune to (a nether queen's fire, another hive's acid, her strain's hazards) never works
+            // the bar either, attacker or not: the bar starts one point from death, so one such tick would finish her.
+            if (isInvulnerableTo(damageSource)) {
+                return false;
+            }
+            // Other damage with no attacker (fire, lava, falls, poison) is ignored while she is down: her bar starts
+            // one point from death, so a single burn tick would skip the finisher and rescue window.
+            if (downedAttacker == null && downedDirect == null) {
+                return false;
             }
             if (incapacitationManager.onDamageWhileDown(amount)) {
                 setIncapacitated(false);
@@ -1164,24 +1176,21 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
                 // the /kill
                 // damage, which ignores armour and Resistance. The blow made the player her last attacker, so
                 // player-kill loot counts.
-                var finished = super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
+                var finished = finishingHurt(damageSource);
                 if (isAlive() && !isDeadOrDying()) {
-                    finished |= super.hurt(damageSources().genericKill(), com.alien.common.util.LethalDamage.AMOUNT);
+                    // The blow above started the hurt cooldown, which would swallow an equal second blow.
+                    invulnerableTime = 0;
+                    finished |= finishingHurt(damageSources().genericKill());
                 }
                 return finished;
             }
             return true; // absorbed by the bar
         }
 
-        // A blow that would kill her puts her down instead, unless her strain can't be incapacitated or she has been
-        // downed
-        // too often within the window.
-        if (!level().isClientSide && amount >= getHealth() && incapacitationManager.onLethalDamage()) {
-            return true;
-        }
-
+        // A blow that would kill her puts her down instead: decided in actuallyHurt, where the damage is final.
         var wasHurt = super.hurt(damageSource, amount);
-        if (wasHurt && !level().isClientSide) {
+        // Put down by this blow: nothing more to do, as before the check moved into actuallyHurt.
+        if (wasHurt && !level().isClientSide && !isIncapacitated()) {
             // A hit only pulls her off duty once she is enough health down (see
             // QueenLifecyclePhaseManager.registerDisturbance).
             // Below that she still takes the damage, but the retaliation is cleared so a syringe doesn't end her
@@ -1348,5 +1357,72 @@ public class Queen extends Xenomorph implements GOAPUser<Queen>, EggLayer, com.a
     @Override
     public net.minecraft.world.entity.Mob asMob() {
         return this;
+    }
+
+    /** True while hurt() lands a finishing or /kill blow, so actuallyHurt lets it kill her instead of downing her. */
+    private boolean finishing;
+
+    /** Lands a lethal blow that must kill her, never down her again. */
+    private boolean finishingHurt(DamageSource damageSource) {
+        var wasFinishing = finishing;
+        finishing = true;
+        try {
+            return super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
+        } finally {
+            finishing = wasFinishing;
+        }
+    }
+
+    /**
+     * A blow that would kill her puts her down instead, unless her strain can't be incapacitated or she has been downed
+     * too often within the window. Decided here rather than in hurt(), because this is the damage actually dealt: after
+     * Alien.hurt's strain fire/cold/radiation multipliers and gun-mod scaling, after immunities, fire resistance and
+     * the hurt cooldown, and after other mods' changes. Deciding on the raw amount let a doubled fire tick kill her
+     * outright.
+     */
+    @Override
+    protected void actuallyHurt(DamageSource damageSource, float amount) {
+        if (
+            !finishing
+                && !level().isClientSide
+                && !isInvulnerableTo(damageSource)
+                && wouldKill(damageSource, amount)
+                && incapacitationManager.onLethalDamage()
+        ) {
+            return;
+        }
+        super.actuallyHurt(damageSource, amount);
+    }
+
+    /**
+     * The hit after her armour, toughness and Resistance, as vanilla will apply it: a raw number would put her down
+     * from a blow her armour cuts to a scratch.
+     */
+    private boolean wouldKill(DamageSource damageSource, float amount) {
+        // Worked out here rather than through vanilla's absorb helpers: those wear armour and, on NeoForge, record
+        // reductions in the damage container, so calling them here as well would apply both twice.
+        var damage = amount;
+
+        if (!damageSource.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR)) {
+            damage = net.minecraft.world.damagesource.CombatRules.getDamageAfterAbsorb(
+                this,
+                damage,
+                damageSource,
+                (float) getArmorValue(),
+                (float) getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS)
+            );
+        }
+
+        var resistance = getEffect(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE);
+
+        if (
+            resistance != null
+                && !damageSource.is(net.minecraft.tags.DamageTypeTags.BYPASSES_EFFECTS)
+                && !damageSource.is(net.minecraft.tags.DamageTypeTags.BYPASSES_RESISTANCE)
+        ) {
+            damage = Math.max(damage * (25 - (resistance.getAmplifier() + 1) * 5) / 25.0F, 0.0F);
+        }
+
+        return damage >= getHealth() + getAbsorptionAmount();
     }
 }

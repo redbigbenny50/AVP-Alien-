@@ -131,8 +131,9 @@ public final class EmpressRescueService {
     }
 
     /**
-     * The self-reveal: every player the hive holds a grudge against is told where the help is coming from. She does not
-     * relocate; the flag drives her dig-in response.
+     * The self-reveal: every online player the hive holds a grudge against (kill attribution on the lineage, or a
+     * hive's grudge target) is told where the help is coming from. She does not relocate; the flag drives her dig-in
+     * response.
      */
     private static void reveal(ServerLevel level, HiveLocation location, LineageFactionData lineage, UUID empressId) {
         if (lineage.empressRevealed()) {
@@ -150,8 +151,21 @@ public final class EmpressRescueService {
             "You notice scouts feeding the hive from " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ()
         );
 
-        for (var player : level.getServer().getPlayerList().getPlayers()) {
-            player.sendSystemMessage(message);
+        var grudgeHolders = new java.util.HashSet<UUID>(lineage.killAttributionByPlayer().keySet());
+        if (location.grudgePlayerId() != null) {
+            grudgeHolders.add(location.grudgePlayerId());
+        }
+        for (var sister : lineage.locationsById().values()) {
+            if (sister.grudgePlayerId() != null) {
+                grudgeHolders.add(sister.grudgePlayerId());
+            }
+        }
+        var players = level.getServer().getPlayerList();
+        for (var playerId : grudgeHolders) {
+            var player = players.getPlayer(playerId);
+            if (player != null) {
+                player.sendSystemMessage(message);
+            }
         }
 
         Alien.LOGGER.info("Hive: empress {} REVEALED at {} by a second rescue of {}", empressId, pos, location.id());

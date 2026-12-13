@@ -120,9 +120,10 @@ public class CryForHelpListener implements GameEventListener {
             return false;
         }
 
-        // Pick a defender type from the location's local reserves.
+        // Pick a defender type from the location's local reserves, banked identity members included (the reserve door
+        // below restores those first).
         var localReserveTypes = location.localReserves()
-            .getAvailableEntityTypes()
+            .getReliableAvailableEntityTypes()
             .stream()
             .filter(type -> type.is(AlienEntityTypeTags.ANSWERS_XENOMORPH_CRIES_FOR_HELP))
             .toList();

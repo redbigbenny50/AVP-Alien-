@@ -77,6 +77,13 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Burster animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -101,6 +108,10 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
     private void runPassiveAnimations(Burster burster) {
         var dispatcher = burster.getAnimationDispatcher();
 
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
         // The lunge clip is a replay command: dispatch it once on the rising edge. Re-sending it every tick restarts it
         // from frame 0, freezing the pose for the whole leap.
         if (burster.isLunging.get()) {
@@ -117,6 +128,7 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
         var attackId = burster.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(burster, attackType);
 
@@ -145,7 +157,7 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
         // win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(burster)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(burster, this)) {
             return;
         }
 
@@ -159,7 +171,7 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
             airborneTicks += tickGate.step();
 
             // Fire once, when the count equals the floor; re-dispatching restarts the clip.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;
@@ -171,6 +183,12 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
         } else {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    burster,
+                    BursterAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
                 airborneTicks = 0;
                 return;
@@ -180,6 +198,12 @@ public class BursterAnimator extends AzEntityAnimator<Burster> {
         }
 
         var isMoving = burster.isMovingHorizontally.get() && burster.onGround();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !burster.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         if (burster.isUnderWater()) {

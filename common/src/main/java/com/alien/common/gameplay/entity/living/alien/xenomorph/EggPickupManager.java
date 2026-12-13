@@ -82,6 +82,15 @@ public class EggPickupManager implements GameEventListener.Provider<EggPickupReq
         if (targetOvomorph != null && isCarryingHost()) {
             setTargetOvomorph(null);
         }
+
+        // Our claim lapsed and another carrier now holds the egg: let it go without touching that carrier's claim.
+        if (
+            targetOvomorph != null
+                && targetOvomorph.pickupClaimer != null
+                && !targetOvomorph.pickupClaimer.equals(xenomorph.getUUID())
+        ) {
+            this.targetOvomorph = null;
+        }
     }
 
     private List<Ovomorph> getPassengerOvomorphs() {
@@ -98,11 +107,15 @@ public class EggPickupManager implements GameEventListener.Provider<EggPickupReq
 
     public void setTargetOvomorph(Ovomorph targetOvomorph) {
         if (targetOvomorph == null) {
-            if (this.targetOvomorph != null) {
+            // Release the claim only if it is still ours. After a lapse another carrier may hold it, and clearing it
+            // here would set the egg calling again while that carrier is on its way.
+            if (this.targetOvomorph != null && xenomorph.getUUID().equals(this.targetOvomorph.pickupClaimer)) {
                 this.targetOvomorph.pickupRequestAcknowledged = false;
+                this.targetOvomorph.pickupClaimer = null;
             }
         } else {
             targetOvomorph.pickupRequestAcknowledged = true;
+            targetOvomorph.pickupClaimer = xenomorph.getUUID();
         }
 
         this.targetOvomorph = targetOvomorph;

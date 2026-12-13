@@ -92,9 +92,9 @@ public class ResinAlphaModelWrapper extends ForwardingBakedModel {
     }
 
     private static void emitWithResinAlpha(RenderContext context, Runnable emitter) {
+        // Looked up once per model emit, not once per quad.
+        var material = translucentMaterial();
         context.pushTransform(quad -> {
-            var material = translucentMaterial();
-
             if (material != null) {
                 quad.material(material);
             }
@@ -110,13 +110,23 @@ public class ResinAlphaModelWrapper extends ForwardingBakedModel {
         }
     }
 
+    // The renderer is fixed once the game has started, so its translucent material is found once and kept.
+    private static volatile RenderMaterial cachedTranslucentMaterial;
+
     private static RenderMaterial translucentMaterial() {
+        var material = cachedTranslucentMaterial;
+        if (material != null) {
+            return material;
+        }
+
         var renderer = RendererAccess.INSTANCE.getRenderer();
 
         if (renderer == null) {
             return null;
         }
 
-        return renderer.materialFinder().blendMode(BlendMode.TRANSLUCENT).find();
+        material = renderer.materialFinder().blendMode(BlendMode.TRANSLUCENT).find();
+        cachedTranslucentMaterial = material;
+        return material;
     }
 }

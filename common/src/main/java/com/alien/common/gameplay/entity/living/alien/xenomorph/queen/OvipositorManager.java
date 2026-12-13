@@ -221,7 +221,20 @@ public class OvipositorManager implements NBTSerializable {
         // in
         // rock, so the normal path below would bury her.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive()) {
+            // A pad that laid nothing under her (a protected or block-entity floor) is not retried every tick: the
+            // scan is 300+ columns. Again only once she moves or BUILD_FREE_PAD_RETRY_TICKS pass.
+            var now = queen.level().getGameTime();
+            var feet = queen.blockPosition();
+            if (feet.equals(buildFreePadTriedAt) && now - buildFreePadTriedTime < BUILD_FREE_PAD_RETRY_TICKS) {
+                return;
+            }
             stampBuildFreeResinGround(location);
+            if (isStandingOnVariantResin()) {
+                buildFreePadTriedAt = null;
+            } else {
+                buildFreePadTriedAt = feet.immutable();
+                buildFreePadTriedTime = now;
+            }
             return;
         }
 
@@ -301,11 +314,6 @@ public class OvipositorManager implements NBTSerializable {
     }
 
     /**
-     * She stands up and leaves the eggsack behind. Dismount only: the sack rots on its own timer
-     * ({@link Ovipositor#ABANDONED_LINGER_TICKS}) and yields nothing. The discards in {@link #tick} are captive-state
-     * corrections where the sack is being replaced, so they don't go through here.
-     */
-    /**
      * Diagnostic for "the queen got off her eggsack": every server path that ends a ride logs itself. If none logs and
      * she still appears to stand, the problem is client-side. Fires once per removal.
      */
@@ -321,6 +329,11 @@ public class OvipositorManager implements NBTSerializable {
         );
     }
 
+    /**
+     * She stands up and leaves the eggsack behind. Dismount only: the sack rots on its own timer
+     * ({@link Ovipositor#ABANDONED_LINGER_TICKS}) and yields nothing. The discards in {@link #tick} are captive-state
+     * corrections where the sack is being replaced, so they don't go through here.
+     */
     public void abandonOvipositor() {
         // Nothing to abandon: this is called on every hit from the rouse path, so skip the log and entity query when
         // she
@@ -341,7 +354,13 @@ public class OvipositorManager implements NBTSerializable {
         if (!queen.level().isClientSide) {
             var area = queen.getBoundingBox().inflate(8.0D);
             for (var ovipositor : queen.level().getEntitiesOfClass(Ovipositor.class, area)) {
-                if (ovipositor.getVehicle() == queen || ovipositor.distanceToSqr(queen) <= 16.0D) {
+                // Only a queen's sack, and never one riding another royal: the class query also returns empress sacks
+                // (EmpressOvipositor extends Ovipositor), and unseating one would cost a nearby empress her sack.
+                if (ovipositor.getType() != AlienEntityTypes.OVIPOSITOR.get()) {
+                    continue;
+                }
+                var vehicle = ovipositor.getVehicle();
+                if (vehicle == queen || (vehicle == null && ovipositor.distanceToSqr(queen) <= 16.0D)) {
                     ovipositor.stopRiding();
                 }
             }
@@ -350,7 +369,7 @@ public class OvipositorManager implements NBTSerializable {
 
     /**
      * Debug-only: runs each ovipositor-creation gate separately and returns a readable pass/fail report for
-     * {@code /avp_alien debug hive inspect_ovipositor}. Creates nothing and spends nothing.
+     * {@code /avp hive here ovipositor}. Creates nothing and spends nothing.
      */
     public String debugReport() {
         if (hasOvipositor()) {
@@ -597,6 +616,44 @@ public class OvipositorManager implements NBTSerializable {
     /** Covers every eggsack support point ({@code canOvipositorFit}). */
     private static final int BUILD_FREE_PAD_RADIUS = 10;
 
+    /** How long a build-free pad that laid nothing under her waits before trying again on the same spot. */
+    public static final long BUILD_FREE_PAD_RETRY_TICKS = 200L;
+
+    /**
+     * Where a build-free pad last left her without resin underfoot, and when. Not saved: a retry after a load is fine.
+     */
+    private @Nullable BlockPos buildFreePadTriedAt;
+
+    private long buildFreePadTriedTime;
+
+    /**
+     * Footing a founder's sack may stand on: her strain's resin, or, for a build-free founder only, a solid block the
+     * pad is never allowed to re-skin (a map maker's protected floor or a block entity). Without that a build-free hive
+     * founded on such a floor could never grow its sack.
+     */
+    public static boolean isSackFooting(
+        net.minecraft.world.level.Level level,
+        BlockPos pos,
+        net.minecraft.world.level.block.state.BlockState state,
+        net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> resinTag,
+        boolean buildFreeFounder
+    ) {
+        if (state.is(resinTag)) {
+            return true;
+        }
+        return buildFreeFounder
+            && !state.getCollisionShape(level, pos).isEmpty()
+            && com.alien.common.gameplay.hive.structure.HiveBlockProtection.skipForStamp(level, pos, state);
+    }
+
+    /** True when her current hive is a build-free one that she founds without carving (not an End hive). */
+    private boolean isBuildFreeFounder() {
+        var location = currentLocation();
+        return location != null
+            && com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)
+            && !location.isEndStyleHive();
+    }
+
     /**
      * Captive eggsack gate: an inhibited, contained queen with no combat target may grow a chained eggsack. Skips the
      * founding gates (resin, hive center, biomass). She holds no claim, so she lays into her single slot.
@@ -675,9 +732,23 @@ public class OvipositorManager implements NBTSerializable {
             && queen.getTarget() == null
             && AlienVariantTypes.getFor(queen.getVariant()).canReproduce()
             && !ovipositorCreationCooldown.isActive()
-            && isStandingOnVariantResin()
+            && hasSackFootingUnderfoot()
             && hasSuitableHiveLocation()
             && canOvipositorFit();
+    }
+
+    private boolean hasSackFootingUnderfoot() {
+        if (isStandingOnVariantResin()) {
+            return true;
+        }
+        var below = queen.blockPosition().below();
+        return isSackFooting(
+            queen.level(),
+            below,
+            queen.level().getBlockState(below),
+            AlienVariantTypes.getFor(queen.getVariant()).resinBlockTag(),
+            isBuildFreeFounder()
+        );
     }
 
     private boolean isStandingOnVariantResin() {
@@ -765,6 +836,8 @@ public class OvipositorManager implements NBTSerializable {
 
         var isSupported = false;
         var stepsDown = 0;
+        var resinTag = AlienVariantTypes.getFor(queen.getVariant()).resinBlockTag();
+        var buildFreeFounder = isBuildFreeFounder();
 
         while (!isSupported && stepsDown < 4) {
             blockPos = blockPos.below();
@@ -772,7 +845,7 @@ public class OvipositorManager implements NBTSerializable {
 
             var aboveBlockState = queen.level().getBlockState(blockPos.above());
             isSupported = (aboveBlockState.isAir() || aboveBlockState.canBeReplaced())
-                && blockState.is(AlienVariantTypes.getFor(queen.getVariant()).resinBlockTag());
+                && isSackFooting(queen.level(), blockPos, blockState, resinTag, buildFreeFounder);
 
             stepsDown++;
         }

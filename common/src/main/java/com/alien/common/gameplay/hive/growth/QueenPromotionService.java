@@ -20,10 +20,10 @@ import org.jetbrains.annotations.Nullable;
  * Raises one of the hive's heavies into a founding queen, in the world, where players can see and interrupt it. Picks a
  * praetorian (a crusher only if none is spare), pays royal jelly and starts a royal cocoon via
  * {@link com.alien.common.gameplay.entity.living.alien.xenomorph.CocoonManager}; a queen steps out and goes looking for
- * somewhere to dig. Twice per hive, ever. Irradiated has no royal cocoon and falls through to the abstract spread. This
- * is the loaded half of hive spread; {@link AbstractSpreadAttempt} is the unloaded half (and the fallback when no heavy
- * is loaded). Both charge the same jelly and allowance, share one spread cooldown and the seven-day daughter gate, so
- * they can't both fire for one daughter.
+ * somewhere to dig. Twice per hive, ever. Irradiated hives never promote (their queen can't found) and fall through to
+ * the abstract spread. This is the loaded half of hive spread; {@link AbstractSpreadAttempt} is the unloaded half (and
+ * the fallback when no heavy is loaded). Both charge the same jelly and allowance, share one spread cooldown and the
+ * seven-day daughter gate, so they can't both fire for one daughter.
  */
 public final class QueenPromotionService {
 
@@ -60,13 +60,6 @@ public final class QueenPromotionService {
         if (lineage.empressId() != null && lineage.activeLocationCount() >= config.maxLocationsUnderEmpress()) {
             return false;
         }
-        // Draw on loaded royal vats before asking the bank, as other spend sites do. JellyVatDisplay.coverShortfall
-        // refuses for irradiated hives, which have no queen line anyway.
-        JellyVatDisplay.coverShortfall(level, location, config.queenPromotionJellyCost());
-
-        if (location.royalJelly() < config.queenPromotionJellyCost()) {
-            return false;
-        }
         if (CastePopulation.totalTrackedPopulation(location) < config.minimumPopulationForHiveSpread()) {
             return false;
         }
@@ -82,13 +75,30 @@ public final class QueenPromotionService {
             return false;
         }
 
+        // Bank plus loaded royal vats, without moving any jelly yet (irradiated hives count their bank only).
+        var jellyCost = config.queenPromotionJellyCost();
+        var jellyType = com.alien.common.gameplay.block.jelly.JellyType.ROYAL;
+        if (!JellyVatDisplay.canCover(level, location, jellyCost, jellyType)) {
+            return false;
+        }
+
+        // Irradiated has a queen type, but an irradiated queen can never found, so its hives never raise one.
         var queenType = Queen.getType(lineage.variant());
-        if (queenType == null) {
+        if (
+            queenType == null
+                || lineage.variant() == com.alien.common.model.alien.variant.AlienVariant.IRRADIATED
+        ) {
             return false;
         }
 
         var candidate = pickPromotable(level, location, lineage);
         if (candidate == null) {
+            return false;
+        }
+
+        // The promotion is certain now: only here are the vats drawn into the bank.
+        JellyVatDisplay.coverShortfall(level, location, jellyCost);
+        if (location.royalJelly() < jellyCost) {
             return false;
         }
 
@@ -167,6 +177,8 @@ public final class QueenPromotionService {
                 || heavy.getTarget() != null
                 || heavy.isPassenger()
                 || heavy.isLeashed()
+                // Chained, corded, netted, frozen solid or AI off: someone holds it or it can't move to its cocoon.
+                || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(heavy)
         ) {
             return false;
         }

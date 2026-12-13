@@ -66,6 +66,9 @@ public final class AbstractSpreadAttempt {
 
     private static final String RESULT_SUCCESS = "success";
 
+    /** How long a cleared hive's ground is spared from its own lineage's spread: three Minecraft days. */
+    public static final long CLEARED_HIVE_REPRIEVE_TICKS = 3L * 24000L;
+
     private AbstractSpreadAttempt() {}
 
     /**
@@ -207,8 +210,16 @@ public final class AbstractSpreadAttempt {
         }
 
         // The founding queen is made, not found: a praetorian (or failing that a crusher) is raised into one, costing
-        // royal jelly. Queens are never stored in reserves.
-        if (sourceLocation.royalJelly() < config.queenPromotionJellyCost()) {
+        // royal jelly. Queens are never stored in reserves. The vats count too: while loaded, the bank's surplus is
+        // moved into them (as in QueenPromotionService).
+        if (
+            !com.alien.common.gameplay.hive.economy.JellyVatDisplay.canCover(
+                serverLevel,
+                sourceLocation,
+                config.queenPromotionJellyCost(),
+                com.alien.common.gameplay.block.jelly.JellyType.ROYAL
+            )
+        ) {
             record(
                 sourceLocation,
                 lineage,
@@ -265,7 +276,7 @@ public final class AbstractSpreadAttempt {
             return null;
         }
 
-        var candidateValidation = validateCandidate(lineage, candidateChunk, config);
+        var candidateValidation = validateCandidate(lineage, candidateChunk, config, currentTick);
         if (!candidateValidation.valid()) {
             record(
                 sourceLocation,
@@ -279,7 +290,15 @@ public final class AbstractSpreadAttempt {
             return null;
         }
 
-        // Found.
+        // Found. Pull any shortfall back from the vats now that the spend is certain.
+        com.alien.common.gameplay.hive.economy.JellyVatDisplay.coverShortfall(
+            serverLevel,
+            sourceLocation,
+            config.queenPromotionJellyCost()
+        );
+        if (sourceLocation.royalJelly() < config.queenPromotionJellyCost()) {
+            return null;
+        }
         var founderGroup = founderParty.drainFrom(sourceLocation);
         var location = mintAbstractLocation(serverLevel, lineage, lineageId, candidateChunk, currentTick);
         dispatchFounderConvoy(lineage, lineageId, sourceLocation, location, founderGroup, currentTick);
@@ -365,7 +384,7 @@ public final class AbstractSpreadAttempt {
         }
 
         for (var candidate : candidates) {
-            if (!validateCandidate(lineage, candidate, config).valid()) {
+            if (!validateCandidate(lineage, candidate, config, currentTick).valid()) {
                 continue;
             }
 
@@ -445,7 +464,12 @@ public final class AbstractSpreadAttempt {
         return new ChunkPos(sourceChunk.x + dx, sourceChunk.z + dz);
     }
 
-    private static CandidateValidation validateCandidate(LineageFactionData lineage, ChunkPos candidate, HiveConfig config) {
+    private static CandidateValidation validateCandidate(
+        LineageFactionData lineage,
+        ChunkPos candidate,
+        HiveConfig config,
+        long currentTick
+    ) {
         // Reject any chunk owned by any existing location.
         var occupant = HiveLocationRegistry.INSTANCE.getByChunk(lineage.dimension(), candidate);
         if (occupant != null) {
@@ -480,14 +504,14 @@ public final class AbstractSpreadAttempt {
             );
         }
 
-        // Reject chunks decorated by this lineage's earlier, killed locations, so a cleared hive gets a brief reprieve.
-        for (var location : lineage.locationsById().values()) {
-            if (location.decoratedChunks().contains(candidate)) {
-                return CandidateValidation.reject(
-                    RESULT_DECORATED,
-                    "Candidate chunk was previously decorated by " + location.id().value() + "."
-                );
-            }
+        // Reject chunks of this lineage's recently cleared hives, so a cleared hive gets a brief reprieve. Living
+        // hives' ground is covered by the overlap and distance checks above.
+        if (lineage.isClearedChunkInReprieve(candidate, currentTick)) {
+            return CandidateValidation.reject(
+                RESULT_DECORATED,
+                "Candidate chunk belonged to a hive of this lineage cleared less than "
+                    + (CLEARED_HIVE_REPRIEVE_TICKS / 24000L) + " days ago."
+            );
         }
 
         return CandidateValidation.accept();
@@ -766,7 +790,8 @@ public final class AbstractSpreadAttempt {
                 || type.is(AlienEntityTypeTags.RAVAGERS)
                 || type.is(AlienEntityTypeTags.RAZOR_CLAWS)
                 || type.is(AlienEntityTypeTags.BURSTERS)
-                || type.is(AlienEntityTypeTags.CARRIERS)
+                // No carriers, as in ReinforcementProfile: an intercepted carrier recalled on arrival scatters its
+                // spine payload of facehuggers at the hive.
                 || type.is(AlienEntityTypeTags.CHRYSALISES)
                 || type.is(AlienEntityTypeTags.SPITTERS);
         }

@@ -27,8 +27,9 @@ public class DroneAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, DroneAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
+    // Prone and still: the authored crawl idle, the same pose the server's limb hitboxes use.
     private static final AzCommand<Drone> CRAWL_HOLD = AzCommand.<Drone>idempotent()
-        .play(AzAlienAnimationUtil.BODY, DroneAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
+        .play(AzAlienAnimationUtil.BODY, DroneAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
     private static final AzCommand<Drone> IDLE = AzCommand.<Drone>idempotent()
@@ -56,8 +57,8 @@ public class DroneAnimationDispatcher {
         .build();
 
     /**
-     * Standing still with a load: the carry clip held on its last frame so the arms stay round the host (like
-     * {@code CRAWL_HOLD}). There is no idle-carry clip, and plain idle has no arm keys.
+     * Standing still with a load: the carry clip held on its last frame so the arms stay round the host. There is no
+     * idle-carry clip, and plain idle has no arm keys.
      */
     private static final AzCommand<Drone> WALK_CARRY_HOLD = AzCommand.<Drone>idempotent()
         .play(AzAlienAnimationUtil.BODY, DroneAnimationRefs.WALK_CARRY_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
@@ -159,9 +160,12 @@ public class DroneAnimationDispatcher {
 
     /** Digging gait at an explicit speed; carve-crew placers dig at 50%. */
     public void walkDig(float speed) {
+        // A prone digger uses the crawling dig clip.
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,
-            DroneAnimationRefs.WALK_DIG_ANIMATION_NAME,
+            drone.getCrawlingManager().isCrawling()
+                ? DroneAnimationRefs.CRAWL_DIG_ANIMATION_NAME
+                : DroneAnimationRefs.WALK_DIG_ANIMATION_NAME,
             AzPlayBehaviors.LOOP,
             AzDispatchMode.PLAY_IF_NOT_PLAYING,
             speed

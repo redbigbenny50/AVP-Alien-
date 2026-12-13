@@ -50,7 +50,7 @@ public final class MoltFeeding {
         }
 
         // Eating also advances growth toward the next form (feedOnMeal), separate from the molt phase above.
-        // Only Xenomorphs (adolescents) have that growth manager; chestbursters just get the molt phase.
+        // Only Xenomorphs have that growth manager; chestbursters and adolescents are Xenomorphs, so they get it too.
         if (alien instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph xenomorph) {
             xenomorph.getGrowthManager().feedOnMeal();
         }
@@ -123,12 +123,20 @@ public final class MoltFeeding {
     private static void consume(Alien alien, Entity meal) {
         var level = alien.level();
 
-        // Reuse the bite animation. This runs on the server, so use startAttack (synced fields the client animator
-        // reads), never the animation dispatcher, which is client-only.
+        // Adolescents reuse their bite clip. This runs on the server, so use startAttack (synced fields the client
+        // animator reads), never the animation dispatcher, which is client-only. A null target deals no damage.
+        // Chestbursters have no attack set, so they eat with the sound and particles only.
         alien.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, meal.position());
         if (alien instanceof com.alien.common.gameplay.entity.living.alien.adolescent.Adolescent adolescent) {
             adolescent.startAttack(
                 com.alien.common.gameplay.entity.living.alien.adolescent.Adolescent.BITE,
+                null
+            );
+        } else if (
+            alien instanceof com.alien.common.gameplay.entity.living.alien.predalien_adolescent.PredalienAdolescent predalienAdolescent
+        ) {
+            predalienAdolescent.startAttack(
+                com.alien.common.gameplay.entity.living.alien.predalien_adolescent.PredalienAdolescent.BITE,
                 null
             );
         }

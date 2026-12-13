@@ -76,11 +76,14 @@ public final class AlienClientPacketListener {
     public static void handleTrackedQueens(S2CTrackedQueensPayload payload, Player player) {
         var rows = TrackedQueenRow.unpackList(payload.data());
         ClientTrackerAlerts.set(TrackedQueenRow.unpackLost(payload.data()));
+        // Keep pinned beams on the queens as they move, and drop pins whose tracker went dark.
+        com.alien.client.waypoint.ClientWaypointStore.refresh(rows);
         if (Minecraft.getInstance().screen instanceof TrackingPdaScreen pda) {
             pda.update(rows);
         } else if (ClientTrackerAlerts.consumeOpen()) {
             TrackingPdaScreen.open(rows);
         }
-        // Otherwise this is a background refresh that arrived while no PDA is open (e.g. just after ESC); ignore it.
+        // Otherwise this is a background refresh (pinned-beam poll, or a reply landing just after ESC): pins already
+        // moved.
     }
 }

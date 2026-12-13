@@ -255,6 +255,11 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
 
     @Override
     public @Nullable Graph<Chrysalis> blib$getGOAPGraphOrNull() {
+        // Curled or stunned: no AI at all, as with NoAI. BLib runs the planner from the entity tick, so isImmobile()
+        // never stopped it: a curled, invulnerable chrysalis could still start a roll or bite.
+        if (isDefending() || isStunned.get()) {
+            return null;
+        }
         return getActiveGOAPGraph(ChrysalisGOAP.GRAPH);
     }
 
@@ -280,6 +285,9 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
     }
 
     public void startRoll(float yaw) {
+        if (isDefending()) {
+            return; // never rolls while curled
+        }
         rollYaw.set(yaw);
         rollWasSmashed.set(false);
         isRolling.set(true);
@@ -716,6 +724,17 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
             return;
         }
 
+        // Mob fire, so it follows mobGriefing and stays out of player claims, like nether acid's fire and the roll's
+        // wall breaking.
+        if (
+            !(level() instanceof net.minecraft.server.level.ServerLevel serverLevel)
+                || !serverLevel.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)
+                || com.alien.Alien.MOD.territory().isPlayerClaimed(serverLevel, new net.minecraft.world.level.ChunkPos(trailPos))
+                || com.blib.api.common.block.v1.BlockChangeLocks.isLocked(serverLevel, trailPos)
+        ) {
+            return;
+        }
+
         if (level().isEmptyBlock(trailPos) && BaseFireBlock.canBePlacedAt(level(), trailPos, getDirection())) {
             level().setBlockAndUpdate(trailPos, BaseFireBlock.getState(level(), trailPos));
         }
@@ -765,7 +784,11 @@ public class Chrysalis extends Xenomorph implements GOAPUser<Chrysalis> {
         }
 
         victim.knockback(ROLL_KNOCKBACK_STRENGTH, -kbDir.x, -kbDir.z);
-        victim.setDeltaMovement(victim.getDeltaMovement().add(0, 0.3, 0));
+        // The lift obeys knockback resistance like the shove does.
+        victim.setDeltaMovement(
+            victim.getDeltaMovement()
+                .add(0, 0.3 * com.alien.common.gameplay.entity.living.alien.xenomorph.BackhandAttack.knockbackScale(victim), 0)
+        );
         victim.hurtMarked = true;
     }
 

@@ -26,7 +26,6 @@ public class EnUsBlockTagProvider {
         builder.add(AlienBlockTags.NORMAL_RESIN_REPLACEABLE, "Resin Replaceable");
         builder.add(AlienBlockTags.RESIN, "Resins");
         builder.add(AlienBlockTags.RESIN_BLOCKS, "Resin Blocks");
-        builder.add(AlienBlockTags.RESIN_NODES, "Resin Nodes");
         builder.add(AlienBlockTags.RESIN_REPLACEABLE, "Resins Replaceable");
         builder.add(AlienBlockTags.RESIN_VEINS, "Resin Veins");
         builder.add(AlienBlockTags.RESIN_WEBS, "Resin Webs");

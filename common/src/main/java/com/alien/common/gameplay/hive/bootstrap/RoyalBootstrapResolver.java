@@ -36,6 +36,9 @@ public final class RoyalBootstrapResolver {
 
     private static final int MAX_PLAYER_DISTANCE_CHUNKS = 24;
 
+    /** Picks per pass that may load a chunk, only when the view distance leaves no loaded chunk far enough out. */
+    private static final int UNLOADED_PICKS_WHEN_VIEW_IS_SHORT = 2;
+
     /**
      * Ceiling of the overworld search, in blocks above the terrain floor (HiveWorldHeight) - y -24 in a vanilla world.
      * Relative, so a dimension whose floor sits elsewhere (e.g. under a height mod) is searched where its ground is.
@@ -83,18 +86,22 @@ public final class RoyalBootstrapResolver {
             return;
         }
 
+        // Picks land inside the loaded area round each player (view distance, up to 24 chunks), so reading the ground
+        // never loads or generates a chunk on the server thread. With a view distance of 8 chunks or less no loaded
+        // chunk is far enough out, so a couple of picks per pass may load one, as every pick used to.
+        var reach = Math.min(MAX_PLAYER_DISTANCE_CHUNKS, level.getServer().getPlayerList().getViewDistance());
+        var loadsLeft = reach > MIN_PLAYER_DISTANCE_CHUNKS ? 0 : UNLOADED_PICKS_WHEN_VIEW_IS_SHORT;
+        reach = Math.max(reach, MIN_PLAYER_DISTANCE_CHUNKS + 1);
+
         for (var attempt = 0; attempt < ATTEMPTS_PER_VARIANT; attempt++) {
             var player = players.get(level.random.nextInt(players.size()));
-            var candidateChunk = randomChunkNear(level, player);
+            var candidateChunk = randomChunkNear(level, player, reach);
 
-            // Only ground that is already loaded and running: reading blocks in an unloaded chunk loaded (or generated)
-            // it
-            // on the server thread, up to 24 times every 30 seconds. A miss just waits for the next try.
-            if (
-                !level.getChunkSource().hasChunk(candidateChunk.x, candidateChunk.z)
-                    || !level.isPositionEntityTicking(candidateChunk.getMiddleBlockPosition(level.getSeaLevel()))
-            ) {
-                continue;
+            if (!level.getChunkSource().hasChunk(candidateChunk.x, candidateChunk.z)) {
+                if (loadsLeft <= 0) {
+                    continue;
+                }
+                loadsLeft--;
             }
 
             var position = findUndergroundPosition(level, candidateChunk);
@@ -109,22 +116,18 @@ public final class RoyalBootstrapResolver {
         }
     }
 
-    private static ChunkPos randomChunkNear(ServerLevel level, ServerPlayer player) {
+    /**
+     * A chunk on the ring between {@link #MIN_PLAYER_DISTANCE_CHUNKS} and {@code reach} chunks from the player (the
+     * farther of the two axes in that range, the other anywhere up to it).
+     */
+    private static ChunkPos randomChunkNear(ServerLevel level, ServerPlayer player, int reach) {
         var playerChunk = player.chunkPosition();
-        var dx = randomOffset(level);
-        var dz = randomOffset(level);
-
-        while (Math.max(Math.abs(dx), Math.abs(dz)) < MIN_PLAYER_DISTANCE_CHUNKS) {
-            dx = randomOffset(level);
-            dz = randomOffset(level);
-        }
-
-        return new ChunkPos(playerChunk.x + dx, playerChunk.z + dz);
-    }
-
-    private static int randomOffset(ServerLevel level) {
-        var offset = level.random.nextIntBetweenInclusive(MIN_PLAYER_DISTANCE_CHUNKS, MAX_PLAYER_DISTANCE_CHUNKS);
-        return level.random.nextBoolean() ? offset : -offset;
+        var far = level.random.nextIntBetweenInclusive(MIN_PLAYER_DISTANCE_CHUNKS, reach);
+        var other = level.random.nextIntBetweenInclusive(-reach, reach);
+        var farSign = level.random.nextBoolean() ? far : -far;
+        return level.random.nextBoolean()
+            ? new ChunkPos(playerChunk.x + farSign, playerChunk.z + other)
+            : new ChunkPos(playerChunk.x + other, playerChunk.z + farSign);
     }
 
     private static BlockPos findUndergroundPosition(ServerLevel level, ChunkPos chunk) {
@@ -185,6 +188,12 @@ public final class RoyalBootstrapResolver {
     }
 
     private static boolean spawnFounderGroup(ServerLevel level, RoyalBootstrapLeakData data, AlienVariant variant, BlockPos position) {
+        // The lineage-spacing refusal needs no queen, so it is asked before one (and her drones) is spawned and thrown
+        // away again.
+        if (HiveLocationFoundingService.isTooCloseToAnotherLineage(level, position)) {
+            return false;
+        }
+
         var queenType = Queen.getType(variant);
         var queen = queenType.spawn(level, position, MobSpawnType.MOB_SUMMONED);
 

@@ -24,7 +24,8 @@ public class SeekCarrierSensors {
             return facehugger.getEntitySenseCache()
                 .getByTag(AlienEntityTypeTags.CARRIERS)
                 .stream()
-                .filter(e -> e instanceof Carrier)
+                // The sense cache refreshes every few seconds; skip a carrier that has died since.
+                .filter(e -> e instanceof Carrier && e.isAlive())
                 .map(e -> (Carrier) e)
                 .filter(carrier -> carrier.getRidingFacehuggerCount() < CarrierSpine.COUNT)
                 // A facehugger only boards a carrier of its own strain; a cross-strain carrier is not its hive, and

@@ -36,6 +36,12 @@ public class HiveManager implements NBTSerializable {
     /** Sentinel meaning "never set"; initialized lazily to the current game time on first tick. */
     private static final long UNSET_TIMESTAMP = 0L;
 
+    /**
+     * Member shedding is switched off for good (owner ruling). Its two settings stay in the config but nothing reads
+     * them while this is false, whatever they are set to.
+     */
+    private static final boolean SHEDDING_ENABLED = false;
+
     private final com.alien.common.gameplay.entity.living.alien.Alien alien;
 
     /**
@@ -67,8 +73,8 @@ public class HiveManager implements NBTSerializable {
             tryQueenSettlement(queen, level.getGameTime());
         }
 
-        if (alien.tickCount % (20 * 10) == 0) {
-            // Variant-faction join is event-driven; lineage presence and the shed check observe position over time.
+        // The presence timer only feeds the shed check, so neither runs while shedding is off.
+        if (SHEDDING_ENABLED && alien.tickCount % (20 * 10) == 0) {
             refreshLineageChunkPresence(level.getGameTime());
             tryShedFromLineages(level.getGameTime());
         }
@@ -256,7 +262,7 @@ public class HiveManager implements NBTSerializable {
      */
     private static boolean hasFoundedLocation(Queen queen) {
         var uuid = queen.getUUID();
-        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+        for (var location : HiveLocationRegistry.INSTANCE.foundedBy(uuid)) {
             if (uuid.equals(location.founderId())) {
                 return true;
             }
@@ -369,8 +375,16 @@ public class HiveManager implements NBTSerializable {
     /**
      * Per-lineage shed check: an alien that stays outside its lineage territory too long is removed and returned to its
      * hive location's reserves. Empresses, queens and location leaders are exempt.
+     * <p>
+     * Switched off by {@link #SHEDDING_ENABLED}: this always returns false and nothing is ever shed (the shed_check
+     * debug command included), whatever the shedding settings say. Kept off on purpose: switched on, it would bank
+     * raiders, party members, captives, named pets and specimens, which it does not exclude.
      */
     public boolean tryShedFromLineages(long currentTick) {
+        if (!SHEDDING_ENABLED) {
+            return false;
+        }
+
         // Royalty is never shed: a founding queen often stands outside her tiny new claim, and shedding her leaves the
         // lineage queenless.
         if (

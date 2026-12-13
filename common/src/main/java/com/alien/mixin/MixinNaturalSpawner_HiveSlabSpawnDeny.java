@@ -90,12 +90,18 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
         }
 
         // Backfill: a derelict hive older than the ruins index gets recorded on its first denial, so net 2 covers the
-        // whole room from then on.
-        if (!ruins.hasRuin(chunk) && location == null) {
+        // whole room from then on. A ruin record is permanent and covers the whole chunk band, so it is only written
+        // from resin the hive itself built: chitin is a craftable building block, and veins, webs and player-placed
+        // resin can stand in a player's base. Those still refuse a spawn on the block itself, nothing wider.
+        var backfilled = false;
+        if (!ruins.hasRuin(chunk) && location == null && avp_alien$isHiveBuiltResinAt(level, pos)) {
             ruins.recordObservedBand(chunk, floorY);
+            backfilled = true;
         }
 
-        avp_alien$logGroundTruthDeny(level, data, pos, chunk, location);
+        if (backfilled || location != null) {
+            avp_alien$logGroundTruthDeny(level, data, pos, chunk, location);
+        }
         cir.setReturnValue(false);
     }
 
@@ -156,6 +162,26 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
             && level.hasChunk(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
     }
 
+    /** Whether the candidate's feet or floor block is resin masonry that no player placed: real hive construction. */
+    private static boolean avp_alien$isHiveBuiltResinAt(ServerLevel level, BlockPos.MutableBlockPos pos) {
+        var placedByPlayers = com.alien.common.gameplay.level.saveddata.PlayerPlacedResinData.getOrCreate(level);
+        for (var candidate : new BlockPos[] { pos.immutable(), pos.below() }) {
+            if (!avp_alien$isLoadedInWorld(level, candidate)) {
+                continue;
+            }
+            var state = level.getBlockState(candidate);
+            if (
+                state.is(AlienBlockTags.RESIN)
+                    && !state.is(AlienBlockTags.RESIN_VEINS)
+                    && !state.is(AlienBlockTags.RESIN_WEBS)
+                    && !placedByPlayers.contains(candidate)
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean avp_alien$isHiveMaterial(ServerLevel level, BlockPos pos) {
         if (!avp_alien$isLoadedInWorld(level, pos)) {
             return false;
@@ -167,7 +193,7 @@ public abstract class MixinNaturalSpawner_HiveSlabSpawnDeny {
 
     /**
      * Logs a spawn that nets 1 and 2 missed, naming why: no location and no ruin record (now backfilled), or a location
-     * whose maps and slab band disagree with the blocks.
+     * whose maps and slab band disagree with the blocks. A lone denial on a player's own chitin or resin is not logged.
      */
     private static void avp_alien$logGroundTruthDeny(
         ServerLevel level,

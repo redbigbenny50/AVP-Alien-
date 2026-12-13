@@ -1,6 +1,7 @@
 package com.alien.fabric.data.model;
 
-import com.alien.common.registry.init.block.AlienResinBlocks;
+import com.alien.common.registry.init.block.AberrantAlienResinBlocks;
+import com.alien.common.registry.init.block.IrradiatedAlienResinBlocks;
 import com.alien.common.registry.init.block.NetherAlienResinBlocks;
 import com.alien.common.registry.init.item.AlienArmorItems;
 import com.alien.common.registry.init.item.AlienItems;
@@ -24,8 +25,11 @@ public class ItemModelProvider extends FabricModelProvider {
 
     @Override
     public void generateBlockStateModels(BlockModelGenerators generators) {
-        generators.createSimpleFlatItemModel(NetherAlienResinBlocks.NETHER_RESIN_WEB.get());
-        generators.createSimpleFlatItemModel(AlienResinBlocks.RESIN_WEB.get());
+        // Web item models are written by BlockModelProvider next to their cross blocks, so one provider owns each file.
+        // Strain vein items get a flat icon of the block texture; the normal resin_vein item model lives in resources.
+        generators.createSimpleFlatItemModel(AberrantAlienResinBlocks.ABERRANT_RESIN_VEIN.get());
+        generators.createSimpleFlatItemModel(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_VEIN.get());
+        generators.createSimpleFlatItemModel(NetherAlienResinBlocks.NETHER_RESIN_VEIN.get());
     }
 
     @Override

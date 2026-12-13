@@ -87,6 +87,13 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Carrier animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -111,6 +118,10 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
     private void runPassiveAnimations(Carrier carrier) {
         var dispatcher = carrier.getAnimationDispatcher();
 
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
         // Dying beats everything: the body drops as the brood scatters, and nothing else may animate the corpse.
         // deathTime is driven client-side by the vanilla death event, so no sync is needed.
         if (carrier.deathTime > 0) {
@@ -126,6 +137,7 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
         var attackId = carrier.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackId != previousAttackId) {
                 // Posture first: underwater uses its mirrored swim attack, and crawling must use the crawl clips.
                 if (carrier.isUnderWater() && attackType != Carrier.THROW && attackType != Carrier.SCREAM)
@@ -158,7 +170,7 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track (crawl / crawl.idle, then land or
         // crawl.rise on touchdown). Attacks and lunges above still win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(carrier)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(carrier, this)) {
             return;
         }
 
@@ -171,9 +183,22 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
             previousCrawling = isCrawling;
 
             if (isCrawling) {
-                dispatcher.crawlDrop(carrier.getCrawlingManager().isLegForcedCrawl() ? 2.0F : 1.0F);
+                var dropSpeed = carrier.getCrawlingManager().isLegForcedCrawl() ? 2.0F : 1.0F;
+                dispatcher.crawlDrop(dropSpeed);
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    carrier,
+                    CarrierAnimationRefs.CRAWL_DROP_ANIMATION_NAME,
+                    dropSpeed
+                );
             } else {
                 dispatcher.crawlRise();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    carrier,
+                    CarrierAnimationRefs.CRAWL_RISE_ANIMATION_NAME,
+                    1.0F
+                );
             }
             return;
         }
@@ -186,7 +211,7 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
             airborneTicks += tickGate.step();
 
             // Fire once, when the count equals the floor; re-dispatching restarts the clip.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;
@@ -198,6 +223,12 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
         } else {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    carrier,
+                    CarrierAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
                 airborneTicks = 0;
                 return;
@@ -207,6 +238,12 @@ public class CarrierAnimator extends AzEntityAnimator<Carrier> {
         }
 
         var isMovingOnGround = carrier.isMovingHorizontally.get() && carrier.onGround();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !carrier.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         if (carrier.isUnderWater()) {

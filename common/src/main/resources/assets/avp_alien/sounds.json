@@ -326,7 +326,10 @@
   },
   "jukebox_sounds.alien_music_1": {
     "sounds": [
-      "avp_alien:jukebox_sounds/alien_music_1"
+      {
+        "name": "avp_alien:jukebox_sounds/alien_music_1",
+        "stream": true
+      }
     ],
     "subtitle": "subtitles.jukebox_sounds.alien_music_1"
   },

@@ -142,7 +142,9 @@ public class Boiler extends Xenomorph implements GOAPUser<Boiler> {
         detachAllLimbs();
         ExplosiveXenomorphUtil.explodeWithAcid(this, EXPLOSION_RADIUS, ACID_AMOUNT);
         triggerOnDeathMobEffects(RemovalReason.KILLED);
-        discard();
+        // KILLED, not discard(): blowing itself up is its death. Discarded, the hive and the raid never heard of it, so
+        // the next sweep counted the raider "missing" and sent it back.
+        remove(RemovalReason.KILLED);
     }
 
     private void detachAllLimbs() {

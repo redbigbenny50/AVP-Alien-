@@ -55,7 +55,11 @@ public final class RaidWaveProfileRegistry {
         }
 
         if (raid.isRevenge()) {
-            return lineage.empressId() != null ? revengeEmpress() : revenge();
+            // The roster it was drawn from; only an old save without that falls back to who rules now.
+            var underEmpress = raid.revengeUnderEmpress() != null
+                ? raid.revengeUnderEmpress()
+                : lineage.empressId() != null;
+            return underEmpress ? revengeEmpress() : revenge();
         }
 
         return forVariant(lineage.variant());

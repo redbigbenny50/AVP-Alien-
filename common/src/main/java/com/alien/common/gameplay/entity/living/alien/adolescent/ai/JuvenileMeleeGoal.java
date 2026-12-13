@@ -8,8 +8,8 @@ import java.util.EnumSet;
 /**
  * Closes on the current target and swings. Deliberately not vanilla's {@code MeleeAttackGoal}, which deals damage on
  * its own timer: like the GOAP {@code MeleeAttackAction} it calls {@code runAttackAnimations()}, so the attack's
- * DamageApplicator lands the hit on the clip's contact frame and the AttackType limb requirements still apply.
- * Juveniles run no GOAP, so this goal is that action's twin.
+ * DamageApplicator lands the hit on the clip's contact frame and the AttackType limb requirements still apply. Juvenile
+ * GOAP graphs (JuvenileGOAP) hold no melee action, so this vanilla goal is that action's twin.
  */
 public class JuvenileMeleeGoal extends Goal {
 

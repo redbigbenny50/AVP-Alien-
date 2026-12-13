@@ -27,14 +27,14 @@ import org.jetbrains.annotations.Nullable;
 
 public class Spitter extends Xenomorph implements GOAPUser<Spitter> {
 
+    /** Slightly softer than a standing swing, matching the predalien's crawl claw. */
+    private static final float CRAWL_DAMAGE_FRACTION = 0.8F;
+
     /**
      * Prone attacks: a spitter down a leg must use only crawl attacks. The crawl preference in
      * {@code XenomorphAttackConfig} restricts a crawling caste to crawl attacks only if it has some, so these must
      * exist.
      */
-    /** Slightly softer than a standing swing, matching the predalien's crawl claw. */
-    private static final float CRAWL_DAMAGE_FRACTION = 0.8F;
-
     public static final AttackType CRAWL_CLAW = CrawlAttack.create(
         "spitter_crawl_claw",
         CRAWL_DAMAGE_FRACTION,

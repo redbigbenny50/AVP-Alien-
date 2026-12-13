@@ -220,8 +220,14 @@ public final class DimensionHiveProfiles {
         return AlienVariantTypes.getFor(variant) != AlienVariantTypes.NETHER;
     }
 
-    /** True when no lava exists within a cubic {@code radius} of {@code pos} - "safe to stand, dig, or vent here". */
+    /**
+     * True when no lava exists within a cubic {@code radius} of {@code pos} - "safe to stand, dig, or vent here". A box
+     * that reaches into an unloaded chunk counts as unsafe: reading it would load that chunk on the server thread.
+     */
     public static boolean isLavaSafe(ServerLevel level, BlockPos pos, int radius) {
+        if (!level.hasChunksAt(pos.getX() - radius, pos.getZ() - radius, pos.getX() + radius, pos.getZ() + radius)) {
+            return false;
+        }
         for (var probe : BlockPos.betweenClosed(pos.offset(-radius, -radius, -radius), pos.offset(radius, radius, radius))) {
             if (level.getFluidState(probe).is(FluidTags.LAVA)) {
                 return false;

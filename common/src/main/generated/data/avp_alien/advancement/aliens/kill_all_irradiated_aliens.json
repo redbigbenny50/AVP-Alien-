@@ -205,6 +205,20 @@
       },
       "trigger": "minecraft:player_killed_entity"
     },
+    "avp_alien:irradiated_spitter": {
+      "conditions": {
+        "entity": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "type": "avp_alien:irradiated_spitter"
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:player_killed_entity"
+    },
     "avp_alien:irradiated_warrior": {
       "conditions": {
         "entity": [
@@ -281,6 +295,9 @@
     ],
     [
       "avp_alien:irradiated_runner"
+    ],
+    [
+      "avp_alien:irradiated_spitter"
     ],
     [
       "avp_alien:irradiated_warrior"

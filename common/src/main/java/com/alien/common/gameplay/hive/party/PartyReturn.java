@@ -40,7 +40,8 @@ public final class PartyReturn {
             // Not loaded. Members that unload mid-party are virtualised and untracked by
             // HiveIdentityReserveUnloadHandler, and deaths are untracked too, so an id still listed here is still saved
             // in its chunk (a server stop, or an unload the handler refused). It comes back when that chunk loads, as a
-            // loose member that finds its way home, so it is only untracked here. Banking it as well made it twice.
+            // member of this hive (every party member joins the hive that sent it), so it is only untracked here.
+            // Banking it as well made it twice.
             if (entity == null) {
                 continue;
             }
@@ -56,8 +57,12 @@ public final class PartyReturn {
             }
 
             if (isOnDuty(entity)) {
-                // A carrier already inside the hive stays where it is instead of being moved out to the vent.
-                if (dutyHomeVent != null && !isInsideHive(location, entity)) {
+                // A carrier already inside the hive stays where it is instead of being moved out to the vent. So does
+                // one whose vent chunk is unloaded: teleporting there would drop it into a chunk nobody ticks.
+                if (
+                    dutyHomeVent != null && !isInsideHive(location, entity)
+                        && level.hasChunk(dutyHomeVent.getX() >> 4, dutyHomeVent.getZ() >> 4)
+                ) {
                     // Onto the clear spot at the vent's mouth, not into the vent block; falls back to just above the
                     // vent.
                     var mouth = com.alien.common.gameplay.hive.vent.HiveVents.emergencePosNear(entity.level(), dutyHomeVent);
@@ -89,16 +94,16 @@ public final class PartyReturn {
         return lastKnownPos;
     }
 
-    /**
-     * Carrying an egg or a captured host. EggDutyGuard covers passengers in the egg or host tags; the HostCaptureTask
-     * check also catches a captive the capture rules took in, so it isn't left on the ground still restrained.
-     */
     /** {@return whether this member is standing in the hive's built interior} */
     private static boolean isInsideHive(HiveLocation location, net.minecraft.world.entity.Entity entity) {
         return entity instanceof net.minecraft.world.entity.LivingEntity living
             && com.alien.common.gameplay.entity.living.alien.xenomorph.ai.host.InteriorSweepDuty.isInsideHive(location, living);
     }
 
+    /**
+     * Carrying an egg or a captured host. EggDutyGuard covers passengers in the egg or host tags; the HostCaptureTask
+     * check also catches a captive the capture rules took in, so it isn't left on the ground still restrained.
+     */
     private static boolean isOnDuty(net.minecraft.world.entity.Entity entity) {
         return EggDutyGuard.isOnEggDuty(entity)
             || entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien

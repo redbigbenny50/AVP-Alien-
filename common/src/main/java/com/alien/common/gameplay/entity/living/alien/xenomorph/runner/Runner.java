@@ -35,14 +35,14 @@ import java.util.function.BiConsumer;
 
 public class Runner extends Xenomorph implements EggCarrier, GOAPUser<Runner>, VentBuilder, com.alien.common.gameplay.hive.structure.carve.CarveWorker {
 
+    /** Slightly softer than a standing swing, matching the predalien's crawl claw. */
+    private static final float CRAWL_DAMAGE_FRACTION = 0.8F;
+
     /**
      * Prone attacks: with either leg shot off it must crawl, and only the crawl attacks are allowed. Without these
      * attack types the crawl preference in {@code XenomorphAttackConfig} had nothing to pick and fell back to the
      * standing set.
      */
-    /** Slightly softer than a standing swing, matching the predalien's crawl claw. */
-    private static final float CRAWL_DAMAGE_FRACTION = 0.8F;
-
     public static final AttackType CRAWL_CLAW = CrawlAttack.create(
         "runner_crawl_claw",
         CRAWL_DAMAGE_FRACTION,

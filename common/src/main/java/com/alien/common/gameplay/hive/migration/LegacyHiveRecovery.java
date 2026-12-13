@@ -176,9 +176,27 @@ public final class LegacyHiveRecovery {
                         queen.discard();
                         return;
                     }
-                    if (data.wakeAllLegacyQueens() || data.isAwakenedLegacyQueen(queen.getUUID())) {
-                        data.rememberAwakenedLegacyQueen(queen.getUUID());
+                    if (data.isAwakenedLegacyQueen(queen.getUUID())) {
                         queen.wakeFromLegacyDormantRecovery();
+                    } else if (data.wakeAllLegacyQueens()) {
+                        // "Wake all" reached her as she loaded. She is marked awake and her founding area claimed
+                        // together, next tick (not inside the entity load): her recovered hive has no claims and
+                        // stays shielded from decay as a sleeping one until both happen.
+                        queen.wakeFromLegacyDormantRecovery();
+                        com.blib.api.common.server.v1.ServerScheduler.schedule(
+                            () -> {
+                                var current = LegacyHiveRecoveryData.getOrCreate(server);
+                                if (
+                                    queen.isRemoved()
+                                        || current.isNone()
+                                        || current.unwrap().isAwakenedLegacyQueen(queen.getUUID())
+                                ) {
+                                    return; // unloaded again (retried on her next load), gone, or already claimed
+                                }
+                                onLegacyQueenAwakened(queen);
+                            },
+                            java.time.Duration.ZERO
+                        );
                     } else {
                         queen.setLegacyDormant(true);
                     }
@@ -231,11 +249,16 @@ public final class LegacyHiveRecovery {
 
     public static int awakenLegacyQueens(MinecraftServer server) {
         final int[] awakened = { 0 };
-        LegacyHiveRecoveryData.getOrCreate(server)
-            .ifSome(data -> data.setWakeAllLegacyQueens(true));
+        var recoveryData = LegacyHiveRecoveryData.getOrCreate(server);
+        recoveryData.ifSome(data -> data.setWakeAllLegacyQueens(true));
 
         for (var level : server.getAllLevels()) {
             for (var queen : level.getEntitiesOfClass(Queen.class, level.getWorldBorder().getCollisionShape().bounds())) {
+                // Legacy queens only, as the kill command does: a modern queen woken here claimed ground and pulled
+                // every alien within 64 blocks out of its own hive into hers.
+                if (recoveryData.isNone() || !shouldTreatAsLegacyQueen(recoveryData.unwrap(), queen)) {
+                    continue;
+                }
                 if (queen.isLegacyDormant()) {
                     queen.wakeFromLegacyDormantRecovery();
                     awakened[0]++;
@@ -277,7 +300,8 @@ public final class LegacyHiveRecovery {
     /**
      * Whether this location is a recovered legacy hive still waiting to be woken, so natural decay leaves it alone.
      * Territory is only claimed at wake time, and {@code LocationDormancyTask} rule 1 would otherwise kill the
-     * unclaimed location straight away.
+     * unclaimed location straight away. "Wake all" does not end the wait by itself: a queen in an unloaded chunk is
+     * only woken (and her area claimed) when she loads, so her hive keeps waiting until then.
      */
     public static boolean isAwaitingLegacyWake(@Nullable MinecraftServer server, HiveLocation location) {
         if (server == null) {
@@ -295,7 +319,6 @@ public final class LegacyHiveRecovery {
                 data -> awaiting[0] = data.legacyDetected()
                     && data.isLegacyQueen(founderId)
                     && !data.isAwakenedLegacyQueen(founderId)
-                    && !data.wakeAllLegacyQueens()
                     && !data.killAllLegacyQueens()
             );
         return awaiting[0];
@@ -584,6 +607,9 @@ public final class LegacyHiveRecovery {
         if (snapshot.leaderId() != null) {
             var leaderMember = FactionMember.entity(snapshot.leaderId());
             recoveryData.rememberMemberLocation(snapshot.leaderId(), location.id());
+            // The leader is the hive's queen. Remembered as one here too, or a leader missing from the member list
+            // left the new location with nothing keeping it alive until her chunk loads, and it was reaped next tick.
+            recoveryData.rememberLegacyQueen(snapshot.leaderId());
             if (lineageFaction != null && !lineageFaction.membership().hasMember(leaderMember)) {
                 lineageFaction.membership().addMember(leaderMember);
             }
@@ -735,13 +761,42 @@ public final class LegacyHiveRecovery {
                 area
             )
         ) {
-            if (alien == queen) {
+            if (alien == queen || !mayJoinWokenQueen(data, location, queen, alien)) {
                 continue;
             }
             joinRecoveredMember(data, location, alien);
             joinedMembers.add(alien);
         }
         return joinedMembers;
+    }
+
+    /**
+     * Only aliens of the queen's strain that are recorded legacy members of this location, or that belong to no other
+     * hive location, join her. Members of a neighbouring modern hive or a rival strain inside the radius keep their own
+     * hive.
+     */
+    private static boolean mayJoinWokenQueen(
+        LegacyHiveRecoveryData data,
+        HiveLocation location,
+        Queen queen,
+        com.alien.common.gameplay.entity.living.alien.Alien alien
+    ) {
+        if (alien.getVariant() != queen.getVariant()) {
+            return false;
+        }
+        if (location.id().equals(data.memberLocation(alien.getUUID()))) {
+            return true;
+        }
+        // A player's pet or specimen (named, leashed, ridden, growth-suppressed) is not a stray for her to take in.
+        if (alien.hasCustomName() || alien.isLeashed() || alien.isPassenger() || alien.isPoisoned()) {
+            return false;
+        }
+        for (var factionId : Alien.MOD.factions().getFactionIds(alien.getUUID())) {
+            if (HiveLocationIds.isHiveLocationId(factionId) && !factionId.equals(location.id().value())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void joinRecoveredMember(

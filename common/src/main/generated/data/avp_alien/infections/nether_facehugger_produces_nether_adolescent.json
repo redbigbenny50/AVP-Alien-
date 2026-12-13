@@ -1,8 +1,8 @@
 {
-  "detachDelayInTicks": 1200,
+  "detachDelayInTicks": 640,
   "embryoType": "avp_alien:nether_adolescent",
-  "gestationTimeInTicks": 3000,
+  "gestationTimeInTicks": 6000,
   "hostTypePredicate": "#avp_alien:runner_hosts",
-  "impregnationDelayInTicks": 60,
+  "impregnationDelayInTicks": 400,
   "parasiteType": "avp_alien:nether_facehugger"
 }

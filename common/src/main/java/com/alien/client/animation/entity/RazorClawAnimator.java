@@ -45,8 +45,11 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
 
     private boolean jumpPlayed;
 
-    /** Edge detection for the dodge - the id is bumped server-side on every dodge. */
-    private int previousDodgeId = -1;
+    /**
+     * Edge detection for the dodge - the id is bumped server-side on every dodge. Unset until the first look, so a new
+     * animator (tracking range, relog, resource reload) seeds it instead of replaying an old dodge.
+     */
+    private int previousDodgeId = Integer.MIN_VALUE;
 
     /**
      * Flurry repeat counter. {@code attackId} bumps once for the whole 4-blow flurry, so this tracks when the flurry
@@ -58,6 +61,15 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
 
     /** Edge detection for the blocking crawl transitions; null until the first posture is observed. */
     private Boolean previousCrawling;
+
+    /** Game ticks the dodge clip still owns the body (it outranks everything but a new blow). */
+    private int dodgeHoldTicks;
+
+    /**
+     * Game ticks a posture one-shot (crawl drop/rise, land) still owns the body. Counted down every pass; the gait
+     * waits for it, an attack plays over it. Without it the gait replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
 
     public RazorClawAnimator() {
         super(AzAnimatorConfig.defaultConfig());
@@ -108,15 +120,28 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
     private void runPassiveAnimations(RazorClaw razorClaw) {
         var dispatcher = razorClaw.getAnimationDispatcher();
 
-        // The dodge outranks everything: it reacts to a blow already being thrown. Edge-detected on a server-bumped id,
-        // so it plays once per dodge.
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
+        // The dodge outranks everything but the razor claw's own next blow: it reacts to a blow already being thrown.
+        // Edge-detected on a server-bumped id, so it plays once per dodge, and held for its full clip length.
         var dodgeId = razorClaw.dodgeId.get();
 
-        if (dodgeId != previousDodgeId) {
+        if (previousDodgeId == Integer.MIN_VALUE) {
+            previousDodgeId = dodgeId;
+        } else if (dodgeId != previousDodgeId) {
             previousDodgeId = dodgeId;
 
             if (dodgeId > 0) {
                 dispatcher.dodge();
+                dodgeHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    razorClaw,
+                    RazorClawAnimationRefs.DODGE_ANIMATION_NAME,
+                    1.0F
+                );
+                oneShotHoldTicks = 0;
                 return;
             }
         }
@@ -124,7 +149,17 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
         var attackType = razorClaw.attackType.get();
         var attackId = razorClaw.attackId.get();
 
+        // Let the dodge finish; only a blow thrown during it plays over it.
+        if (dodgeHoldTicks > 0) {
+            if (attackType.isNone()) {
+                dodgeHoldTicks -= tickGate.step();
+                return;
+            }
+            dodgeHoldTicks = 0;
+        }
+
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             // The flurry replays itself: attackId bumps once for the whole flurry, so count ticks and re-dispatch on
             // each repeat.
             if (attackType == RazorClaw.QUICK) {
@@ -138,7 +173,7 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
 
                 flurryTicksElapsed += tickGate.step();
 
-                if (flurryTicksElapsed % RazorClaw.QUICK_TICKS_PER_REPEAT == 0 && tickGate.isFirstFrameOfTick()) {
+                if (tickGate.crossedMultiple(flurryTicksElapsed, quickTicksPerRepeat(razorClaw))) {
                     dispatcher.quickAttack(calculateAttackSpeed(razorClaw, attackType));
                 }
                 return;
@@ -155,9 +190,13 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
                         && attackType != RazorClawSweepAttack.ATTACK
                 ) {
                     if (attackType == RazorClaw.BITE)
-                        dispatcher.crawlBiteAttack();
+                        dispatcher.crawlBiteAttack(
+                            crawlClipSpeed(razorClaw, RazorClawAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME)
+                        );
                     else
-                        dispatcher.crawlAttack(speed);
+                        dispatcher.crawlAttack(
+                            crawlClipSpeed(razorClaw, RazorClawAnimationRefs.CRAWL_ATTACK_RIGHT_ANIMATION_NAME)
+                        );
                 } else if (attackType == RazorClaw.BITE)
                     dispatcher.biteAttack(speed);
                 else if (attackType == RazorClaw.CLAW)
@@ -178,7 +217,7 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
         // win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(razorClaw)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(razorClaw, this)) {
             return;
         }
 
@@ -192,9 +231,22 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
             previousCrawling = isCrawling;
 
             if (isCrawling) {
-                dispatcher.crawlDrop(razorClaw.getCrawlingManager().isLegForcedCrawl() ? 2.0F : 1.0F);
+                var speed = razorClaw.getCrawlingManager().isLegForcedCrawl() ? 2.0F : 1.0F;
+                dispatcher.crawlDrop(speed);
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    razorClaw,
+                    RazorClawAnimationRefs.CRAWL_DROP_ANIMATION_NAME,
+                    speed
+                );
             } else {
                 dispatcher.crawlRise();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    razorClaw,
+                    RazorClawAnimationRefs.CRAWL_RISE_ANIMATION_NAME,
+                    1.0F
+                );
             }
             return;
         }
@@ -207,7 +259,7 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
             airborneTicks += tickGate.step();
 
             // Fire once, on the tick the count reaches the floor; re-dispatching restarts the clip and freezes it.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;
@@ -219,12 +271,23 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
         } else {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    razorClaw,
+                    RazorClawAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
                 airborneTicks = 0;
                 return;
             }
 
             airborneTicks = 0;
+        }
+
+        // A posture one-shot is still playing: the gait waits (water ends it, the swim takes over).
+        if (oneShotHoldTicks > 0 && !razorClaw.isUnderWater()) {
+            return;
         }
 
         var isMovingOnGround = razorClaw.isMovingHorizontally.get() && razorClaw.onGround();
@@ -245,6 +308,28 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
         }
 
         animFunction.run();
+    }
+
+    /**
+     * Speed that stretches a crawl clip over the attack's synced length. Prone swings play the crawl clip, whose length
+     * differs from the standing clip the attack was timed against; measured wrong, the clip ends early and the body
+     * sags towards its bind pose for the rest of the swing.
+     */
+    private float crawlClipSpeed(RazorClaw razorClaw, String clipName) {
+        var durationInTicks = razorClaw.attackDurationInTicks.get();
+
+        if (durationInTicks <= 0) {
+            return 1.0f;
+        }
+
+        var animation = getAnimation(razorClaw, clipName);
+
+        // A missing clip must never NPE the render thread.
+        if (animation == null) {
+            return 1.0f;
+        }
+
+        return (float) (animation.length() / durationInTicks);
     }
 
     private float calculateAttackSpeed(RazorClaw razorClaw, AttackType attackType) {
@@ -269,6 +354,12 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
 
         var durationInTicks = razorClaw.attackDurationInTicks.get();
 
+        // The flurry's duration covers all its repeats, but the clip restarts on every repeat: each play has to fit in
+        // one repeat, or only the start of the clip is ever seen.
+        if (attackType == RazorClaw.QUICK) {
+            durationInTicks = quickTicksPerRepeat(razorClaw);
+        }
+
         if (animationName == null || durationInTicks <= 0) {
             return 1.0f;
         }
@@ -281,5 +372,19 @@ public class RazorClawAnimator extends AzEntityAnimator<RazorClaw> {
         }
 
         return (float) (animation.length() / durationInTicks);
+    }
+
+    /**
+     * One flurry repeat as the server runs it. The server scales each repeat by the attack-speed buff (the dodge buff
+     * makes it about 3 ticks, not 8), and the synced duration is repeats times that scaled length.
+     */
+    private static int quickTicksPerRepeat(RazorClaw razorClaw) {
+        var durationInTicks = razorClaw.attackDurationInTicks.get();
+
+        if (durationInTicks <= 0) {
+            return RazorClaw.QUICK_TICKS_PER_REPEAT;
+        }
+
+        return Math.max(1, durationInTicks / RazorClaw.QUICK_FLURRY_REPEATS);
     }
 }

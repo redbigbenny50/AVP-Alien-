@@ -48,13 +48,5 @@ public class AlienBiomeTagProvider extends FabricTagProvider<Biome> {
             .add(Biomes.CRIMSON_FOREST)
             // Ad Astra (from the community avp_ad_astra datapack).
             .addOptional(ResourceLocation.fromNamespaceAndPath("ad_astra", "mercury_deltas"));
-
-        getOrCreateTagBuilder(AlienBiomeTags.HAS_ALTAR)
-            .addTag(AlienBiomeTags.HAS_BADLANDS_ALTAR)
-            .addTag(AlienBiomeTags.HAS_DESERT_ALTAR);
-
-        getOrCreateTagBuilder(AlienBiomeTags.HAS_XENOMORPHS)
-            .addOptionalTag(BiomeTags.IS_NETHER)
-            .addOptionalTag(BiomeTags.IS_OVERWORLD);
     }
 }

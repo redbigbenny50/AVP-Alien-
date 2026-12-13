@@ -35,7 +35,7 @@ public final class LocationMoveSensors {
 
     /**
      * The queen's committed location-phase anchor, or null if it isn't a queen in the LOCATION phase (or the front-end
-     * is disabled).
+     * is disabled, or she is irradiated).
      */
     public static @Nullable BlockPos locationAnchorOrNull(Xenomorph xenomorph) {
         if (!QueenLifecyclePhaseManager.isEnabled() || !(xenomorph instanceof Queen queen)) {
@@ -45,6 +45,11 @@ public final class LocationMoveSensors {
         // A bound or inhibited queen does not locate or dig, nor during her release grace outside a hive's slab (5
         // minutes; QueenCaptivity).
         if (com.alien.common.gameplay.hive.lifecycle.QueenCaptivity.blocksFrontEnd(queen)) {
+            return null;
+        }
+
+        // An irradiated queen never locates or digs (QueenLifecyclePhaseManager.tick ends her front-end).
+        if (com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(queen)) {
             return null;
         }
 

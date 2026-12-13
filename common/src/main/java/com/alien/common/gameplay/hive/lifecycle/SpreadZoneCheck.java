@@ -85,7 +85,7 @@ public final class SpreadZoneCheck {
             ) {
                 // A probe only reads what is already known: the cached cover answer, never a new probe or a refusal.
                 if (probe) {
-                    var noCoverKnown = Boolean.TRUE.equals(NO_COVER_BY_DIMENSION.get(serverLevel.dimension()));
+                    var noCoverKnown = Boolean.TRUE.equals(NO_COVER_BY_AREA.get(CoverArea.of(serverLevel, position)));
                     if (!(queen.getSurfaceFoundingAttempts() >= SURFACE_FOUNDING_GRACE_ATTEMPTS && noCoverKnown)) {
                         return new SpreadZoneResult.Blocked("position " + position + " is open to the world");
                     }
@@ -308,11 +308,23 @@ public final class SpreadZoneCheck {
     private static final int COVER_PROBE_RADIUS = 32;
 
     /**
-     * Cached "no cover" answer per dimension: it is a property of the world, not the position, and the probe is
-     * expensive. Not saved, and cleared when the server stops, so it is re-derived once per dimension per world.
+     * Cached cover answers (true: no cover) per area of 4 x 4 chunks, about the probe's own reach: the probe is
+     * expensive, and its answer is about the land around a site, not the whole dimension. Cached per dimension, one
+     * island over a void (or one deep cave) settled the answer for every queen in it. Not saved; cleared when the
+     * server stops.
      */
-    private static final java.util.Map<net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level>, Boolean> NO_COVER_BY_DIMENSION =
-        new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<CoverArea, Boolean> NO_COVER_BY_AREA = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record CoverArea(
+        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
+        int x,
+        int z
+    ) {
+
+        static CoverArea of(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
+            return new CoverArea(level.dimension(), pos.getX() >> 6, pos.getZ() >> 6);
+        }
+    }
 
     /**
      * Whether this position is too near the top of the world for a hive, measured from sea level rather than the
@@ -368,7 +380,7 @@ public final class SpreadZoneCheck {
      */
     private static boolean worldHasNoCover(net.minecraft.server.level.ServerLevel level, BlockPos around) {
         // A dimension with a roof always has cover; probing from on top of the Nether roof would wrongly say none and
-        // cache it for the whole dimension.
+        // cache it for that area.
         if (level.dimensionType().hasCeiling()) {
             return false;
         }
@@ -377,7 +389,8 @@ public final class SpreadZoneCheck {
         if (around.getY() - com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) < MIN_BURIAL_DEPTH) {
             return true;
         }
-        var cached = NO_COVER_BY_DIMENSION.get(level.dimension());
+        var area = CoverArea.of(level, around);
+        var cached = NO_COVER_BY_AREA.get(area);
         if (cached != null) {
             return cached;
         }
@@ -385,17 +398,15 @@ public final class SpreadZoneCheck {
         if (answer == null) {
             return false; // nothing around her is loaded: unknown, so keep the rule and ask again later
         }
-        // Only "has cover" is cached for the dimension. "No cover" is one site's answer, and caching it would let every
-        // queen in the dimension found on the surface after a single unlucky probe.
-        if (!answer) {
-            NO_COVER_BY_DIMENSION.put(level.dimension(), Boolean.FALSE);
-        }
+        // Both answers are kept for this area only (see NO_COVER_BY_AREA), so the probe path's "no cover known" can be
+        // true again: open spots in a coverless area are accepted after the grace, as before.
+        NO_COVER_BY_AREA.put(area, answer);
         return answer;
     }
 
     /** Clears the per-world caches when the server stops, so the next world starts fresh. */
     public static void clear() {
-        NO_COVER_BY_DIMENSION.clear();
+        NO_COVER_BY_AREA.clear();
         SURFACE_FOUNDING_ANNOUNCED.clear();
         sleeperDimension = null;
         sleeperTick = Long.MIN_VALUE;

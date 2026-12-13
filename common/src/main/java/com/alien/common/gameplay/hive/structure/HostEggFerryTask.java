@@ -123,14 +123,22 @@ public final class HostEggFerryTask {
         return null;
     }
 
-    private static Queen findQueen(ServerLevel level, HiveLocation location) {
+    /** The hive's laying royal: a queen, or an empress (she lays like a queen, so her clutch can be ferried too). */
+    private static net.minecraft.world.entity.LivingEntity findQueen(ServerLevel level, HiveLocation location) {
         for (var entry : location.loadedMembersByType().entrySet()) {
-            if (!entry.getKey().is(AlienEntityTypeTags.QUEENS)) {
+            if (
+                !entry.getKey().is(AlienEntityTypeTags.QUEENS) && !entry.getKey().is(AlienEntityTypeTags.EMPRESSES)
+            ) {
                 continue;
             }
             for (var uuid : entry.getValue()) {
-                if (level.getEntity(uuid) instanceof Queen queen && queen.isAlive()) {
-                    return queen;
+                var royal = level.getEntity(uuid);
+                if (
+                    (royal instanceof Queen
+                        || royal instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress)
+                        && royal.isAlive()
+                ) {
+                    return (net.minecraft.world.entity.LivingEntity) royal;
                 }
             }
         }

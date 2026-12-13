@@ -19,6 +19,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -75,10 +76,6 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
 
     @Unique
     private static final String NBT_EMBRYO_IRRADIATED = "embryoIrradiated";
-
-    /** Jelly Sickness IV, the lethal tier (amplifier 3). */
-    @Unique
-    private static final int LETHAL_JELLY_SICKNESS_AMPLIFIER = 3;
 
     @Unique
     private boolean embryoIrradiated;
@@ -161,8 +158,6 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
             }
         }
 
-        avp_alien$unreadParasiteGenes = null;
-
         // A mob-to-mob capture chain, saved in both mobs so the pair comes back together after an unload or restart.
         if (compoundTag.hasUUID(NBT_CHAIN_PARTNER) && (Object) this instanceof net.minecraft.world.entity.Mob self) {
             com.alien.common.gameplay.capture.MobChainManager.restore(
@@ -172,16 +167,9 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
             );
         }
 
-        if (compoundTag.contains(NBT_PARASITE_GENES)) {
-            var tag = compoundTag.getCompound(NBT_PARASITE_GENES);
-
-            // Without avp_human there is nothing to load the genes into: kept as saved and written back, so removing
-            // avp_human for a while does not wipe every host's inherited genes.
-            if (com.alien.compatibility.avp_human.AVPHuman.MOD.isLoaded()) {
-                getOrCreateParasiteGeneContainer().load(tag);
-            } else if (!tag.isEmpty()) {
-                avp_alien$unreadParasiteGenes = tag.copy();
-            }
+        // Without avp_human there is nothing to load the genes into, so they are dropped.
+        if (compoundTag.contains(NBT_PARASITE_GENES) && com.alien.compatibility.avp_human.AVPHuman.MOD.isLoaded()) {
+            getOrCreateParasiteGeneContainer().load(compoundTag.getCompound(NBT_PARASITE_GENES));
         }
         if (compoundTag.contains(NBT_HOST_EMBED_GAME_TIME)) {
             this.hostEmbedGameTime = compoundTag.getLong(NBT_HOST_EMBED_GAME_TIME);
@@ -194,12 +182,9 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
         this.embryoIrradiated = compoundTag.getBoolean(NBT_EMBRYO_IRRADIATED);
     }
 
-    /** The saved parasite genes, kept unread while avp_human is not installed. */
-    @org.spongepowered.asm.mixin.Unique
-    private @org.jetbrains.annotations.Nullable CompoundTag avp_alien$unreadParasiteGenes;
-
     // Only state that is set is written: every living entity is saved through here, and the defaults (0, false, no
-    // genes) read back the same when a key is missing.
+    // genes) read back the same when a key is missing. The gene container is only made once genes are given or loaded,
+    // so a mob without one writes nothing and gets no container on save.
     @Inject(at = @At("HEAD"), method = "addAdditionalSaveData")
     public void addAdditionalSaveData(CompoundTag compoundTag, CallbackInfo callbackInfo) {
         if (embryoGrowthTimeInTicks != 0) {
@@ -211,15 +196,13 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
             compoundTag.putString(NBT_EMBRYO_TYPE, resourceLocation.toString());
         });
 
-        var tag = new CompoundTag();
-        getOrCreateParasiteGeneContainer().save(tag);
+        if (parasiteGeneContainer != null) {
+            var tag = new CompoundTag();
+            parasiteGeneContainer.save(tag);
 
-        if (tag.isEmpty() && avp_alien$unreadParasiteGenes != null) {
-            tag = avp_alien$unreadParasiteGenes.copy();
-        }
-
-        if (!tag.isEmpty()) {
-            compoundTag.put(NBT_PARASITE_GENES, tag);
+            if (!tag.isEmpty()) {
+                compoundTag.put(NBT_PARASITE_GENES, tag);
+            }
         }
 
         var self = (net.minecraft.world.entity.LivingEntity) (Object) this;
@@ -261,40 +244,30 @@ public abstract class MixinLivingEntity_Host extends Entity implements Host {
         }
     }
 
-    /**
-     * A marked embryo bursts on its host's death, whatever killed them, so poisoning the host never cheats the birth.
-     * Marks: the jelly death sentence ({@code embryoWithered}), Jelly Sickness IV (marks the embryo withered here), and
-     * radiation ({@code embryoIrradiated}, the burster keeps its boiler destiny).
-     */
+    @Shadow
+    protected boolean dead;
+
+    /** Whether this host was already dead when die() was entered. */
+    @Unique
+    private boolean avp_alien$hostWasDead;
+
     @Inject(at = @At("HEAD"), method = "die")
+    private void avp_alien$markHostDeathStart(DamageSource damageSource, CallbackInfo callbackInfo) {
+        avp_alien$hostWasDead = dead;
+    }
+
+    /**
+     * A marked embryo bursts on its host's death: see
+     * {@link com.alien.common.gameplay.entity.living.alien.parasite.HostDeathBurst}. At the end of die(), and only when
+     * that call killed it, so a death cancelled by another mod does not burst a host that lives on.
+     */
+    @Inject(at = @At("TAIL"), method = "die")
     public void avp_alien$witheredEmbryoDeathBurst(DamageSource damageSource, CallbackInfo callbackInfo) {
-        var self = LivingEntity.class.cast(this);
-
-        if (self.level().isClientSide || getEmbryoType().isNone()) {
+        if (avp_alien$hostWasDead || !dead) {
             return;
         }
 
-        // Dying while the lethal sickness tier is on the host counts as the death sentence landing.
-        var jellySickness = self.getEffect(com.alien.common.registry.init.AlienMobEffects.getJellySicknessHolder());
-        if (jellySickness != null && jellySickness.getAmplifier() >= LETHAL_JELLY_SICKNESS_AMPLIFIER) {
-            setEmbryoWithered(true);
-        }
-
-        if (!isEmbryoWithered() && !isEmbryoIrradiated()) {
-            return;
-        }
-
-        AlienEmbryoUtil.birthEmbryos(self);
-        self.level()
-            .playSound(
-                null,
-                self,
-                com.alien.common.registry.init.AlienSoundEvents.ENTITY_CHESTBURSTER_BURST.get(),
-                net.minecraft.sounds.SoundSource.HOSTILE,
-                0.25F,
-                1
-            );
-        removeEmbryo();
+        com.alien.common.gameplay.entity.living.alien.parasite.HostDeathBurst.onDeath(LivingEntity.class.cast(this));
     }
 
     @Override

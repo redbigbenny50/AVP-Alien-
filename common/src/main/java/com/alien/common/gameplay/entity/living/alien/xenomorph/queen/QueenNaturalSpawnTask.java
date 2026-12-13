@@ -243,7 +243,7 @@ public class QueenNaturalSpawnTask {
             }
 
             data.addWildQueenChunk(chunkPos);
-            data.getSpawnCooldown().reset();
+            data.resetSpawnCooldown();
             if (isFirstQueen) {
                 data.markFirstQueenSpawned();
             }

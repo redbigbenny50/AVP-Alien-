@@ -24,6 +24,35 @@ public final class EmpressAbsorption {
     private EmpressAbsorption() {}
 
     /**
+     * One roll for two empires meeting. The larger empire is the aggressor (a coin toss on a tie), so the odds don't
+     * depend on which hive the caller names first, and a refused absorption is never retried the other way round.
+     *
+     * @return true if one empire absorbed the other; false means the caller's ordinary war follows
+     */
+    public static boolean resolveMeeting(long gameTime, HiveLocation firstSeat, HiveLocation secondSeat) {
+        var firstLineage = lineageOf(firstSeat);
+        var secondLineage = lineageOf(secondSeat);
+        if (firstLineage == null || secondLineage == null) {
+            return false;
+        }
+
+        var firstEmpress = firstLineage.empressId();
+        var secondEmpress = secondLineage.empressId();
+        if (firstEmpress == null || secondEmpress == null || firstEmpress.equals(secondEmpress)) {
+            return false; // one crown or none: not a meeting of empires
+        }
+
+        var firstScore = empireScore(firstEmpress);
+        var secondScore = empireScore(secondEmpress);
+        var secondIsAggressor = secondScore > firstScore
+            || (secondScore == firstScore && RandomSource.create().nextBoolean());
+
+        return secondIsAggressor
+            ? tryResolveMeeting(gameTime, secondSeat, firstSeat)
+            : tryResolveMeeting(gameTime, firstSeat, secondSeat);
+    }
+
+    /**
      * Attempts an absorption between two empire hives that have just met.
      *
      * @return true if the defender was absorbed; false if this isn't a meeting of two empires, the defender is in
@@ -47,9 +76,9 @@ public final class EmpressAbsorption {
             return false;
         }
 
-        var random = aggressorSeat.centerPos() == null
-            ? RandomSource.create()
-            : RandomSource.create(aggressorSeat.centerPos().asLong());
+        // A fresh roll each meeting. Seeded by the seat alone it was the same number every time, so one seat always
+        // absorbed (or always failed) and the clamp that keeps both outcomes possible did nothing.
+        var random = RandomSource.create();
 
         if (random.nextDouble() < defendChance(aggressorEmpress, defenderEmpress)) {
             // She held: no merge, and the caller's ordinary war follows.

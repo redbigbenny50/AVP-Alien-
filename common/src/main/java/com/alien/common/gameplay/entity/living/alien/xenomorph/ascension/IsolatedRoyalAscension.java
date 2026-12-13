@@ -68,6 +68,10 @@ public final class IsolatedRoyalAscension {
         if (!isEligibleCaste()) {
             return;
         }
+        // Irradiated royals have a queen type, but an irradiated queen can never found a hive, so they never crown.
+        if (com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(royal)) {
+            return;
+        }
 
         // Poison jelly pauses everything: no clock, no jelly, no particles, no crowning. isPoisoned is permanent until
         // Metamorphosis clears it (the only setPoisoned(false) caller), and the bank survives, so a cured royal
@@ -144,8 +148,8 @@ public final class IsolatedRoyalAscension {
 
     private void tryCrown(ServerLevel serverLevel) {
         var queenType = Queen.getType(royal.getVariant());
-        if (queenType == null) {
-            return; // this strain has no queen form (irradiated) - it stays what it is
+        if (queenType == null || com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(royal)) {
+            return; // no strain table entry, or irradiated (its queen can't found) - it stays what it is
         }
 
         royal.getCocoonManager().prepare(queenType, null, new CocooningConfig(COCOON_TICKS, COCOON_TICKS));

@@ -121,7 +121,9 @@ public class XenomorphData implements NBTSerializable {
         }
 
         if (compoundTag.contains(NBT_LAST_LUNGE_TICK)) {
-            this.lastLungeTick = compoundTag.getLong(NBT_LAST_LUNGE_TICK);
+            // The mark is a tickCount, and tickCount restarts at 0 on every load, so a saved mark means nothing now.
+            // Treat it as long past; reading it back made a phantom cooldown once tickCount caught up with it.
+            this.lastLungeTick = Long.MIN_VALUE / 2;
         }
 
         if (compoundTag.contains(NBT_ROYAL_LINE_CANDIDATE)) {

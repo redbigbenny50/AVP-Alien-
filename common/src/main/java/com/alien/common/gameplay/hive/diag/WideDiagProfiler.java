@@ -26,6 +26,23 @@ public final class WideDiagProfiler {
 
     private static volatile long startedAtNanos;
 
+    /**
+     * A capture stops by itself after this long, so one left running (or a single-player world quit with it on) does
+     * not keep costing every later tick. The start message asks for 30-60 seconds.
+     */
+    public static final int MAX_CAPTURE_SECONDS = 120;
+
+    private static final long MAX_CAPTURE_NANOS = MAX_CAPTURE_SECONDS * 1_000_000_000L;
+
+    /** The server the capture runs on, for the automatic stop; null while not capturing. */
+    private static volatile MinecraftServer owner;
+
+    /** Set once the automatic stop has been queued, so the many ticking threads queue it only once. */
+    private static final java.util.concurrent.atomic.AtomicBoolean AUTO_STOP_QUEUED = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** Counts captures, so a queued automatic stop never ends a newer capture started before it ran. */
+    private static volatile int session;
+
     /** Concurrent - entity work can run off-thread under C2ME and similar mods. */
     private static final Map<String, Bucket> ENTITIES = new ConcurrentHashMap<>();
 
@@ -65,7 +82,63 @@ public final class WideDiagProfiler {
             return;
         }
 
-        TICK_START.get()[0] = System.nanoTime();
+        var now = System.nanoTime();
+
+        if (now - startedAtNanos > MAX_CAPTURE_NANOS) {
+            queueAutoStop();
+        }
+
+        TICK_START.get()[0] = now;
+    }
+
+    /**
+     * Queues the stop as a server task rather than running it here: this runs inside an entity tick (perhaps off the
+     * server thread), and the report walks every loaded entity.
+     */
+    private static void queueAutoStop() {
+        var server = owner;
+        var queuedFor = session;
+
+        if (server != null && AUTO_STOP_QUEUED.compareAndSet(false, true)) {
+            server.tell(
+                new net.minecraft.server.TickTask(
+                    server.getTickCount(),
+                    () -> {
+                        if (session != queuedFor) {
+                            return;
+                        }
+
+                        var report = stop(server);
+
+                        if (report != null) {
+                            logReport(report);
+                            com.alien.Alien.LOGGER.info(
+                                "[widediag] The server-wide diagnostic stopped by itself after {} seconds.",
+                                MAX_CAPTURE_SECONDS
+                            );
+                        }
+                    }
+                )
+            );
+        }
+    }
+
+    /** The server is stopping: a running capture ends now and its report goes to the log. */
+    public static void onServerStopping(MinecraftServer server) {
+        var report = stop(server);
+
+        if (report != null) {
+            logReport(report);
+        }
+    }
+
+    /**
+     * Writes a report to the log, the real output: chat truncates, and latest.log is what gets sent with lag reports.
+     */
+    public static void logReport(String report) {
+        for (var line : report.split("\n")) {
+            com.alien.Alien.LOGGER.info("[widediag] {}", line);
+        }
     }
 
     private static long elapsedSinceStart() {
@@ -74,10 +147,13 @@ public final class WideDiagProfiler {
         return start == 0L ? 0L : System.nanoTime() - start;
     }
 
-    public static void start() {
+    public static void start(MinecraftServer server) {
         ENTITIES.clear();
         BLOCK_ENTITIES.clear();
         startedAtNanos = System.nanoTime();
+        owner = server;
+        session++;
+        AUTO_STOP_QUEUED.set(false);
         capturing = true;
     }
 
@@ -120,6 +196,7 @@ public final class WideDiagProfiler {
         }
 
         capturing = false;
+        owner = null;
 
         var elapsedNanos = System.nanoTime() - startedAtNanos;
         var elapsedMs = elapsedNanos / 1_000_000.0D;

@@ -37,16 +37,21 @@ public class AzAlienAnimationUtil {
      * A looping body clip played at a speed (1 is as authored), for gaits matched every frame to the ground covered.
      * Commands are cached per clip and per 0.05 speed step, so a renderer asking every frame builds nothing.
      */
-    @SuppressWarnings("unchecked")
     public static <T extends Alien> AzCommand<T> pacedLoop(String clip, float speed) {
+        return pacedLoop(BODY, clip, speed);
+    }
+
+    /** As {@link #pacedLoop(String, float)}, on a given track handle (the boiler passes its own "body" handle). */
+    @SuppressWarnings("unchecked")
+    public static <T extends Alien> AzCommand<T> pacedLoop(AzTrackHandle<Alien> track, String clip, float speed) {
         var step = Math.max(1, Math.min(PACE_STEPS, Math.round(speed / PACE_STEP)));
-        var bySpeed = PACED_LOOPS.computeIfAbsent(clip, $ -> new AzCommand<?>[PACE_STEPS + 1]);
+        var bySpeed = PACED_LOOPS.computeIfAbsent(track.name() + "|" + clip, $ -> new AzCommand<?>[PACE_STEPS + 1]);
         var command = bySpeed[step];
 
         if (command == null) {
             command = AzCommand.<T>idempotent()
-                .play(BODY, clip, com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors.LOOP)
-                .setSpeed(BODY, step * PACE_STEP)
+                .play(track, clip, com.blib.api.client.animation.v1.command.play_behavior.AzPlayBehaviors.LOOP)
+                .setSpeed(track, step * PACE_STEP)
                 .build();
             bySpeed[step] = command;
         }

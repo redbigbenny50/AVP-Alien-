@@ -23,6 +23,9 @@ public class LayEggAction {
         var level = eggLayer.asEntity().level();
         var variant = shouldBeAberrant(eggLayer) ? AlienVariant.ABERRANT : eggLayer.getVariant();
         var ovomorphType = Ovomorph.getType(variant, false);
+        // The reserve bank always takes the royal's own strain: a gene-decay aberrant egg is a one-off mutation of the
+        // physical egg, and the hive's reserves refuse a strain that is not theirs.
+        var reserveType = Ovomorph.getType(eggLayer.getVariant(), false);
 
         // A physically saturated hive banks eggs into the reserve (up to RESERVE_EGG_CAP) instead of the world.
         var location = HiveLocationSpawnGate.locationContaining(level, eggLayer.asEntity().blockPosition());
@@ -46,7 +49,7 @@ public class LayEggAction {
 
         if (!canPlacePhysical) {
             // Non-captive divert to reserve (the captive case returned above).
-            if (location != null && ovomorphType != null && location.localReserves().addReturningMember(ovomorphType, 1)) {
+            if (location != null && reserveType != null && location.localReserves().addReturningMember(reserveType, 1)) {
                 level.playSound(null, eggLayer.asEntity(), AlienSoundEvents.ENTITY_OVOMORPH_LAID.get(), SoundSource.HOSTILE, 1.0F, 1.0F);
                 return Action.Signal.CONTINUE;
             }
@@ -102,8 +105,8 @@ public class LayEggAction {
 
         // Every physical lay also banks a reserve egg (within the cap), so stock grows with the visible eggs. A captive
         // banks nothing (location is null for her).
-        if (location != null && EggLayingSensors.hasReserveOvomorphCapacity(eggLayer, location)) {
-            location.localReserves().addReturningMember(ovomorphType, 1);
+        if (location != null && reserveType != null && EggLayingSensors.hasReserveOvomorphCapacity(eggLayer, location)) {
+            location.localReserves().addReturningMember(reserveType, 1);
         }
 
         return Action.Signal.CONTINUE;

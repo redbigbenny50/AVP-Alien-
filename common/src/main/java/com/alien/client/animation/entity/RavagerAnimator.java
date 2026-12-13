@@ -79,6 +79,13 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Ravager animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -101,6 +108,10 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
 
     private void runPassiveAnimations(Ravager ravager) {
         var dispatcher = ravager.getAnimationDispatcher();
+
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
 
         // Crawl posture one-shots, edge-driven off the synced crawl flag; a leg-loss collapse plays the drop at double
         // speed with half the hold. Runs before attacks so a posture change pre-empts a swing.
@@ -130,12 +141,13 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
         var attackId = ravager.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(ravager, attackType);
 
                 // Prone (including on a wall), the bite uses crawl.bite.
                 if (attackType == Ravager.BITE && ravager.isProne())
-                    dispatcher.crawlBiteAttack();
+                    dispatcher.crawlBiteAttack(crawlClipSpeed(ravager, RavagerAnimationRefs.CRAWL_BITE_ANIMATION_NAME));
                 else if (attackType == Ravager.BITE)
                     dispatcher.biteAttack(speed);
                 else if (attackType == Ravager.CLAW)
@@ -160,7 +172,7 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
         // win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(ravager)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(ravager, this)) {
             return;
         }
 
@@ -177,7 +189,7 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
             airborneTicks += tickGate.step();
 
             // Fire once, when the count equals the floor; re-dispatching restarts the clip.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;
@@ -189,6 +201,12 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
         } else {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    ravager,
+                    RavagerAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
                 airborneTicks = 0;
                 return;
@@ -198,6 +216,12 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
         }
 
         var isMovingOnGround = ravager.isMovingHorizontally.get() && ravager.onGround();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !ravager.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         if (ravager.isUnderWater()) {
@@ -217,6 +241,28 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
         animFunction.run();
     }
 
+    /**
+     * Speed that stretches a crawl clip over the attack's synced length. Prone swings play the crawl clip, whose length
+     * differs from the standing clip the attack was timed against; measured wrong, the clip ends early and the body
+     * sags towards its bind pose for the rest of the swing.
+     */
+    private float crawlClipSpeed(Ravager ravager, String clipName) {
+        var durationInTicks = ravager.attackDurationInTicks.get();
+
+        if (durationInTicks <= 0) {
+            return 1.0f;
+        }
+
+        var animation = getAnimation(ravager, clipName);
+
+        // A missing clip must never NPE the render thread.
+        if (animation == null) {
+            return 1.0f;
+        }
+
+        return (float) (animation.length() / durationInTicks);
+    }
+
     private float calculateAttackSpeed(Ravager ravager, AttackType attackType) {
         String animationName = null;
 
@@ -231,6 +277,9 @@ public class RavagerAnimator extends AzEntityAnimator<Ravager> {
             animationName = RavagerAnimationRefs.ATTACK_TAIL_ANIMATION_NAME;
         else if (attackType == Ravager.SWIM_ATTACK)
             animationName = RavagerAnimationRefs.SWIM_ATTACK_ANIMATION_NAME;
+        else if (attackType == Ravager.CRAWL_ATTACK)
+            // Mirrored pair, same length - the right clip stands in for both when measuring.
+            animationName = RavagerAnimationRefs.CRAWL_ATTACK_RIGHT_ANIMATION_NAME;
         else if (attackType == RavagerSpecialCleaveAttack.WINDUP)
             animationName = RavagerAnimationRefs.SPECIAL_ATTACK_WARMUP_ANIMATION_NAME;
         else if (attackType == RavagerSpecialCleaveAttack.ATTACK)

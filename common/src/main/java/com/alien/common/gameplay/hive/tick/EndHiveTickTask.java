@@ -215,16 +215,34 @@ public final class EndHiveTickTask {
         return null;
     }
 
-    /** Emergence at the nearest vent mouth when one exists; the hive center for a ventless young fortress. */
+    /**
+     * Emergence at the mouth of the nearest vent in a loaded chunk; the hive center for a ventless young fortress.
+     * Returns null when neither is loaded: the hive ticks while any claimed chunk is loaded, and reading an unloaded
+     * spot would load its chunk and spawn a worker that is unloaded again at once.
+     */
     private static BlockPos emergencePos(ServerLevel level, HiveLocation location) {
-        var vent = com.alien.common.gameplay.hive.economy.BroodBankTask.nearestVent(location, location.centerPos());
+        var center = location.centerPos();
+        BlockPos vent = null;
+        double bestDist = Double.MAX_VALUE;
+        for (var candidate : location.ventManager().allVents()) {
+            if (!level.hasChunkAt(candidate)) {
+                continue;
+            }
+            double dist = candidate.distSqr(center);
+            if (dist < bestDist) {
+                bestDist = dist;
+                vent = candidate;
+            }
+        }
         if (vent != null) {
             var mouth = com.alien.common.gameplay.hive.vent.HiveVents.emergencePosNear(level, vent);
             if (mouth != null) {
                 return mouth;
             }
         }
-        var center = location.centerPos();
+        if (!level.hasChunkAt(center)) {
+            return null;
+        }
         // Snap to the top solid surface at the center column so a fresh worker never spawns inside the island.
         var surface = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, center);
         return surface.getY() > level.getMinBuildHeight() ? surface : center;
@@ -249,7 +267,11 @@ public final class EndHiveTickTask {
         LineageFactionData lineage,
         List<com.alien.common.gameplay.entity.living.alien.Alien> members
     ) {
-        var pureBank = location.ventManager().ventCount() == 0 && members.isEmpty();
+        // Members sitting in unloaded chunks still count as alive: only the loaded ones are in the list, and a visit
+        // to one edge chunk used to start the clock on a hive whose members were simply out of range.
+        var pureBank = location.ventManager().ventCount() == 0
+            && members.isEmpty()
+            && com.alien.common.gameplay.hive.economy.CastePopulation.awayXenomorphCount(location) == 0;
 
         if (!pureBank) {
             if (location.endPureBankSinceMillis() != 0L) {
@@ -259,6 +281,12 @@ public final class EndHiveTickTask {
                     location.centerPos()
                 );
             }
+            return;
+        }
+
+        // Vents are known only once their chunk is ticking (the vent list is not saved), so with part of the claim
+        // unloaded a vent may still stand out of sight. Hold the clock where it is until the whole claim is ticking.
+        if (!allClaimedChunksLoaded(level, location)) {
             return;
         }
 
@@ -287,9 +315,31 @@ public final class EndHiveTickTask {
         }
     }
 
+    /** An adult xenomorph fighter: in the xenomorph tag, not a juvenile, burster or royal. */
+    private static boolean isEndermanResponder(com.alien.common.gameplay.entity.living.alien.Alien member) {
+        var type = member.getType();
+        return type.is(com.alien.common.registry.tag.AlienEntityTypeTags.XENOMORPHS)
+            && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.CHESTBURSTERS)
+            && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.PREDALIEN_CHESTBURSTERS)
+            && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.QUEENS)
+            && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.EMPRESSES)
+            && !AlienPredicates.isJuvenile(member);
+    }
+
+    private static boolean allClaimedChunksLoaded(ServerLevel level, HiveLocation location) {
+        for (var chunk : location.claimedChunks()) {
+            // Block-ticking, not just loaded: a vent registers itself from its block-entity tick.
+            if (!level.shouldTickBlocksAt(chunk.toLong())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
-     * Endermen only: one standing on the hive's resin inside a claimed chunk is targeted by the nearest few members.
-     * Aggro is issued once per chore pass, so it lapses once the enderman leaves the resin.
+     * Endermen only: one standing on the hive's resin inside a claimed chunk is targeted by up to three adult fighters
+     * that have no target. New responders are only sent while it stands on the resin; ones already sent keep it as an
+     * ordinary target until the fight ends.
      */
     private static void enforceEndermanResinRule(
         ServerLevel level,
@@ -321,14 +371,16 @@ public final class EndHiveTickTask {
         ) {
             var set = 0;
             for (var member : members) {
-                // Juveniles don't answer: they would refuse the target but still use up a responder slot.
-                if (AlienPredicates.isJuvenile(member)) {
+                // Adult fighters only. Eggs, facehuggers, bursters, juveniles and royals are members too, but they
+                // must not be sent, and must not use up a responder slot.
+                if (!isEndermanResponder(member)) {
                     continue;
                 }
 
                 if (member.getTarget() == null && member.distanceToSqr(enderman) <= 48.0 * 48.0) {
                     member.setTarget(enderman);
-                    if (++set >= 3) {
+                    // Count it only if the target took.
+                    if (member.getTarget() == enderman && ++set >= 3) {
                         break; // a few answer - the island does not empty for one trespasser.
                     }
                 }

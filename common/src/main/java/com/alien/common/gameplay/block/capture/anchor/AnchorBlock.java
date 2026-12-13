@@ -160,12 +160,18 @@ public class AnchorBlock extends FaceAttachedHorizontalDirectionalBlock implemen
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
         if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof AnchorBlockEntity anchor) {
-            anchor.releaseAndDrop(
-                "the anchor block was removed or replaced (now "
-                    + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(newState.getBlock())
-                    + (moved ? ", moved by a piston or contraption" : "")
-                    + ")"
-            );
+            var reason = "the anchor block was removed or replaced (now "
+                + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(newState.getBlock())
+                + (moved ? ", moved by a piston or contraption" : "")
+                + ")";
+
+            // Moved: the mover already copied the anchor, chain included, and puts it back. Dropping the chain here
+            // as well made two.
+            if (moved) {
+                anchor.release(reason);
+            } else {
+                anchor.releaseAndDrop(reason);
+            }
         }
         super.onRemove(state, level, pos, newState, moved);
     }

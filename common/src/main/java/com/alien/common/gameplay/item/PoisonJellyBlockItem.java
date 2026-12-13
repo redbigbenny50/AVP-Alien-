@@ -88,7 +88,7 @@ public class PoisonJellyBlockItem extends BlockItem {
                 .withStyle(ChatFormatting.GRAY)
         );
         tooltip.add(
-            Component.literal("This bypasses every safeguard she would otherwise observe.")
+            Component.literal("Open ground no longer deters her; another hive's ground still does.")
                 .withStyle(ChatFormatting.GRAY)
         );
         tooltip.add(

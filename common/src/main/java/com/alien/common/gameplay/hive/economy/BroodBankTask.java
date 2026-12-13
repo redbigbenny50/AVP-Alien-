@@ -219,7 +219,14 @@ public final class BroodBankTask {
      */
     private static boolean isRetreatable(Alien alien) {
         var type = alien.getType();
+        // The same "busy or someone's" exclusions as isAbsorbable: a captive (leashed, netted, frozen, corded,
+        // carried), a party member, or one carrying a host or an egg is never banked by a retreat.
         return alien.isAlive()
+            && !com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(alien)
+            && alien.partyMembership() == null
+            && !alien.isVehicle()
+            && !alien.isPassenger()
+            && !EggDutyGuard.isOnEggDuty(alien)
             && !alien.hasCustomName()
             && !alien.isPoisoned() // a contained specimen is not the hive's to move
             && alien.convoyMembership() == null
@@ -227,7 +234,10 @@ public final class BroodBankTask {
             && !type.is(AlienEntityTypeTags.CHESTBURSTERS)
             && !type.is(AlienEntityTypeTags.PREDALIEN_CHESTBURSTERS)
             && !type.is(AlienEntityTypeTags.BURSTERS)
-            && !type.is(AlienEntityTypeTags.CHRYSALISES);
+            && !type.is(AlienEntityTypeTags.CHRYSALISES)
+            // A caged exhibit is a player's own too. The costly test goes last.
+            && !(alien.level() instanceof ServerLevel containmentLevel
+                && com.alien.common.gameplay.hive.containment.ContainmentDetector.isContained(containmentLevel, alien));
     }
 
     private static boolean isAbsorbable(HiveLocation location, Alien alien) {

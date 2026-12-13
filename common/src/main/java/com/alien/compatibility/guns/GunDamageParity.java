@@ -16,7 +16,8 @@ import java.util.WeakHashMap;
  * {@link PointBlankBulletResistance}) in line with avp_human's guns against xenomorphs. Each mod supplies a parity
  * multiplier; on top, one shared per-xenomorph budget caps intake at {@link #DPS_CEILING} a second, and past it every
  * hit still deals {@link #FLOOR} of its damage so the hurt reaction still shows. Behind the {@code gunBalancing} game
- * rule (on by default). Explosions, juveniles, facehuggers and eggs are never scaled.
+ * rule (on by default). Explosions, juveniles (chestbursters, adolescents), facehuggers and eggs are never scaled: they
+ * take full gun damage.
  */
 public final class GunDamageParity {
 
@@ -47,7 +48,13 @@ public final class GunDamageParity {
      * @return a multiplier to apply to {@code incomingDamage}; 1 when the source is not third-party gunfire
      */
     public static float damageMultiplier(Alien target, DamageSource damageSource, float incomingDamage) {
-        if (!(target instanceof Xenomorph)) {
+        if (
+            !(target instanceof Xenomorph)
+                || target instanceof com.alien.common.gameplay.entity.living.alien.chestburster.Chestburster
+                || target instanceof com.alien.common.gameplay.entity.living.alien.adolescent.Adolescent
+                || target instanceof com.alien.common.gameplay.entity.living.alien.predalien_chestburster.PredalienChestburster
+                || target instanceof com.alien.common.gameplay.entity.living.alien.predalien_adolescent.PredalienAdolescent
+        ) {
             return UNAFFECTED;
         }
 

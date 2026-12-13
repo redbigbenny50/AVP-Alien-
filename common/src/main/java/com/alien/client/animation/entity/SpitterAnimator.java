@@ -29,14 +29,14 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
     private boolean wasLunging;
 
     /**
-     * Spitter molt: emerge-oriented. The spitter has no {@code molt.enter}, so the emerge clip plays forwards; passing
-     * {@code true} would try to run a missing enter clip backwards.
+     * Spitter molt: emerge-oriented. The spitter has no {@code molt.enter}, so the emerge clip plays forwards to emerge
+     * and backwards to wrap up; passing {@code true} would run it the wrong way round.
      * <p>
-     * There is no loop clip: nothing molts from a spitter, and the destination window is one tick, so the selector
-     * points at the emerge clip only so it never resolves to a name the model lacks.
+     * The loop is {@code molt.loop}, a held pose. Nothing molts from a spitter, but a netted or resonance-asleep one
+     * holds it.
      */
     private final CocoonAnimationStateTracker<Spitter> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
-        spitter -> SpitterAnimationRefs.MOLT_EMERGE_ANIMATION_NAME,
+        spitter -> SpitterAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
         spitter -> SpitterAnimationRefs.MOLT_EMERGE_ANIMATION_NAME,
         false
     );
@@ -94,6 +94,13 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
     }
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
+
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
 
     @Override
     public void setCustomAnimations(Spitter animatable, float partialTicks) {
@@ -192,6 +199,10 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
     private void runPassiveAnimations(Spitter spitter) {
         var dispatcher = spitter.getAnimationDispatcher();
 
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
         // The lunge is a one-shot replay(): dispatching it every tick restarts it from frame 0 and freezes the body.
         // Edge-detect the flip, then let the clip own the track for its length.
         if (spitter.isLunging.get()) {
@@ -208,6 +219,7 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
         var attackId = spitter.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(spitter, attackType);
 
@@ -255,23 +267,36 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
         // win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(spitter)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(spitter, this)) {
             return;
         }
 
         // Airborne, ahead of every gait (the spitter has jump and land clips). Jump fires once and holds; land only
         // plays if a jump did. Needs vertical motion too, not just !onGround, or flickering ground contact locks it in
         // the jump pose.
-        if (spitter.onGround() || Math.abs(spitter.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON) {
+        // Swimming and crawling never count as airborne: a swimming xeno is never onGround and dives fast enough to
+        // pass the vertical test, which would hold the jump frame over the swim clip.
+        if (
+            spitter.onGround()
+                || Math.abs(spitter.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON
+                || spitter.isUnderWater()
+                || spitter.getCrawlingManager().isCrawling()
+        ) {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    spitter,
+                    SpitterAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
             }
             airborneTicks = 0;
         } else {
             airborneTicks += tickGate.step();
 
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
             }
@@ -283,6 +308,12 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
 
         var isMovingOnGround = spitter.isMovingHorizontally.get() && spitter.onGround();
         var isCrawling = spitter.getCrawlingManager().isCrawling();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !spitter.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         if (spitter.isUnderWater()) {
@@ -299,7 +330,7 @@ public class SpitterAnimator extends AzEntityAnimator<Spitter> {
                 animFunction = () -> dispatcher.walk(pace);
             }
         } else {
-            // TODO: idle crawl Standing still holds the posture rather than deriving it: a spitter that charged in and
+            // Standing still holds the posture rather than deriving it: a spitter that charged in and
             // stopped stays in quad.idle, keeping follow-up swings in the quad set, until it walks, spits or leaves the
             // ground.
             animFunction = isCrawling

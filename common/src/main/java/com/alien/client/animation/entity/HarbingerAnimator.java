@@ -178,7 +178,7 @@ public class HarbingerAnimator extends AzEntityAnimator<Harbinger> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
         // win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(harbinger)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(harbinger, this)) {
             return;
         }
 

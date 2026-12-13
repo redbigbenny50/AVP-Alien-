@@ -146,11 +146,12 @@ public final class EggHaulDispatch {
                 continue;
             }
             // Busy: already reserved an egg, carrying something, or fighting (a target drops the reservation next
-            // tick).
+            // tick). A held captive (chained, corded, netted, frozen, AI off) can't fetch one either.
             if (
                 carrier.getEggPickupManager().getTargetOvomorphOrNull() != null
                     || !candidate.getPassengers().isEmpty()
                     || candidate.getTarget() != null
+                    || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(candidate)
             ) {
                 continue;
             }

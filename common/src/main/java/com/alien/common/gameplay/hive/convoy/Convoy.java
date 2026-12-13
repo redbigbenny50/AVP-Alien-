@@ -26,6 +26,9 @@ public sealed interface Convoy {
 
     ResourceLocation lineageFactionId();
 
+    /** The hive location that sent and paid for this convoy (every convoy type has one). */
+    HiveLocationId sourceLocationId();
+
     ResourceKey<Level> dimension();
 
     Vec3 currentPos();
@@ -893,6 +896,21 @@ public sealed interface Convoy {
 
         public void markRevenge() {
             this.revenge = true;
+        }
+
+        /**
+         * Whether this revenge raid was drawn from the empress roster, kept so a crown changing mid-raid does not
+         * switch its wave list (a raid of empress-only castes then fielded nothing and went home early). Null for a
+         * raid saved before this was recorded: decided by the lineage as before.
+         */
+        private @org.jetbrains.annotations.Nullable Boolean revengeUnderEmpress;
+
+        public @org.jetbrains.annotations.Nullable Boolean revengeUnderEmpress() {
+            return revengeUnderEmpress;
+        }
+
+        public void setRevengeUnderEmpress(@org.jetbrains.annotations.Nullable Boolean underEmpress) {
+            this.revengeUnderEmpress = underEmpress;
         }
 
         public boolean isRescue() {

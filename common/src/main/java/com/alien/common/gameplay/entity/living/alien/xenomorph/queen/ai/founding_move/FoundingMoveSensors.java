@@ -61,11 +61,11 @@ public final class FoundingMoveSensors {
         var dimension = xenomorph.level().dimension();
         var founderId = xenomorph.getUUID();
 
-        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+        for (var location : HiveLocationRegistry.INSTANCE.foundedBy(founderId)) {
             if (
                 location.isAlive()
                     && founderId.equals(location.founderId())
-                    && (!location.reproductiveEstablished() || isSacklessBuildFreeRuler(xenomorph))
+                    && (!location.reproductiveEstablished() || isSacklessBuildFreeRuler(xenomorph, location))
                     && location.dimension().equals(dimension)
             ) {
                 return location;
@@ -79,10 +79,12 @@ public final class FoundingMoveSensors {
      * of the hive centre, and in build-free a queen can take an empty throne from anywhere in the claim (see
      * {@code BuildFreeVacantThrone}). The goal reading this stands down whenever she has a target.
      */
-    private static boolean isSacklessBuildFreeRuler(Xenomorph xenomorph) {
+    private static boolean isSacklessBuildFreeRuler(Xenomorph xenomorph, HiveLocation location) {
+        // The location being checked, not foundingLocationOrNull: that calls back here, which recursed without end
+        // (a server crash) for any established queen without her sack.
         return xenomorph instanceof Queen queen
             && !queen.hasOvipositor()
-            && com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(foundingLocationOrNull(xenomorph));
+            && com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location);
     }
 
     private static boolean isAtFoundingCenter(Xenomorph xenomorph) {

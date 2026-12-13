@@ -75,7 +75,7 @@ public final class HiveStructureFounding {
 
         // No queen chamber is ever commissioned above ground: every founding route passes through here and the hive is
         // built from hiveFloorY(), so lower a centre that sits in open air. Nothing is placed yet, so this is free.
-        var groundCentre = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.loweredOrNull(level, location.centerPos());
+        var groundCentre = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.loweredOrNull(level, location);
         if (groundCentre != null) {
             Alien.LOGGER.warn(
                 "Hive ground rule: the queen chamber of {} was about to be built {} blocks above the ground at {} - "
@@ -276,6 +276,11 @@ public final class HiveStructureFounding {
         );
         if (!placed) {
             Alien.LOGGER.warn("Queen chamber placement returned false at {}.", placeAt);
+        } else {
+            // Strain chamber NBTs carry a normal resin vent: retint the stamp as HiveStructurePlacer does.
+            HiveStrainNormalisation.normalise(level, location, template.getBoundingBox(settings, placeAt));
         }
+        // The pre-stamp sweep cached the chamber's containers before they existed; rebuild the list from the stamp.
+        com.alien.common.gameplay.hive.structure.carve.HiveSalvage.invalidate(location);
     }
 }

@@ -18,11 +18,29 @@ import java.util.ArrayList;
 /**
  * Sends a small internal host party when a hostable, low-threat mob wanders into the hive (e.g. a summoned villager).
  * Not a targeting change: tier-1 mobs stay unhunted by combat AI; this is a separate capture path using the same host
- * tags as facehuggers. Reuses {@link HiveParty.HostHunt} because only dispatch differs: no cooldown, no surface-vent
- * requirement (nearest party vent wins), a fixed size of one drone. Drones are withdrawn from reserves and banked back
- * by {@code BroodBankTask}, so nothing is consumed.
+ * tags as facehuggers. Reuses {@link HiveParty.HostHunt} because only dispatch differs: no cooldown, a fixed size of
+ * one drone, and it emerges from an interior (structure) vent near the mob, so it stands inside the hive and works as
+ * an interior sweeper ({@code InteriorSweepDuty}). Its drone is withdrawn from reserves and banked back when the party
+ * resolves, so nothing is consumed. It does not hold the surface host hunt's one-at-a-time slot (see
+ * {@link #isInternal}).
  */
 public final class InternalHostPartyDispatch {
+
+    /**
+     * Parties sent by this class, so the surface host hunt can tell them apart. Weak: a resolved party drops out on its
+     * own. Not saved: after a restart an open internal party blocks the surface hunt only until it resolves.
+     */
+    private static final java.util.Set<HiveParty.HostHunt> INTERNAL_PARTIES = java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>())
+    );
+
+    /** Whether this host hunt is an internal one (sent here), not the surface hunt. */
+    public static boolean isInternal(HiveParty party) {
+        return party instanceof HiveParty.HostHunt hostHunt && INTERNAL_PARTIES.contains(hostHunt);
+    }
+
+    /** How many interior vents nearest the mob are tried for a free spot to emerge. */
+    private static final int MAX_VENTS_TRIED = 8;
 
     /**
      * How far from a hive vent an intruder counts as inside. Generous: it may be a corridor or two from the nearest
@@ -55,7 +73,9 @@ public final class InternalHostPartyDispatch {
             return;
         }
 
-        var vents = PartyVentUtil.findPartyVents(level, location);
+        // Interior ducts only: a party door (surface, frontier) opens outside the hive, where the drone would be
+        // neither a sweeper nor a hunter and fetch nothing.
+        var vents = new ArrayList<>(location.ventManager().ventsOfKind(com.alien.common.gameplay.hive.vent.VentKind.STRUCTURE));
         if (vents.isEmpty()) {
             return;
         }
@@ -65,10 +85,10 @@ public final class InternalHostPartyDispatch {
             return;
         }
 
-        // Drones emerge from the vent closest to the intruder rather than walking to it.
-        var spawnPos = nearestVent(vents, intruder.blockPosition());
+        // The drone emerges in front of the interior vent closest to the intruder rather than walking to it.
+        var spawnPos = interiorEmergeSpot(level, location, vents, intruder.blockPosition());
         if (spawnPos == null) {
-            return;
+            return; // no free interior spot; resident sweepers still collect it
         }
 
         var composition = drainDrones(location);
@@ -90,6 +110,7 @@ public final class InternalHostPartyDispatch {
             return;
         }
 
+        INTERNAL_PARTIES.add(party);
         location.parties().add(party);
 
         Alien.LOGGER.info(
@@ -147,6 +168,15 @@ public final class InternalHostPartyDispatch {
         if (!candidate.isAlive() || candidate.isPassenger()) {
             return false; // already carried - somebody got there first
         }
+        // Already webbed in the hive, already carrying an embryo, or a baby: nothing for a party to collect. Counting
+        // them re-sent the internal party forever, and while it was out the surface host hunt never ran.
+        if (
+            com.alien.common.gameplay.hive.structure.HostParking.isParked(candidate)
+                || com.alien.common.util.AlienPredicates.hasEmbryo(candidate)
+                || candidate.isBaby()
+        ) {
+            return false;
+        }
         if (!candidate.getType().is(AlienEntityTypeTags.HOSTS)) {
             return false;
         }
@@ -155,19 +185,39 @@ public final class InternalHostPartyDispatch {
             && !candidate.getType().is(AlienEntityTypeTags.XENOMORPH_THREAT_3_HIGH_DANGER);
     }
 
-    private static @Nullable BlockPos nearestVent(java.util.List<BlockPos> vents, BlockPos target) {
-        BlockPos best = null;
-        var bestDistance = Double.MAX_VALUE;
+    /**
+     * A standable spot in front of one of the interior vents nearest {@code target} that is itself inside the hive
+     * (built chunk, or the claim in build-free, within the slab), as {@code InteriorSweepDuty.isInsideHive} requires.
+     * Never the vent block itself: it is solid resin. Null when none of the nearest few has one.
+     */
+    private static @Nullable BlockPos interiorEmergeSpot(
+        ServerLevel level,
+        HiveLocation location,
+        java.util.List<BlockPos> vents,
+        BlockPos target
+    ) {
+        vents.sort(java.util.Comparator.comparingDouble(vent -> vent.distSqr(target)));
+        var buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !location.isEndStyleHive();
+        var tried = 0;
 
         for (var vent : vents) {
-            var distance = vent.distSqr(target);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                best = vent;
+            if (tried++ >= MAX_VENTS_TRIED) {
+                break;
+            }
+            var spot = com.alien.common.gameplay.hive.vent.HiveVents.emergencePosNear(level, vent);
+            if (spot == null) {
+                continue;
+            }
+            var chunk = new ChunkPos(spot);
+            var inside = buildFree
+                ? location.claimedChunks().contains(chunk)
+                : location.structurePieceByChunk().containsKey(chunk);
+            if (inside && location.withinSlab(spot.getY())) {
+                return spot;
             }
         }
 
-        return best;
+        return null;
     }
 
     /** Drones only, exactly like the surface host hunt: they carry hosts, they do not fight for sport. */
@@ -218,7 +268,7 @@ public final class InternalHostPartyDispatch {
                     continue;
                 }
 
-                // Emerge at the vent: it is indoors, so there is no need to find sky.
+                // Emerge in front of the interior vent: it is indoors, so there is no need to find sky.
                 mob.moveTo(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D, level.random.nextFloat() * 360F, 0F);
                 com.alien.common.gameplay.hive.spawning.ReserveSpawnUtil
                     .finalizePrepaidSpawn(level, mob, spawnPos);

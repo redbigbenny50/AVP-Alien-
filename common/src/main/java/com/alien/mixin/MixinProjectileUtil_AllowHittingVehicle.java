@@ -25,7 +25,7 @@ public class MixinProjectileUtil_AllowHittingVehicle {
             return null;
         }
 
-        return instance.getRootVehicle();
+        return original.call(instance);
     }
 
     @Unique

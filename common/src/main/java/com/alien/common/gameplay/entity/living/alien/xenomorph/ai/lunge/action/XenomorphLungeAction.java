@@ -40,7 +40,7 @@ public class XenomorphLungeAction {
 
         var windUpTicksRemaining = blackboard.getOrDefault(KEY_WIND_UP_TICKS_REMAINING, LUNGE_WIND_UP_TICKS);
 
-        if (xenomorph.getLastHurtByMobTimestamp() > 0 && xenomorph.tickCount - xenomorph.getLastHurtByMobTimestamp() < 20) {
+        if (xenomorph.getLastHitByMobTimestamp() > 0 && xenomorph.tickCount - xenomorph.getLastHitByMobTimestamp() < 20) {
             windUpTicksRemaining = 0;
         }
 

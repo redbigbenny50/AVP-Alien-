@@ -66,8 +66,9 @@ public class MixinItem_ChorusEmbryo {
                 AlienAdvancements.REMOVE_EMBRYO_WITH_CHORUS_FRUIT.grant(serverPlayer);
             }
 
-            // Return so the host itself isn't teleported by the rest of the chorus fruit behaviour.
-            cir.setReturnValue(stack);
+            // Still eat the fruit (use it up and feed), then return so the host itself isn't teleported by the rest of
+            // the chorus fruit behaviour.
+            cir.setReturnValue(livingEntity.eat(level, stack));
         }
     }
 

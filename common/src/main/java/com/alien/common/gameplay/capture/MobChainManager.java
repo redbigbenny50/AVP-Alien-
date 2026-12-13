@@ -21,16 +21,17 @@ import java.util.UUID;
 /**
  * Server-side registry of mob-to-mob capture chains (two mobs tied to each other rather than to an anchor). A per-tick
  * mutual tether keeps them within {@link #CHAIN_LENGTH}; the chain breaks (and drops) past {@link #BREAK_DISTANCE}, if
- * either mob dies, or if one stays missing while the other is loaded. Each mob saves its partner and the chain's metal
- * in its own data, so a pair survives unloading and restarts together. Each pair is drawn through the held-chain
- * render, announced once via {@link S2CCaptureHoldPayload} in a canonical direction so only one ribbon is drawn.
+ * either mob dies, or if one stays missing while everywhere it could be is loaded. Each mob saves its partner and the
+ * chain's metal in its own data, so a pair survives unloading and restarts together. Each pair is drawn through the
+ * held-chain render, announced once via {@link S2CCaptureHoldPayload} in a canonical direction so only one ribbon is
+ * drawn.
  */
 public final class MobChainManager {
 
     /** Soft length: past this the mutual pull kicks in. */
     private static final double CHAIN_LENGTH = 8.0;
 
-    /** Hard ceiling: past this the chain snaps and both mobs are freed, with no drop. */
+    /** Hard ceiling: past this the chain snaps, both mobs are freed and the chain drops. */
     private static final double BREAK_DISTANCE = 24.0;
 
     private static final double MAX_PULL = 0.35;
@@ -157,6 +158,20 @@ public final class MobChainManager {
 
     /** Drive the mutual tether for every chained pair; break pairs whose mobs are gone, dead, or too far apart. */
     public static void tick(MinecraftServer server) {
+        // A one-sided saved pair whose mob has unloaded again: its save still names the partner, and loading it calls
+        // restore again, so the entry is dropped here rather than kept until the server stops.
+        if (!PENDING.isEmpty() && server.getTickCount() % RESYNC_INTERVAL == 0) {
+            var it = PENDING.keySet().iterator();
+            while (it.hasNext()) {
+                var id = it.next();
+                if (resolve(server, id) == null) {
+                    it.remove();
+                    if (!PARTNER.containsKey(id)) {
+                        METAL.remove(id);
+                    }
+                }
+            }
+        }
         if (PARTNER.isEmpty()) {
             return;
         }
@@ -185,7 +200,26 @@ public final class MobChainManager {
                 continue;
             }
 
-            if ((a == null || b == null) && (a != null ? a : b).isAlive()) {
+            var present = a != null ? a : b;
+
+            // The missing one may be held in peaceful stasis: the pair waits for it to come back.
+            if (
+                (a == null || b == null)
+                    && present.level() instanceof net.minecraft.server.level.ServerLevel presentLevel
+                    && com.alien.common.gameplay.hive.lifecycle.PeacefulStasis.holdsAny(presentLevel)
+            ) {
+                MISSING_SINCE.remove(aId);
+                continue;
+            }
+
+            if ((a == null || b == null) && present.isAlive()) {
+                // The missing mob may sit just past the edge of the loaded area, within chain reach of this one. The
+                // clock only runs while every chunk it could be in has its entities loaded, as the anchor does.
+                if (!reachLoaded(present)) {
+                    MISSING_SINCE.remove(aId);
+                    continue;
+                }
+
                 var now = server.getTickCount();
                 var since = MISSING_SINCE.computeIfAbsent(aId, $ -> (long) now);
 
@@ -242,6 +276,24 @@ public final class MobChainManager {
             PARTNER.remove(id);
             METAL.remove(id);
         }
+    }
+
+    /** {@return whether every chunk within {@link #BREAK_DISTANCE} of this mob has its entities loaded} */
+    private static boolean reachLoaded(Mob mob) {
+        if (!(mob.level() instanceof ServerLevel level)) {
+            return true;
+        }
+
+        var centre = mob.chunkPosition();
+        var reach = (int) Math.ceil(BREAK_DISTANCE / 16.0);
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
+                if (!level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(centre.x + dx, centre.z + dz))) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**

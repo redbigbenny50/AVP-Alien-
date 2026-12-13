@@ -22,10 +22,12 @@ public abstract class MixinNuclearExplosionUtil_HiveStrike {
     private static void avp_alien$reactToNuke(
         ServerLevel level,
         Vec3 center,
-        int biomeRadius,
-        int blastRadius,
+        int radius,
+        int maxKnockback,
         CallbackInfoReturnable<Object> callbackInfo
     ) {
-        NukeStrike.onDetonation(level, center, biomeRadius, blastRadius);
+        // The target's arguments are the crater radius and the knockback strength, not two radii. The fallout biome
+        // reach is AVP: Human's FALLOUT_RADIUS_IN_CHUNKS (16 chunks), mirrored in NukeStrike.
+        NukeStrike.onDetonation(level, center, NukeStrike.FALLOUT_REACH_BLOCKS, radius);
     }
 }

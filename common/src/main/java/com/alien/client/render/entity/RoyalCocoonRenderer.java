@@ -35,15 +35,16 @@ public class RoyalCocoonRenderer extends AzEntityRenderer<RoyalCocoon> {
     public RoyalCocoonRenderer(EntityRendererProvider.Context context) {
         super(
             AzEntityRendererConfig.<RoyalCocoon>builder(RoyalCocoonRenderer::modelLocation, RoyalCocoonRenderer::textureLocation)
+                // BLib reads the shadow from the config, never the vanilla shadowRadius field.
+                .setShadowRadius(cocoon -> cocoon.isAdolescentSized() ? 0.6F * RoyalCocoon.ADOLESCENT_SCALE : 0.6F)
                 .build(),
             context
         );
-        this.shadowRadius = 0.6F;
     }
 
     /**
      * Draws an adolescent's cocoon (pred or royal adolescent turning royal) at {@link RoyalCocoon#ADOLESCENT_SCALE},
-     * with the shadow scaled to match. Adults turning into queens stay full size.
+     * (the config scales its shadow to match). Adults turning into queens stay full size.
      */
     @Override
     public void render(
@@ -59,9 +60,6 @@ public class RoyalCocoonRenderer extends AzEntityRenderer<RoyalCocoon> {
             return;
         }
 
-        var previousShadow = this.shadowRadius;
-        this.shadowRadius = previousShadow * RoyalCocoon.ADOLESCENT_SCALE;
-
         poseStack.pushPose();
 
         // The model hangs below the entity origin, so scaling about the origin lifts the base by
@@ -74,8 +72,6 @@ public class RoyalCocoonRenderer extends AzEntityRenderer<RoyalCocoon> {
         );
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
         poseStack.popPose();
-
-        this.shadowRadius = previousShadow;
     }
 
     private static ResourceLocation modelLocation(RoyalCocoon cocoon) {

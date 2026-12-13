@@ -141,8 +141,44 @@ public final class HiveTerritoryAggroTask {
         }
     }
 
-    /** Public: the vent-defence dispatcher reuses this detection. */
+    /** The last claim-wide scan per hive, reused by every caller in the same tick. */
+    private record Scan(
+        ServerLevel level,
+        long gameTime,
+        List<LivingEntity> intruders
+    ) {}
+
+    private static final java.util.Map<HiveLocation, Scan> LAST_SCAN =
+        java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /**
+     * Public: the vent defence, throne defence, brood bank, boss bar and succession all reuse this detection. Several
+     * of them run on the same tick, so the claim-wide entity query runs once per hive per tick and later callers get a
+     * fresh copy of that result (anything that died since is left out).
+     */
     public static List<LivingEntity> intrudersInTerritory(ServerLevel level, HiveLocation location) {
+        var now = level.getGameTime();
+        var last = LAST_SCAN.get(location);
+        if (last != null && last.level() == level && last.gameTime() == now) {
+            var copy = new ArrayList<LivingEntity>(last.intruders().size());
+            for (var intruder : last.intruders()) {
+                if (intruder.isAlive() && !intruder.isRemoved()) {
+                    copy.add(intruder);
+                }
+            }
+            return copy;
+        }
+        var intruders = scanIntruders(level, location);
+        LAST_SCAN.put(location, new Scan(level, now, List.copyOf(intruders)));
+        return intruders;
+    }
+
+    /** Drops the cached scans so no world or entity is held past server stop. */
+    public static void clearForServerStop() {
+        LAST_SCAN.clear();
+    }
+
+    private static List<LivingEntity> scanIntruders(ServerLevel level, HiveLocation location) {
         var intruders = new ArrayList<LivingEntity>();
 
         // Players first. Creative and spectator players are not intruders; this is the single choke point every

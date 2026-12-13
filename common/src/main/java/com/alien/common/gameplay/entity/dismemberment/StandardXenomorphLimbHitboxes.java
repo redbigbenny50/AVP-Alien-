@@ -64,10 +64,12 @@ public final class StandardXenomorphLimbHitboxes {
 
         if (!xenomorph.attackType.get().isNone()) {
             var attackName = xenomorph.attackType.get().id();
+            // Every spitter attack id starts with "spitter", so match the spit by its suffix, not "contains spit".
+            var isSpit = attackName.endsWith("_spit");
             // Attacks the animator draws with a crawl clip when prone (Xenomorph.isAttackDrawnProne) replay that clip.
             var drawnProne = xenomorph.isProne()
                 && !attackName.contains("crawl")
-                && !attackName.contains("spit")
+                && !isSpit
                 && xenomorph.isAttackDrawnProne(xenomorph.attackType.get());
             var animation = drawnProne
                 ? profile.firstAnimation(crawlAttackCandidates(xenomorph, attackName))
@@ -101,7 +103,7 @@ public final class StandardXenomorphLimbHitboxes {
                                 )
                                 : profile.firstAnimation(clawCandidates(xenomorph, quad));
             // A prone spit (wall or ceiling) uses crawl.attack.spit where the model has it; a ground spit is unchanged.
-            if (attackName.contains("spit") && xenomorph.isProne()) {
+            if (isSpit && xenomorph.isProne()) {
                 var surfaceSpit = profile.firstAnimation("crawl.attack.spit");
 
                 if (!surfaceSpit.isEmpty()) {

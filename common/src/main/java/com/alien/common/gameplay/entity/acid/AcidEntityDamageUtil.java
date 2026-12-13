@@ -20,9 +20,8 @@ import net.minecraft.world.item.ItemStack;
 /**
  * What a pool of alien blood does to whatever stands in it. Acid blood (normal, aberrant, nether) deals acid damage
  * every 10 ticks; boots soak and wear, acid-immune boots and mobs are untouched, and nether blood also sets them
- * alight. Irradiated blood is not acid: it freezes like powder snow, every tick (vanilla clears the flag each tick, so
- * a 10-tick beat never builds frost), ignoring acid immunity. Only irradiated aliens and invulnerable players are
- * spared.
+ * alight. Irradiated blood is not acid: it freezes like powder snow, every tick, ignoring acid immunity. Only
+ * irradiated aliens and invulnerable players are spared.
  */
 public class AcidEntityDamageUtil {
 
@@ -83,7 +82,15 @@ public class AcidEntityDamageUtil {
                 continue;
             }
 
-            entity.setIsInPowderSnow(true);
+            // Frost is added directly. The powder-snow flag does nothing from here: the victim's own tick clears it
+            // before reading it, so nothing ever froze. +3 a tick against vanilla's thaw of 2 builds frost at powder
+            // snow's rate of 1.
+            if (entity.canFreeze()) {
+                // The cap sits 2 past fully frozen, so vanilla's thaw (which runs before its freeze-damage check) still
+                // leaves
+                // it fully frozen and the cold hurts as powder snow does.
+                entity.setTicksFrozen(Math.min(entity.getTicksRequiredToFreeze() + 2, entity.getTicksFrozen() + 3));
+            }
         }
     }
 

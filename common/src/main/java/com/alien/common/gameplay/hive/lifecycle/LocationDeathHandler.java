@@ -40,7 +40,7 @@ public final class LocationDeathHandler {
      * her with it; nukes don't come through here.
      */
     public static void killNaturalDecay(ServerLevel level, HiveLocation location, LineageFactionData lineage) {
-        if (com.alien.common.gameplay.hive.empress.EmpressExileService.exile(level, location, lineage, false)) {
+        if (com.alien.common.gameplay.hive.empress.EmpressExileService.exile(level, location, lineage)) {
             return;
         }
         kill(level, location, lineage, new HiveLocationRemovalReason.NaturalDecay(), false);

@@ -75,9 +75,88 @@
       "root_bone": "gRightLeg"
     },
     "avp_alien:queen_tail": {
+      "bone_transforms": {
+        "gTail1": {
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "gTail10": {
+          "rotation": [
+            22.5,
+            0.0,
+            0.0
+          ]
+        },
+        "gTail2": {
+          "rotation": [
+            -22.5,
+            0.0,
+            0.0
+          ]
+        },
+        "gTail3": {
+          "rotation": [
+            -22.5,
+            0.0,
+            0.0
+          ]
+        },
+        "gTail4": {
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "gTail5": {
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "gTail6": {
+          "rotation": [
+            22.5,
+            0.0,
+            0.0
+          ]
+        },
+        "gTail7": {
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "gTail8": {
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "gTail9": {
+          "rotation": [
+            22.5,
+            0.0,
+            0.0
+          ]
+        },
+        "gTailBlade": {
+          "rotation": [
+            22.5,
+            0.0,
+            0.0
+          ]
+        }
+      },
       "render_offset": [
         0.0,
-        0.48,
+        2.86,
         0.0
       ],
       "root_bone": "gTail1"

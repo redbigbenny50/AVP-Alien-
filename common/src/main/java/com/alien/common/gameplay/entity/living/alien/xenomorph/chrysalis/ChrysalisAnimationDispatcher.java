@@ -247,6 +247,15 @@ public class ChrysalisAnimationDispatcher {
         CRAWL_ATTACK_BITE.dispatchForEntity(chrysalis);
     }
 
+    /** The crawl bite stretched to fit the attack's synced length. */
+    public void crawlBiteAttack(float speed) {
+        AzCommand.<Chrysalis>replay()
+            .play(AzAlienAnimationUtil.BODY, ChrysalisAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
+            .build()
+            .dispatchForEntity(chrysalis);
+    }
+
     /** Bite only in the water; there is no mirrored swim pair. */
     public void swimAttack() {
         SWIM_ATTACK.dispatchForEntity(chrysalis);

@@ -315,9 +315,12 @@ public class TrackingPdaScreen extends Screen {
 
         String label = (shortDim(row.dimension().location().toString()) + " - " + row.name()).toUpperCase(Locale.ROOT);
         int nameX = CX + 48;
-        g.drawString(this.font, Component.literal(fit(label, CR - 32 - nameX)), nameX, rowTop + 5, textColor, false);
+        // The label stops 4 px short of the right-aligned distance, however wide that is.
+        String distance = distanceText(row);
+        int labelWidth = CR - 12 - this.font.width(distance) - 4 - nameX;
+        g.drawString(this.font, Component.literal(fit(label, labelWidth)), nameX, rowTop + 5, textColor, false);
 
-        drawRightString(g, distanceText(row), CR - 12, rowTop + 5, textColor);
+        drawRightString(g, distance, CR - 12, rowTop + 5, textColor);
 
         String marker = pinned ? "\u2605" : "\u25B6";
         int markerColor = hovered ? SEL_TEXT : (pinned ? GREEN_BRIGHT : GREEN);
@@ -364,8 +367,8 @@ public class TrackingPdaScreen extends Screen {
         drawBox(g, px, py, pw, ph, GREEN);
 
         boolean pinned = selected != null && ClientWaypointStore.isPinned(selected.id());
-        g.drawCenteredString(this.font, Component.literal(selectedTitle()), px + pw / 2, py + 10, GREEN_BRIGHT);
-        g.drawCenteredString(this.font, Component.literal(selectedSubtitle()), px + pw / 2, py + 22, GREEN_DIM);
+        g.drawCenteredString(this.font, Component.literal(fit(selectedTitle(), pw - 12)), px + pw / 2, py + 10, GREEN_BRIGHT);
+        g.drawCenteredString(this.font, Component.literal(fit(selectedSubtitle(), pw - 12)), px + pw / 2, py + 22, GREEN_DIM);
 
         int bx = px + 14;
         int bw = pw - 28;

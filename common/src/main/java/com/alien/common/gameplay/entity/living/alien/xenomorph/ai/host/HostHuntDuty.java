@@ -7,8 +7,8 @@ import net.minecraft.server.level.ServerLevel;
 
 /**
  * Whether a xenomorph is a drone sent out to fetch a host. Only members of an active {@link HiveParty.HostHunt} target
- * hosts for capture, so ordinary workers don't wander off dragging cows home. A xenomorph already carrying a host
- * always counts as on duty, even after its party resolves, so it can finish the delivery.
+ * hosts for capture, so ordinary workers don't wander off dragging cows home. Once its party resolves it is off duty; a
+ * host it is already carrying still gets delivered, because host delivery does not check this duty.
  */
 public final class HostHuntDuty {
 

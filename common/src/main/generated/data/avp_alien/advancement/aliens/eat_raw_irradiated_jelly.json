@@ -1,4 +1,12 @@
 {
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "avp_human"
+      ]
+    }
+  ],
   "parent": "avp_alien:aliens/root",
   "criteria": {
     "eat_raw_irradiated_jelly": {
@@ -17,6 +25,12 @@
       "translate": "advancements.aliens.eat_raw_irradiated_jelly.title"
     }
   },
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "avp_human"
+    }
+  ],
   "requirements": [
     [
       "eat_raw_irradiated_jelly"

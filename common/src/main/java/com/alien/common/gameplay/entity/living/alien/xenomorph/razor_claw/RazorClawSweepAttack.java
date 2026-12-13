@@ -173,7 +173,17 @@ public final class RazorClawSweepAttack {
             var knockbackX = dx / length;
             var knockbackZ = dz / length;
             target.knockback(KNOCKBACK_STRENGTH, -knockbackX, -knockbackZ);
-            target.setDeltaMovement(target.getDeltaMovement().add(0.0, KNOCKBACK_VERTICAL_BOOST, 0.0));
+            // The lift obeys knockback resistance like the shove does.
+            target.setDeltaMovement(
+                target.getDeltaMovement()
+                    .add(
+                        0.0,
+                        KNOCKBACK_VERTICAL_BOOST * com.alien.common.gameplay.entity.living.alien.xenomorph.BackhandAttack.knockbackScale(
+                            target
+                        ),
+                        0.0
+                    )
+            );
             target.hurtMarked = true;
         }
 

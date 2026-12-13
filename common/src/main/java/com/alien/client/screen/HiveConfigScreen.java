@@ -152,7 +152,7 @@ public class HiveConfigScreen extends Screen {
 
     @Override
     public void render(@NotNull GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
+        // super.render draws the background (and the menu blur) itself; drawing it here too did it twice a frame.
         super.render(graphics, mouseX, mouseY, partialTick);
 
         graphics.drawCenteredString(this.font, this.title, this.width / 2, 12, 0xFFFFFF);
@@ -177,7 +177,13 @@ public class HiveConfigScreen extends Screen {
 
             var description = HiveConfigDescriptions.of(row.field().name());
             if (description != null && mouseY >= y && mouseY <= y + 16) {
-                graphics.renderTooltip(this.font, Component.literal(description), mouseX, mouseY);
+                // Wrapped: a one-line tooltip of a long description runs off the screen.
+                graphics.renderTooltip(
+                    this.font,
+                    this.font.split(Component.literal(description), Math.max(100, Math.min(240, this.width - 20))),
+                    mouseX,
+                    mouseY
+                );
             }
         }
     }

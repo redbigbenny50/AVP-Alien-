@@ -39,6 +39,17 @@ public abstract class MixinMob_IncapacitateHost extends LivingEntity implements 
     @org.spongepowered.asm.mixin.Unique
     private boolean avp_alien$freedomSilenced;
 
+    /**
+     * The aggressive flag from before removeFreedom cleared it, so restoreFreedom puts back what was there instead of
+     * forcing it on (which left freed illagers and piglins with their weapons raised). Only the first removal records
+     * it, since a held mob is "removed" again on reload.
+     */
+    @org.spongepowered.asm.mixin.Unique
+    private boolean avp_alien$freedomTookAggression;
+
+    @org.spongepowered.asm.mixin.Unique
+    private boolean avp_alien$aggressiveBeforeFreedom;
+
     @Inject(at = @At("TAIL"), method = "addAdditionalSaveData")
     private void avp_alien$doNotSaveFreedomSilence(net.minecraft.nbt.CompoundTag tag, CallbackInfo callbackInfo) {
         if (avp_alien$freedomSilenced) {
@@ -87,6 +98,10 @@ public abstract class MixinMob_IncapacitateHost extends LivingEntity implements 
         self.yya = 0;
         self.yBodyRot = 0;
         self.setSpeed(0.0f);
+        if (!avp_alien$freedomTookAggression) {
+            avp_alien$freedomTookAggression = true;
+            avp_alien$aggressiveBeforeFreedom = self.isAggressive();
+        }
         self.setAggressive(false);
 
         if (!self.isSilent()) {
@@ -104,7 +119,10 @@ public abstract class MixinMob_IncapacitateHost extends LivingEntity implements 
     @Override
     public void restoreFreedom() {
         var self = Mob.class.cast(this);
-        self.setAggressive(true);
+        if (avp_alien$freedomTookAggression) {
+            avp_alien$freedomTookAggression = false;
+            self.setAggressive(avp_alien$aggressiveBeforeFreedom);
+        }
 
         if (avp_alien$freedomSilenced) {
             avp_alien$freedomSilenced = false;

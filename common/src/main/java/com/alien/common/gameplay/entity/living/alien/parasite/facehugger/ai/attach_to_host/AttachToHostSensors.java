@@ -72,10 +72,11 @@ public class AttachToHostSensors {
             return false;
         }
 
-        var minVerticalLungeRange = pathfinderMob.getBbHeight() * pathfinderMob.getBbHeight();
+        // Squared, like every other range here: compare it with dy squared, or any slab-height step counts as "far".
+        var minVerticalLungeRangeSqr = pathfinderMob.getBbHeight() * pathfinderMob.getBbHeight();
 
         var isTargetTooCloseHorizontally = horizontalDistanceSqr < minimumRangeSquared;
-        var isTargetTooCloseVertically = dy <= minVerticalLungeRange;
+        var isTargetTooCloseVertically = verticalDistanceSqr <= minVerticalLungeRangeSqr;
 
         // Allow targets outside minimum horizontal range if they are far enough vertically.
         return !isTargetTooCloseHorizontally || !isTargetTooCloseVertically;

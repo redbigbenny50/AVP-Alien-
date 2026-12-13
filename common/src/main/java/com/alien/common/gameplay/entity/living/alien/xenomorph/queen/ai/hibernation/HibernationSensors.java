@@ -11,8 +11,8 @@ import com.just.ai.goap.sensor.Sensors;
 
 /**
  * Sensors for hibernation. Of the three {@link HibernationActivity} sub-states, ASLEEP and RETURNING get a sensor;
- * DEFENDING has none, so her normal combat/idle AI runs. Both are false when the lifecycle system is disabled or she is
- * not a queen in HIBERNATION.
+ * DEFENDING has none, so her normal combat/idle AI runs. Both are false when the lifecycle system is disabled, she is
+ * irradiated, or she is not a queen in HIBERNATION.
  */
 public final class HibernationSensors {
 
@@ -28,6 +28,10 @@ public final class HibernationSensors {
 
     public static boolean isInActivity(Xenomorph xenomorph, HibernationActivity activity) {
         if (!QueenLifecyclePhaseManager.isEnabled() || !(xenomorph instanceof Queen queen)) {
+            return false;
+        }
+        // An irradiated queen has no front-end (QueenLifecyclePhaseManager.tick ends it), so she never sleeps.
+        if (com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(queen)) {
             return false;
         }
         var manager = queen.getLifecyclePhaseManager();

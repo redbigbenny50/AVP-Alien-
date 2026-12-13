@@ -29,10 +29,11 @@ public class OvipositorRenderer extends AzEntityRenderer<Ovipositor> {
         super(
             AzEntityRendererConfig.<Ovipositor>builder(OvipositorRenderer::modelFor, OvipositorRenderer::textureFor)
                 .addRenderLayer(new EggsackRestraintsLayer())
+                // BLib reads the shadow from the config, never the vanilla shadowRadius field.
+                .setShadowRadius(0.4F)
                 .build(),
             context
         );
-        this.shadowRadius = 0.4F;
     }
 
     /** The captive chained-eggsack geo when she is a contained, inhibited queen; the normal ovipositor otherwise. */

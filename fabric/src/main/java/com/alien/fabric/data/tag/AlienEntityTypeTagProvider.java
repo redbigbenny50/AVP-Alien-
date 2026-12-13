@@ -42,8 +42,12 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
 
         // Royal cocoons, queens and empresses. Kept only here: a hand-written file at the same resources path would
         // shadow this generated one in the jar.
+        // The size sweep below skips these: the tag builder keeps duplicates.
+        var listed = new java.util.HashSet<net.minecraft.resources.ResourceLocation>();
         for (var cocoon : new String[] { "royal_cocoon", "aberrant_royal_cocoon", "nether_royal_cocoon", "irradiated_royal_cocoon" }) {
-            builder.addOptional(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("avp_alien", cocoon));
+            var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("avp_alien", cocoon);
+            listed.add(id);
+            builder.addOptional(id);
         }
         builder.addTag(AlienEntityTypeTags.QUEENS);
         builder.addTag(AlienEntityTypeTags.EMPRESSES);
@@ -55,7 +59,7 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
                 var dimensions = entry.getValue().getDimensions();
                 var volume = (double) dimensions.width() * dimensions.width() * dimensions.height();
 
-                if (volume > DRONE_VOLUME) {
+                if (volume > DRONE_VOLUME && !listed.contains(entry.getKey().location())) {
                     builder.addOptional(entry.getKey().location());
                 }
             });
@@ -85,8 +89,6 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
         addFacehuggers();
         addHarbingers();
         addHatedByXenomorphs();
-        addHiveAliens();
-        addHiveLayerSpawns();
         addScourgeAliens();
         addRunnerHosts();
         addHosts();
@@ -117,10 +119,10 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
         // Compatibility
         addCompatibilityTags();
 
-        // Sibling-mod tags are built from strings via siblingEntityTag, never by importing their tag classes: avp_human
-        // and avp_predator are modCompileOnly, so an import compiles but throws NoClassDefFoundError at datagen and
-        // kills this whole provider, and an isLoaded() guard is always false there. A tag file for an absent mod is
-        // harmless.
+        // Sibling-mod tags are built from strings via siblingEntityTag, never by importing their tag classes and never
+        // behind an isLoaded() guard: avp_human and avp_predator are only runtime-only on the datagen classpath, so a
+        // run without their jars would throw NoClassDefFoundError and kill this whole provider, and the tags would be
+        // skipped. Written from strings they are always generated. A tag file for an absent mod is harmless.
         addRadiationResistant();
         addSpaceHazardImmunities();
     }
@@ -288,37 +290,6 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
     private void addHatedByXenomorphs() {
         getOrCreateTagBuilder(AlienEntityTypeTags.HATED_BY_XENOMORPHS)
             .add(EntityType.PLAYER);
-    }
-
-    private void addHiveAliens() {
-        getOrCreateTagBuilder(AlienEntityTypeTags.HIVE_ALIENS)
-            .addTag(AlienEntityTypeTags.XENOMORPHS);
-    }
-
-    private void addHiveLayerSpawns() {
-        getOrCreateTagBuilder(AlienEntityTypeTags.SPAWNS_IN_HIVE_WARRIOR_LAYER)
-            .addTag(AlienEntityTypeTags.PROWLERS)
-            .addTag(AlienEntityTypeTags.SPITTERS)
-            .addTag(AlienEntityTypeTags.WARRIORS);
-
-        getOrCreateTagBuilder(AlienEntityTypeTags.SPAWNS_IN_HIVE_DRONE_LAYER)
-            .addTag(AlienEntityTypeTags.SPAWNS_IN_HIVE_WARRIOR_LAYER)
-            .addTag(AlienEntityTypeTags.ADOLESCENTS)
-            .addTag(AlienEntityTypeTags.CHESTBURSTERS)
-            .addTag(AlienEntityTypeTags.BURSTERS)
-            .addTag(AlienEntityTypeTags.DRONES)
-            .addTag(AlienEntityTypeTags.RUNNERS)
-            .addTag(AlienEntityTypeTags.OVOMORPHS);
-
-        getOrCreateTagBuilder(AlienEntityTypeTags.SPAWNS_IN_HIVE_PRAETORIAN_LAYER)
-            .addTag(AlienEntityTypeTags.SPAWNS_IN_HIVE_DRONE_LAYER)
-            .addTag(AlienEntityTypeTags.CRUSHERS)
-            .addTag(AlienEntityTypeTags.PRAETORIANS)
-            .addTag(AlienEntityTypeTags.PREDALIENS);
-
-        getOrCreateTagBuilder(AlienEntityTypeTags.SPAWNS_IN_HIVE_QUEEN_LAYER)
-            .addTag(AlienEntityTypeTags.SPAWNS_IN_HIVE_PRAETORIAN_LAYER)
-            .addTag(AlienEntityTypeTags.QUEENS);
     }
 
     private void addHosts() {
@@ -498,8 +469,8 @@ public class AlienEntityTypeTagProvider extends FabricTagProvider.EntityTypeTagP
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_predator", "yautja"))
             .addOptionalTag(ResourceLocation.fromNamespaceAndPath("avp_predator", "predators"))
             // Gigeresque: a rival strain. gigeresque:gigeresquealiens is a tag of tags covering every alien they ship
-            // and anything added later. A string id with addOptionalTag, never a GigTags constant (modCompileOnly; see
-            // siblingEntityTag).
+            // and anything added later. Gigeresque is on the datagen classpath (GigTags is used below); the string id
+            // with addOptionalTag just keeps the entry optional, so the tag still loads when Gigeresque is absent.
             .addOptionalTag(ResourceLocation.fromNamespaceAndPath("gigeresque", "gigeresquealiens"))
             // Not in gigeresquealiens, added deliberately: spore pods are the neomorph line's breeding stock, so the
             // hive clears them like a rival's eggs.

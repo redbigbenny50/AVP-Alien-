@@ -205,6 +205,15 @@ public class PredalienAnimationDispatcher {
             .dispatchForEntity(predalien);
     }
 
+    /** The crawl bite stretched to fit the attack's synced length. */
+    public void crawlBiteAttack(float speed) {
+        AzCommand.<Predalien>replay()
+            .play(AzAlienAnimationUtil.BODY, PredalienAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
+            .build()
+            .dispatchForEntity(predalien);
+    }
+
     public void crawlAttack() {
         crawlAttack(1.0F);
     }

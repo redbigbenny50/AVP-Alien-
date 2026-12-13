@@ -1,6 +1,7 @@
 package com.alien.client.render.entity;
 
 import com.alien.client.animation.entity.BursterAnimator;
+import com.alien.client.render.AlienLod;
 import com.alien.client.render.AlienRenderResourceCache;
 import com.alien.client.render.layer.MoltLayer;
 import com.alien.client.render.layer.PraetorianRenderedLimbPickerLayer;
@@ -28,6 +29,7 @@ public class BursterRenderer extends AzEntityRenderer<Burster> {
                 .addRenderLayer(new MoltLayer<>())
                 .addRenderLayer(new PraetorianRenderedLimbPickerLayer<>())
                 .setShadowRadius(0.5F)
+                .withLodConfig(AlienLod.CONFIG)
                 .build(),
             context
         );

@@ -85,7 +85,8 @@ public final class HostCaptureTask {
         if (host instanceof Mob mob && mob instanceof FreeMob freeMob) {
             freeMob.removeFreedom();
         }
-        captor.setPersistenceRequired();
+        // No permanent persistence flag: the captor stays persistent only while it carries the host
+        // (Alien.isPersistenceRequired).
         captor.level()
             .playSound(
                 null,

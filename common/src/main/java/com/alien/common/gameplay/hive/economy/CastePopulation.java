@@ -84,9 +84,10 @@ public final class CastePopulation {
      * chunks, mostly members a server stop left in place (the shutdown guard never banks). Counted only where reading
      * them as absent does harm: after a restart such a hive read as nearly empty, bought up to 50 extra workers, and a
      * queenless one could be killed as empty. Kept out of the population cap and the boss bar, which stay loaded plus
-     * banked.
+     * banked. Captured members are left out: no capture keeps a hive alive (see totalReliableXenomorphPopulation).
      */
     public static int awayXenomorphCount(HiveLocation location) {
+        var captured = com.alien.common.gameplay.hive.location.HiveCaptives.capturedOf(location);
         var count = 0;
 
         for (var entry : location.knownMembersByType().entrySet()) {
@@ -97,7 +98,7 @@ public final class CastePopulation {
             var loaded = location.loadedMembersByType().get(entry.getKey());
 
             for (var id : entry.getValue()) {
-                if (loaded == null || !loaded.contains(id)) {
+                if ((loaded == null || !loaded.contains(id)) && !captured.contains(id)) {
                     count++;
                 }
             }

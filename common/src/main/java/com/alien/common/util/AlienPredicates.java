@@ -83,6 +83,30 @@ public class AlienPredicates {
             && isTargetThreatAllowed(alien, potentialTarget);
     }
 
+    /**
+     * Whether a sweeping blow (ravager cleave, queen head ram) should pass over this: its own hive and what the hive
+     * keeps, meaning allied or same-side aliens, its royals' eggsacks, captured and webbed hosts, hosts carrying its
+     * embryos and anything with a facehugger on it. Everything else in the swing is hit, even what the xeno would never
+     * choose to hunt (a creeper, a villager while the hive isn't hungry).
+     */
+    public static boolean isSparedBySweep(@NotNull Alien alien, @NotNull LivingEntity victim) {
+        if (alien.isAlliedTo(victim) || isCapturedHost(victim) || isParasiteAttached(victim)) {
+            return true;
+        }
+
+        if (victim instanceof Ovipositor eggsack) {
+            return !isEnemyEggsack(alien, eggsack);
+        }
+
+        if (victim instanceof Alien other) {
+            return !areAliensEnemies(alien, other);
+        }
+
+        return hasEmbryo(victim)
+            && !doesTargetHaveEnemyVariantEmbryo(alien.getVariant(), victim)
+            && !com.alien.common.gameplay.entity.living.alien.HostMercy.isLifted(alien, victim);
+    }
+
     public static boolean canAcquireTarget(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
         // A target this alien just proved it can't reach is left alone for a while (ChaseGiveUp); checked before the
         // expensive line-of-sight raycast.
@@ -174,8 +198,10 @@ public class AlienPredicates {
 
     /**
      * {@return whether {@code potentialTarget} hurt this alien recently enough to count as a fight} 10 s, or 25 s for
-     * an attacker above it (ChaseGiveUp.ELEVATED_PERSIST_TICKS). Shared by the retaliation override and the target
-     * sensor's self-defence priority.
+     * an attacker above it (ChaseGiveUp.ELEVATED_PERSIST_TICKS), counted from the leash-refreshed stamp: an attacker
+     * that stays alive within AlienRetaliation.PERSIST_RADIUS keeps counting for as long as it stays, and the window
+     * only runs once it dies or leaves. Giving up the chase is ChaseGiveUp's job, from the real-hit time. Shared by the
+     * retaliation override and the target sensor's self-defence priority.
      */
     public static boolean isRecentAttacker(@NotNull Alien alien, @NotNull LivingEntity potentialTarget) {
         var grudgeTicks = com.alien.common.gameplay.entity.living.alien.xenomorph.ai.combat.ChaseGiveUp.isElevated(alien, potentialTarget)

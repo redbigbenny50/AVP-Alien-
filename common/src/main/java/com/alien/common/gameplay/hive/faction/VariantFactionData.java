@@ -46,6 +46,7 @@ public class VariantFactionData extends FactionData {
      */
     private AlienVariant variant;
 
+    /** Never advanced; saved and shown in debug output as-is. */
     private long ageInTicks;
 
     /** Monotonic per-variant lineage counter. Allocated at lineage mint via {@link #allocateLineageNumber()}. */
@@ -113,10 +114,6 @@ public class VariantFactionData extends FactionData {
 
     public long ageInTicks() {
         return ageInTicks;
-    }
-
-    public void incrementAge() {
-        this.ageInTicks++;
     }
 
     /**

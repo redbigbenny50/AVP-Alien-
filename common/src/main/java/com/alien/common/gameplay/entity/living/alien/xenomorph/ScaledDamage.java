@@ -29,8 +29,10 @@ public final class ScaledDamage {
             return xenomorph.doHurtTarget(target);
         }
 
-        // ADD_MULTIPLIED_BASE with (fraction - 1) scales the base value: 0.8 -> -0.2 -> 80% of normal.
-        var modifier = new AttributeModifier(SCALE_ID, fraction - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
+        // ADD_MULTIPLIED_TOTAL with (fraction - 1) scales the finished value, every other bonus included: 0.8 -> -0.2
+        // ->
+        // 80% of normal. A base multiplier would instead add to any other base multiplier and miss the total ones.
+        var modifier = new AttributeModifier(SCALE_ID, fraction - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
         attribute.addTransientModifier(modifier);
 
         try {

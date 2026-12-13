@@ -128,6 +128,15 @@ public class CrusherAnimationDispatcher {
             .dispatchForEntity(crusher);
     }
 
+    /** The crawl bite stretched to fit the attack's synced length. */
+    public void crawlBiteAttack(float speed) {
+        AzCommand.<Crusher>replay()
+            .play(AzAlienAnimationUtil.BODY, CrusherAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
+            .build()
+            .dispatchForEntity(crusher);
+    }
+
     /** The charge, with its own clip. */
     public void charge() {
         CHARGE.dispatchForEntity(crusher);

@@ -56,8 +56,10 @@ public final class HiveLocationLoadedTickTask {
             return;
         }
 
-        // The reserve marks itself dirty - HiveBalanceTask adjusts counts the same way with no extra call.
-        location.localReserves().underlying().add(eggType, cap - banked);
+        // Through consume, which spends the brood eggs as well as the main bank: the count above adds both, and BLib
+        // clamps the main bank at zero, so trimming it alone left the total over the cap. run() marks the lineage
+        // dirty every loaded tick, so the save picks this up.
+        location.localReserves().consume(eggType, banked - cap);
 
         com.alien.Alien.LOGGER.warn(
             "Hive {}: egg bank was {}, over the kill cap of {} - trimmed back down to the cap.",
@@ -141,8 +143,8 @@ public final class HiveLocationLoadedTickTask {
         com.alien.common.gameplay.hive.structure.HiveRepairRules.noteLoadedTick(location, currentTick);
 
         // Promote vents the old classifier mislabelled (FRONTIER to SURFACE for vents near the surface). Classification
-        // is
-        // write-once and persisted, so existing worlds need this. No-op once a hive's vents are right.
+        // is write-once and persisted, so existing worlds need this. Each vent is checked once after it loads; later
+        // passes only walk the FRONTIER list.
         if (HiveTerritoryAggroTask.shouldFire(cadenceTick)) {
             com.alien.common.gameplay.hive.vent.HiveVents.reclassifyStaleFrontierVents(
                 serverLevel,
@@ -240,7 +242,9 @@ public final class HiveLocationLoadedTickTask {
         }
 
         // Loaded biomass income for player-nearby locations; LoadedBiomassTicker decides whether this tick earns.
-        if (isPlayerNearby(serverLevel, location) && LoadedBiomassTicker.shouldFire(currentTick)) {
+        // Checked every tick, so the catch-up below knows whether the ticker owns this hive's income.
+        var loadedIncomeActive = isPlayerNearby(serverLevel, location);
+        if (loadedIncomeActive && LoadedBiomassTicker.shouldFire(currentTick)) {
             LoadedBiomassTicker.run(location, lineage, currentTick);
         }
 
@@ -250,7 +254,8 @@ public final class HiveLocationLoadedTickTask {
         if (cadenceTick % 20L == 0L) {
             // Reconcile on the coarse cadence rather than every tick; the periodic sweep is the real guarantee.
             com.alien.common.gameplay.hive.empress.EmpressInfluenceSync.sync(location, lineage);
-            CatchUpEngine.catchUpTo(serverLevel, location, lineage, currentTick);
+            // Claims only while the loaded ticker pays, so a watched hive is never also paid the unloaded rate.
+            CatchUpEngine.catchUpTo(serverLevel, location, lineage, currentTick, loadedIncomeActive);
             // Decoration bookkeeping, polled here instead of the BLib chunk-load event (see ResinDecorator). Right
             // after
             // catch-up so freshly caught-up claims are visible.
@@ -275,9 +280,8 @@ public final class HiveLocationLoadedTickTask {
             BiomassHuntingPartyLifecycleTask.run(server, location, config);
             com.alien.common.gameplay.hive.party.HostHuntPartyDispatch.tryRun(server, location, config);
             com.alien.common.gameplay.hive.party.HostHuntPartyLifecycleTask.run(server, location, config);
-            // A hostable intruder already inside the hive. After the surface hunt: both use HiveParty.HostHunt and only
-            // one may
-            // be active.
+            // A hostable intruder already inside the hive. After the surface hunt: it waits while any host hunt is out,
+            // while the surface hunt ignores an internal one.
             com.alien.common.gameplay.hive.party.InternalHostPartyDispatch.tryRun(server, location, config);
             AttackPartyDispatch.tryRun(server, location, config);
             AttackPartyLifecycleTask.run(server, location, config);

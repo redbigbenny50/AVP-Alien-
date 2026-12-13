@@ -27,8 +27,22 @@ public final class BuildFreeSiteFinder {
     /** Floor samples (of the 7x7 grid at 2-block spacing) that must be open for a spot to count as a room. */
     private static final int MIN_OPEN_SAMPLES = 20;
 
-    /** Open cells needed above the floor for the queen to stand. */
-    private static final int QUEEN_HEADROOM = 5;
+    /** Most open-room checks one search makes (see find). */
+    private static final int MAX_ROOM_CHECKS = 384;
+
+    /** Most column cells one search looks at, on top of the room checks (see find). */
+    private static final int MAX_CELL_CHECKS = 40_000;
+
+    /**
+     * Open cells needed above the floor for the queen (or an empress) to stand: her height rounded up, so 5.5 needs 6.
+     * The same count DaughterHiveSiting asks for, so a spot found here is never too low for her.
+     */
+    private static final int QUEEN_HEADROOM = (int) Math.ceil(
+        Math.max(
+            com.alien.common.registry.init.AlienEntityTypes.QUEEN_HEIGHT,
+            com.alien.common.registry.init.AlienEntityTypes.EMPRESS_HEIGHT
+        )
+    );
 
     /** Open cells needed above a sampled floor cell around her (the sack's support points need air above). */
     private static final int SAMPLE_HEADROOM = 3;
@@ -45,6 +59,12 @@ public final class BuildFreeSiteFinder {
 
         var bottom = com.alien.common.gameplay.hive.dimension.HiveWorldHeight.terrainBottom(level) + 2;
         var pos = new BlockPos.MutableBlockPos();
+        // A cap on room checks (each reads up to ~600 blocks): this can run on a player's click (a royal jelly
+        // block), and a cave-riddled chunk, or a tall world, made it hundreds of thousands of reads in one tick.
+        // Column cells are capped too, and solid sections are skipped whole, or solid ground with no room at all
+        // still read every cell of nine chunks.
+        var roomChecksLeft = MAX_ROOM_CHECKS;
+        var cellChecksLeft = MAX_CELL_CHECKS;
 
         // The picked chunk first; its neighbours only matter when it has no room at all.
         for (var ring = 0; ring <= 1; ring++) {
@@ -54,14 +74,34 @@ public final class BuildFreeSiteFinder {
                         continue;
                     }
                     var top = level.getMaxBuildHeight() - QUEEN_HEADROOM - 1;
+                    var sections = level.getChunk(cx, cz).getSections();
+                    // Sections whose palette holds nothing a queen could stand in (only full, opaque blocks): no
+                    // feet cell there can be open. Read from the palette, not block by block.
+                    var mayBeOpen = new boolean[sections.length];
+                    for (var i = 0; i < sections.length; i++) {
+                        mayBeOpen[i] = sections[i].hasOnlyAir()
+                            || sections[i].getStates().maybeHas(state -> !state.canOcclude());
+                    }
                     for (var x = (cx << 4) + 1; x < (cx << 4) + 16; x += COLUMN_STEP) {
                         for (var z = (cz << 4) + 1; z < (cz << 4) + 16; z += COLUMN_STEP) {
                             // Nothing stands above the highest motion-blocking block but sky.
                             var surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
                             var columnTop = Math.min(top, surface);
                             for (var feetY = bottom; feetY <= columnTop; feetY++) {
+                                var section = level.getSectionIndex(feetY);
+                                if (section >= 0 && section < sections.length && !mayBeOpen[section]) {
+                                    // Jump to the top of this section; the loop steps into the next one.
+                                    feetY = (net.minecraft.core.SectionPos.blockToSectionCoord(feetY) << 4) + 15;
+                                    continue;
+                                }
+                                if (cellChecksLeft-- <= 0) {
+                                    return bestCovered != null ? bestCovered : bestOpen;
+                                }
                                 if (!isStandingCell(level, pos, x, feetY, z, QUEEN_HEADROOM)) {
                                     continue;
+                                }
+                                if (roomChecksLeft-- <= 0) {
+                                    return bestCovered != null ? bestCovered : bestOpen;
                                 }
                                 var samples = openSamples(level, pos, x, feetY, z);
                                 if (samples < MIN_OPEN_SAMPLES) {

@@ -70,7 +70,7 @@ public class Praetorian extends Xenomorph implements GOAPUser<Praetorian> {
         18
     );
 
-    /** Praetorian-only: the predalien has no {@code crawl.attack.bite} clip. */
+    /** The praetorian's own crawl bite; the predalien has a separate one ({@code Predalien.CRAWL_BITE}). */
     public static final AttackType CRAWL_BITE = CrawlAttack.create(
         "praetorian_crawl_bite",
         CRAWL_DAMAGE_FRACTION,

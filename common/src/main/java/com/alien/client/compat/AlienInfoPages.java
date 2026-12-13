@@ -33,23 +33,12 @@ public final class AlienInfoPages {
             "Xenomorph Head",
             "Cut a xenomorph's head off in combat - heads are a limb that can be severed - and it drops as this item. It can be placed as a trophy."
         );
-        page(
-            "alien_pottery_sherds_1",
-            new String[] { "ovoid_pottery_sherd", "parasite_pottery_sherd", "royalty_pottery_sherd", "vector_pottery_sherd" },
-            "Alien Pottery Sherds",
-            "Found by brushing Suspicious Sand and Suspicious Gravel."
-        );
-        page(
-            "alien_music_disc_fragment_2",
-            new String[] { "alien_music_disc_1_fragment" },
-            "Alien Music Disc Fragment",
-            "Found in ancient city chests (1-3) and dungeon chests (1-2). Collect 9 to craft the music disc."
-        );
+        // The pottery sherds and the music disc fragment have their pages in AlienViewers, with exact sources.
         page(
             "plated_chitin_3",
             new String[] { "plated_aberrant_chitin", "plated_irradiated_chitin", "plated_nether_chitin" },
             "Plated Chitin",
-            "Dropped from severed xenomorph limbs of that strain (aberrant, irradiated or nether)."
+            "Dropped when xenomorphs of that strain (aberrant, irradiated or nether) are killed."
         );
         page(
             "resin_vent_4",
@@ -136,6 +125,12 @@ public final class AlienInfoPages {
                 "plated_nether_chitin_boots" },
             "Nether Chitin Armour",
             "Wear all four pieces - nether chitin and plated nether chitin can be mixed - for Fire Resistance."
+        );
+        page(
+            "resin_veins_and_webs_17",
+            new String[] { "*resin_vein", "*resin_web" },
+            "Resin Veins and Webs",
+            "Drop nothing when broken. Swords and shears cut them as fast as cobwebs."
         );
         BLibViewers.hide(() -> select(new String[] { "debug_limb_stick" }).stream().map(ItemStack::new).toList());
     }

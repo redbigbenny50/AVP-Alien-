@@ -1,6 +1,5 @@
 package com.alien.fabric.data.lang.en_us;
 
-import com.alien.common.model.alien.variant.AlienVariant;
 import com.alien.common.registry.init.AlienMobEffects;
 import com.alien.fabric.data.lang.en_us.provider.EnUsAdvancementProvider;
 import com.alien.fabric.data.lang.en_us.provider.EnUsBiomeTagProvider;
@@ -20,7 +19,6 @@ import net.fabricmc.fabric.api.datagen.v1.FabricDataOutput;
 import net.fabricmc.fabric.api.datagen.v1.provider.FabricLanguageProvider;
 import net.minecraft.core.HolderLookup;
 
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 public class EnglishLanguageProvider extends FabricLanguageProvider {
@@ -65,6 +63,8 @@ public class EnglishLanguageProvider extends FabricLanguageProvider {
         builder.add("death.attack.ravager_claw.player", "%1$s was torn apart by %2$s");
         builder.add("death.attack.ravager_special", "%1$s was eviscerated");
         builder.add("death.attack.ravager_special.player", "%1$s was eviscerated by %2$s");
+        builder.add("death.attack.razor_claw_charge", "%1$s was run through");
+        builder.add("death.attack.razor_claw_charge.player", "%1$s was run through by %2$s");
         builder.add("death.attack.smothering", "%1$s was smothered to death");
         // Names and death lines that were missing and showed as raw keys.
         builder.add("entity.avp_alien.acid_spit", "Acid Spit");
@@ -126,18 +126,6 @@ public class EnglishLanguageProvider extends FabricLanguageProvider {
 
         // Advancements
         EnUsAdvancementProvider.CONSUMER.accept(builder);
-
-        // Hive boss bars - per-variant title key, format must match HiveLocationBossBar.VARIANT_TITLE_KEYS.
-        for (var alienVariant : AlienVariant.values()) {
-            var prefix = switch (alienVariant) {
-                case ABERRANT -> "Aberrant ";
-                case IRRADIATED -> "Irradiated ";
-                case NETHER -> "Nether ";
-                case NORMAL -> "";
-            };
-            var translationKey = "bossbar.avp.hive." + alienVariant.name().toLowerCase(Locale.US) + ".title";
-            builder.add(translationKey, prefix + "Hive");
-        }
 
         // Configs
         EnUsConfigProvider.CONSUMER.accept(builder);

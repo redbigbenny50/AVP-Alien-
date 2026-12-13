@@ -32,8 +32,14 @@ public final class HiveIdentityReserveUnloadHandler {
             !alien.getType().is(AlienEntityTypeTags.XENOMORPHS)
                 || alien.getType().is(AlienEntityTypeTags.QUEENS)
                 || alien.isRemoved()
+                // Carrying something (a captured host, a hauled egg, facehuggers): it saves with its chunk and keeps
+                // its load, instead of being banked while its rider is dropped where it stood.
+                || alien.isVehicle()
                 || alien.convoyMembership() != null
                 || isSomeonesSpecimen(alien)
+                // Leashed, netted, frozen, chained, corded or carried: a player's captive stays a real entity and saves
+                // with its chunk. Banked here, it was deleted the moment its chunk unloaded.
+                || HiveCaptives.mustStayInWorld(alien)
                 // Mid-molt (a heavy becoming a queen): banking her as a count would lose the molt, and its jelly and
                 // daughter slot are already spent. She saves with her chunk and finishes when it loads.
                 || alien instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph molting
@@ -229,7 +235,7 @@ public final class HiveIdentityReserveUnloadHandler {
     }
 
     private static boolean foundsALiveHive(com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen queen) {
-        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+        for (var location : HiveLocationRegistry.INSTANCE.foundedBy(queen.getUUID())) {
             if (location.isAlive() && queen.getUUID().equals(location.founderId())) {
                 return true;
             }

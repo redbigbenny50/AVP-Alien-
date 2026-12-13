@@ -115,7 +115,8 @@ public final class HarbingerFrontKickAttack {
             }
         }
 
-        // Every block in the wall must be breakable, or she would kick a bedrock-cored wall forever.
+        // At least one block in the breach must be breakable. A wall with an unbreakable core is still kicked: the rest
+        // breaks and the core stays, and the next measurement finds nothing breakable, so she never kicks it again.
         return canShatterAny(level, xenomorph, facing, wallStart, depth) ? depth : 0;
     }
 

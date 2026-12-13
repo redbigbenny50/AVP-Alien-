@@ -38,7 +38,9 @@ public class VentData implements NBTSerializable {
     @Override
     public void load(CompoundTag compoundTag) {
         if (compoundTag.contains(NBT_LAST_VENT_CREATION_TICK)) {
-            this.lastVentCreationTick = compoundTag.getInt(NBT_LAST_VENT_CREATION_TICK);
+            // A tickCount mark, and tickCount restarts at 0 on load: count it as long past, or the cooldown comes back
+            // once tickCount catches up with the old mark.
+            this.lastVentCreationTick = Integer.MIN_VALUE / 2;
         }
     }
 

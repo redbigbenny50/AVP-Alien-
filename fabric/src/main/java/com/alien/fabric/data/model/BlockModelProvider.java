@@ -92,6 +92,8 @@ public class BlockModelProvider extends FabricModelProvider {
         );
         generators.createRotatedVariantBlock(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_NODE.get());
         generators.createCrossBlock(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_WEB.get(), BlockModelGenerators.TintState.NOT_TINTED);
+        generators.createSimpleFlatItemModel(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_WEB.get()); // flat icon, like
+                                                                                                     // vanilla cobweb
 
         generators.family(IrradiatedAlienChitinBlocks.IRRADIATED_CHITIN_BLOCK.get())
             .slab(IrradiatedAlienChitinBlocks.IRRADIATED_CHITIN_BLOCK_SLAB.get())
@@ -167,6 +169,8 @@ public class BlockModelProvider extends FabricModelProvider {
         );
         generators.createRotatedVariantBlock(AberrantAlienResinBlocks.ABERRANT_RESIN_NODE.get());
         generators.createCrossBlock(AberrantAlienResinBlocks.ABERRANT_RESIN_WEB.get(), BlockModelGenerators.TintState.NOT_TINTED);
+        generators.createSimpleFlatItemModel(AberrantAlienResinBlocks.ABERRANT_RESIN_WEB.get()); // flat icon, like
+                                                                                                 // vanilla cobweb
 
         generators.family(AberrantAlienChitinBlocks.ABERRANT_CHITIN_BLOCK.get())
             .slab(AberrantAlienChitinBlocks.ABERRANT_CHITIN_BLOCK_SLAB.get())
@@ -218,6 +222,8 @@ public class BlockModelProvider extends FabricModelProvider {
         createStairs(generators, NetherAlienResinBlocks.RIBBED_NETHER_RESIN.get(), NetherAlienResinBlocks.RIBBED_NETHER_RESIN_STAIRS.get());
         generators.createRotatedVariantBlock(NetherAlienResinBlocks.NETHER_RESIN_NODE.get());
         generators.createCrossBlock(NetherAlienResinBlocks.NETHER_RESIN_WEB.get(), BlockModelGenerators.TintState.NOT_TINTED);
+        generators.createSimpleFlatItemModel(NetherAlienResinBlocks.NETHER_RESIN_WEB.get()); // flat icon, like vanilla
+                                                                                             // cobweb
 
         generators.family(NetherAlienChitinBlocks.NETHER_CHITIN_BLOCK.get())
             .slab(NetherAlienChitinBlocks.NETHER_CHITIN_BLOCK_SLAB.get())
@@ -256,6 +262,7 @@ public class BlockModelProvider extends FabricModelProvider {
         createStairs(generators, AlienResinBlocks.RIBBED_RESIN.get(), AlienResinBlocks.RIBBED_RESIN_STAIRS.get());
         generators.createRotatedVariantBlock(AlienResinBlocks.RESIN_NODE.get());
         generators.createCrossBlock(AlienResinBlocks.RESIN_WEB.get(), BlockModelGenerators.TintState.NOT_TINTED);
+        generators.createSimpleFlatItemModel(AlienResinBlocks.RESIN_WEB.get()); // flat icon, like vanilla cobweb
 
         generators.family(AlienChitinBlocks.CHITIN_BLOCK.get())
             .slab(AlienChitinBlocks.CHITIN_BLOCK_SLAB.get())
@@ -376,9 +383,9 @@ public class BlockModelProvider extends FabricModelProvider {
     }
 
     /**
-     * Emits a vent blockstate covering both values of {@code dormant}. createTrivialCube writes a single {@code ""}
-     * variant, which is only valid for a block with no properties. Dormancy only stops a hiveless vent ticking, so both
-     * values share one cube.
+     * Emits a vent blockstate that lists both values of {@code dormant}. A single {@code ""} variant (what
+     * createTrivialCube writes) would also work, since vanilla matches it against every state; spelling the property
+     * out is only a style choice. Dormancy only stops a hiveless vent ticking, so both values share one cube.
      */
     private void createVent(BlockModelGenerators generators, Block vent) {
         var model = TexturedModel.CUBE.create(vent, generators.modelOutput);

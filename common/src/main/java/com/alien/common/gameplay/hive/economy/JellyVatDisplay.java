@@ -79,6 +79,9 @@ public final class JellyVatDisplay {
                     if (level.getBlockState(scan).is(vatBlock) && !slots.contains(scan)) {
                         if (level.getBlockEntity(scan) instanceof JellyVatBlockEntity stray && stray.getFillLevel() > 0) {
                             bankSet(location, type, bankGet(location, type) + stray.getFillLevel());
+                            // Emptied first: the vat drops whatever it still holds when removed, which would pay the
+                            // same jelly twice (bank and ground).
+                            stray.setFillLevel(0);
                         }
                         level.setBlock(scan.immutable(), Blocks.AIR.defaultBlockState(), 3);
                     }
@@ -131,6 +134,36 @@ public final class JellyVatDisplay {
         if (moved > 0) {
             bankSet(location, type, bankGet(location, type) - moved);
         }
+    }
+
+    /**
+     * Whether the bank plus this hive's loaded vats hold {@code needed} jelly of this type, without moving any. Spend
+     * sites ask this alongside their other gates and call a cover method only once the spend is certain, so vats are
+     * not drained into the bank for a purchase that then fails (the next sync would only trickle it back). An
+     * irradiated hive never draws on its vats, so only its bank counts.
+     */
+    public static boolean canCover(ServerLevel level, HiveLocation location, int needed, JellyType type) {
+        var have = bankGet(location, type);
+        if (have >= needed) {
+            return true;
+        }
+        if (IrradiatedHiveRules.isIrradiated(location)) {
+            return false;
+        }
+        for (ChunkPos chamber : chambersFor(level, location, type)) {
+            if (!level.isLoaded(chamber.getWorldPosition())) {
+                continue;
+            }
+            for (var slot : HiveChamberSlots.vatSlots(level, location, chamber)) {
+                if (level.getBlockEntity(slot) instanceof JellyVatBlockEntity vat) {
+                    have += vat.getFillLevel();
+                    if (have >= needed) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** Overload resolving the location's level from the server (spend sites often lack a level in scope). */

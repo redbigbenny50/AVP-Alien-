@@ -43,6 +43,21 @@ public final class AlienSettings {
 
     private static final Set<String> RESTART = Set.of("buildFreeModeEnabled", "buildFreeQueenFoundsWherePlaced");
 
+    /** Values the hive code divides by: the screen never offers 0 for these (loading raises them to 1 as well). */
+    private static final Set<String> AT_LEAST_ONE = Set.of(
+        "populationPerChunk",
+        "minimumHiveLocationDistanceChunks",
+        "buildFreeSlabHalfHeight",
+        "buildFreeVentVerticalGap",
+        "royalJellyTicksPerProduction",
+        "scourgeJellyTicksPerQueenProduction",
+        "scourgeJellyTicksPerHarbingerProduction",
+        "contestTickWindow",
+        "lineageScanIntervalTicks",
+        "queenPromotionMoltTicks",
+        "empressMoltDurationTicks"
+    );
+
     /** Castes in the order a player meets them; any caste added later is listed after these. */
     private static final List<String> CASTE_ORDER = List.of(
         "drone",
@@ -111,8 +126,7 @@ public final class AlienSettings {
         NAMES.put("locationMaxNoContactTicks", "No Contact Limit");
         NAMES.put("locationBootstrapGraceTicks", "New Hive Grace");
         NAMES.put("bossBarDisplayRadiusBlocks", "Boss Bar Range");
-        NAMES.put("angryGraceTicks", "Anger Grace");
-        NAMES.put("contestTickWindow", "Contest Window");
+        NAMES.put("contestTickWindow", "War Check Time");
         NAMES.put("minimumHiveLocationDistanceChunks", "Hive Spacing");
         NAMES.put("initialHiveLocationClaimRadiusChunks", "First Claim Radius");
         NAMES.put("shedGraceTicks", "Shed Grace");
@@ -121,14 +135,9 @@ public final class AlienSettings {
         NAMES.put("arrivalRadiusBlocks", "Arrival Radius");
         NAMES.put("manifestDistanceBlocks", "Appear Distance");
         NAMES.put("convoyInterceptRadiusBlocks", "Intercept Radius");
-        NAMES.put("reinforcementSpeedMultiplier", "Backup Speed");
-        NAMES.put("migrationSpeedMultiplier", "Migration Speed");
-        NAMES.put("raidSpeedMultiplier", "Raid Speed");
         NAMES.put("reinforcementSourceCooldownTicks", "Backup Cooldown");
         NAMES.put("reinforcementMinSize", "Backup Min Size");
         NAMES.put("reinforcementMaxSize", "Backup Max Size");
-        NAMES.put("resettleGraceTicks", "Resettle Grace");
-        NAMES.put("migrationBiomassDecayTicks", "Biomass Decay");
         NAMES.put("migrationTerritoryFloorChunks", "Territory Floor");
         NAMES.put("migrationRallyTicks", "Rally Time");
         NAMES.put("migrationBiomassPayloadCap", "Biomass Carried");
@@ -137,9 +146,6 @@ public final class AlienSettings {
         NAMES.put("raidMinLocationSizeChunks", "Min Hive Size");
         NAMES.put("perSourceRaidCooldownTicks", "Raid Cooldown");
         NAMES.put("raidExpiryTicks", "Raid Time Limit");
-        NAMES.put("baseRaidSize", "Base Raid Size");
-        NAMES.put("raidSizePerClaimedChunk", "Size Per Chunk");
-        NAMES.put("raidEngageRadiusBlocks", "Engage Radius");
         NAMES.put("raidFrenzyExtraMemberCap", "Frenzy Extras");
         NAMES.put("raidLossDeathWindowTicks", "Loss Window");
         NAMES.put("raidLossDeathThreshold", "Deaths To Lose");
@@ -149,7 +155,6 @@ public final class AlienSettings {
         NAMES.put("combatRespiteMinTicks", "Respite Min");
         NAMES.put("combatRespiteMaxTicks", "Respite Max");
         NAMES.put("empressMoltDurationTicks", "Empress Molt Time");
-        NAMES.put("localLeaderPickCadenceTicks", "Leader Pick Time");
         NAMES.put("empressCandidateMinMembers", "Empress Min Hive");
         NAMES.put("empressCrowningCooldownTicks", "Crowning Cooldown");
         NAMES.put("empressCapPercent", "Empress Cap %");
@@ -159,7 +164,6 @@ public final class AlienSettings {
         NAMES.put("queenPromotionJellyCost", "Queen Jelly Cost");
         NAMES.put("queenPromotionMoltTicks", "Queen Molt Time");
         NAMES.put("firewallCooldownTicks", "Firewall Cooldown");
-        NAMES.put("firewallStabilityScanIntervalTicks", "Firewall Scan Time");
         NAMES.put("firewallJellyFloor", "Firewall Jelly Floor");
         NAMES.put("firewallCrowningJellyCost", "Firewall Jelly Cost");
         NAMES.put("maxLineageSpreadChunks", "Spread Range");
@@ -170,15 +174,11 @@ public final class AlienSettings {
         NAMES.put("minimumPopulationForHiveSpread", "Spread Min Members");
         NAMES.put("abstractSpreadMinFounderGroupSize", "Founders Min");
         NAMES.put("abstractSpreadMaxFounderGroupSize", "Founders Max");
-        NAMES.put("foragerJoinTicks", "Forager Join Time");
-        NAMES.put("claimActivityWindowTicks", "Claim Window");
-        NAMES.put("perLocationClaimCooldownTicks", "Claim Cooldown");
         NAMES.put("lineageScanIntervalTicks", "Scan Time");
         NAMES.put("maxChunksPerLocation", "Chunks Per Hive");
         NAMES.put("maxTerritoryRadiusChunks", "Max Radius");
         NAMES.put("maxChunksPerLineage", "Chunks Per Line");
         NAMES.put("maxClaimsPerScan", "Claims Per Scan");
-        NAMES.put("resinFullDensityTicks", "Resin Fill Time");
         NAMES.put("maxPassiveClaimsPerUnloadedScan", "Unloaded Claims");
         NAMES.put("baseChunkCost", "Chunk Cost");
         NAMES.put("ovipositorCreationBiomassCost", "Ovipositor Cost");
@@ -189,13 +189,10 @@ public final class AlienSettings {
         NAMES.put("unloadedEmpressBonusPerSec", "Unloaded Empress");
         NAMES.put("loadedBiomassPerLoadedXenomorphPerSec", "Per Xenomorph");
         NAMES.put("loadedBiomassPerNonAlienKill", "Per Kill");
-        NAMES.put("loadedBiomassPerResinBlockPlaced", "Per Resin Placed");
         NAMES.put("loadedBiomassPerOvomorphPerSec", "Per Egg");
         NAMES.put("loadedBiomassEmpressPresentBonusPerSec", "Empress Bonus");
         NAMES.put("loadedBiomassIdleBonusPerSec", "Idle Bonus");
         NAMES.put("biomassAccumulationCapMultiplier", "Biomass Cap");
-        NAMES.put("biomassDirtyThreshold", "Biomass Save Step");
-        NAMES.put("lastGrowthTickDirtyThreshold", "Growth Save Step");
         NAMES.put("slowPathLocationUpdatesPerTick", "Updates Per Tick");
         NAMES.put("passiveClaimCatchUpWindowCap", "Catch Up Limit");
         NAMES.put("populationPerChunk", "Members Per Chunk");
@@ -437,7 +434,10 @@ public final class AlienSettings {
         setting.describe(description).info("CONFIG NAME:", field.name());
 
         if (kind != Setting.Kind.BOOL) {
-            setting.range(0, kind == Setting.Kind.DECIMAL ? 1.0E9 : Integer.MAX_VALUE);
+            setting.range(
+                AT_LEAST_ONE.contains(field.name()) ? 1 : 0,
+                kind == Setting.Kind.DECIMAL ? 1.0E9 : Integer.MAX_VALUE
+            );
         }
 
         if (kind == Setting.Kind.DECIMAL) {

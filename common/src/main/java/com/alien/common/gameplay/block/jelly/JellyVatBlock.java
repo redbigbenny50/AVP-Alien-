@@ -199,7 +199,13 @@ public class JellyVatBlock extends BaseEntityBlock {
         @org.jetbrains.annotations.NotNull BlockState newState,
         boolean movedByPiston
     ) {
-        if (!state.is(newState.getBlock()) && !level.isClientSide && level.getBlockEntity(pos) instanceof JellyVatBlockEntity vat) {
+        // Not on a move (a Sable ship): the jelly travels with the block entity's data; dropping it too would duplicate
+        // it.
+        if (
+            !state.is(newState.getBlock()) && !movedByPiston && !level.isClientSide && level.getBlockEntity(
+                pos
+            ) instanceof JellyVatBlockEntity vat
+        ) {
             for (ItemStack drop : contentsFor(vat.getJellyType(), vat.getFillLevel())) {
                 popResource(level, pos, drop);
             }

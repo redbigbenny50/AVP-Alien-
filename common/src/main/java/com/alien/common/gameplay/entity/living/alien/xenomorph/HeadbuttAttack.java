@@ -72,8 +72,12 @@ public final class HeadbuttAttack {
         target.knockback(knockback, -(dx / length), -(dz / length));
 
         // Replace Y rather than add to it (dropping any downward motion), or a falling target barely leaves the ground.
-        var motion = target.getDeltaMovement();
-        target.setDeltaMovement(motion.x, Math.max(motion.y, 0.0) + verticalBoost, motion.z);
+        // The lift is scaled by knockback resistance like the shove; a fully resistant target is not lifted at all.
+        var lift = verticalBoost * BackhandAttack.knockbackScale(target);
+        if (lift > 0.0) {
+            var motion = target.getDeltaMovement();
+            target.setDeltaMovement(motion.x, Math.max(motion.y, 0.0) + lift, motion.z);
+        }
         target.hurtMarked = true; // server-side shove; without this the client never sees the player move
     }
 }

@@ -39,6 +39,25 @@
       },
       "trigger": "minecraft:inventory_changed"
     },
+    "irradiated_chitin_armor": {
+      "conditions": {
+        "items": [
+          {
+            "items": "avp_alien:irradiated_chitin_helmet"
+          },
+          {
+            "items": "avp_alien:irradiated_chitin_chestplate"
+          },
+          {
+            "items": "avp_alien:irradiated_chitin_leggings"
+          },
+          {
+            "items": "avp_alien:irradiated_chitin_boots"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
     "nether_chitin_armor": {
       "conditions": {
         "items": [
@@ -75,6 +94,7 @@
     [
       "aberrant_chitin_armor",
       "chitin_armor",
+      "irradiated_chitin_armor",
       "nether_chitin_armor"
     ]
   ],

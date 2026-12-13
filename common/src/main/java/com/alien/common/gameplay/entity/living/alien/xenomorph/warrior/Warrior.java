@@ -101,13 +101,6 @@ public class Warrior extends Xenomorph implements GOAPUser<Warrior> {
         return getActiveGOAPGraph(WarriorGOAP.GRAPH);
     }
 
-    @Override
-    public void runDigAnimation() {
-        playAttackSound();
-        attackType.set(CLAW);
-        beginAttack(CLAW.defaultDurationInTicks());
-    }
-
     public WarriorAnimationDispatcher getAnimationDispatcher() {
         return animationDispatcher;
     }

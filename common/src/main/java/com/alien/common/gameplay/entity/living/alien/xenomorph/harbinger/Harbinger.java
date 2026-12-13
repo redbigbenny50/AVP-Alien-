@@ -66,6 +66,8 @@ public class Harbinger extends Xenomorph implements GOAPUser<Harbinger>, com.ali
 
     public static final AttackType SWIM_CLAWS = AttackType.builder("harbinger_swim_claws")
         .requiresAnyArm()
+        // Swim clips only make sense in the water; on land she uses her standing attacks.
+        .activationCondition(xenomorph -> xenomorph.isUnderWater())
         .defaultDurationInTicks(18)
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
         .damageApplicator(Harbinger::applySwimClawsDamage)
@@ -86,6 +88,7 @@ public class Harbinger extends Xenomorph implements GOAPUser<Harbinger>, com.ali
     /** Head only, so a fully disarmed harbinger still has it in the water. */
     public static final AttackType SWIM_BITE = AttackType.builder("harbinger_swim_bite")
         .requiresHead()
+        .activationCondition(xenomorph -> xenomorph.isUnderWater())
         .defaultDurationInTicks(14)
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
         .build();

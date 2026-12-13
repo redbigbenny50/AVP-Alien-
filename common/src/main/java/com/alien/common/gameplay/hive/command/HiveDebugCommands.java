@@ -341,7 +341,8 @@ public final class HiveDebugCommands {
             lineages.add(location.lineageFactionId());
         }
 
-        // Count the way the wipe destroys: every alien in the world, not just hive members.
+        // Count the way the wipe destroys: every loaded alien, not just hive members. Aliens in unloaded chunks are
+        // not reached (getAllEntities only covers loaded ones).
         var members = 0;
         for (var level : source.getServer().getAllLevels()) {
             for (var entity : level.getAllEntities()) {
@@ -385,8 +386,13 @@ public final class HiveDebugCommands {
         source.sendSuccess(
             () -> Component.literal(
                 "  " + locationCount + " hive(s), " + lineageCount + " lineage(s), "
-                    + memberCount + " alien(s) will be destroyed."
+                    + memberCount + " loaded alien(s) will be destroyed."
             ).withStyle(net.minecraft.ChatFormatting.GRAY),
+            false
+        );
+        source.sendSuccess(
+            () -> Component.literal("  Aliens in unloaded chunks are not removed.")
+                .withStyle(net.minecraft.ChatFormatting.GRAY),
             false
         );
         source.sendSuccess(
@@ -431,8 +437,8 @@ public final class HiveDebugCommands {
     }
 
     /**
-     * Step two: removes every location, its lineage, every alien in the world and the legacy data. Unlike
-     * {@code killAdmin} (one hive dying), members are discarded too, since a reset must leave no homeless xenos.
+     * Step two: removes every location, its lineage, every loaded alien and the legacy data. Unlike {@code killAdmin}
+     * (one hive dying), members are discarded too, since a reset must leave no homeless xenos.
      */
     private static int wipeAllConfirmed(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var source = ctx.getSource();
@@ -483,7 +489,7 @@ public final class HiveDebugCommands {
             }
         }
 
-        // Then sweep the whole world: every alien, whatever it belongs to, since strays, haulers and parasites on hosts
+        // Then sweep every loaded alien, whatever it belongs to, since strays, haulers and parasites on hosts
         // aren't in any member list. Alien covers Xenomorph, Parasite and Ovomorph; Ovipositor and RoyalCocoon are
         // plain Mobs, so they are named explicitly.
         var removedMembers = 0;
@@ -752,16 +758,20 @@ public final class HiveDebugCommands {
         var server = ctx.getSource().getServer();
         com.alien.common.gameplay.hive.config.HiveConfigFile.save(server);
 
+        // Echo what was stored, after clamping, not what was typed.
+        var stored = com.alien.common.gameplay.hive.config.HiveConfigSchema
+            .valueAsString(HiveLocationRegistry.INSTANCE.config(), name);
         ctx.getSource()
             .sendSuccess(
-                () -> Component.literal(name + " = " + value + " (saved)")
+                () -> Component.literal(name + " = " + stored + (stored.equals(value) ? "" : " (clamped)") + " (saved)")
                     .append(
                         Component.literal(
                             "buildFreeModeEnabled".equals(name)
                                 ? "  only hives founded from now on use the new mode; existing hives keep theirs"
                                 : name.startsWith("buildFree")
                                     ? "  applies now to every build-free hive"
-                                    : "  existing hives keep values captured when they were founded"
+                                    : "  applies now, except values a hive took when it was founded (its slab band, claim "
+                                        + "radius, a convoy's speed)"
                         )
                             .withStyle(ChatFormatting.DARK_GRAY)
                     ),
@@ -802,12 +812,14 @@ public final class HiveDebugCommands {
 
     /** Starts the server-wide capture. It costs TPS itself, so the reply says to keep it to 30-60 seconds. */
     private static int wideDiagStart(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
-        com.alien.common.gameplay.hive.diag.WideDiagProfiler.start();
+        com.alien.common.gameplay.hive.diag.WideDiagProfiler.start(ctx.getSource().getServer());
         ctx.getSource()
             .sendSuccess(
                 () -> net.minecraft.network.chat.Component.literal(
                     "Server-wide diagnostic started - this itself costs some TPS. Let it run through the lag for "
-                        + "30-60 seconds, then: /avp hive diag all stop"
+                        + "30-60 seconds, then: /avp hive diag all stop (it stops by itself after "
+                        + com.alien.common.gameplay.hive.diag.WideDiagProfiler.MAX_CAPTURE_SECONDS
+                        + " seconds and writes the report to the log)"
                 ),
                 false
             );
@@ -822,10 +834,7 @@ public final class HiveDebugCommands {
             return 0;
         }
 
-        // The log is the real output: chat truncates, and latest.log is what gets sent with lag reports.
-        for (var line : report.split("\n")) {
-            Alien.LOGGER.info("[widediag] {}", line);
-        }
+        com.alien.common.gameplay.hive.diag.WideDiagProfiler.logReport(report);
 
         ctx.getSource()
             .sendSuccess(
@@ -841,7 +850,9 @@ public final class HiveDebugCommands {
         ctx.getSource()
             .sendSuccess(
                 () -> net.minecraft.network.chat.Component.literal(
-                    "Hive diagnostic started. Play until it lags, then run: /avp hive diag stop"
+                    "Hive diagnostic started. Play until it lags, then run: /avp hive diag stop (it stops by itself "
+                        + "after " + com.alien.common.gameplay.hive.diag.DiagProfiler.MAX_RUN_MINUTES
+                        + " minutes and writes the report file)"
                 ),
                 false
             );
@@ -1258,7 +1269,8 @@ public final class HiveDebugCommands {
             return 0;
         }
         var cleared = target.parties().size();
-        // Strip membership from any loaded member first, or they linger as orphans whose party no longer exists.
+        // Strip membership from this hive's loaded party members first, or they linger as orphans whose party no
+        // longer exists. Only this hive's: a neighbouring hive's parties are left alone.
         var memberBox = player.getBoundingBox().inflate(256.0);
         for (
             var alien : player.level()
@@ -1267,7 +1279,8 @@ public final class HiveDebugCommands {
                     memberBox
                 )
         ) {
-            if (alien.partyMembership() != null) {
+            var membership = alien.partyMembership();
+            if (membership != null && target.id().equals(membership.sourceLocationId())) {
                 alien.clearPartyMembership();
             }
         }
@@ -1917,6 +1930,7 @@ public final class HiveDebugCommands {
                         + "/" + biomassCap + " (next claim costs " + nextCost + ")"
                         + ", peakXeno=" + location.peakXenomorphCount()
                         + ", lastGrowthTick=" + location.lastGrowthTick()
+                        + ", buildFree=" + location.isBuildFree()
                 ),
                 false
             );
@@ -2125,6 +2139,11 @@ public final class HiveDebugCommands {
         var player = Objects.requireNonNull(ctx.getSource().getPlayer());
         var level = ctx.getSource().getLevel();
 
+        // A new hive's centre chunk must be free: claiming another hive's chunk put it in both hives' sets.
+        if (refuseOwnedChunk(ctx, level, new ChunkPos(player.blockPosition()))) {
+            return 0;
+        }
+
         var variantFaction = VariantFactionRegistry.getOrCreate(variant);
 
         var lineageId = LineageIds.create();
@@ -2185,6 +2204,11 @@ public final class HiveDebugCommands {
     private static int mintLocationInLineage(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var player = Objects.requireNonNull(ctx.getSource().getPlayer());
         var level = ctx.getSource().getLevel();
+
+        // A new hive's centre chunk must be free: claiming another hive's chunk put it in both hives' sets.
+        if (refuseOwnedChunk(ctx, level, new ChunkPos(player.blockPosition()))) {
+            return 0;
+        }
 
         var lineageFactionId = resolveLineageArg(ctx);
         var faction = Alien.MOD.factions().get(lineageFactionId);
@@ -2508,24 +2532,27 @@ public final class HiveDebugCommands {
     private static com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph nearestXenomorph(
         com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx
     ) {
-        var player = Objects.requireNonNull(ctx.getSource().getPlayer());
+        // The source's position, not the player: these nodes also run from the console or a command block (with
+        // /execute positioned), where there is no player.
+        var origin = ctx.getSource().getPosition();
         var level = ctx.getSource().getLevel();
 
         return level.getEntitiesOfClass(
             com.alien.common.gameplay.entity.living.alien.xenomorph.Xenomorph.class,
-            player.getBoundingBox().inflate(32.0)
-        ).stream().min(java.util.Comparator.comparingDouble(x -> x.distanceToSqr(player))).orElse(null);
+            new net.minecraft.world.phys.AABB(origin, origin).inflate(32.0)
+        ).stream().min(java.util.Comparator.comparingDouble(x -> x.distanceToSqr(origin))).orElse(null);
     }
 
     private static com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen nearestQueen(
         com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx
     ) {
-        var player = Objects.requireNonNull(ctx.getSource().getPlayer());
+        // The source's position, so this also works from the console or a command block.
+        var origin = ctx.getSource().getPosition();
         var level = ctx.getSource().getLevel();
         return level.getEntitiesOfClass(
             com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen.class,
-            player.getBoundingBox().inflate(64.0)
-        ).stream().min(java.util.Comparator.comparingDouble(q -> q.distanceToSqr(player))).orElse(null);
+            new net.minecraft.world.phys.AABB(origin, origin).inflate(64.0)
+        ).stream().min(java.util.Comparator.comparingDouble(q -> q.distanceToSqr(origin))).orElse(null);
     }
 
     /**
@@ -2558,12 +2585,13 @@ public final class HiveDebugCommands {
     private static com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress nearestEmpress(
         com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx
     ) {
-        var player = Objects.requireNonNull(ctx.getSource().getPlayer());
+        // The source's position, so this also works from the console or a command block.
+        var origin = ctx.getSource().getPosition();
         var level = ctx.getSource().getLevel();
         return level.getEntitiesOfClass(
             com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress.class,
-            player.getBoundingBox().inflate(64.0)
-        ).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(player))).orElse(null);
+            new net.minecraft.world.phys.AABB(origin, origin).inflate(64.0)
+        ).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(origin))).orElse(null);
     }
 
     /**
@@ -2600,7 +2628,7 @@ public final class HiveDebugCommands {
                     + " moltingCocoon=" + empress.getCocoonManager().shouldRunCocoonAction()
                     + " arenaMob=" + com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(empress)
                     + " peacefulWorld=" + com.alien.common.gameplay.hive.lifecycle.PeacefulStasis.isPeaceful(empress.level())
-                    + " buildFree=" + com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+                    + " buildFreeSetting=" + com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
             ),
             false
         );
@@ -2735,7 +2763,7 @@ public final class HiveDebugCommands {
                     + " arenaQueen=" + com.alien.common.gameplay.arena.ArenaMobs.isArenaMob(queen)
                     + " legacySleeping=" + queen.isLegacyDormant()
                     + " peacefulWorld=" + com.alien.common.gameplay.hive.lifecycle.PeacefulStasis.isPeaceful(queen.level())
-                    + " buildFree=" + com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
+                    + " buildFreeSetting=" + com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled()
             ),
             false
         );
@@ -2941,7 +2969,10 @@ public final class HiveDebugCommands {
         return 1;
     }
 
-    /** Zeroes the nearest hibernating queen's sleep timer so she wakes and founds on the next tick. */
+    /**
+     * Zeroes the nearest hibernating queen's sleep timer. An asleep queen wakes on her next tick; one that is defending
+     * or returning wakes once she is back asleep at her anchor. Either way she founds only after the settlement calm.
+     */
     private static int hibernationSkip(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var queen = nearestQueen(ctx);
         if (queen == null) {
@@ -2959,7 +2990,9 @@ public final class HiveDebugCommands {
         mgr.skipHibernation();
         ctx.getSource()
             .sendSuccess(
-                () -> Component.literal("Skipped hibernation for queen " + queen.getUUID() + " — she founds next tick."),
+                () -> Component.literal(
+                    "Skipped hibernation for queen " + queen.getUUID() + " — she wakes once asleep and founds once settled."
+                ),
                 true
             );
         return 1;
@@ -3046,6 +3079,21 @@ public final class HiveDebugCommands {
         return now ? 1 : 0;
     }
 
+    /** True (with a message) when another hive already owns this chunk. */
+    private static boolean refuseOwnedChunk(
+        com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx,
+        net.minecraft.server.level.ServerLevel level,
+        ChunkPos chunk
+    ) {
+        var occupant = HiveLocationRegistry.INSTANCE.getByChunk(level.dimension(), chunk);
+        if (occupant == null) {
+            return false;
+        }
+        ctx.getSource()
+            .sendFailure(Component.literal("This chunk belongs to hive " + occupant.id().value() + " - stand outside it."));
+        return true;
+    }
+
     private static int claimRadius(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         var location = resolveLocationArgOrHere(ctx);
         if (location == null) {
@@ -3062,10 +3110,18 @@ public final class HiveDebugCommands {
             return 0;
         }
         var added = 0;
+        var skipped = 0;
 
         for (var dx = -radius; dx <= radius; dx++) {
             for (var dz = -radius; dz <= radius; dz++) {
                 var chunk = new ChunkPos(centerChunk.x + dx, centerChunk.z + dz);
+                // Another hive's chunk is left alone, as the hive's own growth does: claiming it put the chunk in both
+                // hives' sets and gave BLib two claimants.
+                var occupant = HiveLocationRegistry.INSTANCE.getByChunk(location.dimension(), chunk);
+                if (occupant != null && !occupant.id().equals(locationId)) {
+                    skipped++;
+                    continue;
+                }
                 if (
                     com.alien.common.gameplay.hive.growth.HiveLocationClaims.claim(
                         serverLevel,
@@ -3080,10 +3136,12 @@ public final class HiveDebugCommands {
         }
 
         var finalAdded = added;
+        var finalSkipped = skipped;
         ctx.getSource()
             .sendSuccess(
                 () -> Component.literal(
                     "Claimed " + finalAdded + " new chunks around " + locationId + " (radius=" + radius + ")."
+                        + (finalSkipped > 0 ? " Skipped " + finalSkipped + " owned by another hive." : "")
                         + " Total claimed=" + location.claimedChunks().size()
                 ),
                 true
@@ -3399,7 +3457,7 @@ public final class HiveDebugCommands {
         if (snapshot.isEmpty()) {
             ctx.getSource()
                 .sendSuccess(
-                    () -> Component.literal("  (none — run /force_emergence_scan to trigger if conditions are met)"),
+                    () -> Component.literal("  (none — run /avp hive trigger emergence_scan to trigger if conditions are met)"),
                     false
                 );
             return 0;

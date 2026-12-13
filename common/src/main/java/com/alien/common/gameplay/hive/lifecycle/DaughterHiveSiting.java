@@ -86,7 +86,13 @@ public final class DaughterHiveSiting {
             && !location.isFoundInPlace();
         if (buildFree && !com.alien.common.gameplay.hive.config.BuildFreeMode.queenFoundsWherePlaced()) {
             var centre = location.centerPos();
-            if (!isOpenCell(level, centre, (int) Math.ceil(queen.getBbHeight()))) {
+            if (
+                !isOpenCell(
+                    level,
+                    centre,
+                    (int) Math.ceil(com.alien.common.gameplay.entity.living.alien.xenomorph.ai.swim.SwimSensors.standingHeight(queen))
+                )
+            ) {
                 var chunk = new ChunkPos(centre);
                 var open = BuildFreeSiteFinder.find(level, chunk, centre.getY());
                 var site = open != null
@@ -301,7 +307,11 @@ public final class DaughterHiveSiting {
         targetY = Math.max(minY, Math.min(targetY, maxY));
 
         var halfWidth = Math.max(1, (int) Math.ceil(queen.getBbWidth() / 2.0));
-        var height = Math.max(2, (int) Math.ceil(queen.getBbHeight()));
+        // Full standing height: her box is shrunk while she swims or crawls.
+        var height = Math.max(
+            2,
+            (int) Math.ceil(com.alien.common.gameplay.entity.living.alien.xenomorph.ai.swim.SwimSensors.standingHeight(queen))
+        );
         var lavaSafety = needsLavaSafety(level, location);
         var budget = new int[] { MAX_POCKET_CHECKS };
         // Whether the chamber band at a floor Y is dry. Every candidate is in the centre chunk, so it depends on Y
@@ -505,7 +515,11 @@ public final class DaughterHiveSiting {
         location.setCenterPos(site);
 
         var halfWidth = Math.max(1, (int) Math.ceil(queen.getBbWidth() / 2.0));
-        var height = Math.max(2, (int) Math.ceil(queen.getBbHeight()));
+        // Full standing height: her box is shrunk while she swims or crawls.
+        var height = Math.max(
+            2,
+            (int) Math.ceil(com.alien.common.gameplay.entity.living.alien.xenomorph.ai.swim.SwimSensors.standingHeight(queen))
+        );
         // A build-free hive never carves: its site is already open space, so nothing is cleared.
         var carve = !com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location);
         for (var dx = -halfWidth; carve && dx <= halfWidth; dx++) {

@@ -87,6 +87,25 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
     /** Shown only while she is down. A server boss bar syncs itself. */
     private @org.jetbrains.annotations.Nullable ServerBossEvent bossEvent;
 
+    /**
+     * Every manager currently showing a bar. Her own tick only runs while her chunk ticks, and an unload removes her
+     * without die() or remove(), so a server-tick sweep ({@link #sweepStaleBars}) clears bars she can no longer update.
+     * Server thread only.
+     */
+    private static final java.util.Set<QueenIncapacitationManager<?>> SHOWN_BARS = new java.util.HashSet<>();
+
+    /** Ticks without a bar update before the sweep takes it off players' screens (she comes back when she ticks). */
+    private static final long STALE_BAR_TICKS = 20L;
+
+    /**
+     * Forgets every shown bar when the server stops. Royals in loaded chunks are saved without being removed, so
+     * nothing else empties the set, and each manager holds its royal and through her the whole stopped world. The
+     * players are gone already, so there is no bar to take off anyone's screen.
+     */
+    public static void clearForServerStop() {
+        SHOWN_BARS.clear();
+    }
+
     public QueenIncapacitationManager(T queen) {
         this.queen = queen;
     }
@@ -105,8 +124,8 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
             return false;
         }
 
-        // No head means instant death, never downed: otherwise she lies headless at 1 HP and the later headless-kill
-        // (sourceless damage) can't drain her bar.
+        // No head means instant death, never downed: a royal with no head is dead, so there is nothing to finish or
+        // rescue.
         if (queen.isHeadDetached()) {
             return false;
         }
@@ -147,8 +166,8 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
     }
 
     private void goDown() {
-        // Drop the ovipositor while down. Abandoned, not destroyed: the normal despawn timer runs, so a quickly
-        // rescued queen hasn't lost her egg production.
+        // Drop the ovipositor while down. Nothing remounts an abandoned sack: a queen's lingers until its timer runs
+        // out, an empress's is removed at once, and a rescued royal grows (and pays for) a new one.
         queen.abandonOvipositorForIncapacitation();
 
         bar = BAR_START;
@@ -156,7 +175,11 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
         lastBarGameTime = queen.level().getGameTime();
         showBar();
         queen.setIncapacitated(true);
-        queen.setHealth(1.0F);
+        // Her health is left alone here and drops to the bar on her next tick (applyBarHealth). This runs inside the
+        // downing blow's hurt(), and everything that measures a hit as health lost (limb damage pools, blast and fall
+        // limb rolls, gun hit results, blood) would otherwise count her whole remaining health as that blow's damage.
+        // Put out any fire: sourceless damage is ignored while down, but a burning royal would wake still alight.
+        queen.clearFire();
         queen.setNoAi(true);
         queen.getNavigation().stop();
         queen.setTarget(null);
@@ -339,15 +362,40 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
             BossEvent.BossBarOverlay.PROGRESS
         );
         bossEvent.setProgress(barFraction());
+        SHOWN_BARS.add(this);
     }
 
     private void hideBar() {
+        SHOWN_BARS.remove(this);
         if (bossEvent == null) {
             return;
         }
         bossEvent.removeAllPlayers();
         bossEvent.setVisible(false);
         bossEvent = null;
+    }
+
+    /**
+     * Run every server tick. A royal that unloaded, or one in a loaded chunk that stopped ticking (every player went
+     * far away, through a portal or respawned elsewhere), can't update her bar, so it would stay on those players'
+     * screens. Unloaded or removed: the bar goes. Not ticking: its players are dropped, and her next tick adds back
+     * whoever is near. Usually an empty set, so this costs nothing.
+     */
+    public static void sweepStaleBars(net.minecraft.server.MinecraftServer server) {
+        if (SHOWN_BARS.isEmpty()) {
+            return;
+        }
+        for (var manager : java.util.List.copyOf(SHOWN_BARS)) {
+            var royal = manager.queen;
+            if (royal.isRemoved() || royal.level().getServer() != server || manager.bossEvent == null) {
+                manager.hideBar();
+                continue;
+            }
+            var stale = royal.level().getGameTime() - manager.lastBarGameTime > STALE_BAR_TICKS;
+            if (stale && !manager.bossEvent.getPlayers().isEmpty()) {
+                manager.bossEvent.removeAllPlayers();
+            }
+        }
     }
 
     private void updateBar(ServerLevel level) {
@@ -360,7 +408,14 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
         bossEvent.setProgress(barFraction());
         bossEvent.setName(title());
 
-        // Shown to players within range; removed when they leave.
+        // Shown to players within range; removed when they leave. A player who left the dimension (a portal, a
+        // respawn elsewhere) or the server isn't in level.players() below, so they are dropped here first.
+        for (var shown : java.util.List.copyOf(bossEvent.getPlayers())) {
+            if (shown.isRemoved() || shown.level() != level) {
+                bossEvent.removePlayer(shown);
+            }
+        }
+
         var radiusSqr = BAR_VISIBLE_RADIUS * BAR_VISIBLE_RADIUS;
         for (var player : level.players()) {
             boolean near = player.distanceToSqr(queen) <= radiusSqr;
@@ -379,7 +434,7 @@ public final class QueenIncapacitationManager<T extends com.alien.common.gamepla
             .append(Component.literal(" (" + downsLeft + ")").withStyle(ChatFormatting.DARK_RED));
     }
 
-    /** She left the world while down (killed, unloaded, removed): don't leak the bar. */
+    /** She left the world while down (killed or removed; an unload is caught by {@link #sweepStaleBars}). */
     public void onRemoved() {
         clearRescueChannel();
         hideBar();

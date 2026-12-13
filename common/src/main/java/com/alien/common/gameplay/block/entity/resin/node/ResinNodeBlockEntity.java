@@ -26,8 +26,15 @@ public class ResinNodeBlockEntity extends BlockEntity implements GameEventListen
     }
 
     public static void serverTick(Level level, BlockPos nodePos, BlockState blockState, ResinNodeBlockEntity resinNodeBlockEntity) {
-        resinNodeBlockEntity.resinSpreadListener.getResinSpreader()
-            .updateCursors(level, nodePos, level.getRandom());
+        var spreader = resinNodeBlockEntity.resinSpreadListener.getResinSpreader();
+        var wasSpreading = spreader.hasCursors();
+        spreader.updateCursors(level, nodePos, level.getRandom());
+
+        // Spread in flight is saved with the node: marked changed while it runs (and once as it ends), or an unload
+        // dropped it unless something else had dirtied the chunk.
+        if (wasSpreading || spreader.hasCursors()) {
+            level.blockEntityChanged(nodePos); // marks the chunk for saving; no neighbour updates
+        }
     }
 
     @Override

@@ -85,6 +85,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
 
     public static final AttackType SWIM_CLAWS = AttackType.builder("empress_swim_claws")
         .requiresAnyArm()
+        // Swim clip only makes sense in the water; on land she uses her standing attacks.
+        .activationCondition(xenomorph -> xenomorph.isUnderWater())
         .defaultDurationInTicks(18)
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
         .damageApplicator(Empress::applySwimClawsDamage)
@@ -196,7 +198,9 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
     /**
      * Registers this empress as a member of the hive she is sitting in, not just its lineage, so population counts, the
      * egg-lay anchor and the restock cap can see her. Done on her own tick so every seating path (emergence, schism,
-     * forced founding, takeover) is covered. Throttled and idempotent.
+     * forced founding, takeover) is covered. Throttled and idempotent. Only a hive that is hers counts: one she founded
+     * or sits in, or one of a lineage she already belongs to. Walking into a neighbouring lineage's claim never makes
+     * her its member.
      */
     private void ensureSeatLocationMembership() {
         if (tickCount % SEAT_MEMBERSHIP_INTERVAL_TICKS != 0 || !(level() instanceof ServerLevel serverLevel)) {
@@ -207,6 +211,13 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             .getByChunk(serverLevel.dimension(), new net.minecraft.world.level.ChunkPos(blockPosition()));
 
         if (location == null || !location.isAlive()) {
+            return;
+        }
+
+        var ownsSeat = getUUID().equals(location.founderId()) || getUUID().equals(location.sittingEmpressId());
+        var lineageId = location.lineageFactionId();
+        var inLineage = lineageId != null && com.alien.Alien.MOD.factions().getFactionIds(getUUID()).contains(lineageId);
+        if (!ownsSeat && !inLineage) {
             return;
         }
 
@@ -458,7 +469,9 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             return;
         }
 
-        // She is empress of what she just founded; a breakaway's grace period starts now, when the lineage exists.
+        // She is empress of what she just founded (a new lineage, or her own with no sovereign); founding for a lineage
+        // whose sovereign reigns elsewhere files her behind that sovereign instead of usurping her. A breakaway's grace
+        // period starts now, when the lineage exists.
         var location = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.get(locationId);
         if (location != null) {
             var faction = com.alien.Alien.MOD.factions().get(location.lineageFactionId());
@@ -466,7 +479,8 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
                 faction != null
                     && faction.data() instanceof com.alien.common.gameplay.hive.faction.LineageFactionData lineage
             ) {
-                lineage.setEmpressId(getUUID());
+                // Ranked by when she first became an empress, so the oldest really does rule next.
+                lineage.addPretender(getUUID(), crownedAtGameTime != 0L ? crownedAtGameTime : serverLevel.getGameTime());
                 lineage.markDirty();
                 location.setSittingEmpressId(getUUID());
                 com.alien.common.gameplay.hive.empress.EmpressSchism.onFounded(serverLevel, getUUID(), lineage);
@@ -528,15 +542,24 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         // While down, damage drains the finisher bar instead of her health, like the queen. Checked before super.hurt.
         if (!level().isClientSide && isIncapacitated()) {
             // When the bar hits zero (onDamageWhileDown returns true) she must actually die, as on the queen. An
-            // operator kill
-            // (/kill, /damage: no attacker entity) ends her outright so a stuck empress can always be removed.
+            // operator kill (/kill, the void) ends her outright so a stuck empress can always be removed.
             var downedAttacker = damageSource.getEntity();
             var downedDirect = damageSource.getDirectEntity();
 
-            if (downedAttacker == null && downedDirect == null) {
+            if (damageSource.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) {
                 setIncapacitated(false);
                 setNoAi(false);
-                return super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
+                return finishingHurt(damageSource);
+            }
+
+            // Damage she is immune to never works the bar, attacker or not, as on the queen.
+            if (isInvulnerableTo(damageSource)) {
+                return false;
+            }
+
+            // Other damage with no attacker (fire, lava, falls, poison) is ignored while she is down, as on the queen.
+            if (downedAttacker == null && downedDirect == null) {
+                return false;
             }
 
             if (incapacitationManager.onDamageWhileDown(amount)) {
@@ -546,9 +569,11 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
                 // the /kill
                 // damage, which ignores armour and Resistance. The blow made the player her last attacker, so
                 // player-kill loot counts.
-                var finished = super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
+                var finished = finishingHurt(damageSource);
                 if (isAlive() && !isDeadOrDying()) {
-                    finished |= super.hurt(damageSources().genericKill(), com.alien.common.util.LethalDamage.AMOUNT);
+                    // The blow above started the hurt cooldown, which would swallow an equal second blow.
+                    invulnerableTime = 0;
+                    finished |= finishingHurt(damageSources().genericKill());
                 }
                 return finished;
             }
@@ -556,14 +581,10 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             return true; // absorbed by the bar
         }
 
-        // Lethal damage puts her down instead of killing her, unless the manager refuses (headless, or past MAX_DOWNS).
-        // Before super, or she'd be dead before the question was asked.
-        if (!level().isClientSide && amount >= getHealth() && incapacitationManager.onLethalDamage()) {
-            return true;
-        }
-
+        // Lethal damage puts her down instead of killing her: decided in actuallyHurt, where the damage is final.
         var wasHurt = super.hurt(damageSource, amount);
-        if (wasHurt && !level().isClientSide) {
+        // Put down by this blow: nothing more to do, as before the check moved into actuallyHurt.
+        if (wasHurt && !level().isClientSide && !isIncapacitated()) {
             // Only enough disturbance (one hard blow or many small hits) tears her off her eggsack; below that she
             // keeps
             // working, and the retaliation is cleared so her sensors don't pull her off a tick later.
@@ -789,16 +810,26 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
             return;
         }
         var alreadyCrowned = false;
-        for (var factionId : com.alien.Alien.MOD.factions().getFactionIds(getUUID())) {
+        var factionIds = com.alien.Alien.MOD.factions().getFactionIds(getUUID());
+        // Check every lineage for her crown first, so one she already rules is never joined by a second vacant one
+        // that happens to come earlier in the set.
+        for (var factionId : factionIds) {
+            var faction = com.alien.Alien.MOD.factions().get(factionId);
+            if (
+                faction != null
+                    && faction.data() instanceof com.alien.common.gameplay.hive.faction.LineageFactionData lineage
+                    && getUUID().equals(lineage.empressId())
+            ) {
+                alreadyCrowned = true;
+                break;
+            }
+        }
+        for (var factionId : alreadyCrowned ? java.util.Set.<net.minecraft.resources.ResourceLocation>of() : factionIds) {
             var faction = com.alien.Alien.MOD.factions().get(factionId);
             if (
                 faction != null
                     && faction.data() instanceof com.alien.common.gameplay.hive.faction.LineageFactionData lineage
             ) {
-                if (getUUID().equals(lineage.empressId())) {
-                    alreadyCrowned = true;
-                    break;
-                }
                 if (lineage.empressId() == null && !isExiled()) {
                     lineage.setEmpressId(getUUID());
                     lineage.markDirty();
@@ -951,5 +982,71 @@ public class Empress extends Xenomorph implements GOAPUser<Empress>, EggLayer, c
         }
 
         super.travel(vec3);
+    }
+
+    /** True while hurt() lands a finishing or /kill blow, so actuallyHurt lets it kill her instead of downing her. */
+    private boolean finishing;
+
+    /** Lands a lethal blow that must kill her, never down her again. */
+    private boolean finishingHurt(DamageSource damageSource) {
+        var wasFinishing = finishing;
+        finishing = true;
+        try {
+            return super.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
+        } finally {
+            finishing = wasFinishing;
+        }
+    }
+
+    /**
+     * Lethal damage puts her down instead of killing her, unless the manager refuses (headless, or past MAX_DOWNS).
+     * Decided here rather than in hurt(), because this is the damage actually dealt: after Alien.hurt's strain
+     * fire/cold/radiation multipliers and gun-mod scaling, after immunities, fire resistance and the hurt cooldown, and
+     * after other mods' changes. Deciding on the raw amount let a doubled fire tick kill her outright.
+     */
+    @Override
+    protected void actuallyHurt(DamageSource damageSource, float amount) {
+        if (
+            !finishing
+                && !level().isClientSide
+                && !isInvulnerableTo(damageSource)
+                && wouldKill(damageSource, amount)
+                && incapacitationManager.onLethalDamage()
+        ) {
+            return;
+        }
+        super.actuallyHurt(damageSource, amount);
+    }
+
+    /**
+     * The hit after her armour, toughness and Resistance, as vanilla will apply it: a raw number would put her down
+     * from a blow her armour cuts to a scratch.
+     */
+    private boolean wouldKill(DamageSource damageSource, float amount) {
+        // Worked out here rather than through vanilla's absorb helpers: those wear armour and, on NeoForge, record
+        // reductions in the damage container, so calling them here as well would apply both twice.
+        var damage = amount;
+
+        if (!damageSource.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR)) {
+            damage = net.minecraft.world.damagesource.CombatRules.getDamageAfterAbsorb(
+                this,
+                damage,
+                damageSource,
+                (float) getArmorValue(),
+                (float) getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS)
+            );
+        }
+
+        var resistance = getEffect(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE);
+
+        if (
+            resistance != null
+                && !damageSource.is(net.minecraft.tags.DamageTypeTags.BYPASSES_EFFECTS)
+                && !damageSource.is(net.minecraft.tags.DamageTypeTags.BYPASSES_RESISTANCE)
+        ) {
+            damage = Math.max(damage * (25 - (resistance.getAmplifier() + 1) * 5) / 25.0F, 0.0F);
+        }
+
+        return damage >= getHealth() + getAbsorptionAmount();
     }
 }

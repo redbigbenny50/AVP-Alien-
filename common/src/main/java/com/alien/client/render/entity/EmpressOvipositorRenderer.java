@@ -24,10 +24,12 @@ public class EmpressOvipositorRenderer extends AzEntityRenderer<EmpressOviposito
             AzEntityRendererConfig.<EmpressOvipositor>builder(
                 ovipositor -> MODEL,
                 EmpressOvipositorRenderer::textureFor
-            ).build(),
+            )
+                // BLib reads the shadow from the config, never the vanilla shadowRadius field.
+                .setShadowRadius(0.5F)
+                .build(),
             context
         );
-        this.shadowRadius = 0.5F;
     }
 
     /** The strain of the empress underneath. Falls back to the remembered strain, inherited from {@code Ovipositor}. */

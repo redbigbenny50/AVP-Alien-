@@ -16,8 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Strain-aware resin conversion at the {@link BlockBehaviour} level, covering the whole resin family without
- * subclasses. Non-nether resin removed beside fire becomes basalt in its own shape. Nether resin never burns; beside
- * powder snow it becomes netherrack (irradiated acid is handled in {@code AcidBlockDamageUtil}).
+ * subclasses. Non-nether resin removed beside fire becomes basalt in its own shape (not when a player mines it, which
+ * drops the resin instead). Nether resin never burns; beside powder snow it becomes netherrack (irradiated acid is
+ * handled in {@code AcidBlockDamageUtil}).
  */
 @Mixin(BlockBehaviour.class)
 public class MixinBlockBehaviour_ResinConversion {
@@ -38,6 +39,11 @@ public class MixinBlockBehaviour_ResinConversion {
         // Only resin that is gone (burnt away to air or fire). A state change, a strain retint or a hive re-stamp put
         // something else there, and converting then overwrote it with burnt resin.
         if (!newBlockState.isAir() && !(newBlockState.getBlock() instanceof net.minecraft.world.level.block.BaseFireBlock)) {
+            return;
+        }
+
+        // A player mined it: they get the resin drop, so the spot stays empty instead of refilling with burnt resin.
+        if (com.alien.common.gameplay.block.resin.ResinFire.isPlayerMining(blockPos)) {
             return;
         }
 

@@ -9,6 +9,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.Container;
+import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -59,16 +60,48 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
 
     @Override
     protected @NotNull AbstractContainerMenu createMenu(int containerId, @NotNull Inventory inventory) {
-        return ChestMenu.sixRows(containerId, inventory, this);
+        return new ResinContainerMenu(containerId, inventory, this);
+    }
+
+    /**
+     * Vanilla's 9x6 chest screen, except that the container's own slots ask {@link #canPlaceItem}: a plain chest slot
+     * takes anything, so without this a container could be nested by hand. The client builds the generic chest menu;
+     * the server's answer puts a refused item back.
+     */
+    private static final class ResinContainerMenu extends ChestMenu {
+
+        private ResinContainerMenu(int containerId, Inventory inventory, ResinContainerBlockEntity container) {
+            super(net.minecraft.world.inventory.MenuType.GENERIC_9x6, containerId, inventory, container, 6);
+        }
+
+        @Override
+        protected net.minecraft.world.inventory.@NotNull Slot addSlot(net.minecraft.world.inventory.@NotNull Slot slot) {
+            if (!(slot.container instanceof ResinContainerBlockEntity)) {
+                return super.addSlot(slot);
+            }
+
+            return super.addSlot(new net.minecraft.world.inventory.Slot(slot.container, slot.getContainerSlot(), slot.x, slot.y) {
+
+                @Override
+                public boolean mayPlace(@NotNull ItemStack stack) {
+                    return container.canPlaceItem(getContainerSlot(), stack);
+                }
+            });
+        }
     }
 
     /**
      * Hive salvage entry point: destroyed ore blocks and looted chest contents come in here. Returns what didn't fit,
-     * so the caller can try the chamber's next container.
+     * so the caller can try the chamber's next container. Stacks the container would refuse by hand (other resin
+     * containers, filled shulkers and the like) come straight back, so salvage cannot nest containers either.
      */
     public ItemStack offerSalvage(ItemStack stack) {
         if (stack.isEmpty()) {
             return ItemStack.EMPTY;
+        }
+
+        if (!canPlaceItem(0, stack)) {
+            return stack;
         }
 
         var remainder = stack.copy();
@@ -108,32 +141,9 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
         return remainder;
     }
 
-    /** True when the stack wouldn't fit at all; the signal to move to the next container in the chamber. */
-    public boolean isFullFor(ItemStack stack) {
-        return offerSalvageWouldRemain(stack);
-    }
-
-    private boolean offerSalvageWouldRemain(ItemStack stack) {
-        for (var slot = 0; slot < CONTAINER_SIZE; slot++) {
-            var existing = items.get(slot);
-
-            if (existing.isEmpty()) {
-                return false;
-            }
-
-            if (
-                ItemStack.isSameItemSameComponents(existing, stack)
-                    && existing.getCount() < Math.min(existing.getMaxStackSize(), getMaxStackSize())
-            ) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /**
-     * No container inside a container, like shulkers. Covers both the GUI ({@code Slot.mayPlace}) and hoppers ({@code
+     * No container inside a container, like shulkers. Covers both the GUI (the menu's slots ask this) and hoppers
+     * ({@code
      * canPlaceItemInContainer}). Also refuses any stack with a non-empty {@code CONTAINER} component, so a filled
      * shulker can't be used to nest one indirectly. Resin containers are refused even when empty.
      */
@@ -206,9 +216,6 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
         return blockEntity;
     }
 
-    /** Saved entries for items whose mod is not installed: kept and written back, never shown or dropped. */
-    private final net.minecraft.nbt.ListTag itemsUnread = new net.minecraft.nbt.ListTag();
-
     /**
      * Saves and loads the item list, as {@code ChestBlockEntity} does: the base class only saves the custom name, so
      * without this the contents were lost on chunk unload. The loot-table check runs first so an unopened loot
@@ -220,7 +227,7 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
         this.items = NonNullList.withSize(CONTAINER_SIZE, ItemStack.EMPTY);
 
         if (!tryLoadLootTable(tag)) {
-            com.blib.api.common.inventory.v1.UnreadItems.loadAllItems(tag, this.items, registries, itemsUnread);
+            ContainerHelper.loadAllItems(tag, this.items, registries);
         }
     }
 
@@ -229,7 +236,7 @@ public class ResinContainerBlockEntity extends RandomizableContainerBlockEntity 
         super.saveAdditional(tag, registries);
 
         if (!trySaveLootTable(tag)) {
-            com.blib.api.common.inventory.v1.UnreadItems.saveAllItems(tag, this.items, true, registries, itemsUnread);
+            ContainerHelper.saveAllItems(tag, this.items, true, registries);
         }
     }
 }

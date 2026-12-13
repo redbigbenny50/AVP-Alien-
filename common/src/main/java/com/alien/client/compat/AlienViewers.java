@@ -255,13 +255,32 @@ public final class AlienViewers {
             return loaded;
         }
 
-        // The jar's files never change while the game runs, so the slow pair-by-pair read below (one lookup for every
-        // pair of alien types, thousands) runs once per session; the viewers rebuild their pages on every join and
-        // reload.
+        // The jar's files never change while the game runs, so they are read once per session; the viewers rebuild
+        // their pages on every join and reload.
         if (jarStages != null) {
             return jarStages;
         }
 
+        // Normally the folder is listed and only the files in it are read.
+        var listed = listDataFolder("growth_stages");
+        if (listed != null) {
+            var found = new ArrayList<Stage>();
+            for (var name : listed) {
+                var json = readData("growth_stages", name);
+                if (json == null) {
+                    continue;
+                }
+                var from = json.has("from") ? ResourceLocation.tryParse(json.get("from").getAsString()) : null;
+                var to = json.has("to") ? ResourceLocation.tryParse(json.get("to").getAsString()) : null;
+                if (from != null && to != null) {
+                    found.add(new Stage(from, to, json));
+                }
+            }
+            jarStages = List.copyOf(found);
+            return jarStages;
+        }
+
+        // Fallback when the folder can't be listed: try every pair of alien types (thousands of lookups).
         var ids = new ArrayList<ResourceLocation>();
         for (var type : BuiltInRegistries.ENTITY_TYPE) {
             var id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
@@ -443,7 +462,18 @@ public final class AlienViewers {
             }
         }
 
-        // Read pair by pair from the jar once per session (see stages()); the pages are rebuilt from the kept files.
+        // Read from the jar once per session (see stages()); the pages are rebuilt from the kept files.
+        var listed = jarInfections == null ? listDataFolder("infections") : null;
+        if (listed != null) {
+            var found = new ArrayList<JsonObject>();
+            for (var name : listed) {
+                var json = read(name);
+                if (json != null) {
+                    found.add(json);
+                }
+            }
+            jarInfections = List.copyOf(found);
+        }
         if (jarInfections == null) {
             var found = new ArrayList<JsonObject>();
             for (var parasite : parasites) {
@@ -478,7 +508,8 @@ public final class AlienViewers {
             inputs.add(ViewerSlot.of(hosts).withTooltip(Component.literal("Any of these hosts").withStyle(ChatFormatting.GOLD)));
         }
 
-        var gestation = json.has("gestationTimeInTicks") ? json.get("gestationTimeInTicks").getAsInt() : 0;
+        // Every embryo bursts on the fixed timer (the data field is informational only), so show the real wait.
+        var gestation = com.alien.common.util.AlienEmbryoUtil.BURST_TIME_IN_TICKS;
         return new ViewerPage(
             INFECTION,
             inputs,
@@ -593,6 +624,42 @@ public final class AlienViewers {
 
     private static JsonObject read(String name) {
         return readData("infections", name);
+    }
+
+    /**
+     * The names (without .json) of avp_alien's own files in a data folder, read from the folder listing so nothing has
+     * to be guessed. Null when the folder can't be listed on this loader, and the caller falls back to probing names.
+     */
+    private static @org.jetbrains.annotations.Nullable java.util.Set<String> listDataFolder(String folder) {
+        try {
+            var names = new java.util.TreeSet<String>();
+            var roots = AlienViewers.class.getClassLoader().getResources("data/" + Alien.MOD_ID + "/" + folder);
+            var any = false;
+            while (roots.hasMoreElements()) {
+                var uri = roots.nextElement().toURI();
+                java.nio.file.FileSystem opened = null;
+                java.nio.file.Path dir;
+                try {
+                    dir = java.nio.file.Path.of(uri);
+                } catch (java.nio.file.FileSystemNotFoundException notOpen) {
+                    opened = java.nio.file.FileSystems.newFileSystem(uri, java.util.Map.of());
+                    dir = java.nio.file.Path.of(uri);
+                }
+                var toClose = opened;
+                try (toClose; var files = java.nio.file.Files.list(dir)) {
+                    files.forEach(file -> {
+                        var fileName = file.getFileName().toString();
+                        if (fileName.endsWith(".json")) {
+                            names.add(fileName.substring(0, fileName.length() - ".json".length()));
+                        }
+                    });
+                }
+                any = true;
+            }
+            return any ? names : null;
+        } catch (Exception | LinkageError exception) {
+            return null;
+        }
     }
 
     private static JsonObject readData(String folder, String name) {

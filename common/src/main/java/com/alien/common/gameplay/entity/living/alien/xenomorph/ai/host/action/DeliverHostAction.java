@@ -197,11 +197,9 @@ public final class DeliverHostAction {
             return Action.Signal.CONTINUE;
         }
 
-        // ventTarget is reassigned above, so copy it for the lambda.
-        var ventTargetFinal = ventTarget;
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/DeliverHostAction",
-            () -> NeoMoveToPosAction.perform(context, ventTargetFinal, 0.5)
+            () -> NeoMoveToPosAction.perform(context, ventTarget, 0.5)
         );
         return switch (result) {
             case MOVING, FINISHED -> Action.Signal.CONTINUE;
@@ -251,11 +249,9 @@ public final class DeliverHostAction {
             return Action.Signal.CONTINUE;
         }
 
-        // target is reassigned above, so copy it for the lambda.
-        var targetFinal = target;
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/DeliverHostAction",
-            () -> NeoMoveToPosAction.perform(context, targetFinal, 0.5)
+            () -> NeoMoveToPosAction.perform(context, target, 0.5)
         );
         return switch (result) {
             case MOVING, FINISHED -> Action.Signal.CONTINUE;
@@ -398,9 +394,9 @@ public final class DeliverHostAction {
     private static final int UNREACHABLE_VENT_Y_GAP = 6;
 
     /**
-     * Moves a surface vent that sits far above a carrier unable to reach it down to the carrier's spot (reachable by
+     * Moves a surface vent that sits far above a carrier unable to reach it down beside the carrier (reachable by
      * definition). Only for a real vertical gap ({@link #UNREACHABLE_VENT_Y_GAP}) and only surface vents: underground
-     * vents are meant to be below.
+     * vents are meant to be below. The old vent stays in the world as a frontier vent, so it is no longer a host door.
      */
     private static void maybeRelocateUnreachableVent(
         ServerLevel level,
@@ -408,7 +404,9 @@ public final class DeliverHostAction {
         Xenomorph xenomorph,
         BlockPos vent
     ) {
-        // isKind is also the spam guard: removeVent() clears the kind, so a relocated vent no longer matches.
+        // isKind is also the spam guard: the old vent is retired to FRONTIER below (block entity and manager), so a
+        // relocated vent no longer matches, even after its block entity re-binds. The retired flag is saved and stops
+        // the stale-frontier pass from promoting it back to SURFACE.
         if (!location.ventManager().isKind(vent, VentKind.SURFACE)) {
             return; // Only the surface vent relocates (an already-relocated one no longer matches).
         }
@@ -416,31 +414,48 @@ public final class DeliverHostAction {
         if (vent.getY() - carrierPos.getY() < UNREACHABLE_VENT_Y_GAP) {
             return; // Not a big climb: an ordinary path failure, just retry the vent.
         }
-        // The new spot must be a real vent cell (open, resting on a solid face, as VentPlacement expects); otherwise
-        // leave the vent written off.
-        if (!VentPlacement.isOpen(level, carrierPos) || !VentPlacement.restsOnSolidFace(level, carrierPos)) {
-            return;
-        }
-        // Never stamp a vent inside the hive's own rooms or tunnels.
-        if (VentPlacement.isInsideBuiltStructure(location, carrierPos)) {
-            return;
-        }
         var variant = location.lineageVariantOrNull();
         if (variant == null) {
             return;
         }
-        // Drop the old vent and stamp a fresh surface vent where the carrier stands.
-        location.ventManager().removeVent(vent);
+        // The new spot is a cell beside the carrier, never its own (a vent there would bury it). It must be a real vent
+        // cell (open, resting on a solid face, as VentPlacement expects) outside the hive's own rooms and tunnels;
+        // otherwise leave the vent written off.
+        BlockPos newVentPos = null;
+        for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            var candidate = carrierPos.relative(direction);
+            if (
+                VentPlacement.isOpen(level, candidate)
+                    && VentPlacement.restsOnSolidFace(level, candidate)
+                    && !VentPlacement.isInsideBuiltStructure(location, candidate)
+            ) {
+                newVentPos = candidate;
+                break;
+            }
+        }
+        if (newVentPos == null) {
+            return;
+        }
+        // Retire the old vent as a frontier vent. The manager is in memory only and the block entity re-registers its
+        // saved kind every second, so the kind must change on the block entity too.
+        if (
+            level.getBlockEntity(vent) instanceof com.alien.common.gameplay.block.entity.resin.vent.ResinVentBlockEntity oldVent
+        ) {
+            oldVent.retireToFrontier();
+            location.ventManager().addVent(vent.immutable(), VentKind.FRONTIER);
+        } else {
+            location.ventManager().removeVent(vent);
+        }
         // place() registers the vent with the manager itself.
-        VentPlacement.place(level, carrierPos, AlienVariantTypes.getFor(variant), VentKind.SURFACE, location);
+        VentPlacement.place(level, newVentPos, AlienVariantTypes.getFor(variant), VentKind.SURFACE, location);
         var writtenOff = UNREACHABLE_VENTS.get(xenomorph);
         if (writtenOff != null) {
             writtenOff.remove(vent); // The replacement is reachable; drop the old write-off.
         }
         com.alien.Alien.LOGGER.info(
-            "Hive: relocated an unreachable SURFACE vent from {} down to {} where a host carrier could stand.",
+            "Hive: relocated an unreachable SURFACE vent from {} down to {} beside a host carrier.",
             vent,
-            carrierPos
+            newVentPos
         );
     }
 

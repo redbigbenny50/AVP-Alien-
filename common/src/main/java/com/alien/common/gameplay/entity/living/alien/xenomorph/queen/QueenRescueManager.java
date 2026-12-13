@@ -431,6 +431,7 @@ public final class QueenRescueManager {
             && candidate != queen
             // Queens and empresses hold their thrones; the workers do the freeing.
             && !(candidate instanceof Queen)
+            && !(candidate instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress)
             // Juveniles don't mount rescues: they can't claw an anchor open or guard her.
             && !AlienPredicates.isJuvenile(candidate)
             // Her own strain only - rival strains would sooner finish her (and are allowed to).

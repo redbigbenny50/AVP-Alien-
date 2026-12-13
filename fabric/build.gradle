@@ -61,15 +61,18 @@ dependencies {
     }
     // Datagen RUNS the providers, and some need avp_human's real classes (gene bonuses) or check isLoaded() before
     // writing avp_human/avp_predator data; with the siblings compile-only those never ran, so their output froze.
-    // modRuntimeOnly puts them on the dev/datagen classpath WITHOUT bundling them or making them a hard dependency
-    // (the same as avp_human's build). Publish avp_human and avp_predator to Maven Local first.
-    modRuntimeOnly("com.avp.human:avp_human-fabric-${minecraft_version}:${project.avp_human_version}") {
+    // modLocalRuntime puts them on the dev/datagen classpath WITHOUT bundling them, making them a hard dependency or
+    // publishing them to mods that depend on this one. Our own group is excluded so an older sibling jar cannot drag
+    // an old copy of this mod onto its own classpath. Publish avp_human and avp_predator to Maven Local first.
+    modLocalRuntime("com.avp.human:avp_human-fabric-${minecraft_version}:${project.avp_human_version}") {
         exclude group: 'com.blib'
         exclude group: 'org.slf4j', module: 'slf4j-api'
+        exclude group: 'com.avp.alien'
     }
-    modRuntimeOnly("com.avp.predator:avp_predator-fabric-${minecraft_version}:${project.avp_predator_version}") {
+    modLocalRuntime("com.avp.predator:avp_predator-fabric-${minecraft_version}:${project.avp_predator_version}") {
         exclude group: 'com.blib'
         exclude group: 'org.slf4j', module: 'slf4j-api'
+        exclude group: 'com.avp.alien'
     }
     modCompileOnly("com.blib.engine:blib_engine-fabric-${minecraft_version}:${project.blib_engine_version}") {
         exclude group: 'com.blib'

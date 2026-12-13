@@ -58,8 +58,6 @@ public class AlienBlockTags {
 
     public static final TagKey<Block> RESIN_BLOCKS = create("resin_blocks");
 
-    public static final TagKey<Block> RESIN_NODES = create("resin_nodes");
-
     public static final TagKey<Block> RESIN_REPLACEABLE = create("resin_replaceable");
 
     public static final TagKey<Block> RESIN_VEINS = create("resin_veins");

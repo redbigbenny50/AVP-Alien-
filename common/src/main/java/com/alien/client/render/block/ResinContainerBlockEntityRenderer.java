@@ -76,11 +76,15 @@ public class ResinContainerBlockEntityRenderer extends AzBlockEntityRenderer<Res
         super.render(container, partialTick, poseStack, source, packedLight, packedOverlay);
     }
 
+    /** One texture name per container block, built once rather than every frame for every container. */
+    private static final java.util.Map<Block, ResourceLocation> TEXTURES = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** Keyed on the block, so a container knows its own strain without a synced field. */
     private static ResourceLocation textureFor(ResinContainerBlockEntity container) {
-        var name = blockName(container.getBlockState().getBlock());
-
-        return ResourceLocation.fromNamespaceAndPath("avp_alien", "textures/block/" + name + ".png");
+        return TEXTURES.computeIfAbsent(
+            container.getBlockState().getBlock(),
+            block -> ResourceLocation.fromNamespaceAndPath("avp_alien", "textures/block/" + blockName(block) + ".png")
+        );
     }
 
     private static String blockName(Block block) {

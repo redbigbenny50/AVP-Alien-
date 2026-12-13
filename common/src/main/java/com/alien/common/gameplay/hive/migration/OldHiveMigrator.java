@@ -65,7 +65,9 @@ public final class OldHiveMigrator {
             }
         }
 
-        for (var legacyId : legacyHiveIds) {
+        // Only the ones that migrated: one that failed (its dimension's mod missing, say) stays as it was, to be tried
+        // again on a later boot, instead of being deleted.
+        for (var legacyId : mapping.keySet()) {
             Alien.MOD.factions().remove(legacyId);
         }
 

@@ -115,9 +115,9 @@ public final class HiveLocationReserves {
         return true;
     }
 
-    /** Everything in the brood bank, for inspection. */
+    /** Everything in the brood bank this hive's strain accepts, for inspection. */
     public int broodCount() {
-        return brood.getCount();
+        return brood.getCountMatching(this::accepts);
     }
 
     /**
@@ -136,11 +136,12 @@ public final class HiveLocationReserves {
             underlying.add(type, -1);
             return true;
         }
-        // Wildcard: convert any brood member into the requested caste.
-        var donorTypes = brood.getAvailableEntityTypes();
-        if (!donorTypes.isEmpty()) {
-            brood.add(donorTypes.get(0), -1);
-            return true;
+        // Wildcard: convert any brood member of this hive's strain into the requested caste.
+        for (var donorType : brood.getAvailableEntityTypes()) {
+            if (accepts(donorType)) {
+                brood.add(donorType, -1);
+                return true;
+            }
         }
         return false;
     }
@@ -150,7 +151,7 @@ public final class HiveLocationReserves {
      * does (not just the abstract bank), plus brood wildcards. Mirrors getReliableCount so the two can't disagree.
      */
     public boolean canSpawn(EntityType<?> type) {
-        return accepts(type) && (getReliableCount(type) > 0 || brood.getCount() > 0);
+        return accepts(type) && (getReliableCount(type) > 0 || broodCount() > 0);
     }
 
     /**
@@ -213,7 +214,7 @@ public final class HiveLocationReserves {
     }
 
     public int getCount() {
-        return underlying.getCount() + brood.getCount();
+        return underlying.getCount() + broodCount();
     }
 
     public List<EntityType<?>> getAvailableEntityTypes() {
@@ -335,6 +336,19 @@ public final class HiveLocationReserves {
                 continue;
             }
             underlying.add(entry.getKey(), -count);
+            removed += count;
+        }
+        // The brood bank too: after a strain change (a nuke conversion) its old-strain units were already carried over
+        // in the snapshot, and left here they would still be spent as wildcards, so each would exist twice.
+        for (var entry : new ArrayList<>(brood.getBackingMap().entrySet())) {
+            if (FactionVariantPolicy.variantMatches(entry.getKey(), required)) {
+                continue;
+            }
+            var count = Math.max(0, entry.getValue());
+            if (count <= 0) {
+                continue;
+            }
+            brood.add(entry.getKey(), -count);
             removed += count;
         }
         removed += identity.removeIf(type -> !FactionVariantPolicy.variantMatches(type, required));

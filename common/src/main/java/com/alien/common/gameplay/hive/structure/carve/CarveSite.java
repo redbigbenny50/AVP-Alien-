@@ -71,9 +71,16 @@ public final class CarveSite {
     /** Per-column build state: dug out, and resin placed. */
     public static final class ColumnProgress {
 
+        /** The site whose running counts this column keeps up to date. */
+        private final CarveSite owner;
+
         private boolean excavated;
 
         private boolean filled;
+
+        private ColumnProgress(CarveSite owner) {
+            this.owner = owner;
+        }
 
         public boolean isExcavated() {
             return excavated;
@@ -84,11 +91,25 @@ public final class CarveSite {
         }
 
         public void markExcavated() {
+            if (excavated) {
+                return;
+            }
             this.excavated = true;
+            owner.excavatedCount++;
+            if (filled) {
+                owner.completeCount++;
+            }
         }
 
         public void markFilled() {
+            if (filled) {
+                return;
+            }
             this.filled = true;
+            owner.filledCount++;
+            if (excavated) {
+                owner.completeCount++;
+            }
         }
 
         /** A column is complete only when dug and resined. */
@@ -129,6 +150,21 @@ public final class CarveSite {
     /** Every footprint column, ordered outward from the connected socket: the dig/fill order. Null until hydrated. */
     @Nullable
     List<ColumnKey> workOrder;
+
+    /**
+     * Index into {@link #workOrder} before which every column is dug (dig) or resined (fill). Columns never lose
+     * progress, so the fronts only move forward and each tick's front search starts here, not at the list head.
+     */
+    int digCursor;
+
+    int fillCursor;
+
+    /** Running counts, kept by {@link ColumnProgress}, so progress tests don't scan every column each tick. */
+    private int excavatedCount;
+
+    private int filledCount;
+
+    private int completeCount;
 
     /** Game time of the next dig step / fill step. 0 = not yet scheduled (the first tick schedules them). */
     long nextDigTick;
@@ -215,7 +251,7 @@ public final class CarveSite {
             int minZ = chunk.getMinBlockZ();
             for (int x = minX; x < minX + 16; x++) {
                 for (int z = minZ; z < minZ + 16; z++) {
-                    columns.put(new ColumnKey(x, z), new ColumnProgress());
+                    columns.put(new ColumnKey(x, z), new ColumnProgress(this));
                 }
             }
         }
@@ -369,25 +405,14 @@ public final class CarveSite {
 
     /** Columns not yet resined: the denominator of the pay-as-you-fill price. */
     public int unfilledColumnCount() {
-        var count = 0;
-        for (ColumnProgress c : columns.values()) {
-            if (!c.isFilled()) {
-                count++;
-            }
-        }
-        return count;
+        return columns.size() - filledCount;
     }
 
     // ---- Progress queries ----
 
     /** Every column dug out: excavation is done and placers finish the rest. */
     public boolean isFullyExcavated() {
-        for (ColumnProgress c : columns.values()) {
-            if (!c.isExcavated()) {
-                return false;
-            }
-        }
-        return true;
+        return excavatedCount >= columns.size();
     }
 
     /** Fraction of columns excavated, 0..1; gates when resin fill starts trailing in. */
@@ -395,23 +420,17 @@ public final class CarveSite {
         if (columns.isEmpty()) {
             return 1.0f;
         }
-        int done = 0;
-        for (ColumnProgress c : columns.values()) {
-            if (c.isExcavated()) {
-                done++;
-            }
-        }
-        return (float) done / columns.size();
+        return (float) excavatedCount / columns.size();
     }
 
     /** Every column dug and resined: ready for {@code finalizePlacement}. */
     public boolean isComplete() {
-        for (ColumnProgress c : columns.values()) {
-            if (!c.isComplete()) {
-                return false;
-            }
-        }
-        return true;
+        return completeCount >= columns.size();
+    }
+
+    /** Columns dug out but not yet resined: the fill front has work only while this is above zero. */
+    int dugUnfilledCount() {
+        return excavatedCount - completeCount;
     }
 
     /** Fraction of columns complete, 0..1, for debug and progress display. */
@@ -419,13 +438,7 @@ public final class CarveSite {
         if (columns.isEmpty()) {
             return 1.0f;
         }
-        int done = 0;
-        for (ColumnProgress c : columns.values()) {
-            if (c.isComplete()) {
-                done++;
-            }
-        }
-        return (float) done / columns.size();
+        return (float) completeCount / columns.size();
     }
 
     /** A column address within the piece. Value-equal so it works as a map key. */

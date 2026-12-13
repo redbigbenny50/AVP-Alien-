@@ -6,7 +6,6 @@ import com.alien.common.gameplay.hive.growth.HiveLocationClaims;
 import com.alien.common.gameplay.hive.location.HiveLocation;
 import com.alien.common.gameplay.hive.location.HiveLocationRegistry;
 import com.alien.common.registry.init.block.AlienBlocks;
-import com.alien.common.registry.init.block.AlienResinBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
@@ -115,8 +114,9 @@ public final class HiveRouter {
         }
     }
 
-    /** Advances the hive one piece toward its next unbuilt blueprint goal. Returns true if something was placed. */
     /**
+     * Advances the hive one piece toward its next unbuilt blueprint goal. Returns true if something was placed.
+     * <p>
      * The router's own block edits (hub doorways, hallway re-stamps, 2x1 splits) run under breach suppression, as the
      * placer's do. Unsuppressed, each opening was recorded as damage and a repair crew walled it back up, leaving the
      * corridor a dead end.
@@ -344,6 +344,10 @@ public final class HiveRouter {
         int stitchTicks = STITCH_TICKS.merge(location, 1, Integer::sum);
         if (stitchTicks > STITCH_BUDGET) {
             int sealedNow = finalizeHive(level, registry, location, center, currentTick);
+            // finalizeHive stops at the first piece it commissions; the pass resumes when that is built.
+            if (location.hasActiveCarveSite()) {
+                return true;
+            }
             if (hasWaitingInteriorSockets(level, location, center)) {
                 return sealedNow > 0; // the rest waits for its chunks; finish later
             }
@@ -405,6 +409,10 @@ public final class HiveRouter {
 
         // Nothing can progress: seal leftover interior doors, keep the rim entrances, and mark the hive done.
         int sealed = finalizeHive(level, registry, location, center, currentTick);
+        // finalizeHive stops at the first piece it commissions; the pass resumes when that is built.
+        if (location.hasActiveCarveSite()) {
+            return true;
+        }
         if (hasWaitingInteriorSockets(level, location, center)) {
             return sealed > 0; // doorways in unloaded chunks are still waiting; finish once they are done
         }
@@ -1393,7 +1401,13 @@ public final class HiveRouter {
             gapCandidates++;
             if (fillOneChunkGap(level, registry, location, socket, center)) {
                 filled++;
+                // A hive builds one piece at a time (it has one active site). Commissioning more in this pass
+                // overwrote the earlier ones: their doorways were used up but never built, left as open holes.
+                break;
             }
+        }
+        if (location.hasActiveCarveSite()) {
+            return 0;
         }
         Alien.LOGGER.info(
             "Hive {}: gap-fill pass checked {} leftover doorways, bridged {}.",
@@ -1408,6 +1422,9 @@ public final class HiveRouter {
         // re-stamped with the door rotated to face it, and the neighbour's side opened.
         var redirectSkips = new java.util.LinkedHashMap<String, Integer>();
         int redirected = redirectDeadDoors(level, registry, location, center, redirectSkips);
+        if (location.hasActiveCarveSite()) {
+            return 0; // a flank bridge was commissioned: one piece at a time
+        }
         Alien.LOGGER.info(
             "Hive {}: redirect pass re-stamped {} pieces toward touching neighbours (skips: {}).",
             center,
@@ -1426,6 +1443,10 @@ public final class HiveRouter {
             }
             if (!isSocketLoaded(level, socket)) {
                 continue; // never sealed unseen: it stays open in the frontier until its chunks load
+            }
+            // A room was attached a moment ago: one piece at a time, the rest wait for the next pass.
+            if (location.hasActiveCarveSite()) {
+                return sealed;
             }
             if (isSpecialDoor(socket.doorType())) {
                 if (attachAt(level, registry, location, socket, center, currentTick)) {
@@ -1647,7 +1668,7 @@ public final class HiveRouter {
                 continue;
             }
             if (pieceId.contains("hub")) {
-                // Hubs take extra doors: carve the 8x8 opening in the hub's wall.
+                // Hubs take extra doors: cut an 8-wide opening through the hub's wall (see carveDoorway).
                 carveDoorway(level, location, faced, socket.facing().getOpposite());
                 frontier.remove(socket);
                 continue;
@@ -1686,7 +1707,9 @@ public final class HiveRouter {
     /**
      * Redirect pass: a dead door on a plain 1x1 hallway is rotated onto another wall that touches something
      * connectable, and the neighbour's side is opened. Prefers a neighbour already open toward us, then an upgradeable
-     * 1x1, then a splittable 2x1. Rooms and hubs without an opening are never punched into.
+     * 1x1, then a splittable 2x1. Rooms without an opening are never punched into; a hub gets a doorway carved into its
+     * wall. The neighbour must be loaded, or its half of the join could not be done and the door would open onto a
+     * wall.
      */
     private static int redirectDeadDoors(
         ServerLevel level,
@@ -1697,6 +1720,10 @@ public final class HiveRouter {
     ) {
         int redirected = 0;
         for (FrontierSocket socket : new ArrayList<>(location.frontierSockets())) {
+            // A flank bridge was commissioned: one piece at a time (see finalizeHive).
+            if (location.hasActiveCarveSite()) {
+                break;
+            }
             if (cheby(growthChunk(socket), center) > activeExtent) {
                 continue; // rim entrances aren't dead doors; not counted as a skip
             }
@@ -1736,6 +1763,9 @@ public final class HiveRouter {
                 if (cheby(neighbour, center) > activeExtent) {
                     continue;
                 }
+                if (!isChunkLoaded(level, neighbour)) {
+                    continue; // its side can't be opened or read while unloaded; this door waits for it
+                }
                 String nid = location.structurePieceByChunk().get(neighbour);
                 if (nid != null && nid.contains("hallway_royal")) {
                     continue;
@@ -1755,12 +1785,17 @@ public final class HiveRouter {
                     }
                 } else if (openDoorFaces(level, location, neighbour).contains(d.getOpposite())) {
                     mode = 0;
+                } else if (nid.contains("hub")) {
+                    mode = 1; // a hub takes extra doors: one is carved into its wall after our re-stamp
                 } else if (nid.contains("hallway") && !nid.contains("2x1")) {
                     mode = 1;
                 } else if (nid.contains("2x1")) {
+                    if (!twoByOnePartnersLoaded(level, location, neighbour)) {
+                        continue; // the split needs its partner half loaded too
+                    }
                     mode = 2;
                 } else {
-                    continue; // a room or hub without an opening - don't punch doors into it
+                    continue; // a room without an opening - don't punch doors into it
                 }
                 if (mode < bestMode) {
                     bestMode = mode;
@@ -1791,11 +1826,16 @@ public final class HiveRouter {
                 continue; // rare; in mode 3 the bridge stands with its near door at our wall - cosmetic
             }
             if (bestMode == 1) {
-                var nFaces = openDoorFaces(level, location, neighbour);
-                if (!nFaces.isEmpty() && nFaces.size() < 4) {
-                    var nDesired = EnumSet.copyOf(nFaces);
-                    nDesired.add(best.getOpposite());
-                    restampHallway(level, registry, location, neighbour, nDesired);
+                var neighbourId = location.structurePieceByChunk().get(neighbour);
+                if (neighbourId != null && neighbourId.contains("hub")) {
+                    carveDoorway(level, location, neighbour, best.getOpposite());
+                } else {
+                    var nFaces = openDoorFaces(level, location, neighbour);
+                    if (!nFaces.isEmpty() && nFaces.size() < 4) {
+                        var nDesired = EnumSet.copyOf(nFaces);
+                        nDesired.add(best.getOpposite());
+                        restampHallway(level, registry, location, neighbour, nDesired);
+                    }
                 }
             } else if (bestMode == 2) {
                 splitTwoByOne(
@@ -1811,6 +1851,18 @@ public final class HiveRouter {
             redirected++;
         }
         return redirected;
+    }
+
+    /** Whether every 2x1 chunk next to this 2x1 half is loaded, so splitTwoByOne can find and re-stamp its partner. */
+    private static boolean twoByOnePartnersLoaded(ServerLevel level, HiveLocation location, ChunkPos half) {
+        for (Direction face : Direction.Plane.HORIZONTAL) {
+            var next = new ChunkPos(half.x + face.getStepX(), half.z + face.getStepZ());
+            String id = location.structurePieceByChunk().get(next);
+            if (id != null && id.contains("2x1") && !isChunkLoaded(level, next)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -1883,19 +1935,37 @@ public final class HiveRouter {
         int y = location.hiveFloorY() + 2;
         int cx = chunk.getMinBlockX() + 8;
         int cz = chunk.getMinBlockZ() + 8;
-        if (isDoorwayOpen(level, new BlockPos(cx, y, chunk.getMinBlockZ()))) {
+        // A hub's wall is inset behind a structure_void margin that the carve leaves as air, so its edge cell reads
+        // open
+        // on every side; probe a few blocks in. Hallway doors run to the edge, so one cell is enough there.
+        var pieceId = location.structurePieceByChunk().get(chunk);
+        int depth = pieceId != null && pieceId.contains("hub") ? HUB_FACE_PROBE_DEPTH : 1;
+        if (isDoorwayOpen(level, new BlockPos(cx, y, chunk.getMinBlockZ()), Direction.SOUTH, depth)) {
             faces.add(Direction.NORTH);
         }
-        if (isDoorwayOpen(level, new BlockPos(cx, y, chunk.getMaxBlockZ()))) {
+        if (isDoorwayOpen(level, new BlockPos(cx, y, chunk.getMaxBlockZ()), Direction.NORTH, depth)) {
             faces.add(Direction.SOUTH);
         }
-        if (isDoorwayOpen(level, new BlockPos(chunk.getMinBlockX(), y, cz))) {
+        if (isDoorwayOpen(level, new BlockPos(chunk.getMinBlockX(), y, cz), Direction.EAST, depth)) {
             faces.add(Direction.WEST);
         }
-        if (isDoorwayOpen(level, new BlockPos(chunk.getMaxBlockX(), y, cz))) {
+        if (isDoorwayOpen(level, new BlockPos(chunk.getMaxBlockX(), y, cz), Direction.WEST, depth)) {
             faces.add(Direction.EAST);
         }
         return faces;
+    }
+
+    /** How many cells in from the edge a hub face must be passable to count as open (hub walls sit 1-3 deep there). */
+    private static final int HUB_FACE_PROBE_DEPTH = 4;
+
+    /** Whether {@code depth} cells from {@code edge} going {@code inward} are all passable. */
+    private static boolean isDoorwayOpen(ServerLevel level, BlockPos edge, Direction inward, int depth) {
+        for (int i = 0; i < depth; i++) {
+            if (!isDoorwayOpen(level, edge.relative(inward, i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Open means passable, not empty: air, water, lava and resin web all count. */
@@ -1976,6 +2046,13 @@ public final class HiveRouter {
                 if (!template.placeInWorld(level, placeAt, placeAt, settings, net.minecraft.util.RandomSource.create(), 2)) {
                     return false;
                 }
+                // Strain piece NBTs carry a normal resin vent: retint the stamp as HiveStructurePlacer does.
+                HiveStrainNormalisation.normalise(level, location, template.getBoundingBox(settings, placeAt));
+                // Every face of the new piece is open on purpose now; a seal left on one would make upkeep wall the
+                // passage back up as a "hole".
+                for (Direction face : desired) {
+                    location.unsealDoorway(chunk, face, DOOR_SIZE);
+                }
                 location.assignStructure(chunk, HiveStructureRole.HALLWAY, piece.id().toString());
                 // The repair list follows the new piece: left on the old one, the next repair stamped the old hallway
                 // (or the whole 2x1) back over the junction and closed it.
@@ -2002,45 +2079,126 @@ public final class HiveRouter {
     }
 
     /**
-     * Carves the fixed 8x8 doorway opening (centred on the chunk wall, from the floor up) into {@code side} of the
-     * chunk.
+     * How far into a hub the side doorway carve may cut. Hub walls are inset from the chunk edge (the edge column is
+     * structure_void) and run 1-9 blocks deep across the 8-wide span; a line that reaches no open interior within this
+     * depth is left alone rather than tunnelled.
+     */
+    private static final int HUB_DOOR_CARVE_DEPTH = 10;
+
+    /**
+     * Carves an 8-wide doorway into {@code side} of a hub chunk, centred on the chunk wall. Each line of cells, from
+     * the walking row (two above the hive floor, the hub's floor being two thick) to the top of the 8-high opening, is
+     * cut inward from the chunk edge through the hub's wall until it meets the open interior; the floor is left alone.
+     * Every cut cell is recorded in HiveLocation.openedDoorCells so a later re-stamp of the hub (which still has the
+     * wall) clears it again and upkeep does not report it as a hole.
      */
     private static void carveDoorway(ServerLevel level, HiveLocation location, ChunkPos chunk, Direction side) {
         if (!isChunkLoaded(level, chunk)) {
-            return; // belt and braces: every caller already checks first
+            return; // never cut into an unloaded chunk; callers check first, this is the backstop
         }
+        // Opened on purpose: drop any seal here, or upkeep would wall it back up.
+        location.unsealDoorway(chunk, side, DOOR_SIZE);
         int floorY = location.hiveFloorY();
         int start = (16 - DOOR_SIZE) / 2;
+        var inward = side.getOpposite();
         var pos = new BlockPos.MutableBlockPos();
         var air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
-        if (side == Direction.NORTH || side == Direction.SOUTH) {
-            int z = (side == Direction.NORTH) ? chunk.getMinBlockZ() : chunk.getMaxBlockZ();
-            int x0 = chunk.getMinBlockX() + start;
-            for (int x = x0; x < x0 + DOOR_SIZE; x++) {
-                for (int y = floorY; y < floorY + DOOR_SIZE; y++) {
-                    pos.set(x, y, z);
-                    if (!level.getBlockState(pos).isAir()) {
-                        level.setBlock(pos, air, BULK_HIVE_BLOCK_FLAGS);
+        for (int along = start; along < start + DOOR_SIZE; along++) {
+            for (int y = floorY + 2; y < floorY + DOOR_SIZE; y++) {
+                int edgeX;
+                int edgeZ;
+                switch (side) {
+                    case NORTH -> {
+                        edgeX = chunk.getMinBlockX() + along;
+                        edgeZ = chunk.getMinBlockZ();
+                    }
+                    case SOUTH -> {
+                        edgeX = chunk.getMinBlockX() + along;
+                        edgeZ = chunk.getMaxBlockZ();
+                    }
+                    case WEST -> {
+                        edgeX = chunk.getMinBlockX();
+                        edgeZ = chunk.getMinBlockZ() + along;
+                    }
+                    default -> {
+                        edgeX = chunk.getMaxBlockX();
+                        edgeZ = chunk.getMinBlockZ() + along;
                     }
                 }
-            }
-        } else {
-            int x = (side == Direction.WEST) ? chunk.getMinBlockX() : chunk.getMaxBlockX();
-            int z0 = chunk.getMinBlockZ() + start;
-            for (int z = z0; z < z0 + DOOR_SIZE; z++) {
-                for (int y = floorY; y < floorY + DOOR_SIZE; y++) {
-                    pos.set(x, y, z);
-                    if (!level.getBlockState(pos).isAir()) {
-                        level.setBlock(pos, air, BULK_HIVE_BLOCK_FLAGS);
-                    }
-                }
+                carveDoorLine(level, location, pos, edgeX, y, edgeZ, inward, air);
             }
         }
     }
 
+    /**
+     * Cuts one line of a hub side doorway: finds how deep the wall runs (solid cells, then the first passable cell
+     * behind them), and only if open interior lies within {@link #HUB_DOOR_CARVE_DEPTH} clears the solid cells before
+     * it. A protected block stops the line.
+     */
+    private static void carveDoorLine(
+        ServerLevel level,
+        HiveLocation location,
+        BlockPos.MutableBlockPos pos,
+        int edgeX,
+        int y,
+        int edgeZ,
+        Direction inward,
+        net.minecraft.world.level.block.state.BlockState air
+    ) {
+        int interiorDepth = -1;
+        boolean seenWall = false;
+        for (int depth = 0; depth < HUB_DOOR_CARVE_DEPTH; depth++) {
+            pos.set(edgeX + inward.getStepX() * depth, y, edgeZ + inward.getStepZ() * depth);
+            var state = level.getBlockState(pos);
+            if (isDoorwayOpen(level, pos)) {
+                if (seenWall) {
+                    interiorDepth = depth;
+                    break;
+                }
+                continue; // structure_void margin in front of the wall
+            }
+            if (HiveBlockProtection.isProtected(level, pos, state)) {
+                return;
+            }
+            seenWall = true;
+        }
+        if (interiorDepth < 0) {
+            return; // already open, or no interior within reach: leave the line as it is
+        }
+        for (int depth = 0; depth < interiorDepth; depth++) {
+            pos.set(edgeX + inward.getStepX() * depth, y, edgeZ + inward.getStepZ() * depth);
+            if (isDoorwayOpen(level, pos)) {
+                continue;
+            }
+            clearDoorwayCell(level, location, pos, air);
+            location.openedDoorCells().add(pos.asLong()); // upkeep keeps it open
+        }
+    }
+
+    /**
+     * Clears one doorway cell. Protected blocks (bedrock, portal frames, the should-not-be-destroyed tag) are left
+     * alone, and anything worth keeping, including container contents, is salvaged into the hive first, as every other
+     * carve path does.
+     */
+    private static void clearDoorwayCell(
+        ServerLevel level,
+        HiveLocation location,
+        BlockPos.MutableBlockPos pos,
+        net.minecraft.world.level.block.state.BlockState air
+    ) {
+        var state = level.getBlockState(pos);
+        if (state.isAir() || HiveBlockProtection.isProtected(level, pos, state)) {
+            return;
+        }
+        var cell = pos.immutable();
+        com.alien.common.gameplay.hive.structure.carve.HiveSalvage.capture(level, location, cell, state);
+        level.setBlock(cell, air, BULK_HIVE_BLOCK_FLAGS);
+    }
+
     /** Walls off a doorway: fills the fixed 8x8 opening (centred on the chunk wall, from the floor up) with resin. */
     private static void capDoorway(ServerLevel level, HiveLocation location, FrontierSocket socket) {
-        var resin = AlienResinBlocks.RIBBED_RESIN.get().defaultBlockState();
+        // The hive's own strain: a seal is not a stamp, so strain normalisation never retints it.
+        var resin = HiveStructurePlanner.strainRibbedResin(location).defaultBlockState();
         var chunk = socket.chunk();
         if (!isChunkLoaded(level, chunk)) {
             return; // belt and braces: the seal pass only runs with the whole frontier loaded
@@ -2057,6 +2215,7 @@ public final class HiveRouter {
                     pos.set(x, y, z);
                     if (level.getBlockState(pos).isAir()) {
                         level.setBlock(pos, resin, BULK_HIVE_BLOCK_FLAGS);
+                        location.sealedDoorCells().add(pos.asLong()); // upkeep keeps it as wall
                     }
                 }
             }
@@ -2068,6 +2227,7 @@ public final class HiveRouter {
                     pos.set(x, y, z);
                     if (level.getBlockState(pos).isAir()) {
                         level.setBlock(pos, resin, BULK_HIVE_BLOCK_FLAGS);
+                        location.sealedDoorCells().add(pos.asLong()); // upkeep keeps it as wall
                     }
                 }
             }

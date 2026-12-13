@@ -97,12 +97,18 @@ public final class WarSimulation {
         return firstTaken == 0 && secondTaken == 0 ? Outcome.STALEMATE : Outcome.ONGOING;
     }
 
-    /** Everything a hive can bring: bodies it is tracking, bodies in the bank, and its queen. */
+    /** Everything a hive can bring: its loaded tracked members, the fighters in its bank, and its queen. */
     private static int strengthOf(HiveLocation location) {
         if (!location.isAlive()) {
             return 0;
         }
-        int strength = CastePopulation.totalTrackedPopulation(location) + location.localReserves().getReliableCount();
+        // Loaded members only here: totalTrackedPopulation already adds the bank, which is counted once below.
+        int strength = 0;
+        for (var caste : CastePopulation.TRACKED_CASTES) {
+            strength += CastePopulation.countLoadedCaste(location, caste);
+        }
+        // Eggs are not fighting strength.
+        strength += location.localReserves().getReliableCountMatching(AlienTerritoryWarSystem::isFighter);
         if (CastePopulation.countCaste(location, com.alien.common.registry.tag.AlienEntityTypeTags.QUEENS) > 0) {
             strength += QUEEN_STRENGTH;
         }
@@ -115,13 +121,25 @@ public final class WarSimulation {
         return Math.max(1, base + random.nextInt(3) - 1);
     }
 
-    /** Spends losses out of the reserve bank, heaviest-available first. Returns how many actually fell. */
+    /**
+     * Spends losses out of the reserve bank, heaviest caste first (the mobilisation order), then any other fighter.
+     * Eggs, queens, empresses and royal young are never taken as casualties. Returns how many actually fell.
+     */
     private static int applyCasualties(HiveLocation location, int losses) {
         int taken = 0;
         while (taken < losses) {
-            var available = location.localReserves().getReliableAvailableEntityTypes();
-            if (available.isEmpty() || !location.localReserves().trySpawn(available.get(0))) {
+            var casualty = pickCasualty(location.localReserves().getReliableAvailableEntityTypes());
+            if (casualty == null) {
                 break; // nothing left to lose - the strength check below will call it
+            }
+            // Same caste only: trySpawn's brood wildcard would take any banked member instead, eggs included. A type
+            // held only as named individuals (host-born, persistent) has no plain count to spend: such a member falls
+            // instead. Without this, a side banked mostly as individuals never lost anyone.
+            if (
+                location.localReserves().consume(casualty, 1) == 0
+                    && location.localReserves().removeIdentity(casualty) == null
+            ) {
+                break;
             }
             taken++;
         }
@@ -129,6 +147,30 @@ public final class WarSimulation {
             markLineageDirty(location);
         }
         return taken;
+    }
+
+    private static @org.jetbrains.annotations.Nullable net.minecraft.world.entity.EntityType<?> pickCasualty(
+        java.util.List<net.minecraft.world.entity.EntityType<?>> available
+    ) {
+        for (var caste : WarMobilization.DRAW_ORDER) {
+            for (var type : available) {
+                if (type.is(caste)) {
+                    return type;
+                }
+            }
+        }
+        for (var type : available) {
+            if (
+                AlienTerritoryWarSystem.isFighter(type)
+                    && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.QUEENS)
+                    && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.EMPRESSES)
+                    // Royal young and royal eggs: praetorians and predaliens already fell through the draw order above.
+                    && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.ROYAL_ALIENS)
+            ) {
+                return type;
+            }
+        }
+        return null;
     }
 
     private static void markLineageDirty(HiveLocation location) {

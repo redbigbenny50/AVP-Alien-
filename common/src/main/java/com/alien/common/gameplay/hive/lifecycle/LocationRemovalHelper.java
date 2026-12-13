@@ -51,9 +51,45 @@ public final class LocationRemovalHelper {
             HiveLocationClaims.release(level, location, chunk, true);
         }
 
+        // A cleared hive's resin ground gets a brief reprieve from this lineage's spread. A migrated hive left on its
+        // own, so it gets none.
+        if (!(reason instanceof HiveLocationRemovalReason.Migrated)) {
+            lineage.recordClearedChunks(
+                location.decoratedChunks(),
+                level.getGameTime() + com.alien.common.gameplay.hive.growth.AbstractSpreadAttempt.CLEARED_HIVE_REPRIEVE_TICKS
+            );
+        }
+
         location.setRemovalReason(reason);
         HiveLocationRegistry.INSTANCE.unregister(location.id());
         lineage.removeLocation(location.id());
+
+        // An empress on her way here by succession convoy is held as this location's saved tag. Hand it to the
+        // nearest live hive of the lineage, or she was lost with the location and the crown pointed at nobody.
+        if (location.pendingEmpressTag() != null) {
+            com.alien.common.gameplay.hive.location.HiveLocation heir = null;
+            var best = Double.MAX_VALUE;
+            for (var other : lineage.locationsById().values()) {
+                if (
+                    other == location || !other.isAlive() || other.pendingEmpressTag() != null
+                        || !other.dimension().equals(location.dimension())
+                ) {
+                    continue;
+                }
+                var distance = other.centerPos().distSqr(location.centerPos());
+                if (distance < best) {
+                    best = distance;
+                    heir = other;
+                }
+            }
+            if (heir != null) {
+                heir.setPendingEmpressTag(location.pendingEmpressTag());
+                location.setPendingEmpressTag(null);
+                Alien.LOGGER.info("Hive: the empress bound for {} is now bound for {}", location.id(), heir.id());
+            } else {
+                Alien.LOGGER.warn("Hive: the empress bound for {} has no live hive of her lineage left to go to", location.id());
+            }
+        }
 
         // Delete the per-location BLib faction too, or it lingers in the FactionBrowser with no backing data.
         var locationFactionId = location.id().value();

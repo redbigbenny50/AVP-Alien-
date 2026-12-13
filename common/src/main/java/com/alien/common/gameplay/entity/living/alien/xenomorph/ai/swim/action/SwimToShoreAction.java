@@ -124,7 +124,8 @@ public final class SwimToShoreAction {
     static @Nullable BlockPos findNearestDrySurface(Xenomorph xenomorph, int radius, int step) {
         var level = xenomorph.level();
         var origin = xenomorph.blockPosition();
-        var height = (int) Math.ceil(xenomorph.getBbHeight());
+        // Full standing height: the box is shrunk while under water and grows back on landing.
+        var height = (int) Math.ceil(com.alien.common.gameplay.entity.living.alien.xenomorph.ai.swim.SwimSensors.standingHeight(xenomorph));
 
         for (var ring = step; ring <= radius; ring += step) {
             BlockPos best = null;
@@ -169,7 +170,8 @@ public final class SwimToShoreAction {
     private static @Nullable BlockPos findAdjacentLandPosition(Xenomorph xenomorph) {
         var pos = xenomorph.blockPosition();
         var level = xenomorph.level();
-        var height = (int) Math.ceil(xenomorph.getBbHeight());
+        // Full standing height: the box is shrunk while under water and grows back on landing.
+        var height = (int) Math.ceil(com.alien.common.gameplay.entity.living.alien.xenomorph.ai.swim.SwimSensors.standingHeight(xenomorph));
 
         for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
             var candidate = pos.relative(direction);

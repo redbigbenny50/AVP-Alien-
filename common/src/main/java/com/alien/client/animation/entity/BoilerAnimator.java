@@ -33,11 +33,11 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
     private boolean jumpPlayed;
 
     /**
-     * Explicit selectors: the default tracker asks for a {@code molting} clip the boiler art doesn't have. Both halves
-     * use {@code molt.enter}: forwards to cocoon, reversed to emerge.
+     * Explicit selectors: the default tracker asks for a {@code molting} clip the boiler art doesn't have. The loop is
+     * {@code molt.loop}; both transitions use {@code molt.enter}: forwards to cocoon, reversed to emerge.
      */
     private final CocoonAnimationStateTracker<Boiler> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
-        boiler -> BoilerAnimationRefs.MOLT_ENTER_ANIMATION_NAME,
+        boiler -> BoilerAnimationRefs.MOLT_LOOP_ANIMATION_NAME,
         boiler -> BoilerAnimationRefs.MOLT_ENTER_ANIMATION_NAME,
         true
     );
@@ -71,6 +71,13 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Boiler animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -94,6 +101,10 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
 
     private void runPassiveAnimations(Boiler boiler) {
         var dispatcher = boiler.getAnimationDispatcher();
+
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
         var isCrawling = boiler.getCrawlingManager().isCrawling();
 
         // Airborne needs real vertical motion, not just !onGround: ground contact flickers on uneven floors, and a
@@ -104,7 +115,7 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
             airborneTicks += tickGate.step();
 
             // Fire once, on the tick the count reaches the floor; re-dispatching restarts the clip.
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
                 return;
@@ -116,6 +127,12 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
         } else {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    boiler,
+                    BoilerAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
                 airborneTicks = 0;
                 return;
@@ -125,6 +142,12 @@ public class BoilerAnimator extends AzEntityAnimator<Boiler> {
         }
 
         var isMovingOnGround = boiler.isMovingHorizontally.get() && boiler.onGround();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !boiler.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         if (boiler.isUnderWater()) {

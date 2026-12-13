@@ -1,11 +1,15 @@
 package com.alien.client.render.hive;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -13,7 +17,8 @@ import net.minecraft.world.phys.Vec3;
  * buffer source and camera position, then calls {@link #render}.
  * <p>
  * Three see-through wireframe layers per cached hive: claimed chunk columns (cyan), the [floorY, ceilingY] slab band
- * (red) and the 4-block bleed margin (magenta). Depth testing is off while the lines flush.
+ * (red) and the 4-block bleed margin (magenta). The lines are drawn on their own with depth testing off, not through
+ * the shared buffer: RenderType.lines() switches depth testing back on as it draws, which hid them behind terrain.
  */
 public final class HiveRenderer {
 
@@ -38,7 +43,7 @@ public final class HiveRenderer {
         var worldBottom = level != null ? level.getMinBuildHeight() : -64;
         var worldTop = level != null ? level.getMaxBuildHeight() : 320;
 
-        var consumer = buffers.getBuffer(RenderType.lines());
+        var consumer = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
 
         poseStack.pushPose();
         poseStack.translate(-camera.x, -camera.y, -camera.z);
@@ -79,10 +84,26 @@ public final class HiveRenderer {
 
         poseStack.popPose();
 
-        // Flush with depth testing off so the wireframe shows through terrain, then restore depth state.
+        var mesh = consumer.build();
+
+        if (mesh == null) {
+            return;
+        }
+
+        // Depth testing off so the wireframe shows through terrain; blending on for the dimmer layers.
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
         RenderSystem.disableDepthTest();
-        buffers.endBatch(RenderType.lines());
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getRendertypeLinesShader);
+        RenderSystem.lineWidth(2.5F);
+
+        BufferUploader.drawWithShader(mesh);
+
+        RenderSystem.lineWidth(1.0F);
+        RenderSystem.enableCull();
         RenderSystem.enableDepthTest();
+        RenderSystem.disableBlend();
     }
 
     private static void box(

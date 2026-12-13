@@ -260,6 +260,10 @@ public class QueenAnimationDispatcher {
         playAttack(QueenAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME);
     }
 
+    public void crawlBiteAttack(float speed) {
+        playAttack(QueenAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME, speed);
+    }
+
     public void biteAttack() {
         playAttack(QueenAnimationRefs.ATTACK_BITE_ANIMATION_NAME);
     }

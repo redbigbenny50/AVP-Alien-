@@ -89,11 +89,9 @@ public class PickUpEggAction {
             }
         }
 
-        // targetOvomorph is reassigned above, so copy it for the lambda.
-        var targetOvomorphFinal = targetOvomorph;
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/PickUpEggAction",
-            () -> NeoMoveToPosAction.perform(context, targetOvomorphFinal.position(), 0.5)
+            () -> NeoMoveToPosAction.perform(context, targetOvomorph.position(), 0.5)
         );
 
         var arrived = xenomorph.distanceToSqr(targetOvomorph) <= PICKUP_RANGE_SQUARED;
@@ -101,18 +99,16 @@ public class PickUpEggAction {
         return switch (result) {
             case MOVING -> {
                 if (arrived && !isCarryingAnEgg(xenomorph)) {
+                    // The carrier stays persistent only while the egg rides it (Alien.isPersistenceRequired).
                     targetOvomorph.startRiding(xenomorph);
-                    // Egg duty: a loaded carrier must not vanilla-despawn mid-haul (the egg would drop).
-                    xenomorph.setPersistenceRequired();
                     eggCarrier.getEggPickupManager().setTargetOvomorph(null);
                 }
                 yield Action.Signal.CONTINUE;
             }
             case FINISHED -> {
                 if (arrived && !isCarryingAnEgg(xenomorph)) {
+                    // The carrier stays persistent only while the egg rides it (Alien.isPersistenceRequired).
                     targetOvomorph.startRiding(xenomorph);
-                    // Egg duty: a loaded carrier must not vanilla-despawn mid-haul (the egg would drop).
-                    xenomorph.setPersistenceRequired();
                     eggCarrier.getEggPickupManager().setTargetOvomorph(null);
                     yield Action.Signal.CONTINUE;
                 }

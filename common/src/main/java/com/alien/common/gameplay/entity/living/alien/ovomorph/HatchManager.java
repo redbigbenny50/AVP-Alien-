@@ -30,9 +30,19 @@ public class HatchManager {
 
     private final DataAccessor<Integer> spawnCount;
 
+    /**
+     * The configured times, set back explicitly: reset() restores the sync key's own default (-1), not these, so every
+     * hugger after the first came one tick after the last instead of 3 s apart.
+     */
+    private final int hatchDurationInTicks;
+
+    private final int spawnDelayInTicks;
+
     public HatchManager(Ovomorph ovomorph, int hatchDurationInTicks, int spawnDelayInTicks) {
         this.hatchDesireManager = new HatchDesireManager(ovomorph);
         this.ovomorph = ovomorph;
+        this.hatchDurationInTicks = hatchDurationInTicks;
+        this.spawnDelayInTicks = spawnDelayInTicks;
 
         this.remainingHatchDurationInTicks = new DataAccessor<>(ovomorph, AlienDataSyncKeys.OVOMORPH_HATCH_DURATION_IN_TICKS.get());
         remainingHatchDurationInTicks.set(hatchDurationInTicks);
@@ -90,7 +100,7 @@ public class HatchManager {
 
         if (remainingSpawnDelayInTicks.get() == 0) {
             spawnFacehugger(level);
-            remainingSpawnDelayInTicks.reset();
+            remainingSpawnDelayInTicks.set(spawnDelayInTicks);
             spawnCount.set(spawnCount.get() + 1);
         }
     }
@@ -124,9 +134,16 @@ public class HatchManager {
 
     public void restore() {
         spawnCount.reset();
-        remainingHatchDurationInTicks.reset();
-        remainingSpawnDelayInTicks.reset();
+        remainingHatchDurationInTicks.set(hatchDurationInTicks);
+        remainingSpawnDelayInTicks.set(spawnDelayInTicks);
         ovomorph.setHatchState(Ovomorph.DEFAULT_HATCH_STATE);
+    }
+
+    /** Copies the hatch timer, hugger delay and huggers spawned so far onto another egg's manager (egg conversion). */
+    public void copyProgressTo(HatchManager other) {
+        other.remainingHatchDurationInTicks.set(remainingHatchDurationInTicks.get());
+        other.remainingSpawnDelayInTicks.set(remainingSpawnDelayInTicks.get());
+        other.spawnCount.set(spawnCount.get());
     }
 
     public HatchDesireManager getHatchDesireManager() {

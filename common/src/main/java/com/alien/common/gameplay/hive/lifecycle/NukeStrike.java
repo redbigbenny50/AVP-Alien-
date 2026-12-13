@@ -22,6 +22,12 @@ import java.util.UUID;
  */
 public final class NukeStrike {
 
+    /**
+     * How far the fallout biome reaches: AVP: Human's NuclearExplosionUtil.FALLOUT_RADIUS_IN_CHUNKS (16) chunks. A
+     * mirror, as avp_alien can't link to that class; change both together.
+     */
+    public static final int FALLOUT_REACH_BLOCKS = 16 * 16;
+
     private NukeStrike() {
         throw new UnsupportedOperationException();
     }
@@ -207,12 +213,27 @@ public final class NukeStrike {
                     continue;
                 }
 
-                member.hurt(member.damageSources().explosion(null, null), com.alien.common.util.LethalDamage.AMOUNT);
+                killOutright(member);
                 killed++;
             }
         }
 
         return killed;
+    }
+
+    /**
+     * The nuke's own lethal hit, shared with NukeConversion. A queen or empress is only downed by a lethal blow, and a
+     * downed royal ignores damage with no attacker, so the explosion alone leaves her alive at 1 HP. The /kill damage
+     * is the one blow a downed royal always dies to, so it finishes whoever is still standing. Only this deliberate
+     * path uses it; stray sourceless damage still can't end a downed royal.
+     */
+    static void killOutright(LivingEntity member) {
+        member.hurt(member.damageSources().explosion(null, null), com.alien.common.util.LethalDamage.AMOUNT);
+        if (member.isAlive() && !member.isDeadOrDying()) {
+            // The hurt cooldown would otherwise swallow a second blow that is not bigger than the first.
+            member.invulnerableTime = 0;
+            member.hurt(member.damageSources().genericKill(), com.alien.common.util.LethalDamage.AMOUNT);
+        }
     }
 
     /**

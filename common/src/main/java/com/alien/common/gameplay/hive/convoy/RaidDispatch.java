@@ -23,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -34,16 +33,14 @@ import java.util.UUID;
  */
 public final class RaidDispatch {
 
-    private static final Map<HiveLocationId, Long> lastDispatchTickByLocation = new HashMap<>();
-
     private RaidDispatch() {}
 
-    public static void clear() {
-        lastDispatchTickByLocation.clear();
-    }
-
+    /** Starts the source's raid cooldown. The tick is saved on the location, so a restart keeps it. */
     public static void markRaidPressureSpent(HiveLocationId sourceLocationId, long currentTick) {
-        lastDispatchTickByLocation.put(sourceLocationId, currentTick);
+        var source = HiveLocationRegistry.INSTANCE.get(sourceLocationId);
+        if (source != null) {
+            source.setLastRaidDispatchTick(currentTick);
+        }
     }
 
     public static void scanAndDispatch(MinecraftServer server) {
@@ -138,7 +135,11 @@ public final class RaidDispatch {
         return false;
     }
 
-    /** Admin trigger entry. Forces a raid against {@code targetPlayer} from the lineage's largest location. */
+    /**
+     * Admin trigger entry. Forces a raid against {@code targetPlayer} from the lineage's largest location. Skips the
+     * kill count, the build-free raid toggle and the per-source cooldown; a source still needs a harbinger, the minimum
+     * size and the reserves to fill the waves.
+     */
     public static boolean forceRaid(
         MinecraftServer server,
         LineageFactionData lineage,
@@ -156,13 +157,17 @@ public final class RaidDispatch {
             currentTick,
             config,
             false,
-            false
+            false,
+            false,
+            true
         );
     }
 
     /**
-     * Revenge trigger: a founder queen of {@code lineage} was killed by {@code killer}. Dispatches an ungated revenge
-     * raid against the killer using the revenge wave profile, on that single event rather than accumulated kills.
+     * Revenge trigger: a founder queen of {@code lineage} was killed by {@code killer}. Sends a revenge raid at the
+     * killer using the revenge wave profile, on that single event rather than accumulated kills. Every other raid gate
+     * still applies (build-free toggle, harbinger, minimum size, reserves, per-source cooldown), so a hive that could
+     * not raid anyway sends nothing. The grudge the caller stamps is a separate raid, sent once a new queen sits.
      */
     public static boolean onQueenKilled(
         MinecraftServer server,
@@ -182,7 +187,8 @@ public final class RaidDispatch {
             config,
             false,
             true,
-            true
+            true,
+            false
         );
     }
 
@@ -198,6 +204,10 @@ public final class RaidDispatch {
         ServerPlayer captor
     ) {
         var currentTick = server.overworld().getGameTime();
+        // The raid flies in the hive's own dimension: a captor elsewhere could never be reached (a failed attempt).
+        if (!captor.level().dimension().equals(source.dimension())) {
+            return null;
+        }
         if (hasActiveOutboundRaidAgainst(lineage, captor.getUUID())) {
             return null;
         }
@@ -305,6 +315,7 @@ public final class RaidDispatch {
             config,
             consumeKillAttribution,
             blockExistingTargetRaid,
+            false,
             false
         );
     }
@@ -319,7 +330,8 @@ public final class RaidDispatch {
         HiveConfig config,
         boolean consumeKillAttribution,
         boolean blockExistingTargetRaid,
-        boolean revenge
+        boolean revenge,
+        boolean forced
     ) {
         if (blockExistingTargetRaid && hasActiveOutboundRaidAgainst(lineage, playerId)) {
             return false;
@@ -335,7 +347,7 @@ public final class RaidDispatch {
         HiveLocation source = null;
         EntityReserves composition = null;
 
-        for (var candidate : eligibleSources(server, lineage, currentTick, config, waveProfile)) {
+        for (var candidate : eligibleSources(server, lineage, currentTick, config, waveProfile, forced)) {
             var candidateComposition = drainComposition(
                 candidate.localReserves(),
                 waveProfile,
@@ -371,9 +383,11 @@ public final class RaidDispatch {
             currentTick,
             Long.MAX_VALUE
         );
+        // Every raid runs its profile's own number of waves (a datapack profile may have fewer than 5).
+        raid.setWaveCount(waveProfile.waves().size());
         if (revenge) {
             raid.markRevenge();
-            raid.setWaveCount(waveProfile.waves().size());
+            raid.setRevengeUnderEmpress(lineage.empressId() != null);
         }
 
         lineage.convoys().add(raid);
@@ -381,7 +395,7 @@ public final class RaidDispatch {
             lineage.clearKillAttributionForPlayer(playerId);
         }
         lineage.markDirty();
-        lastDispatchTickByLocation.put(source.id(), currentTick);
+        source.setLastRaidDispatchTick(currentTick);
 
         Alien.LOGGER.info(
             "Hive: raid dispatched: {} → player {} from source {} ({} members, no expiry)",
@@ -409,7 +423,7 @@ public final class RaidDispatch {
 
     /**
      * The build-free raid toggle, checked per source hive (each keeps the mode it was founded in), before anything is
-     * drained. forceRaid and onQueenKilled are not gated: one is an operator command, the other a scripted consequence.
+     * drained. Only forceRaid (an operator command) skips it; revenge and grudge raids respect it.
      */
     private static boolean buildFreeRaidsOff(HiveLocation location, HiveConfig config) {
         return com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location) && !config.buildFreeRaidsEnabled();
@@ -420,7 +434,8 @@ public final class RaidDispatch {
         LineageFactionData lineage,
         long currentTick,
         HiveConfig config,
-        RaidWaveProfile waveProfile
+        RaidWaveProfile waveProfile,
+        boolean forced
     ) {
         var candidates = new ArrayList<HiveLocation>();
 
@@ -428,7 +443,7 @@ public final class RaidDispatch {
             if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
                 continue; // End-style: an End hive never stages or sources a raid, even for an overworld sibling
             }
-            if (buildFreeRaidsOff(location, config)) {
+            if (!forced && buildFreeRaidsOff(location, config)) {
                 continue;
             }
             if (!location.isAlive()) {
@@ -451,8 +466,8 @@ public final class RaidDispatch {
                 continue;
             }
 
-            var lastDispatch = lastDispatchTickByLocation.get(location.id());
-            if (lastDispatch != null && currentTick - lastDispatch < config.perSourceRaidCooldownTicks()) {
+            var lastDispatch = location.lastRaidDispatchTick();
+            if (!forced && lastDispatch > 0L && currentTick - lastDispatch < config.perSourceRaidCooldownTicks()) {
                 continue;
             }
 

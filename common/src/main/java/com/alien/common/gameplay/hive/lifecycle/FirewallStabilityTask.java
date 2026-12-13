@@ -16,8 +16,9 @@ import java.util.ArrayList;
 /**
  * Refills a location's spent royal-replacement firewall fund. Runs on the slow scan from
  * {@link com.alien.common.gameplay.hive.faction.LineageInvariantTask}. Accrues stable time only while the hive has an
- * active ovipositor, royal jelly at {@code firewallJellyFloor}, rising biomass and room to grow; otherwise accrual
- * pauses without resetting. Reaching {@code firewallCooldownTicks} refills the fund.
+ * active ovipositor, royal jelly at {@code firewallJellyFloor}, a positive biomass income and room to grow; otherwise
+ * accrual pauses without resetting. Reaching {@code firewallCooldownTicks} refills the fund. Income is the hive's
+ * earning rate, not its balance: a hive at its biomass cap, or one spending its income on brood, is still earning.
  */
 public final class FirewallStabilityTask {
 
@@ -47,12 +48,17 @@ public final class FirewallStabilityTask {
                 if (!location.isAlive() || location.firewallFundAvailable()) {
                     continue;
                 }
-                evaluate(serverLevel, location, config);
+                evaluate(serverLevel, location, lineage, config);
             }
         }
     }
 
-    private static void evaluate(ServerLevel serverLevel, HiveLocation location, com.alien.common.gameplay.hive.config.HiveConfig config) {
+    private static void evaluate(
+        ServerLevel serverLevel,
+        HiveLocation location,
+        LineageFactionData lineage,
+        com.alien.common.gameplay.hive.config.HiveConfig config
+    ) {
         var currentTick = serverLevel.getGameTime();
 
         if (location.firewallBiomassSampleTick() == Long.MIN_VALUE) {
@@ -63,8 +69,8 @@ public final class FirewallStabilityTask {
         }
 
         var elapsed = currentTick - location.firewallBiomassSampleTick();
-        var biomassDelta = location.biomass() - location.firewallBiomassSampleValue();
-        var biomassIncomeOk = biomassDelta > 0;
+        // The earning rate, not the balance delta: the balance stays flat at the cap and falls while income is spent.
+        var biomassIncomeOk = com.alien.common.gameplay.hive.growth.BiomassIncome.loadedPerSecond(location, lineage, config) > 0.0D;
 
         // Resample for the next interval regardless of outcome.
         location.setFirewallBiomassSampleTick(currentTick);

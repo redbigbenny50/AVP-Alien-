@@ -26,8 +26,7 @@ import java.util.List;
 public final class HiveLoadedSpawner {
 
     /**
-     * When true, per-pass spawn summaries and skip reasons are logged. Toggled by
-     * {@code /avp_alien debug hive log_spawns}.
+     * When true, per-pass spawn summaries and skip reasons are logged. Toggled by {@code /avp hive debug log_spawns}.
      */
     public static boolean DEBUG_SPAWN_REJECTS = false;
 
@@ -357,11 +356,27 @@ public final class HiveLoadedSpawner {
         return entity;
     }
 
+    /**
+     * Whether the ambient spawner may put a banked queen on the throne: the same gates QueenSuccessionTask keeps. An
+     * established hive is left to that task outright (it also waits for the players to leave). Otherwise the seat must
+     * be empty (founderId: the real queen may only be unloaded), not held for a captive's rescue, not barred by a war,
+     * not irradiated (never regrows a queen) and not in an End-style dimension (the regent praetorian rules there).
+     */
+    private static boolean mayReleaseBankedQueen(ServerLevel level, HiveLocation location) {
+        return !location.reproductiveEstablished()
+            && location.founderId() == null
+            && location.rescueCampaign() == null
+            && !com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(location)
+            && !com.alien.common.gameplay.hive.war.AlienTerritoryWarSystem.isExcludedFromQueenReplacement(location)
+            && !com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(level);
+    }
+
     private static @Nullable EntityType<?> pickWeightedReserveType(ServerLevel level, HiveLocation location) {
         var reserves = location.localReserves();
         var loadedQueenCount = CastePopulation.countLoadedCaste(location, AlienEntityTypeTags.QUEENS);
         var loadedHarbingerCount = CastePopulation.countLoadedCaste(location, AlienEntityTypeTags.HARBINGERS);
-        if (loadedQueenCount <= 0) {
+        var queenMayRise = loadedQueenCount <= 0 && mayReleaseBankedQueen(level, location);
+        if (queenMayRise) {
             for (var type : reserves.getReliableAvailableEntityTypes()) {
                 if (type.is(AlienEntityTypeTags.QUEENS)) {
                     return type;
@@ -376,7 +391,7 @@ public final class HiveLoadedSpawner {
             if (!type.is(AlienEntityTypeTags.XENOMORPHS)) {
                 continue;
             }
-            if (type.is(AlienEntityTypeTags.QUEENS) && loadedQueenCount > 0) {
+            if (type.is(AlienEntityTypeTags.QUEENS) && !queenMayRise) {
                 continue;
             }
             if (type.is(AlienEntityTypeTags.HARBINGERS) && loadedHarbingerCount > 0) {
@@ -492,6 +507,11 @@ public final class HiveLoadedSpawner {
             .stream()
             .filter(chunk -> !requiresCoreSpawn || HiveLocationSpacing.chunkDistance(chunk, centerChunk) <= coreRadius)
             .filter(chunk -> HiveLocationSpacing.chunkDistance(chunk, playerChunk) <= PLAYER_CHUNK_RANGE)
+            // Loaded chunks only: reading an unloaded one (a server view distance under 6) loaded it.
+            .filter(
+                chunk -> location.dimension().equals(player.level().dimension())
+                    && player.serverLevel().hasChunk(chunk.x, chunk.z)
+            )
             .toList();
     }
 

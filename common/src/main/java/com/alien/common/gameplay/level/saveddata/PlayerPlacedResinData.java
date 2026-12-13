@@ -39,6 +39,11 @@ public class PlayerPlacedResinData extends SavedData {
         }
     }
 
+    /** {@return whether a player placed the resin at this position} Read only; nothing is forgotten. */
+    public boolean contains(BlockPos pos) {
+        return positions.contains(pos.asLong());
+    }
+
     /** {@return whether the block that was at this position was player-placed} The position is forgotten either way. */
     public boolean consume(BlockPos pos) {
         if (positions.remove(pos.asLong())) {

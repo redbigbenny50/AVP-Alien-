@@ -25,7 +25,16 @@ public final class ClientHiveRenderCache {
 
     private ClientHiveRenderCache() {}
 
+    /** The level the snapshot came in for: a different level (another world, server or dimension) reads as empty. */
+    private static volatile java.lang.ref.WeakReference<net.minecraft.world.level.Level> currentLevel =
+        new java.lang.ref.WeakReference<>(null);
+
     public static List<HiveRender> current() {
+        // Left over from a level the player has since left: nothing to draw there, and the old boxes were drawn in the
+        // next world until a new payload came (none does while the overlay is off there).
+        if (currentLevel.get() != net.minecraft.client.Minecraft.getInstance().level) {
+            return List.of();
+        }
         return current;
     }
 
@@ -35,6 +44,7 @@ public final class ClientHiveRenderCache {
 
     /** Decode an incoming payload into cached {@link HiveRender}s. Called on the client packet thread. */
     public static void apply(S2CHiveRenderDataPayload payload) {
+        currentLevel = new java.lang.ref.WeakReference<>(net.minecraft.client.Minecraft.getInstance().level);
         var tag = payload.data();
         var hives = new ArrayList<HiveRender>();
 

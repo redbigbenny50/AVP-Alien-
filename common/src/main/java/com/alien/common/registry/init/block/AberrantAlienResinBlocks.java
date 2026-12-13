@@ -30,7 +30,9 @@ public class AberrantAlienResinBlocks {
 
     public static final BLibHolder<Block> ABERRANT_RESIN_BRICKS = create(
         "aberrant_resin_bricks",
-        AlienBlockProperties.ABERRANT_RESIN_VEIN
+        // Solid resin, as the other strains' bricks: the vein properties gave a brick wall no collision, let any
+        // block replace it and let water wash it away.
+        AlienBlockProperties.ABERRANT_RESIN
     );
 
     public static final BLibHolder<Block> ABERRANT_RESIN_BRICK_SLAB = create(

@@ -4,7 +4,6 @@ import com.alien.Alien;
 import com.alien.common.gameplay.hive.config.HiveConfigSchema;
 import com.alien.common.gameplay.hive.config.HiveConfigSchema.Field;
 import com.alien.common.gameplay.hive.inspection.HiveInspectionSnapshot;
-import com.alien.common.network.payload.C2SRequestHiveInspectionPayload;
 import com.alien.common.network.payload.C2SUpdateHiveConfigPayload;
 import com.alien.common.registry.init.AlienFactionDataTypes;
 import com.blib.engine.api.client.v1.inspector.CollapsibleInspectorSections;
@@ -16,7 +15,6 @@ import com.blib.engine.api.client.v1.ui.EngineFont;
 import com.blib.engine.api.client.v1.ui.layout.UiText;
 import com.blib.engine.api.client.v1.ui.widget.Checkbox;
 import com.blib.engine.api.client.v1.ui.widget.TextInput;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
@@ -29,8 +27,6 @@ import java.util.Map;
 
 public final class HiveConfigInspectorSection implements InspectorSection<FactionSelection> {
 
-    private static final int REQUEST_INTERVAL_TICKS = 10;
-
     private static final int MIN_LABEL_WIDTH = 112;
 
     private static final int MAX_LABEL_WIDTH = 168;
@@ -41,13 +37,7 @@ public final class HiveConfigInspectorSection implements InspectorSection<Factio
 
     private final Map<String, Checkbox> checkboxes = new HashMap<>();
 
-    private @Nullable ResourceLocation lastRequestedFactionId;
-
     private @Nullable ResourceLocation lastRenderedFactionId;
-
-    // Half of Long.MIN_VALUE: "never" must stay far in the past when subtracted from a game time. Long.MIN_VALUE
-    // itself overflows to a negative number there, which reads as "just now" forever.
-    private long lastRequestGameTick = Long.MIN_VALUE / 2;
 
     @Override
     public String id() {
@@ -74,7 +64,8 @@ public final class HiveConfigInspectorSection implements InspectorSection<Factio
             return y;
         }
 
-        requestSnapshotIfNeeded(target.factionId());
+        // Shares the faction sections' request timer: every snapshot already carries the hive config.
+        AbstractHiveInspectorSection.requestSnapshotIfDue(target.factionId());
 
         var cached = ClientHiveInspectionCache.current();
         if (
@@ -220,21 +211,6 @@ public final class HiveConfigInspectorSection implements InspectorSection<Factio
 
     private void commit(String fieldName, String value) {
         Alien.MOD.networking().sendToServer(new C2SUpdateHiveConfigPayload(fieldName, value));
-    }
-
-    private void requestSnapshotIfNeeded(ResourceLocation factionId) {
-        var level = Minecraft.getInstance().level;
-        if (level == null) {
-            return;
-        }
-
-        var currentTick = level.getGameTime();
-        var selectionChanged = !factionId.equals(lastRequestedFactionId);
-        if (selectionChanged || currentTick - lastRequestGameTick >= REQUEST_INTERVAL_TICKS) {
-            Alien.MOD.networking().sendToServer(new C2SRequestHiveInspectionPayload(factionId));
-            lastRequestedFactionId = factionId;
-            lastRequestGameTick = currentTick;
-        }
     }
 
     private static int labelColumnWidth(int width) {

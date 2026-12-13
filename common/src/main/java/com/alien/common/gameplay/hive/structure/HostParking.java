@@ -53,9 +53,24 @@ public final class HostParking {
             return false;
         }
 
+        if (player.isCreative() || player.isSpectator() || !player.isAlive()) {
+            return false;
+        }
+
         var spot = PLAYER_SPOTS.get(player);
 
-        if (spot == null || player.isCreative() || player.isSpectator() || !player.isAlive()) {
+        if (spot == null) {
+            if (player.level().isClientSide) {
+                return false;
+            }
+            // The spot map is memory only, so after a relog or restart the saved stamp is all that is left. Still in
+            // the web: pin the spot where they stand, as holdInPlace does for mobs. Out of it: the stamp is stale.
+            var here = player.blockPosition();
+            if (webNear(player.level(), here)) {
+                PLAYER_SPOTS.put(player, here);
+                return true;
+            }
+            hostState.setEmbedGameTime(Long.MIN_VALUE);
             return false;
         }
 
@@ -138,7 +153,23 @@ public final class HostParking {
             return;
         }
 
-        var spot = MOB_SPOTS.computeIfAbsent(mob, LivingEntity::position);
+        var spot = MOB_SPOTS.get(mob);
+        if (spot == null) {
+            // First hold since this mob was loaded (a relog, a chunk reload, a restart): its spot is where it was
+            // saved,
+            // and its planner was switched off only for the session before, so switch it off again. BLib runs a
+            // marine's or a yautja's AI every tick unless told not to.
+            spot = mob.position();
+            MOB_SPOTS.put(mob, spot);
+            if (mob instanceof FreeMob freeMob) {
+                var bodyYaw = mob.yBodyRot;
+                freeMob.removeFreedom();
+                mob.yBodyRot = bodyYaw; // keep facing the way it was webbed
+            }
+        }
+
+        // A mob webbed mid-jump kept its jump flag and hopped in its web.
+        mob.setJumping(false);
 
         // Once a second: no web left around the spot (removed without being broken, replaced, or its mod gone) means
         // nothing holds the mob any more, so it walks free.

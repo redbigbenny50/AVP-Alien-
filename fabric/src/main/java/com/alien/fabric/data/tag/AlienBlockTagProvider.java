@@ -691,14 +691,6 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
                 AlienResinBlocks.RESIN.get()
             );
 
-        getOrCreateTagBuilder(AlienBlockTags.RESIN_NODES)
-            .add(
-                AberrantAlienResinBlocks.ABERRANT_RESIN_NODE.get(),
-                IrradiatedAlienResinBlocks.IRRADIATED_RESIN_NODE.get(),
-                NetherAlienResinBlocks.NETHER_RESIN_NODE.get(),
-                AlienResinBlocks.RESIN_NODE.get()
-            );
-
         getOrCreateTagBuilder(AlienBlockTags.RESIN_REPLACEABLE)
             .addOptionalTag(BlockTags.BASE_STONE_NETHER)
             .addOptionalTag(BlockTags.BASE_STONE_OVERWORLD)
@@ -876,17 +868,20 @@ public class AlienBlockTagProvider extends FabricTagProvider.BlockTagProvider {
                 com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_WALL.get()
             );
 
-        getOrCreateTagBuilder(BlockTags.STAIRS)
-            .add(
-                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_STAIRS.get(),
-                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_STAIRS.get()
-            );
-
-        getOrCreateTagBuilder(BlockTags.SLABS)
-            .add(
-                com.alien.common.registry.init.block.BurntResinBlocks.BASALT_SLAB.get(),
-                com.alien.common.registry.init.block.BurntResinBlocks.NETHERRACK_SLAB.get()
-            );
+        // Every slab and stair of ours (resin, chitin, burnt resin), matching the item tags: block-tag readers
+        // (building
+        // tools, pathing, connected textures) treated them as full blocks. The tag builder keeps duplicates, so the
+        // burnt resin ones are not also added by hand.
+        var stairsTag = getOrCreateTagBuilder(BlockTags.STAIRS);
+        var slabsTag = getOrCreateTagBuilder(BlockTags.SLABS);
+        com.alien.Alien.MOD.registries().getAllHolders(net.minecraft.core.registries.BuiltInRegistries.BLOCK).forEach(holder -> {
+            var block = holder.get();
+            if (block instanceof net.minecraft.world.level.block.StairBlock) {
+                stairsTag.add(block);
+            } else if (block instanceof net.minecraft.world.level.block.SlabBlock) {
+                slabsTag.add(block);
+            }
+        });
 
         getOrCreateTagBuilder(BlockTags.MINEABLE_WITH_PICKAXE)
             .add(

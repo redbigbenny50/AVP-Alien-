@@ -148,7 +148,17 @@ public class CrusherHeadShieldItem extends Item implements BLibShieldItem, Shiel
     private static void knockEntity(Vec3 direction, Entity target) {
         if (target instanceof LivingEntity livingTarget) {
             livingTarget.knockback(KNOCKBACK_STRENGTH, -direction.x, -direction.z);
-            livingTarget.setDeltaMovement(livingTarget.getDeltaMovement().add(0.0, KNOCKBACK_VERTICAL_BOOST, 0.0));
+            // The lift obeys knockback resistance like the shove does.
+            livingTarget.setDeltaMovement(
+                livingTarget.getDeltaMovement()
+                    .add(
+                        0.0,
+                        KNOCKBACK_VERTICAL_BOOST * com.alien.common.gameplay.entity.living.alien.xenomorph.BackhandAttack.knockbackScale(
+                            livingTarget
+                        ),
+                        0.0
+                    )
+            );
         } else {
             target.setDeltaMovement(
                 target.getDeltaMovement()
@@ -188,9 +198,15 @@ public class CrusherHeadShieldItem extends Item implements BLibShieldItem, Shiel
                     var collisionShape = blockState.getCollisionShape(level, pos);
                     if (!collisionShape.isEmpty() && collisionShape.bounds().move(pos).intersects(probeBox)) {
                         // Still a wall that stops the dash, but only cracked where the player could break it by hand
-                        // (not adventure mode or spawn protection), and never a block that holds things: a shulker
-                        // box or resin container would lose its contents, as every xeno breaking path avoids.
-                        if (player.mayBuild() && level.mayInteract(player, pos) && !blockState.hasBlockEntity()) {
+                        // (not adventure mode, spawn protection, or a land claim, asked through the break event so
+                        // claim mods answer), and never a block that holds things: a shulker box or resin container
+                        // would lose its contents, as every xeno breaking path avoids.
+                        if (
+                            player.mayBuild()
+                                && level.mayInteract(player, pos)
+                                && !blockState.hasBlockEntity()
+                                && mayBreakHere(player, pos.immutable(), blockState)
+                        ) {
                             BlockBreakProgressManager.damage(level, pos, WALL_IMPACT_DAMAGE);
                         }
 
@@ -201,6 +217,13 @@ public class CrusherHeadShieldItem extends Item implements BLibShieldItem, Shiel
         }
 
         return damaged;
+    }
+
+    /** Asked as a question, not a real break, so break listeners that change the world leave it alone. */
+    private static boolean mayBreakHere(ServerPlayer player, BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+        return com.blib.api.common.block.v1.BlockBreakQuery.ask(
+            () -> com.alien.Alien.MOD.events().preBlockBreak().dispatcher().invoke(player.level(), player, pos, state)
+        );
     }
 
     private static boolean isInDashPath(ServerPlayer player, Entity target, Vec3 direction) {

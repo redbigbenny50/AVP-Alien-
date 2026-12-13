@@ -32,8 +32,16 @@ public final class HostSensors {
      * carried, not claimed by another drone). {@code CaptureHostAction} resolves its own target live.
      */
     private static boolean hasTargetHost(Xenomorph xenomorph) {
+        return cachedCaptureTarget(xenomorph) != null;
+    }
+
+    /**
+     * The capture target from the 10-tick memo, re-checked live (alive, not carried, not claimed by another drone), or
+     * null. Use this from per-tick sensor paths instead of {@link #findCaptureTarget}, which runs the full entity scan.
+     */
+    public static LivingEntity cachedCaptureTarget(Xenomorph xenomorph) {
         if (isCarryingHost(xenomorph)) {
-            return false;
+            return null;
         }
         var remembered = TARGET_SCAN.get(
             xenomorph,
@@ -43,7 +51,9 @@ public final class HostSensors {
         return remembered != null
             && remembered.isAlive()
             && !remembered.isPassenger()
-            && !HostClaims.isClaimedByOther(remembered, xenomorph);
+            && !HostClaims.isClaimedByOther(remembered, xenomorph)
+                ? remembered
+                : null;
     }
 
     private static final com.alien.common.gameplay.entity.living.alien.xenomorph.ai.SensorMemo<Xenomorph, java.lang.ref.WeakReference<LivingEntity>> TARGET_SCAN =

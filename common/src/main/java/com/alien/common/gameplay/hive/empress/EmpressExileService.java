@@ -13,15 +13,16 @@ import net.minecraft.world.entity.EntityType;
 /**
  * Sends a fallen empress into exile instead of letting her hive take her with it. She gives up the crown at once (so a
  * successor can be elected after the cooldown) and her ovipositor for good, keeping only a stripped remnant and her
- * royal guard. The remnant stays alive but {@link HiveLocation#isExiled()} removes it from every lineage count. Not
- * used for nukes, which kill her outright; exile is for hives lost by evacuation or decay.
+ * royal guard. The remnant stays alive but {@link HiveLocation#isExiled()} removes it from every lineage count. Only
+ * natural decay exiles her (LocationDeathHandler). Nukes kill her outright, and her seat never migrates: it has a live
+ * founder, which the migration gate refuses.
  */
 public final class EmpressExileService {
 
     private EmpressExileService() {}
 
-    /** The castes that stay. Everything else leaves, is lost, or was already drained into the evacuation convoy. */
-    public static boolean isRoyalGuard(EntityType<?> type) {
+    /** The castes that stay with an exiled empress. Everything else is lost. */
+    private static boolean isRoyalGuard(EntityType<?> type) {
         return type.is(AlienEntityTypeTags.PRAETORIANS)
             || type.is(AlienEntityTypeTags.CRUSHERS)
             || type.is(AlienEntityTypeTags.PREDALIENS);
@@ -34,17 +35,13 @@ public final class EmpressExileService {
     }
 
     /**
-     * Turns {@code location} into an exiled remnant. Returns false if it was not her seat, in which case the caller
-     * carries on (normally deleting the location).
-     *
-     * @param keptGuardReserves whether the caller already left only the guard castes in local reserves (migration does;
-     *                          decay doesn't, so the rest is stripped here)
+     * Turns {@code location} into an exiled remnant, stripped to its royal guard. Returns false if it was not her seat,
+     * in which case the caller carries on (normally deleting the location).
      */
     public static boolean exile(
         ServerLevel level,
         HiveLocation location,
-        LineageFactionData lineage,
-        boolean keptGuardReserves
+        LineageFactionData lineage
     ) {
         if (location.isExiled() || !isEmpressSeat(location, lineage)) {
             return false;
@@ -52,9 +49,7 @@ public final class EmpressExileService {
 
         var empressId = lineage.empressId();
 
-        if (!keptGuardReserves) {
-            stripToGuard(location);
-        }
+        stripToGuard(location);
         location.setBiomass(0);
         location.setExiled(true);
 
@@ -85,7 +80,7 @@ public final class EmpressExileService {
         return true;
     }
 
-    /** Drops every reserve that is not royal guard. */
+    /** Drops every reserve that is not royal guard, from all three stores. */
     private static void stripToGuard(HiveLocation location) {
         var reserves = location.localReserves();
         // Both banks, brood included: stripping the main bank alone left the brood behind.
@@ -95,5 +90,7 @@ public final class EmpressExileService {
             }
             reserves.consume(type, reserves.getCount(type));
         }
+        // And the identity list (members banked whole), which vent defence could otherwise still bring out.
+        reserves.identity().removeIf(type -> !isRoyalGuard(type));
     }
 }

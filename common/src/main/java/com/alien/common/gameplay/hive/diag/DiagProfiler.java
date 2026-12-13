@@ -25,6 +25,23 @@ public final class DiagProfiler {
 
     private static volatile long startedAtTick;
 
+    /**
+     * A run stops by itself after this long, so one left running (or a single-player world quit with it on) does not
+     * keep costing every later tick.
+     */
+    public static final int MAX_RUN_MINUTES = 10;
+
+    private static final long MAX_RUN_NANOS = MAX_RUN_MINUTES * 60L * 1_000_000_000L;
+
+    /** The server the run is on, for the automatic stop; null while not running. */
+    private static volatile MinecraftServer owner;
+
+    /** Set once the automatic stop has been queued, so it is queued only once. */
+    private static final java.util.concurrent.atomic.AtomicBoolean AUTO_STOP_QUEUED = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** Counts runs, so a queued automatic stop never ends a newer run started before it ran. */
+    private static volatile int session;
+
     /** Concurrent because chunk and entity work can run off-thread under C2ME. */
     private static final Map<String, Sample> SAMPLES = new ConcurrentHashMap<>();
 
@@ -57,7 +74,44 @@ public final class DiagProfiler {
         OUTCOMES.clear();
         startedAtNanos = System.nanoTime();
         startedAtTick = server.overworld().getGameTime();
+        owner = server;
+        session++;
+        AUTO_STOP_QUEUED.set(false);
         running = true;
+    }
+
+    /** Queued as a server task, never run inside the measured call: the report reads the hive registry. */
+    private static void queueAutoStop() {
+        var server = owner;
+        var queuedFor = session;
+
+        if (server != null && AUTO_STOP_QUEUED.compareAndSet(false, true)) {
+            server.tell(
+                new net.minecraft.server.TickTask(
+                    server.getTickCount(),
+                    () -> {
+                        if (session == queuedFor) {
+                            logStopped(stop(server), "stopped by itself after " + MAX_RUN_MINUTES + " minutes");
+                        }
+                    }
+                )
+            );
+        }
+    }
+
+    /** The server is stopping: a running diagnostic ends now and writes its report file. */
+    public static void onServerStopping(MinecraftServer server) {
+        logStopped(stop(server), "stopped with the server");
+    }
+
+    private static void logStopped(@org.jetbrains.annotations.Nullable Report report, String why) {
+        if (report != null) {
+            Alien.LOGGER.info(
+                "Hive diagnostic {}; report: {}",
+                why,
+                report.file() == null ? "(the file could not be written)" : report.file()
+            );
+        }
     }
 
     /**
@@ -67,8 +121,13 @@ public final class DiagProfiler {
         if (!running) {
             return;
         }
-        var elapsed = System.nanoTime() - startNanos;
+        var now = System.nanoTime();
+        var elapsed = now - startNanos;
         SAMPLES.computeIfAbsent(section, $ -> new Sample()).record(elapsed);
+
+        if (now - startedAtNanos > MAX_RUN_NANOS) {
+            queueAutoStop();
+        }
 
         // Log a call this slow at once: a freeze may end in a force-close, and then stop never writes the report. Once
         // per section per session, so it can't flood the log.
@@ -134,6 +193,7 @@ public final class DiagProfiler {
             return null;
         }
         running = false;
+        owner = null;
 
         var elapsedNanos = Math.max(1L, System.nanoTime() - startedAtNanos);
         var elapsedTicks = Math.max(1L, server.overworld().getGameTime() - startedAtTick);

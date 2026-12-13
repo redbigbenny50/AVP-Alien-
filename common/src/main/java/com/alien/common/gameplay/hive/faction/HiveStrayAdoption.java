@@ -70,6 +70,19 @@ public final class HiveStrayAdoption {
                 continue;
             }
 
+            // A name-tagged, leashed or ridden, growth-suppressed, held (chained, corded, netted, frozen, AI off) or
+            // caged xeno is a player's pet or specimen, not a stray to adopt. Cage test last (costly).
+            if (
+                candidate.hasCustomName()
+                    || candidate.isLeashed()
+                    || candidate.isPassenger()
+                    || candidate.isPoisoned()
+                    || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(candidate)
+                    || com.alien.common.gameplay.hive.containment.ContainmentDetector.isContained(level, candidate)
+            ) {
+                continue;
+            }
+
             if (!FactionVariantPolicy.variantMatches(candidate, variant)) {
                 // A wrong-strain stray can't join; leave it to the hive's fighters (counted for the log only).
                 culled++;

@@ -17,11 +17,11 @@ public class RavagerAreaAttackUtil {
             .getEntitiesOfClass(
                 LivingEntity.class,
                 searchBox,
-                // Only what the ravager may target, as the razor claw's sweep: its swings hit allied xenos, eggs,
-                // facehuggers and captive hosts.
+                // Everything in the cone but its own hive and what the hive keeps (allied xenos, eggs, facehuggers,
+                // captive and embryo-carrying hosts).
                 target -> target != ravager
                     && target.isAlive()
-                    && com.alien.common.util.AlienPredicates.canTarget(ravager, target)
+                    && !com.alien.common.util.AlienPredicates.isSparedBySweep(ravager, target)
                     && isInAttackCone(ravager, target, rangeInBlocks, coneAngleInDegrees)
             );
     }

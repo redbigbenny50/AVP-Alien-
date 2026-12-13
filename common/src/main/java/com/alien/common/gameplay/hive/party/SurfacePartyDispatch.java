@@ -265,11 +265,20 @@ public final class SurfacePartyDispatch {
                 var jitterZ = spawnPos.getZ() + 0.5 + (level.random.nextDouble() - 0.5) * 4.0;
                 entity.moveTo(jitterX, spawnPos.getY(), jitterZ, level.random.nextFloat() * 360.0F, 0.0F);
                 if (entity instanceof Mob mob) {
+                    // Paid for by its own hive: landing in a rival's claim must not join it.
                     com.alien.common.gameplay.hive.spawning.ReserveSpawnUtil
-                        .finalizePrepaidSpawn(level, mob, spawnPos);
+                        .finalizePrepaidSpawn(
+                            level,
+                            mob,
+                            spawnPos,
+                            com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.get(party.sourceLocationId())
+                        );
                     mob.setPersistenceRequired();
                 }
                 level.addFreshEntityWithPassengers(entity);
+                if (level.getEntity(entity.getUUID()) != entity) {
+                    continue; // another mod cancelled the join: the member stays in the composition, refunded later
+                }
                 party.trackMaterializedMember(entity.getUUID(), type);
                 party.composition().add(type, -1);
                 spawnedCount++;

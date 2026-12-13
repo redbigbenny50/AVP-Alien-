@@ -81,6 +81,13 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Runner animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -105,6 +112,10 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
     private void runPassiveAnimations(Runner runner) {
         var dispatcher = runner.getAnimationDispatcher();
 
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
         // The lunge is a replay() one-shot: dispatch it once on the rising edge, since re-sending it every tick
         // restarts
         // it from frame 0 and freezes the pose.
@@ -122,6 +133,7 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
         var attackId = runner.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(runner, attackType);
 
@@ -144,7 +156,7 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track (crawl / crawl.idle, then land or
         // crawl.rise on touchdown). Attacks and lunges above still win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(runner)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(runner, this)) {
             return;
         }
 
@@ -152,16 +164,29 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
         // the
         // floor it falls through to the gait. Requires real vertical motion, not just !onGround, or flickering ground
         // contact would hold the jump frame and freeze the gait.
-        if (runner.onGround() || Math.abs(runner.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON) {
+        // Swimming and crawling never count as airborne: a swimming xeno is never onGround and dives fast enough to
+        // pass the vertical test, which would hold the jump frame over the swim clip.
+        if (
+            runner.onGround()
+                || Math.abs(runner.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON
+                || runner.isUnderWater()
+                || runner.getCrawlingManager().isCrawling()
+        ) {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    runner,
+                    RunnerAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
             }
             airborneTicks = 0;
         } else {
             airborneTicks += tickGate.step();
 
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
             }
@@ -172,6 +197,12 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
         }
         var isMoving = runner.isMovingHorizontally.get() && runner.onGround();
         var isCrawling = runner.getCrawlingManager().isCrawling();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !runner.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         // Carve-crew gait, as on the drone: diggers (1) at 70%, placers (2) at 50%. While rostered this is the only
@@ -198,7 +229,7 @@ public class RunnerAnimator extends AzEntityAnimator<Runner> {
                 animFunction = () -> dispatcher.walk(pace);
             }
         } else {
-            // TODO: idle crawl
+            // Prone and still: the crawl idle clip.
             animFunction = isCrawling ? dispatcher::crawlHold : dispatcher::idle;
         }
 

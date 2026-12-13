@@ -44,7 +44,21 @@ public final class HostCaptureRules {
 
     /** True if this entity may be carried off to a host chamber right now. */
     public static boolean isCapturable(Alien captor, Entity entity) {
-        if (!(entity instanceof LivingEntity living) || !living.isAlive()) {
+        if (!(entity instanceof LivingEntity living) || !isHuntable(living)) {
+            return false;
+        }
+        if (living instanceof Player player) {
+            return player.getHealth() <= player.getMaxHealth() * PLAYER_GRAB_HEALTH_FRACTION;
+        }
+        return true;
+    }
+
+    /**
+     * Whether a hunt party should go after this host at all: every capture rule except a player's health, since a
+     * healthy player is still prey to be worn down first. Also aims the host-hunt dispatch.
+     */
+    public static boolean isHuntable(LivingEntity living) {
+        if (!living.isAlive()) {
             return false;
         }
         if (!living.getType().is(AlienEntityTypeTags.HOSTS)) {
@@ -76,10 +90,7 @@ public final class HostCaptureRules {
         }
 
         if (living instanceof Player player) {
-            if (player.isCreative() || player.isSpectator()) {
-                return false;
-            }
-            return player.getHealth() <= player.getMaxHealth() * PLAYER_GRAB_HEALTH_FRACTION;
+            return !player.isCreative() && !player.isSpectator();
         }
         return true;
     }

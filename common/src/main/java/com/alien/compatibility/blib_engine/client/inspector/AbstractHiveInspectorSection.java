@@ -14,17 +14,40 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Shared scaffolding for the AVP hive inspector sections. Requests a fresh snapshot once per client tick while the
- * inspector is open (and at once when the selection changes), then renders it via {@link #renderSnapshot} or a loading
+ * Shared scaffolding for the AVP hive inspector sections. Requests a fresh snapshot twice a second while the inspector
+ * is open (and at once when the selection changes), then renders it via {@link #renderSnapshot} or a loading
  * placeholder. Subclasses name their faction type id and render its fields.
  */
 public abstract class AbstractHiveInspectorSection implements InspectorSection<FactionSelection> {
 
     private final CollapsibleInspectorSections collapsibleSections = new CollapsibleInspectorSections(getClass().getName());
 
-    private @Nullable ResourceLocation lastRequestedFactionId;
+    /**
+     * One request timer for every hive section, the hive config section included: they all read the same snapshot, so
+     * separate timers sent the same request twice. Client render thread only.
+     */
+    private static @Nullable ResourceLocation lastRequestedFactionId;
 
-    private long lastRequestGameTick = Long.MIN_VALUE / 2;
+    // Half of Long.MIN_VALUE: "never" must stay far in the past when subtracted from a game time.
+    private static long lastRequestGameTick = Long.MIN_VALUE / 2;
+
+    private static final long REQUEST_INTERVAL_TICKS = 10L;
+
+    /**
+     * Asks the server for this faction's snapshot at most twice a second, gated on game time so the rate doesn't follow
+     * FPS; a selection change (or a new world, whose clock starts lower) refreshes at once. Every tick made the server
+     * build a full hive snapshot 20 times a second while the screen was open.
+     */
+    static void requestSnapshotIfDue(ResourceLocation factionId) {
+        var level = Minecraft.getInstance().level;
+        var currentTick = level != null ? level.getGameTime() : 0L;
+        var selectionChanged = !factionId.equals(lastRequestedFactionId);
+        if (selectionChanged || currentTick - lastRequestGameTick >= REQUEST_INTERVAL_TICKS || currentTick < lastRequestGameTick) {
+            Alien.MOD.networking().sendToServer(new C2SRequestHiveInspectionPayload(factionId));
+            lastRequestedFactionId = factionId;
+            lastRequestGameTick = currentTick;
+        }
+    }
 
     /** Typed faction-type id this section renders for (e.g. {@code avp_alien:location}). */
     protected abstract ResourceLocation supportedFactionTypeId();
@@ -67,16 +90,7 @@ public abstract class AbstractHiveInspectorSection implements InspectorSection<F
             return y;
         }
 
-        // Poll twice a second, gated on game time so the rate doesn't follow FPS; a selection change also refreshes at
-        // once. Every tick made the server build a full hive snapshot 20 times a second while the screen was open.
-        var level = Minecraft.getInstance().level;
-        var currentTick = level != null ? level.getGameTime() : 0L;
-        var selectionChanged = !factionId.equals(lastRequestedFactionId);
-        if (selectionChanged || currentTick - lastRequestGameTick >= 10L || currentTick < lastRequestGameTick) {
-            Alien.MOD.networking().sendToServer(new C2SRequestHiveInspectionPayload(factionId));
-            lastRequestedFactionId = factionId;
-            lastRequestGameTick = currentTick;
-        }
+        requestSnapshotIfDue(factionId);
 
         var cached = ClientHiveInspectionCache.current();
         if (cached == null || !cached.factionId().equals(factionId) || !cached.kind().equals(snapshotKind())) {

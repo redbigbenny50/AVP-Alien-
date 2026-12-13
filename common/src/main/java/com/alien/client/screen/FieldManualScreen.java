@@ -35,6 +35,12 @@ public class FieldManualScreen extends Screen {
 
     private static final int PANEL_WIDTH = 350;
 
+    /** Narrowest the panel gets; only the page column narrows, and its text wraps to fit. */
+    private static final int MIN_PANEL_WIDTH = 300;
+
+    /** Room kept between the panel and each side of the window. */
+    private static final int PANEL_MARGIN = 2;
+
     private static final int PANEL_HEIGHT = 210;
 
     private static final int BACKGROUND = 0xF0D8D2C2;
@@ -81,10 +87,19 @@ public class FieldManualScreen extends Screen {
         rebuildManualWidgets();
     }
 
+    /**
+     * The panel's width for this window. GUI scale Auto only promises a 320-wide screen, narrower than the full panel,
+     * so on a narrow window the page column gives up the difference; the font is never scaled.
+     */
+    private int panelWidth() {
+        return Math.max(MIN_PANEL_WIDTH, Math.min(PANEL_WIDTH, this.width - 2 * PANEL_MARGIN));
+    }
+
     private void rebuildManualWidgets() {
         clearWidgets();
 
-        int x = (this.width - PANEL_WIDTH) / 2;
+        int panelWidth = panelWidth();
+        int x = (this.width - panelWidth) / 2;
         int y = (this.height - PANEL_HEIGHT) / 2;
         int buttonY = y + PANEL_HEIGHT - 25;
 
@@ -100,12 +115,12 @@ public class FieldManualScreen extends Screen {
         );
         addRenderableWidget(
             Button.builder(Component.literal(">"), button -> nextPage())
-                .bounds(x + PANEL_WIDTH - 66, buttonY, 24, 18)
+                .bounds(x + panelWidth - 66, buttonY, 24, 18)
                 .build()
         );
         addRenderableWidget(
             Button.builder(Component.literal(">>"), button -> nextSection())
-                .bounds(x + PANEL_WIDTH - 36, buttonY, 28, 18)
+                .bounds(x + panelWidth - 36, buttonY, 28, 18)
                 .build()
         );
 
@@ -130,14 +145,15 @@ public class FieldManualScreen extends Screen {
 
     @Override
     public void render(@NotNull GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        int x = (this.width - PANEL_WIDTH) / 2;
+        int panelWidth = panelWidth();
+        int x = (this.width - panelWidth) / 2;
         int y = (this.height - PANEL_HEIGHT) / 2;
 
-        graphics.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, BACKGROUND);
-        graphics.fill(x, y, x + PANEL_WIDTH, y + 2, BORDER);
-        graphics.fill(x, y + PANEL_HEIGHT - 2, x + PANEL_WIDTH, y + PANEL_HEIGHT, BORDER);
+        graphics.fill(x, y, x + panelWidth, y + PANEL_HEIGHT, BACKGROUND);
+        graphics.fill(x, y, x + panelWidth, y + 2, BORDER);
+        graphics.fill(x, y + PANEL_HEIGHT - 2, x + panelWidth, y + PANEL_HEIGHT, BORDER);
         graphics.fill(x, y, x + 2, y + PANEL_HEIGHT, BORDER);
-        graphics.fill(x + PANEL_WIDTH - 2, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, BORDER);
+        graphics.fill(x + panelWidth - 2, y, x + panelWidth, y + PANEL_HEIGHT, BORDER);
         graphics.fill(x + 146, y + 12, x + 148, y + PANEL_HEIGHT - 30, 0x66303030);
 
         ManualSection section = currentSection();
@@ -147,7 +163,7 @@ public class FieldManualScreen extends Screen {
 
         int contentX = x + 160;
         int contentY = y + 30;
-        int contentWidth = PANEL_WIDTH - 182;
+        int contentWidth = panelWidth - 182;
         int maxY = y + PANEL_HEIGHT - 33;
         int viewportHeight = Math.max(1, maxY - contentY);
         this.hoveredItem = ItemStack.EMPTY;
@@ -179,7 +195,7 @@ public class FieldManualScreen extends Screen {
         graphics.drawString(
             this.font,
             Component.literal(count),
-            x + PANEL_WIDTH / 2 - this.font.width(count) / 2,
+            x + panelWidth / 2 - this.font.width(count) / 2,
             y + PANEL_HEIGHT - 21,
             TEXT,
             false
@@ -208,11 +224,12 @@ public class FieldManualScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        int x = (this.width - PANEL_WIDTH) / 2;
+        int panelWidth = panelWidth();
+        int x = (this.width - panelWidth) / 2;
         int y = (this.height - PANEL_HEIGHT) / 2;
         int contentX = x + 160;
         int contentY = y + 30;
-        int contentWidth = PANEL_WIDTH - 182;
+        int contentWidth = panelWidth - 182;
         int maxY = y + PANEL_HEIGHT - 33;
 
         if (mouseX >= contentX && mouseX < contentX + contentWidth + 8 && mouseY >= contentY && mouseY < maxY && this.maxScroll > 0) {
@@ -406,7 +423,12 @@ public class FieldManualScreen extends Screen {
         int ticks = Math.max(1, element.ticks());
         long frameClock = System.currentTimeMillis() / Math.max(1L, ticks * 50L);
         String image = images.get((int) (frameClock % images.size()));
-        drawImage(graphics, x, y, width, height, image, element.showBorder());
+        ResourceLocation texture = image == null || image.isBlank() ? null : textureLocation(image);
+        if (texture == null) {
+            drawImagePlaceholder(graphics, x, y, width, height, element.label(), element.showBorder());
+        } else {
+            drawImage(graphics, x, y, width, height, texture, element.showBorder());
+        }
     }
 
     private void drawRecipe(GuiGraphics graphics, ManualElement element, int x, int y, int width, int height, int mouseX, int mouseY) {
@@ -480,7 +502,13 @@ public class FieldManualScreen extends Screen {
         if (element.image() == null || element.image().isBlank()) {
             drawImagePlaceholder(graphics, x, y, width, height, element.label(), element.showBorder());
         } else {
-            drawImage(graphics, x, y, width, height, element.image(), element.showBorder());
+            ResourceLocation texture = textureLocation(element.image());
+            if (texture == null) {
+                // A bad image id (a typo or a resource pack override) shows the placeholder instead of crashing.
+                drawImagePlaceholder(graphics, x, y, width, height, element.label(), element.showBorder());
+            } else {
+                drawImage(graphics, x, y, width, height, texture, element.showBorder());
+            }
         }
     }
 
@@ -502,8 +530,7 @@ public class FieldManualScreen extends Screen {
         return textY;
     }
 
-    private void drawImage(GuiGraphics graphics, int x, int y, int width, int height, String image, boolean showBorder) {
-        ResourceLocation texture = textureLocation(image);
+    private void drawImage(GuiGraphics graphics, int x, int y, int width, int height, ResourceLocation texture, boolean showBorder) {
         graphics.blit(texture, x, y, 0.0F, 0.0F, width, height, width, height);
         if (showBorder) {
             graphics.fill(x, y, x + width, y + 1, IMAGE_BORDER);
@@ -629,6 +656,7 @@ public class FieldManualScreen extends Screen {
             }
 
             List<ManualPage> pages = new ArrayList<>();
+            boolean anyPageGated = false;
             if (sectionData.pages != null) {
                 for (ManualPageData pageData : sectionData.pages) {
                     if (pageData == null) {
@@ -636,6 +664,7 @@ public class FieldManualScreen extends Screen {
                     }
 
                     if (!isModPresent(pageData.required_mod)) {
+                        anyPageGated = true;
                         continue;
                     }
 
@@ -670,6 +699,11 @@ public class FieldManualScreen extends Screen {
                     }
                     pages.add(new ManualPage(title, elements));
                 }
+            }
+
+            // Every page gated away: drop the section rather than show it as an empty placeholder.
+            if (pages.isEmpty() && anyPageGated) {
+                continue;
             }
 
             if (pages.isEmpty()) {
@@ -740,44 +774,18 @@ public class FieldManualScreen extends Screen {
         );
     }
 
+    /**
+     * Shown only when manual/field_manual.json is missing, broken or filtered empty (a bad resource pack): one page
+     * saying so, rather than pages about content that doesn't exist.
+     */
     private static List<ManualSection> fallbackSections() {
         return List.of(
             new ManualSection(
                 "Introduction",
                 List.of(
                     new ManualPage(
-                        "Weyland-Yutani Field Manual",
+                        "Xenomorph Field Manual",
                         List.of(
-                            new ManualElement(
-                                "image",
-                                "",
-                                "",
-                                "Cover / issue stamp",
-                                112,
-                                56,
-                                6,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            ),
-                            new ManualElement(
-                                "text",
-                                "ICC Navigation Division issue.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            ),
                             new ManualElement(
                                 "text",
                                 "Manual content failed to load. Report this to the Survey.",
@@ -792,230 +800,10 @@ public class FieldManualScreen extends Screen {
                                 List.of(),
                                 List.of(),
                                 List.of()
-                            )
-                        )
-                    ),
-                    new ManualPage(
-                        "Using This Manual",
-                        List.of(
-                            new ManualElement(
-                                "text",
-                                "Use the section buttons on the left to jump between major topics.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
                             ),
                             new ManualElement(
                                 "text",
-                                "Use single arrows to move through pages inside the current section. Use double arrows to move between sections.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            )
-                        )
-                    )
-                )
-            ),
-            new ManualSection(
-                "Where To Start",
-                List.of(
-                    new ManualPage(
-                        "First Steps",
-                        List.of(
-                            new ManualElement(
-                                "text",
-                                "Start by finding or building a Navigation Station and locating a Navigation Officer.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            )
-                        )
-                    ),
-                    new ManualPage(
-                        "Landing Pad Multiblock",
-                        List.of(
-                            new ManualElement(
-                                "text",
-                                "The Launch Pad is a large 23 x 23 landing platform. Build the frame from approved AVP Human industrial materials.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            )
-                        )
-                    )
-                )
-            ),
-            new ManualSection(
-                "Machines",
-                List.of(
-                    new ManualPage(
-                        "Launch Terminal",
-                        List.of(
-                            new ManualElement(
-                                "text",
-                                "The Launch Terminal opens the MU/TH/UR NavCom interface.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            )
-                        )
-                    ),
-                    new ManualPage(
-                        "Navigation Station",
-                        List.of(
-                            new ManualElement(
-                                "text",
-                                "The Navigation Station copies surveys and posters.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            )
-                        )
-                    ),
-                    new ManualPage(
-                        "Oxygenator",
-                        List.of(
-                            new ManualElement(
-                                "text",
-                                "The Oxygenator creates a breathable safe zone when powered.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            )
-                        )
-                    )
-                )
-            ),
-            new ManualSection(
-                "Items Of Note",
-                List.of(
-                    new ManualPage(
-                        "Surveys And Posters",
-                        List.of(
-                            new ManualElement(
-                                "text",
-                                "System surveys unlock star systems. Cosmetic posters are decoration only.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            )
-                        )
-                    ),
-                    new ManualPage(
-                        "Eitr And Trimonite",
-                        List.of(
-                            new ManualElement(
-                                "text",
-                                "Eitr can be used as high-value travel fuel. Trimonite geodes grow shards over time.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            )
-                        )
-                    )
-                )
-            ),
-            new ManualSection(
-                "You're Not Alone",
-                List.of(
-                    new ManualPage(
-                        "Known Hazards",
-                        List.of(
-                            new ManualElement(
-                                "text",
-                                "Remote worlds may contain hostile lifeforms, damaged stations, or wreckage sites.",
-                                "",
-                                "",
-                                112,
-                                56,
-                                5,
-                                6,
-                                30,
-                                "",
-                                List.of(),
-                                List.of(),
-                                List.of()
-                            )
-                        )
-                    ),
-                    new ManualPage(
-                        "Colonists And Officers",
-                        List.of(
-                            new ManualElement(
-                                "text",
-                                "Colonists can take professions from nearby workstations.",
+                                "A resource pack may be replacing the field manual file.",
                                 "",
                                 "",
                                 112,
@@ -1035,19 +823,31 @@ public class FieldManualScreen extends Screen {
         );
     }
 
-    private static ResourceLocation textureLocation(String image) {
-        ResourceLocation parsed = image.contains(":")
-            ? ResourceLocation.parse(image)
-            : ResourceLocation.fromNamespaceAndPath(Alien.MOD_ID, image);
-        String path = parsed.getPath();
-        if (!path.startsWith("textures/")) {
-            path = "textures/" + path;
-        }
-        if (!path.endsWith(".png")) {
-            path = path + ".png";
-        }
-        return ResourceLocation.fromNamespaceAndPath(parsed.getNamespace(), path);
+    /**
+     * The texture for an image id, worked out once per id and kept (this runs every frame), or null for an invalid id
+     * so the page draws a placeholder instead of throwing.
+     */
+    private static @org.jetbrains.annotations.Nullable ResourceLocation textureLocation(String image) {
+        return TEXTURES.computeIfAbsent(image, key -> {
+            ResourceLocation parsed = key.contains(":")
+                ? ResourceLocation.tryParse(key)
+                : ResourceLocation.tryBuild(Alien.MOD_ID, key);
+            if (parsed == null) {
+                return java.util.Optional.empty();
+            }
+            String path = parsed.getPath();
+            if (!path.startsWith("textures/")) {
+                path = "textures/" + path;
+            }
+            if (!path.endsWith(".png")) {
+                path = path + ".png";
+            }
+            return java.util.Optional.ofNullable(ResourceLocation.tryBuild(parsed.getNamespace(), path));
+        }).orElse(null);
     }
+
+    /** Image textures by image id; empty for an invalid id. */
+    private static final java.util.Map<String, java.util.Optional<ResourceLocation>> TEXTURES = new java.util.HashMap<>();
 
     private static int clamp(int value, int min, int max) {
         if (max < min) {

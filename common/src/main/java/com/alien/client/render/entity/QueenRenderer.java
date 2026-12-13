@@ -2,6 +2,7 @@ package com.alien.client.render.entity;
 
 import com.alien.AlienResources;
 import com.alien.client.animation.entity.QueenAnimator;
+import com.alien.client.render.AlienLod;
 import com.alien.client.render.AlienRenderResourceCache;
 import com.alien.client.render.layer.MoltLayer;
 import com.alien.client.render.layer.PraetorianRenderedLimbPickerLayer;
@@ -35,6 +36,7 @@ public class QueenRenderer extends AzEntityRenderer<Queen> {
                 .addRenderLayer(new ShackleAnchorLayer<>())
                 .addRenderLayer(new PraetorianRenderedLimbPickerLayer<>())
                 .setShadowRadius(1F)
+                .withLodConfig(AlienLod.CONFIG)
                 .build(),
             context
         );

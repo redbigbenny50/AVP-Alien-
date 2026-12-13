@@ -174,9 +174,27 @@ public class ResinContainerBlock extends FaceAttachedHorizontalDirectionalBlock 
         @NotNull Player player
     ) {
         if (level.getBlockEntity(pos) instanceof ResinContainerBlockEntity container) {
-            // setChanged commits the inventory into the block entity's saved components before the loot table copies
-            // them onto the drop; skipping it drops a container that comes back empty.
+            // Only marks the block entity for saving. The drop's contents come straight from the live inventory: the
+            // loot table's component copy and the creative drop below both read it through collectComponents.
             container.setChanged();
+
+            // Creative breaking runs no loot table, so drop the filled container here, as the shulker box does;
+            // otherwise everything inside is deleted.
+            if (!level.isClientSide && player.isCreative() && !container.isEmpty()) {
+                var stack = new net.minecraft.world.item.ItemStack(this);
+                stack.applyComponents(container.collectComponents());
+                var drop = new net.minecraft.world.entity.item.ItemEntity(
+                    level,
+                    pos.getX() + 0.5,
+                    pos.getY() + 0.5,
+                    pos.getZ() + 0.5,
+                    stack
+                );
+                drop.setDefaultPickUpDelay();
+                level.addFreshEntity(drop);
+            } else {
+                container.unpackLootTable(player);
+            }
         }
 
         return super.playerWillDestroy(level, pos, state, player);

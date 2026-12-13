@@ -33,7 +33,7 @@ public class HiveVentManager {
     }
 
     public void removeVent(BlockPos blockPos) {
-        hiveVentCache.remove(blockPos);
+        hiveVentCache.removeVent(blockPos);
         kindByVent.remove(blockPos);
     }
 

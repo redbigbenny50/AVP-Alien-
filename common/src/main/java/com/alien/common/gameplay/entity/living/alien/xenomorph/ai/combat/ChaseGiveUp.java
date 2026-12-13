@@ -139,13 +139,17 @@ public final class ChaseGiveUp {
         }
 
         return target.getLastHurtByMob() instanceof Alien
-            && target.tickCount - target.getLastHurtByMobTimestamp() < RECENT_HURT_TICKS;
+            && target.tickCount - com.alien.common.gameplay.entity.living.alien.AlienRetaliation.lastHitTimestamp(
+                target
+            ) < RECENT_HURT_TICKS;
     }
 
     private static boolean hurtByRecently(Alien alien, LivingEntity target) {
         // A target above shooting down keeps the xenomorph engaged for 25 s between hits, not 5.
         var window = isElevated(alien, target) ? ELEVATED_PERSIST_TICKS : RECENT_HURT_TICKS;
-        return alien.getLastHurtByMob() == target && alien.tickCount - alien.getLastHurtByMobTimestamp() < window;
+        // The real last hit, not the grudge leash: the leash re-stamps every tick while the target stays close, which
+        // would keep an unreachable former attacker "engaged" forever.
+        return alien.getLastHurtByMob() == target && alien.tickCount - alien.getLastHitByMobTimestamp() < window;
     }
 
     private static final class State {

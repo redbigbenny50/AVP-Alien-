@@ -29,22 +29,32 @@ public class PredalienAdolescentAnimator extends AzEntityAnimator<PredalienAdole
      */
     private final CocoonAnimationStateTracker<PredalienAdolescent> cocoonAnimationStateTracker =
         new CocoonAnimationStateTracker<>(
-            adolescent -> AdolescentAnimationRefs.moltLoopFor(moltFormOf(adolescent)),
-            adolescent -> AdolescentAnimationRefs.moltEnterFor(moltFormOf(adolescent)),
+            adolescent -> AdolescentAnimationRefs.moltLoopFor(
+                moltFormOf(adolescent),
+                AdolescentAnimationRefs.PREDALIEN_ADOLESCENT_FORMS
+            ),
+            adolescent -> AdolescentAnimationRefs.moltEnterFor(
+                moltFormOf(adolescent),
+                AdolescentAnimationRefs.PREDALIEN_ADOLESCENT_FORMS
+            ),
             true
         );
 
     private static String moltFormOf(PredalienAdolescent predalienAdolescent) {
-        var target = predalienAdolescent.getCocoonManager().getTargetType();
+        // The synced path: the target type itself is server-only and always null here.
+        var targetPath = predalienAdolescent.getCocoonManager().getSyncedTargetPath();
 
-        if (target == null) {
+        if (targetPath == null) {
             return null;
         }
 
         return AdultXenomorphHitboxCatalog
-            .modelForEntityPath(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(target).getPath())
+            .modelForEntityPath(targetPath)
             .orElse(null);
     }
+
+    /** The last attack id played, so each swing starts once. */
+    private int previousAttackId = Integer.MIN_VALUE;
 
     public PredalienAdolescentAnimator() {
         super(AzAnimatorConfig.defaultConfig());
@@ -109,6 +119,36 @@ public class PredalienAdolescentAnimator extends AzEntityAnimator<PredalienAdole
 
     private void runPassiveAnimations(PredalienAdolescent predalienAdolescent) {
         var dispatcher = predalienAdolescent.getAnimationDispatcher();
+
+        // Attacks: the server sets the synced attack type and id (JuvenileMeleeGoal, MoltFeeding). Play each new one
+        // once, sized to the synced length, and let it own the body until the attack ends.
+        var attackType = predalienAdolescent.attackType.get();
+
+        if (!attackType.isNone()) {
+            var attackId = predalienAdolescent.attackId.get();
+
+            if (attackId != previousAttackId) {
+                previousAttackId = attackId;
+
+                if (attackType == PredalienAdolescent.SWIPE) {
+                    dispatcher.rightClawAttack(
+                        calculateAttackSpeed(predalienAdolescent, AdolescentAnimationRefs.ATTACK_SWIPE_ANIMATION_NAME)
+                    );
+                } else if (attackType == PredalienAdolescent.BITE) {
+                    if (predalienAdolescent.isUnderWater()) {
+                        dispatcher.swimBiteAttack(
+                            calculateAttackSpeed(predalienAdolescent, AdolescentAnimationRefs.SWIM_ATTACK_BITE_ANIMATION_NAME)
+                        );
+                    } else {
+                        dispatcher.biteAttack(
+                            calculateAttackSpeed(predalienAdolescent, AdolescentAnimationRefs.ATTACK_BITE_ANIMATION_NAME)
+                        );
+                    }
+                }
+            }
+            return;
+        }
+
         var isMovingOnGround = predalienAdolescent.isMovingHorizontally.get() && predalienAdolescent.onGround();
         Runnable animFunction;
 
@@ -126,5 +166,23 @@ public class PredalienAdolescentAnimator extends AzEntityAnimator<PredalienAdole
         }
 
         animFunction.run();
+    }
+
+    /** Clip length over the synced attack length, so the swing ends when the server's attack does. */
+    private float calculateAttackSpeed(PredalienAdolescent predalienAdolescent, String animationName) {
+        var durationInTicks = predalienAdolescent.attackDurationInTicks.get();
+
+        if (durationInTicks <= 0) {
+            return 1.0f;
+        }
+
+        var animation = getAnimation(predalienAdolescent, animationName);
+
+        // A clip the loader discarded is null; never NPE the render thread.
+        if (animation == null) {
+            return 1.0f;
+        }
+
+        return (float) (animation.length() / durationInTicks);
     }
 }

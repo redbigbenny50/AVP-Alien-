@@ -155,7 +155,7 @@ public class Drone extends Xenomorph implements com.alien.common.gameplay.hive.s
 
     @Override
     protected void positionRider(@NotNull Entity passenger, @NotNull MoveFunction callback) {
-        // An egg rides on the back (negative Z is behind).
+        // An egg is carried in front, 1 block ahead at chest height (a negative backward offset is forward).
         if (passenger.getType().is(AlienEntityTypeTags.OVOMORPHS)) {
             var relativePos = EntityUtil.getRelativePosition(this, 0, 0.8, -1);
             callback.accept(passenger, relativePos.x, relativePos.y, relativePos.z);

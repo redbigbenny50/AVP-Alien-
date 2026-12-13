@@ -168,8 +168,6 @@ public final class HostStruggle {
             return;
         }
 
-        attribute.removeModifier(STRUGGLE_SPEED_MODIFIER);
-
         double reduction;
         if (fill >= 0.75F) {
             reduction = 0.40;
@@ -178,6 +176,20 @@ public final class HostStruggle {
         } else if (fill >= 0.25F) {
             reduction = 0.10;
         } else {
+            reduction = 0.0;
+        }
+
+        // Runs every tick: touch the attribute only when the step changes, since each change re-sends the speed to
+        // every tracker.
+        var current = attribute.getModifier(STRUGGLE_SPEED_MODIFIER);
+        var currentReduction = current == null ? 0.0 : -current.amount();
+        if (Math.abs(currentReduction - reduction) < 1.0E-6) {
+            return;
+        }
+
+        attribute.removeModifier(STRUGGLE_SPEED_MODIFIER);
+
+        if (reduction <= 0.0) {
             return;
         }
 

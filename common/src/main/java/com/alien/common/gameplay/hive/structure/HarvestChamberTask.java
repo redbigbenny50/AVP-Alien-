@@ -48,6 +48,7 @@ public final class HarvestChamberTask {
         }
 
         int freeSlots = 0;
+        var seenSlots = new HashSet<net.minecraft.core.BlockPos>();
         for (var origin : groups) {
             // The chamber spans the 2x2 chunks from its origin; reading one that isn't loaded would load it.
             if (
@@ -57,6 +58,9 @@ public final class HarvestChamberTask {
                 continue;
             }
             for (var slot : spawnerSlots(location, origin)) {
+                if (!seenSlots.add(slot.immutable())) {
+                    continue; // Overlapping squares share cells.
+                }
                 var state = level.getBlockState(slot);
                 if (!isSlotMarker(state)) {
                     continue; // Not a marked (or already filled) slot.
@@ -129,12 +133,10 @@ public final class HarvestChamberTask {
                 harvestChunks.contains(new ChunkPos(chunk.x + 1, chunk.z))
                     && harvestChunks.contains(new ChunkPos(chunk.x, chunk.z + 1))
                     && harvestChunks.contains(new ChunkPos(chunk.x + 1, chunk.z + 1))
-                    // Min corner only: the chunk to the left must not also form a square containing this one.
-                    && !(harvestChunks.contains(new ChunkPos(chunk.x - 1, chunk.z))
-                        && harvestChunks.contains(new ChunkPos(chunk.x - 1, chunk.z + 1)))
-                    && !(harvestChunks.contains(new ChunkPos(chunk.x, chunk.z - 1))
-                        && harvestChunks.contains(new ChunkPos(chunk.x + 1, chunk.z - 1)))
             ) {
+                // Every full 2x2 square, overlaps included (as HostChamberSlots does): a min-corner test dropped the
+                // second of two chambers built side by side. A square that is not a real chamber has no slot markers,
+                // and the caller counts each slot once.
                 origins.add(chunk);
             }
         }

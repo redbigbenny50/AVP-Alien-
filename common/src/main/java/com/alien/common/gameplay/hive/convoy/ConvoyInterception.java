@@ -24,6 +24,12 @@ public final class ConvoyInterception {
             return false;
         }
 
+        // A raid going home, or holding back after its target was confirmed lost, is done fighting: passing a player
+        // on the way must not start a fresh wave after the campaign is over.
+        if (convoy instanceof Convoy.Raid finished && (finished.returningHome() || finished.lossConfirmed())) {
+            return false;
+        }
+
         var player = firstInterceptingPlayer(level.players(), convoy, config);
         if (player == null) {
             return false;

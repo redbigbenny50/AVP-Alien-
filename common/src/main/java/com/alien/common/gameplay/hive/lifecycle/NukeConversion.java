@@ -156,12 +156,23 @@ public final class NukeConversion {
             }
         }
 
+        // Members kept as individuals (host-born, persistent) count too: the variant purge below deletes them, so they
+        // come back as plain irradiated members like everyone else instead of vanishing.
+        var identity = reserves.identity();
+        for (var type : identity.getAvailableEntityTypes()) {
+            var count = identity.getCount(type);
+            if (count > 0) {
+                snapshot.merge(type, count, Integer::sum);
+            }
+        }
+
         return snapshot;
     }
 
     /**
      * Everyone standing in the territory dies, queen included. Members outside it (say, a captured specimen) are
-     * orphaned instead. Killed rather than discarded so loot tables fire.
+     * orphaned instead. Killed rather than discarded so loot tables fire. Eggs are left to convertEggs: killing one
+     * first would untie it and drop its lead before it came back as ordnance.
      */
     private static void killEveryoneHome(ServerLevel level, HiveLocation location) {
         for (var members : location.loadedMembersByType().values()) {
@@ -170,22 +181,40 @@ public final class NukeConversion {
                     continue;
                 }
 
-                if (!HiveFootprint.contains(location, member.getX(), member.getZ())) {
+                if (member instanceof Ovomorph || !HiveFootprint.contains(location, member.getX(), member.getZ())) {
                     continue;
                 }
 
-                member.hurt(member.damageSources().explosion(null, null), com.alien.common.util.LethalDamage.AMOUNT);
+                NukeStrike.killOutright(member);
             }
         }
     }
 
-    /** Every egg still standing becomes ordnance. Royal eggs lose the crown - there is no royal irradiated line. */
+    /**
+     * Every egg still standing becomes ordnance. Royal eggs lose the crown - there is no royal irradiated line. An egg
+     * of this hive that has no irradiated form dies like the rest of the hive.
+     */
     private static void convertEggs(ServerLevel level, HiveLocation location) {
         var box = HiveFootprint.column(location, level.getMinBuildHeight(), level.getMaxBuildHeight());
 
         for (var egg : level.getEntitiesOfClass(Ovomorph.class, box)) {
-            egg.convertToIrradiated(level);
+            if (!egg.isAlive() || egg.convertToIrradiated(level)) {
+                continue;
+            }
+
+            if (egg.getVariant() != AlienVariant.IRRADIATED && isMemberHere(location, egg)) {
+                NukeStrike.killOutright(egg);
+            }
         }
+    }
+
+    private static boolean isMemberHere(HiveLocation location, Ovomorph egg) {
+        for (var members : location.loadedMembersByType().values()) {
+            if (members.contains(egg.getUUID())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

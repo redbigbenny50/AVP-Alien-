@@ -26,6 +26,10 @@ public class BlocksCreativeModeTabInitializer {
             addIrradiatedXenomorphBlocks(output);
         }
 
+        // Resin facades, in shape order (strain sets have no items: they all give back these). Pure avp_alien: shown
+        // whether or not avp_human is installed (they were inside the irradiated set, which needs it).
+        com.alien.common.registry.init.block.AlienFacades.neutralItems().values().forEach(item -> output.accept(item.get()));
+
         CreativeModeTabUtil.accept(output, AlienBlocks.ROYAL_JELLY_BLOCK);
         CreativeModeTabUtil.accept(output, AlienBlocks.POISON_JELLY_BLOCK);
         CreativeModeTabUtil.accept(output, AlienBlocks.SCOURGE_JELLY_BLOCK);
@@ -58,6 +62,7 @@ public class BlocksCreativeModeTabInitializer {
         CreativeModeTabUtil.accept(output, AlienResinBlocks.RESIN_BRICK_SLAB);
         CreativeModeTabUtil.accept(output, AlienResinBlocks.RESIN_BRICK_STAIRS);
         CreativeModeTabUtil.accept(output, AlienResinBlocks.RESIN_BRICK_WALL);
+        CreativeModeTabUtil.accept(output, AlienResinBlocks.RESIN_NODE);
         CreativeModeTabUtil.accept(output, AlienResinBlocks.RESIN_VEIN);
         CreativeModeTabUtil.accept(output, AlienResinBlocks.RESIN_VENT);
         CreativeModeTabUtil.accept(output, AlienResinBlocks.RESIN_WEB);
@@ -107,6 +112,7 @@ public class BlocksCreativeModeTabInitializer {
         CreativeModeTabUtil.accept(output, NetherAlienResinBlocks.NETHER_RESIN_BRICK_SLAB);
         CreativeModeTabUtil.accept(output, NetherAlienResinBlocks.NETHER_RESIN_BRICK_STAIRS);
         CreativeModeTabUtil.accept(output, NetherAlienResinBlocks.NETHER_RESIN_BRICK_WALL);
+        CreativeModeTabUtil.accept(output, NetherAlienResinBlocks.NETHER_RESIN_NODE);
         CreativeModeTabUtil.accept(output, NetherAlienResinBlocks.NETHER_RESIN_VEIN);
         CreativeModeTabUtil.accept(output, NetherAlienResinBlocks.NETHER_RESIN_VENT);
         CreativeModeTabUtil.accept(output, NetherAlienResinBlocks.NETHER_RESIN_WEB);
@@ -168,6 +174,7 @@ public class BlocksCreativeModeTabInitializer {
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_BRICK_SLAB);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_BRICK_STAIRS);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_BRICK_WALL);
+        CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_NODE);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_VEIN);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_VENT);
         CreativeModeTabUtil.accept(output, AberrantAlienResinBlocks.ABERRANT_RESIN_WEB);
@@ -217,6 +224,7 @@ public class BlocksCreativeModeTabInitializer {
         CreativeModeTabUtil.accept(output, IrradiatedAlienResinBlocks.IRRADIATED_RESIN_BRICK_SLAB);
         CreativeModeTabUtil.accept(output, IrradiatedAlienResinBlocks.IRRADIATED_RESIN_BRICK_STAIRS);
         CreativeModeTabUtil.accept(output, IrradiatedAlienResinBlocks.IRRADIATED_RESIN_BRICK_WALL);
+        CreativeModeTabUtil.accept(output, IrradiatedAlienResinBlocks.IRRADIATED_RESIN_NODE);
         CreativeModeTabUtil.accept(output, IrradiatedAlienResinBlocks.IRRADIATED_RESIN_VEIN);
         CreativeModeTabUtil.accept(output, IrradiatedAlienResinBlocks.IRRADIATED_RESIN_VENT);
         CreativeModeTabUtil.accept(output, IrradiatedAlienResinBlocks.IRRADIATED_RESIN_WEB);
@@ -242,8 +250,5 @@ public class BlocksCreativeModeTabInitializer {
         CreativeModeTabUtil.accept(output, IrradiatedAlienChitinBlocks.POLISHED_IRRADIATED_CHITIN_WALL);
         CreativeModeTabUtil.accept(output, IrradiatedAlienChitinBlocks.CHISELED_IRRADIATED_CHITIN_BRICKS);
         CreativeModeTabUtil.accept(output, IrradiatedAlienChitinBlocks.CHISELED_IRRADIATED_CHITIN_BRICKS_EMBRYO);
-
-        // Resin facades, in shape order (strain sets have no items: they all give back these).
-        com.alien.common.registry.init.block.AlienFacades.neutralItems().values().forEach(item -> output.accept(item.get()));
     }
 }

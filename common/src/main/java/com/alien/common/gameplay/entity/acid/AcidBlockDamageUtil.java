@@ -94,20 +94,7 @@ public class AcidBlockDamageUtil {
                         break;
                     }
 
-                    // A nether resin facade keeps its shape, disguised as netherrack.
-                    if (
-                        blockStateBeforeDamage.getBlock() instanceof com.alien.common.gameplay.block.resin.facade.ResinFacadeBlock
-                            && blockStateBeforeDamage.is(AlienBlockTags.NETHER_RESIN)
-                    ) {
-                        com.alien.common.gameplay.block.resin.facade.ResinFacades.burnOrFreeze(
-                            level,
-                            blockPos,
-                            blockStateBeforeDamage,
-                            true
-                        );
-                        break;
-                    }
-
+                    // Resin facades never get here: they hold a block entity, and acid never eats those.
                     // Nether resin freezes to netherrack in its own shape (BurntResin).
                     var frozenState = blockStateBeforeDamage.is(AlienBlockTags.NETHER_RESIN)
                         ? com.alien.common.gameplay.block.resin.BurntResin.frozen(blockStateBeforeDamage)

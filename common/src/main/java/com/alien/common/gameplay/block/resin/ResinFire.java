@@ -44,7 +44,33 @@ public final class ResinFire {
 
     private static final long PENDING_EXPIRY_TICKS = 200L;
 
+    /**
+     * Blocks a player is mining right now (a stack, since one mined block can mine others). Resin a player mines beside
+     * fire was not burnt by it: the player gets the resin drop and the spot must not refill with burnt resin.
+     */
+    private static final ThreadLocal<java.util.ArrayDeque<BlockPos>> PLAYER_MINING =
+        ThreadLocal.withInitial(java.util.ArrayDeque::new);
+
     private ResinFire() {}
+
+    /** Called when a player starts destroying a block (server side). */
+    public static void beginPlayerMining(BlockPos pos) {
+        PLAYER_MINING.get().push(pos.immutable());
+    }
+
+    /** Called when that destroy returns. */
+    public static void endPlayerMining() {
+        var stack = PLAYER_MINING.get();
+        if (!stack.isEmpty()) {
+            stack.pop();
+        }
+    }
+
+    /** Whether a player is mining this block right now, so its removal is not a burn. */
+    public static boolean isPlayerMining(BlockPos pos) {
+        var stack = PLAYER_MINING.get();
+        return !stack.isEmpty() && stack.contains(pos);
+    }
 
     /** Whether any fire - vanilla's or a burner's - touches this block. */
     public static boolean isFireAdjacent(Level level, BlockPos pos) {

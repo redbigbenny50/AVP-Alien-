@@ -72,6 +72,8 @@ public final class ConvoyCodec {
 
     private static final String NBT_REVENGE = "Revenge";
 
+    private static final String NBT_REVENGE_UNDER_EMPRESS = "RevengeUnderEmpress";
+
     private static final String NBT_RESCUE = "Rescue";
 
     private static final String NBT_ACTIVE_WAVE_INDEX = "ActiveWaveIndex";
@@ -163,6 +165,9 @@ public final class ConvoyCodec {
             tag.putInt(NBT_NEXT_WAVE_INDEX, raid.nextWaveIndex());
             tag.putInt(NBT_WAVE_COUNT, raid.waveCount());
             tag.putBoolean(NBT_REVENGE, raid.isRevenge());
+            if (raid.revengeUnderEmpress() != null) {
+                tag.putBoolean(NBT_REVENGE_UNDER_EMPRESS, raid.revengeUnderEmpress());
+            }
             tag.putBoolean(NBT_RESCUE, raid.isRescue());
             tag.putInt(NBT_ACTIVE_WAVE_INDEX, raid.activeWaveIndex());
             tag.putInt(NBT_ACTIVE_WAVE_INITIAL_COUNT, raid.activeWaveInitialCount());
@@ -286,6 +291,9 @@ public final class ConvoyCodec {
         }
         if (tag.getBoolean(NBT_REVENGE)) {
             raid.markRevenge();
+        }
+        if (tag.contains(NBT_REVENGE_UNDER_EMPRESS)) {
+            raid.setRevengeUnderEmpress(tag.getBoolean(NBT_REVENGE_UNDER_EMPRESS));
         }
         if (tag.getBoolean(NBT_RESCUE)) {
             raid.markRescue();

@@ -7,9 +7,8 @@ import java.util.Map;
 
 /**
  * Plain-language descriptions for hive config fields, written to the companion reference file and printed by
- * {@code /avp hive config get} (JSON has no comments). Deliberately not every field: a vague description is worse than
- * none, so it covers the build-free block and the commonly tuned fields; anything else falls back to its humanised
- * name.
+ * {@code /avp hive config get} (JSON has no comments). Every field currently has one; a field added later without a
+ * description falls back to its humanised name.
  */
 public final class HiveConfigDescriptions {
 
@@ -92,7 +91,7 @@ public final class HiveConfigDescriptions {
         put(
             "buildFreeJellyClusterAmount",
             "STRUCTURELESS HIVES ONLY - applies to hives founded in Structureless Mode. Clusters of royal jelly vats scattered through the territory - the hive's stores, and worth raiding. "
-                + "6 vats per cluster. Max 6."
+                + "6 vats per cluster. Max 9."
         );
         put(
             "buildFreeScourgeClusterAmount",
@@ -203,8 +202,8 @@ public final class HiveConfigDescriptions {
         );
         put(
             "locationMaxNoContactTicks",
-            "How long (in ticks) a hive can go with nobody visiting or loading it before it is treated as out "
-                + "of contact and allowed to go dormant."
+            "How long (in ticks) a queenless hive can sit loaded with none of its xenomorphs inside its "
+                + "territory before it dies out. Only counts while part of the hive is loaded."
         );
         put(
             "locationBootstrapGraceTicks",
@@ -216,13 +215,9 @@ public final class HiveConfigDescriptions {
             "How close (in blocks) you must be for a hive's health bar to appear on your screen."
         );
         put(
-            "angryGraceTicks",
-            "How long (in ticks) a hive stays agitated after being provoked, before it settles back down."
-        );
-        put(
             "contestTickWindow",
-            "How long (in ticks) two hives keep fighting over the same chunk before the contest is resolved "
-                + "one way or the other."
+            "How often (in ticks) hives check whether to start a war over contested ground, and how often open "
+                + "wars are fought and settled. Contested chunks themselves are settled every Scan Time."
         );
         put(
             "initialHiveLocationClaimRadiusChunks",
@@ -231,13 +226,13 @@ public final class HiveConfigDescriptions {
         );
         put(
             "shedGraceTicks",
-            "How long (in ticks) a xenomorph keeps its old lineage ties after leaving, before they are "
-                + "dropped."
+            "Not in use: member shedding is switched off, so this setting currently does nothing. (Meant as: "
+                + "how long a xenomorph may stay outside its territory before it is sent back to its hive's reserves.)"
         );
         put(
             "minLineageAgeForShedding",
-            "How old (in ticks) a lineage must be before its members can shed it at all. Stops brand-new "
-                + "lineages falling apart."
+            "Not in use: member shedding is switched off, so this setting currently does nothing. (Meant as: "
+                + "how old a lineage must be before its members can be sent back to reserves at all.)"
         );
         put(
             "convoySpeedBlocksPerSecond",
@@ -257,20 +252,6 @@ public final class HiveConfigDescriptions {
             "How close (in blocks) a player must get to a convoy to intercept it."
         );
         put(
-            "reinforcementSpeedMultiplier",
-            "Speed multiplier applied to reinforcement convoys. Above 1 = faster than the base convoy speed."
-        );
-        put(
-            "migrationSpeedMultiplier",
-            "Speed multiplier applied to a hive evacuating to a new home. Above 1 = faster than the base "
-                + "convoy speed."
-        );
-        put(
-            "raidSpeedMultiplier",
-            "Speed multiplier applied to raid convoys heading for a target. Above 1 = faster than the base "
-                + "convoy speed."
-        );
-        put(
             "reinforcementSourceCooldownTicks",
             "How long (in ticks) a hive must wait before it can send another batch of reinforcements."
         );
@@ -283,17 +264,9 @@ public final class HiveConfigDescriptions {
             "The most xenomorphs a reinforcement convoy will carry."
         );
         put(
-            "resettleGraceTicks",
-            "How long (in ticks) after evacuating before a hive is allowed to migrate again. Stops a hive "
-                + "bouncing between homes."
-        );
-        put(
-            "migrationBiomassDecayTicks",
-            "How long (in ticks) the biomass a migrating hive is carrying survives before it starts to spoil."
-        );
-        put(
             "migrationTerritoryFloorChunks",
-            "A hive that shrinks to this many chunks or fewer gives up and evacuates to a better spot."
+            "A queenless hive under an empress that shrinks to this many chunks or fewer gives up and evacuates "
+                + "to its nearest sister hive. Needs at least two hives in the empire."
         );
         put(
             "migrationRallyTicks",
@@ -319,19 +292,6 @@ public final class HiveConfigDescriptions {
         put(
             "perSourceRaidCooldownTicks",
             "How long (in ticks) a hive waits after sending a raid before it can send another."
-        );
-        put(
-            "baseRaidSize",
-            "How many xenomorphs a raid starts with before size bonuses are added."
-        );
-        put(
-            "raidSizePerClaimedChunk",
-            "Extra raid members granted per chunk the hive owns. Bigger territory = bigger raids."
-        );
-        put(
-            "raidEngageRadiusBlocks",
-            "How close (in blocks) a raid must get to its target before it switches from travelling to "
-                + "attacking."
         );
         put(
             "raidFrenzyExtraMemberCap",
@@ -371,16 +331,13 @@ public final class HiveConfigDescriptions {
                 + "while it runs."
         );
         put(
-            "localLeaderPickCadenceTicks",
-            "How often (in ticks) a hive re-picks which of its members is acting as the local leader."
-        );
-        put(
             "empressCandidateMinMembers",
             "How many members a hive needs before one of its royals can be considered for empress."
         );
         put(
             "empressCrowningCooldownTicks",
-            "How long (in ticks) a lineage must wait after crowning an empress before it can crown another."
+            "How long (in ticks) a lineage must wait after its empress dies or is exiled before it can crown "
+                + "another."
         );
         put(
             "empressCapPercent",
@@ -390,7 +347,8 @@ public final class HiveConfigDescriptions {
         );
         put(
             "empressRescuesPerHive",
-            "How many times an empress will bail out any one struggling hive with a transfer of members."
+            "How many times an empress will bail out any one queenless hive by handing it another hive's "
+                + "replacement-queen fund."
         );
         put(
             "empressRescueBudget",
@@ -406,21 +364,16 @@ public final class HiveConfigDescriptions {
         );
         put(
             "firewallCooldownTicks",
-            "How long (in ticks) between checks on a lineage that has been walled off from the rest of its "
-                + "network."
-        );
-        put(
-            "firewallStabilityScanIntervalTicks",
-            "How often (in ticks) the mod checks whether a cut-off part of a lineage has stabilised on its "
-                + "own."
+            "How long (in ticks) a hive must stay stable (eggs, enough royal jelly, biomass income, room to grow) "
+                + "before its fund for crowning a replacement queen refills."
         );
         put(
             "firewallJellyFloor",
-            "The least royal jelly a cut-off hive must hold before it is allowed to crown its own royal."
+            "The least royal jelly a hive must hold to count as stable while its replacement-queen fund refills."
         );
         put(
             "firewallCrowningJellyCost",
-            "How much royal jelly a cut-off hive spends to crown its own royal."
+            "How much royal jelly a queenless hive spends to crown a replacement queen."
         );
         put(
             "minLineageSpacingChunks",
@@ -445,12 +398,12 @@ public final class HiveConfigDescriptions {
         );
         put(
             "maxLocationsPerLineage",
-            "The most hives one lineage may have at once without an empress."
+            "The most hives one lineage may have at once, with or without an empress."
         );
         put(
             "maxLocationsUnderEmpress",
-            "The most hives one lineage may have at once while an empress is alive. Normally higher than the "
-                + "figure above."
+            "The most hives one lineage may have at once while an empress is alive. It can only lower the "
+                + "figure above, never raise it."
         );
         put(
             "minimumPopulationForHiveSpread",
@@ -463,19 +416,6 @@ public final class HiveConfigDescriptions {
         put(
             "abstractSpreadMaxFounderGroupSize",
             "The most xenomorphs sent along to found a new hive."
-        );
-        put(
-            "foragerJoinTicks",
-            "How long (in ticks) a wandering xenomorph must linger near a hive before it is adopted as a "
-                + "member."
-        );
-        put(
-            "claimActivityWindowTicks",
-            "How recently (in ticks) a hive must have been active for it to keep taking new ground."
-        );
-        put(
-            "perLocationClaimCooldownTicks",
-            "How long (in ticks) a hive waits between claiming one chunk and the next."
         );
         put(
             "lineageScanIntervalTicks",
@@ -494,21 +434,8 @@ public final class HiveConfigDescriptions {
             "The most chunks a hive may claim in a single review. Lower = slower, steadier expansion."
         );
         put(
-            "resinFullDensityTicks",
-            "How long (in ticks) it takes a claimed chunk to fill in with resin completely."
-        );
-        put(
             "maxPassiveClaimsPerUnloadedScan",
             "The most chunks a hive may claim in one go while nobody is nearby to watch it happen."
-        );
-        put(
-            "biomassDirtyThreshold",
-            "How much a hive's biomass must change before it is written back to disk. Higher = fewer saves, "
-                + "slightly staler data if the server crashes."
-        );
-        put(
-            "lastGrowthTickDirtyThreshold",
-            "How many ticks of growth may pass before that progress is written back to disk."
         );
         put(
             "slowPathLocationUpdatesPerTick",
@@ -517,8 +444,8 @@ public final class HiveConfigDescriptions {
         );
         put(
             "passiveClaimCatchUpWindowCap",
-            "The most time (in ticks) a hive may catch up on in one go after being unloaded. Stops a long "
-                + "absence causing a huge burst of expansion the moment you return."
+            "How many lineage scan windows (see Scan Time) of claims an unloaded hive may catch up on in one "
+                + "go. A count, not ticks: 4 = four windows. Stops a long absence causing a huge burst of expansion."
         );
         put(
             "reserveSpawnsCanIgnoreResin",
@@ -530,7 +457,8 @@ public final class HiveConfigDescriptions {
         );
         put(
             "hiveSpawnerMaxSpawnAttemptsPerLocation",
-            "How many times a hive will try to find a spot for each member before giving up for now."
+            "How many spawn attempts a hive gets in one spawner pass, across all its members, before giving up "
+                + "for now."
         );
         put(
             "hiveSpawnerMaxSpawnsPerLocation",
@@ -682,14 +610,16 @@ public final class HiveConfigDescriptions {
         );
         put(
             "growthFactor",
-            "How much more expensive each chunk gets as a hive grows. 1.0 = every chunk costs the same; above "
-                + "1.0 = large hives pay steeply more to keep expanding."
+            "How much more expensive each chunk gets as a hive grows. Each chunk costs the base chunk cost times "
+                + "(1 + chunks already claimed x this). 0 = every chunk costs the same; the default 0.05 makes a "
+                + "100-chunk hive pay 6 times the base for its next chunk. Keep it small: 1.0 makes chunks cost "
+                + "thousands."
         );
         put(
             "unloadedBiomassFlatPerSec",
             "A flat amount of biomass every hive earns each second while nobody is nearby, added on top of the "
-                + "per-chunk rate above. This is what gets a brand-new hive going: at the default 4 a fresh 9-chunk "
-                + "hive earns about 8.5 a second instead of 4.5, so it can start catching hosts far sooner."
+                + "per-chunk rate above. This is what gets a brand-new hive going: at the default 6 a fresh 9-chunk "
+                + "hive earns about 8.7 a second instead of 2.7, so it can start catching hosts far sooner."
         );
         put(
             "baseUnloadedBiomassPerChunkPerSec",
@@ -708,10 +638,6 @@ public final class HiveConfigDescriptions {
         put(
             "loadedBiomassPerNonAlienKill",
             "Biomass earned for each creature the hive kills that is not one of its own."
-        );
-        put(
-            "loadedBiomassPerResinBlockPlaced",
-            "Biomass earned for each resin block the hive lays down."
         );
         put(
             "loadedBiomassPerOvomorphPerSec",

@@ -69,7 +69,10 @@ public final class XenomorphTargetSensors {
 
                     if (
                         canKeepCurrentTarget(xenomorph, currentTarget, livingEntity)
-                            || AlienPredicates.canAcquireTarget(xenomorph, livingEntity)
+                            // Boilers are blind: they take targets by sound (InvestigateVibrationAction) and from what
+                            // hits them, never by sight, so they skip this sight-based pick.
+                            || !(xenomorph instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.boiler.Boiler)
+                                && AlienPredicates.canAcquireTarget(xenomorph, livingEntity)
                     ) {
                         found.add(livingEntity);
                     }
@@ -93,8 +96,9 @@ public final class XenomorphTargetSensors {
                 targets.add(currentTarget);
             }
 
-            // Self-defence first: whatever hurt it in the last 10 s (25 s from above) is added even without line of
-            // sight, since the nearest-first scan could leave it off the list. If it survives the filters it becomes
+            // Self-defence first: whatever hurt it in the last 10 s (25 s from above), or hurt it and is still close by
+            // (the grudge leash keeps the stamp fresh), is added even without line of sight, since the nearest-first
+            // scan could leave it off the list. If it survives the filters it becomes
             // the only target (see below). Ally rules still apply, and disarming duties run first and still win.
             var attacker = xenomorph.getLastHurtByMob();
             if (
@@ -309,9 +313,10 @@ public final class XenomorphTargetSensors {
             candidate -> com.alien.common.gameplay.hive.party.HostCaptureRules.isCapturable(xenomorph, candidate)
         );
 
-        // (2) with a host in reach, ignore everything that is not actively hurting us
+        // (2) with a host in reach, ignore everything that is not actively hurting us. The memoised quarry, not a
+        // fresh scan: this runs every tick for every hunting drone (the plan re-checks HAS_ATTACK_TARGET each tick).
         var quarry = com.alien.common.gameplay.entity.living.alien.xenomorph.ai.host.HostSensors
-            .findCaptureTarget(xenomorph);
+            .cachedCaptureTarget(xenomorph);
         if (quarry != null) {
             var aggressor = xenomorph.getLastHurtByMob();
             targets.removeIf(candidate -> candidate != aggressor);

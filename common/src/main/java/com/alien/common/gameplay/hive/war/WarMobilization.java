@@ -34,7 +34,10 @@ public final class WarMobilization {
     /** The most that may materialise in one cycle. */
     private static final int WAVE_SIZE = 4;
 
-    /** Reserves kept for the queen's own guard while anyone else is still fighting. */
+    /**
+     * Banked fighters (the draw castes, not eggs, royals or harbingers) kept for the queen's own guard while anyone
+     * else is still fighting.
+     */
     private static final int QUEEN_BANK_FLOOR = 8;
 
     /** Last-stand stat bonus when the queen falls. */
@@ -44,10 +47,10 @@ public final class WarMobilization {
         ResourceLocation.fromNamespaceAndPath(Alien.MOD_ID, "last_stand");
 
     /**
-     * Heaviest first; the raid castes are in the draw. Harbingers are absent on purpose: too large for hallway combat,
-     * they only defend the raid and queen chambers.
+     * Heaviest first; also the order war losses are taken in (WarSimulation). The raid castes are in the draw.
+     * Harbingers are absent on purpose: too large for hallway combat, they only defend the raid and queen chambers.
      */
-    private static final List<TagKey<EntityType<?>>> DRAW_ORDER = List.of(
+    static final List<TagKey<EntityType<?>>> DRAW_ORDER = List.of(
         AlienEntityTypeTags.PRAETORIANS,
         AlienEntityTypeTags.CRUSHERS,
         AlienEntityTypeTags.PREDALIENS,
@@ -59,6 +62,18 @@ public final class WarMobilization {
     );
 
     private WarMobilization() {}
+
+    /**
+     * Whether this type is one the war draws from the bank; eggs, royals and harbingers don't count toward the floor.
+     */
+    private static boolean isDrawCaste(EntityType<?> type) {
+        for (var caste : DRAW_ORDER) {
+            if (type.is(caste)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     public static boolean shouldFire(long currentTick) {
         return currentTick % INTERVAL_TICKS == 0L;
@@ -95,7 +110,7 @@ public final class WarMobilization {
             if (type == null) {
                 continue;
             }
-            while (sent < wanted && location.localReserves().getReliableCount() > floor) {
+            while (sent < wanted && location.localReserves().getReliableCountMatching(WarMobilization::isDrawCaste) > floor) {
                 if (location.localReserves().getReliableCount(type) <= 0) {
                     break;
                 }

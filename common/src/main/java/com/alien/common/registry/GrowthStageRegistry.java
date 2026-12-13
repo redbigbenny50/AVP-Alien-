@@ -51,6 +51,21 @@ public class GrowthStageRegistry {
         GROWTH_STAGE_KEY_TO_GROWTH_STAGES.clear();
         GROWTH_STAGES.forEach(GrowthStageRegistry::compute);
         GROWTH_STAGE_KEY_TO_GROWTH_STAGES.values().forEach(list -> list.sort(MORE_SPECIFIC_FIRST));
+        var forms = new java.util.HashSet<EntityType<?>>();
+        GROWTH_STAGE_KEY_TO_GROWTH_STAGES.forEach((key, stages) -> {
+            if (!stages.isEmpty()) {
+                forms.add(key.other());
+            }
+        });
+        formsWithStages = java.util.Set.copyOf(forms);
+    }
+
+    /** Every form some growth stage starts from; rebuilt with the lookups. */
+    private static volatile java.util.Set<EntityType<?>> formsWithStages = java.util.Set.of();
+
+    /** Whether any growth stage (datapacks included) starts from this form. Cheap: one set lookup. */
+    public static boolean hasStagesFor(EntityType<?> form) {
+        return formsWithStages.contains(form);
     }
 
     private static final Comparator<GrowthStage> MORE_SPECIFIC_FIRST = (a, b) -> {

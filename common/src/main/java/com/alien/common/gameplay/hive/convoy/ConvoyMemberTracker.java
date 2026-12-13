@@ -31,6 +31,12 @@ public final class ConvoyMemberTracker {
     }
 
     public static boolean returnUnloaded(com.alien.common.gameplay.entity.living.alien.Alien alien) {
+        // A member carrying something saves with its chunk and keeps its load; banked as a count, its rider was
+        // dropped where it stood.
+        if (alien.isVehicle()) {
+            return false;
+        }
+
         return returnToReserves(alien, "unloaded");
     }
 
@@ -98,6 +104,11 @@ public final class ConvoyMemberTracker {
             return false;
         }
 
+        // A captive (leashed, netted, frozen, chained, corded, carried) stays a real entity, as in every other path.
+        if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(alien)) {
+            return false;
+        }
+
         var convoy = findConvoy(membership);
         if (convoy == null) {
             alien.clearConvoyMembership();
@@ -112,6 +123,7 @@ public final class ConvoyMemberTracker {
 
         convoy.composition().add(trackedType, 1);
         convoy.untrackMaterializedMember(alien.getUUID());
+        noteRefund(convoy);
         markDirty(membership);
         alien.clearConvoyMembership();
 
@@ -176,6 +188,7 @@ public final class ConvoyMemberTracker {
         }
 
         if (returned > 0) {
+            noteRefund(convoy);
             markDirty(new ConvoyMembership(convoy.lineageFactionId(), convoy.id()));
             Alien.LOGGER.info(
                 "Hive: returned {} missing materialized member(s) to convoy {} reserves",
@@ -199,10 +212,62 @@ public final class ConvoyMemberTracker {
     /** Forgets stalled-member tracking when the server stops, so it does not carry into the next world. */
     public static void clearForServerStop() {
         STALL_WATCH.clear();
+        lastStallPruneTick = Long.MIN_VALUE;
+        REFUNDED_IN_WAVE.clear();
+    }
+
+    /**
+     * Per raid, the wave during which a raider last went back to the bank without dying (unloaded, missing, stalled or
+     * too far away). A last wave that emptied that way was escaped, not beaten. Memory only: a restart forgets it.
+     */
+    private static final java.util.Map<ConvoyId, Integer> REFUNDED_IN_WAVE = new java.util.HashMap<>();
+
+    private static void noteRefund(Convoy convoy) {
+        if (convoy instanceof Convoy.Raid raid) {
+            REFUNDED_IN_WAVE.put(raid.id(), raid.activeWaveIndex());
+        }
+    }
+
+    /** True if a raider of the raid's current wave was banked back rather than killed. */
+    public static boolean refundedDuringActiveWave(Convoy.Raid raid) {
+        var wave = REFUNDED_IN_WAVE.get(raid.id());
+        return wave != null && wave == raid.activeWaveIndex();
+    }
+
+    /** Drops the refund note of a raid that is going home. Other endings are swept by {@link #retainRaids}. */
+    public static void forgetRaid(ConvoyId raidId) {
+        REFUNDED_IN_WAVE.remove(raidId);
+    }
+
+    /**
+     * Keeps only the refund notes of raids still running. A raid can end several ways (returning home, emptied,
+     * arrived, intercepted, merged away, its lineage gone); one sweep per pass covers them all, so no note stays until
+     * server stop.
+     */
+    public static void retainRaids(java.util.Set<ConvoyId> activeConvoyIds) {
+        if (!REFUNDED_IN_WAVE.isEmpty()) {
+            REFUNDED_IN_WAVE.keySet().retainAll(activeConvoyIds);
+        }
     }
 
     /** Transient: a restart forgets the watch, so the next stall is measured from scratch. */
     private static final java.util.Map<java.util.UUID, StallWatch> STALL_WATCH = new java.util.HashMap<>();
+
+    /** Game time of the last stale-entry sweep of {@link #STALL_WATCH}, so several raids sweep it once per check. */
+    private static long lastStallPruneTick = Long.MIN_VALUE;
+
+    /**
+     * Drops watch entries no raid has refreshed for twice the stall time. A raider that dies, is recalled or returns is
+     * untracked from its raid before this loop sees it again, so its entry would otherwise stay until server stop. A
+     * raider still in a raid is refreshed or banked well within that time.
+     */
+    private static void pruneStallWatch(long now) {
+        if (lastStallPruneTick == now || STALL_WATCH.isEmpty()) {
+            return;
+        }
+        lastStallPruneTick = now;
+        STALL_WATCH.values().removeIf(watch -> now - watch.sinceTick() > STALLED_TICKS * 2L);
+    }
 
     private record StallWatch(
         net.minecraft.world.phys.Vec3 position,
@@ -220,7 +285,11 @@ public final class ConvoyMemberTracker {
      * @return how many raiders were banked
      */
     public static int returnStalledRaiders(MinecraftServer server, Convoy.Raid raid, long now) {
-        if (raid.materializedMembers().isEmpty() || now % STALL_CHECK_INTERVAL_TICKS != 0) {
+        if (now % STALL_CHECK_INTERVAL_TICKS != 0) {
+            return 0;
+        }
+        pruneStallWatch(now);
+        if (raid.materializedMembers().isEmpty()) {
             return 0;
         }
 
@@ -242,7 +311,7 @@ public final class ConvoyMemberTracker {
             var changed = watch == null
                 || moved
                 || living.getHealth() != watch.health()
-                || living.getLastHurtByMobTimestamp() != watch.lastHurtByStamp()
+                || com.alien.common.gameplay.entity.living.alien.AlienRetaliation.lastHitTimestamp(living) != watch.lastHurtByStamp()
                 || living.getLastHurtMobTimestamp() != watch.lastHurtMobStamp();
 
             if (changed) {
@@ -251,7 +320,7 @@ public final class ConvoyMemberTracker {
                     new StallWatch(
                         living.position(),
                         living.getHealth(),
-                        living.getLastHurtByMobTimestamp(),
+                        com.alien.common.gameplay.entity.living.alien.AlienRetaliation.lastHitTimestamp(living),
                         living.getLastHurtMobTimestamp(),
                         now
                     )
@@ -292,6 +361,7 @@ public final class ConvoyMemberTracker {
         }
 
         if (returned > 0) {
+            noteRefund(raid);
             markDirty(new ConvoyMembership(raid.lineageFactionId(), raid.id()));
         }
         return returned;
@@ -326,6 +396,7 @@ public final class ConvoyMemberTracker {
         }
 
         if (returned > 0) {
+            noteRefund(convoy);
             markDirty(new ConvoyMembership(convoy.lineageFactionId(), convoy.id()));
             Alien.LOGGER.info(
                 "Hive: returned {} distant materialized member(s) to convoy {} reserves",

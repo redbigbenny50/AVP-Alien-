@@ -89,6 +89,13 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Drone animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -113,6 +120,10 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
     private void runPassiveAnimations(Drone drone) {
         var dispatcher = drone.getAnimationDispatcher();
 
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
         // The lunge is a one-shot replay(): dispatching it every tick restarts it from frame 0 and freezes the body in
         // its opening pose. Edge-detect the flip, then let the clip own the track for its length.
         if (drone.isLunging.get()) {
@@ -129,6 +140,7 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
         var attackId = drone.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(drone, attackType);
 
@@ -152,7 +164,7 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
         // win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(drone)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(drone, this)) {
             return;
         }
 
@@ -162,21 +174,31 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
         // on touchdown. Re-dispatching every tick would freeze the clip on its opening frames. Needs vertical motion
         // too, not just !onGround: a mob whose ground contact flickers on uneven floor would otherwise lock into the
         // held jump pose and slide along frozen.
+        // Swimming and crawling never count as airborne: a swimming xeno is never onGround and dives fast enough to
+        // pass the vertical test, which would hold the jump frame over the swim clip.
         var onGround = drone.onGround()
-            || Math.abs(drone.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON;
+            || Math.abs(drone.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON
+            || drone.isUnderWater()
+            || isCrawling;
         wasOnGround = onGround;
 
         if (onGround) {
             // Land only if the flight was long enough to have played a jump.
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    drone,
+                    DroneAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
             }
             airborneTicks = 0;
         } else {
             airborneTicks += tickGate.step();
 
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
             }
@@ -189,6 +211,12 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
         }
 
         var carveDigMode = drone.carveDigMode.get();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !drone.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         // Carve-crew gait: a rostered digger (1) plays walk dig at the default speed, a placer (2) at 0.5.
@@ -215,7 +243,7 @@ public class DroneAnimator extends AzEntityAnimator<Drone> {
                 animFunction = () -> dispatcher.walk(pace);
             }
         } else {
-            // TODO: idle crawl
+            // Prone and still: the crawl idle clip.
             if (isCrawling) {
                 animFunction = dispatcher::crawlHold;
             } else if (AzAlienAnimationUtil.isHauling(drone)) {

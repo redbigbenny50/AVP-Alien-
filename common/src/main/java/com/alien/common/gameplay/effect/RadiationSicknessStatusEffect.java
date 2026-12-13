@@ -59,6 +59,11 @@ public class RadiationSicknessStatusEffect extends MobEffect {
      */
     private static final boolean[] HIT_SCHEDULE = buildHitSchedule();
 
+    /** How many ticks the falling-off damage curve covers; above this a sickness hits at the peak rate. */
+    public static int curveTicks() {
+        return HIT_SCHEDULE.length;
+    }
+
     private static boolean[] buildHitSchedule() {
         var schedule = new boolean[CURVE_REFERENCE_TICKS + 1];
         var elapsed = 0;

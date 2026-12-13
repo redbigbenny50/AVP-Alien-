@@ -38,7 +38,9 @@ public final class NeoForgeContainerItemHandlers {
 
     private static IItemHandler handlerFor(BlockEntity blockEntity, net.minecraft.core.Direction side) {
         if (blockEntity instanceof WorldlyContainer worldly) {
-            return side == null ? null : new SidedInvWrapper(worldly, side);
+            // No side (probe and tooltip mods): the whole inventory, as Fabric's API gives. InvWrapper, not a
+            // SidedInvWrapper with no side, which would pass a null face to the face rules.
+            return side == null ? new InvWrapper(worldly) : new SidedInvWrapper(worldly, side);
         }
         if (blockEntity instanceof Container container) {
             return new InvWrapper(container);

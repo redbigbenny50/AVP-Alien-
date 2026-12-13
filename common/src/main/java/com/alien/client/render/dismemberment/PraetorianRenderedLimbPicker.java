@@ -18,8 +18,12 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Tests firearm rays against the cubes BLib actually posed and rendered for a Praetorian.
  * <p>
- * The cache is populated by a render layer, so this class neither evaluates animations nor owns an animation clock. It
- * is queried only while a firearm fires and only sends the selected entity and limb id onward.
+ * The cache is populated by a render layer, so this class neither evaluates animations nor owns an animation clock.
+ * </p>
+ * <p>
+ * Currently unused: {@code PraetorianRenderedLimbPickerLayer.CAPTURE_ENABLED} is off, so nothing is captured, and no
+ * code queries the prediction registry (avp_human guns use the server-side limb hitboxes). It stays registered so the
+ * capture can be switched back on.
  * </p>
  */
 public final class PraetorianRenderedLimbPicker implements LimbHitPredictionProvider {
@@ -77,8 +81,8 @@ public final class PraetorianRenderedLimbPicker implements LimbHitPredictionProv
     }
 
     /**
-     * Returns the exact cube pose captured from this client's latest Praetorian render. F3+B draws this too, so the
-     * debug view doesn't lag behind a tail animation as the server approximation would.
+     * Returns the exact cube pose captured from this client's latest Praetorian render. Nothing calls this while
+     * capture is off.
      */
     public static List<LimbHitboxVolume> renderedVolumes(int entityId) {
         var sample = SAMPLES.get(entityId);

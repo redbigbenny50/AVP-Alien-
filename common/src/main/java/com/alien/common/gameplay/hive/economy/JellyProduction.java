@@ -75,7 +75,7 @@ public final class JellyProduction {
 
         if (queenCount > 0) {
             var nextRoyal = location.royalJellyAccumulator() + (long) queenCount * LINEAGE_BUCKET_TICKS;
-            var royalThreshold = config.royalJellyTicksPerProduction();
+            var royalThreshold = Math.max(1L, config.royalJellyTicksPerProduction()); // divisor: never 0
             if (nextRoyal >= royalThreshold) {
                 grantRoyal(location, (int) (nextRoyal / royalThreshold), royalJellyCap(location));
                 nextRoyal %= royalThreshold;
@@ -83,7 +83,7 @@ public final class JellyProduction {
             location.setRoyalJellyAccumulator(nextRoyal);
 
             var nextQueenScourge = location.queenScourgeAccumulator() + (long) queenCount * LINEAGE_BUCKET_TICKS;
-            var queenScourgeThreshold = config.scourgeJellyTicksPerQueenProduction();
+            var queenScourgeThreshold = Math.max(1L, config.scourgeJellyTicksPerQueenProduction());
             if (nextQueenScourge >= queenScourgeThreshold) {
                 grantScourge(location, (int) (nextQueenScourge / queenScourgeThreshold), scourgeJellyCap(location));
                 nextQueenScourge %= queenScourgeThreshold;
@@ -93,7 +93,7 @@ public final class JellyProduction {
 
         if (harbingerCount > 0) {
             var nextHarbScourge = location.harbingerScourgeAccumulator() + (long) harbingerCount * LINEAGE_BUCKET_TICKS;
-            var harbScourgeThreshold = config.scourgeJellyTicksPerHarbingerProduction();
+            var harbScourgeThreshold = Math.max(1L, config.scourgeJellyTicksPerHarbingerProduction());
             if (nextHarbScourge >= harbScourgeThreshold) {
                 grantScourge(location, (int) (nextHarbScourge / harbScourgeThreshold), scourgeJellyCap(location));
                 nextHarbScourge %= harbScourgeThreshold;

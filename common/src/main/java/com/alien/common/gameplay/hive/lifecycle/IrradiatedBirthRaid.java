@@ -18,7 +18,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import java.util.ArrayList;
@@ -114,15 +113,19 @@ public final class IrradiatedBirthRaid extends SavedData {
             var now = level.getGameTime();
             var changed = false;
 
-            // A due entry is only dropped once answered: if every target is offline it stays pending, so logging out
-            // delays the raid but never cancels it. Only killing the hive does.
+            // A due entry is only dropped once every culprit has been answered: anyone offline (or elsewhere) stays
+            // pending, so logging out delays their raid but never cancels it. Only killing the hive does.
             for (var entry : new ArrayList<>(data.pending)) {
                 if (entry.dueTick() > now) {
                     continue;
                 }
 
-                if (answer(level, entry)) {
+                var stillOwed = answer(level, entry);
+                if (stillOwed != entry) {
                     data.pending.remove(entry);
+                    if (stillOwed != null) {
+                        data.pending.add(stillOwed);
+                    }
                     changed = true;
                 }
             }
@@ -134,20 +137,22 @@ public final class IrradiatedBirthRaid extends SavedData {
     }
 
     /**
-     * Answers one pending raid.
+     * Answers one pending raid against every culprit who is here now.
      *
-     * @return true when this debt is settled and may be dropped; false to keep waiting
+     * @return null when the debt is settled; {@code entry} itself when nobody could be raided yet; otherwise a new
+     *         entry holding only the culprits still owed a raid
      */
-    private static boolean answer(ServerLevel level, Pending entry) {
+    private static @org.jetbrains.annotations.Nullable Pending answer(ServerLevel level, Pending entry) {
         var location = findLocation(level, entry.locationId());
 
         // The hive died before the raid: that cancels it, and counts as settled.
         if (location == null || !location.isAlive() || !IrradiatedHiveRules.isIrradiated(location)) {
             Alien.LOGGER.info("Nuke: birth raid for {} cancelled - the hive did not survive to send it", entry.locationId());
-            return true;
+            return null;
         }
 
         var present = new ArrayList<ServerPlayer>();
+        var absent = new ArrayList<UUID>();
         for (var targetId : entry.targets()) {
             var player = level.getServer().getPlayerList().getPlayer(targetId);
 
@@ -155,19 +160,21 @@ public final class IrradiatedBirthRaid extends SavedData {
             // waits.
             if (player != null && player.level() == level && !player.isCreative() && !player.isSpectator()) {
                 present.add(player);
+            } else {
+                absent.add(targetId);
             }
         }
 
         // Nobody raidable: keep the entry and retry.
         if (present.isEmpty()) {
-            return false;
+            return entry;
         }
 
         for (var cluster : clusterByDistance(present)) {
             sendRaid(level, location, cluster);
         }
 
-        return true;
+        return absent.isEmpty() ? null : new Pending(entry.dueTick(), entry.locationId(), List.copyOf(absent));
     }
 
     /**
@@ -276,15 +283,29 @@ public final class IrradiatedBirthRaid extends SavedData {
 
         var x = quarry.getX() + (level.random.nextDouble() - 0.5) * SPAWN_SPREAD_BLOCKS * 2.0;
         var z = quarry.getZ() + (level.random.nextDouble() - 0.5) * SPAWN_SPREAD_BLOCKS * 2.0;
-        entity.moveTo(x, quarry.getY(), z, level.random.nextFloat() * 360.0F, 0.0F);
+        // Onto real ground near that spot, never inside a hillside, in mid-air or under water.
+        var ground = com.alien.common.gameplay.hive.convoy.ConvoyMaterialization.groundSpawnPosNear(
+            type,
+            level,
+            net.minecraft.core.BlockPos.containing(x, quarry.getY(), z)
+        );
+        if (ground == null) {
+            entity.discard();
+            return false;
+        }
+        entity.moveTo(ground.getX() + 0.5, ground.getY(), ground.getZ() + 0.5, level.random.nextFloat() * 360.0F, 0.0F);
 
         if (entity instanceof Mob mob) {
-            mob.finalizeSpawn(level, level.getCurrentDifficultyAt(quarry.blockPosition()), MobSpawnType.MOB_SUMMONED, null);
+            // Free: landing in a hive's claim must not charge that hive or join the raider to it.
+            com.alien.common.gameplay.hive.spawning.ReserveSpawnUtil.finalizeFreeSpawn(level, mob, quarry.blockPosition());
             mob.setPersistenceRequired();
             mob.setTarget(quarry);
         }
 
         level.addFreshEntityWithPassengers(entity);
+        if (level.getEntity(entity.getUUID()) != entity) {
+            return false; // another mod cancelled the join
+        }
 
         // Fully grown on arrival, set directly rather than through ReserveSpawnUtil (see sendRaid).
         if (entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien) {

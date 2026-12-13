@@ -19,7 +19,7 @@ import java.util.List;
 /**
  * Xenomorph species gene data: every xeno shares a base set by strain and each caste adds its specialty, with values
  * derived from avp_human's gene caps via {@link GeneTier}. Facehuggers, chestbursters and eggs carry the base set;
- * queens and empresses also donate Fertility (Prime).
+ * queens and empresses also donate Fertility (Prime), through the queens file alone.
  */
 public class GeneBonusDataSubProvider extends GeneBonusDataProvider {
 
@@ -91,14 +91,10 @@ public class GeneBonusDataSubProvider extends GeneBonusDataProvider {
                 gene(Genes.ARMOR, GeneTier.AVERAGE)
             )
         );
+        // The queens tag also holds the empresses, and matching files are summed, so empresses need no file of
+        // their own: a second Fertility entry would give them double a Prime donor.
         add(
             AlienEntityTypeTags.QUEENS,
-            List.of(
-                gene(Genes.FERTILITY, GeneTier.PRIME)
-            )
-        );
-        add(
-            AlienEntityTypeTags.EMPRESSES,
             List.of(
                 gene(Genes.FERTILITY, GeneTier.PRIME)
             )

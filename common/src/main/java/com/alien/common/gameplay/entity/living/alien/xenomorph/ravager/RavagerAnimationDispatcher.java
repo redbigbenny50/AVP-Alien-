@@ -24,10 +24,6 @@ public class RavagerAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, RavagerAnimationRefs.ATTACK_TAIL_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
         .build();
 
-    private static final AzCommand<Ravager> CRAWL_ATTACK = AzCommand.<Ravager>replay()
-        .play(AzAlienAnimationUtil.BODY, RavagerAnimationRefs.CRAWL_ATTACK_RIGHT_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
-        .build();
-
     private static final AzCommand<Ravager> SWIM_ATTACK = AzCommand.<Ravager>replay()
         .play(AzAlienAnimationUtil.BODY, RavagerAnimationRefs.SWIM_ATTACK_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
         .build();
@@ -62,7 +58,7 @@ public class RavagerAnimationDispatcher {
         .build();
 
     private static final AzCommand<Ravager> CRAWL_HOLD = AzCommand.<Ravager>idempotent()
-        .play(AzAlienAnimationUtil.BODY, RavagerAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
+        .play(AzAlienAnimationUtil.BODY, RavagerAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
     private final Ravager ravager;
@@ -158,6 +154,15 @@ public class RavagerAnimationDispatcher {
                 RavagerAnimationRefs.CRAWL_BITE_ANIMATION_NAME,
                 AzPlayBehaviors.PLAY_ONCE
             )
+            .build()
+            .dispatchForEntity(ravager);
+    }
+
+    /** The crawl bite stretched to fit the attack's synced length. */
+    public void crawlBiteAttack(float speed) {
+        AzCommand.<Ravager>replay()
+            .play(AzAlienAnimationUtil.BODY, RavagerAnimationRefs.CRAWL_BITE_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
             .build()
             .dispatchForEntity(ravager);
     }

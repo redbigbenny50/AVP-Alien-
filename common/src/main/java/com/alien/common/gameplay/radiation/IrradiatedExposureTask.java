@@ -20,8 +20,9 @@ import java.util.Map;
 
 /**
  * Doses players near irradiated hive material once a second: inside an irradiated hive's slab, standing in or on
- * irradiated resin or chitin (stacks with the slab), and per irradiated item carried. Trophies, head shields and armour
- * are inert; the irradiated chitin armour is the protection. The slab test is a chunk-map lookup.
+ * irradiated resin or chitin (stacks with the slab), and per irradiated item carried in the main inventory or off hand.
+ * Trophies, head shields and armour are inert; the irradiated chitin armour is the protection. The slab test is a
+ * chunk-map lookup.
  */
 public final class IrradiatedExposureTask {
 
@@ -51,6 +52,18 @@ public final class IrradiatedExposureTask {
 
     private static long tickCounter;
 
+    /**
+     * avp_human's exposure decay with no source marked: 2 a tick (MixinLivingEntity_RadiationDamage), so 40 a second.
+     */
+    private static final int AVP_HUMAN_DECAY_PER_SECOND = 2 * 20;
+
+    /** avp_human's radiation suit tag, by name (avp_alien adds its irradiated chitin set to it). */
+    private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> RADIATION_SUIT_TAG =
+        net.minecraft.tags.TagKey.create(
+            net.minecraft.core.registries.Registries.ITEM,
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("avp_human", "radiation_resistant_armors")
+        );
+
     private IrradiatedExposureTask() {
         throw new UnsupportedOperationException();
     }
@@ -68,19 +81,38 @@ public final class IrradiatedExposureTask {
     }
 
     private static void doseIfExposed(ServerLevel level, ServerPlayer player) {
+        // Creative, spectator and a full suit take no dose, so they count as out of the zone: the built-up fallback
+        // sickness gets the same cut, rather than hitting at the peak rate for as long as the suit stays on.
         if (player.isCreative() || player.isSpectator()) {
+            clearOfZone(player);
+            return;
+        }
+
+        // A full radiation-resistant suit (the irradiated chitin set, or anything in that tag) is the protection, on
+        // both paths. avp_human's own check was skipped by the dose call used here, and the fallback had none.
+        if (
+            com.blib.api.common.entity.v1.BLibEntityPredicates.hasFullArmorSetMatching(
+                player,
+                stack -> stack.is(RADIATION_SUIT_TAG)
+            )
+        ) {
+            clearOfZone(player);
             return;
         }
 
         var exposure = slabExposure(level, player) + contactExposure(level, player) + carriedExposure(player);
         if (exposure <= 0) {
+            clearOfZone(player);
             return;
         }
 
         // RadiationCompat.addExposure does nothing without AVP: Human, so the fallback effect is needed for avp_alien
         // alone.
+        // avp_human sheds AVP_HUMAN_DECAY_PER_SECOND each second nothing marks a source, which this once-a-second dose
+        // doesn't: the dose covers that decay first, so exposure really climbs by `exposure` a second. Without it, the
+        // decay wiped every dose and an irradiated hive did nothing.
         if (AVPHuman.MOD.isLoaded()) {
-            RadiationCompat.addExposure(player, exposure);
+            RadiationCompat.addExposure(player, exposure + AVP_HUMAN_DECAY_PER_SECOND);
             return;
         }
 
@@ -100,6 +132,40 @@ public final class IrradiatedExposureTask {
         );
 
         player.addEffect(new MobEffectInstance(AlienMobEffects.getRadiationSicknessHolder(), duration, 0));
+    }
+
+    /** Server stop: restart the interval count. */
+    public static void clear() {
+        tickCounter = 0;
+    }
+
+    /** Not being dosed this second. Only the fallback effect needs the cut; avp_human decays its own exposure. */
+    private static void clearOfZone(ServerPlayer player) {
+        if (!AVPHuman.MOD.isLoaded()) {
+            endPeakOnceClear(player);
+        }
+    }
+
+    /**
+     * Out of the zone, a fallback sickness drops straight onto its falling-off curve. The time built up while dosed
+     * only keeps the peak-rate hits going while the player stays; left as it was, it hit at the peak rate for minutes
+     * after they left, enough to kill. Every other source (a bite, raw jelly, a detonation) gives exactly the curve's
+     * length, so only zone dosing ever runs past it, and the effect's own saved duration is enough to spot it: the cut
+     * still happens after a relog or a restart.
+     */
+    private static void endPeakOnceClear(ServerPlayer player) {
+        var holder = AlienMobEffects.getRadiationSicknessHolder();
+        var existing = player.getEffect(holder);
+        var curve = com.alien.common.gameplay.effect.RadiationSicknessStatusEffect.curveTicks() - 1;
+
+        if (existing == null || existing.getDuration() <= curve) {
+            return;
+        }
+
+        player.removeEffect(holder);
+        player.addEffect(
+            new MobEffectInstance(holder, curve, existing.getAmplifier(), existing.isAmbient(), existing.isVisible(), existing.showIcon())
+        );
     }
 
     /** A chunk-map lookup, not a scan: the registry already indexes locations by chunk. */
@@ -132,6 +198,11 @@ public final class IrradiatedExposureTask {
         var pieces = 0;
 
         for (var stack : player.getInventory().items) {
+            pieces += stack.getCount() * weightOf(stack.getItem());
+        }
+
+        // The off hand carries too. Armour slots stay inert (see the class doc).
+        for (var stack : player.getInventory().offhand) {
             pieces += stack.getCount() * weightOf(stack.getItem());
         }
 

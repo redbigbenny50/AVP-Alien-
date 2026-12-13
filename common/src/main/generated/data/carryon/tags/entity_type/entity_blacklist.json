@@ -64,10 +64,6 @@
       "required": false
     },
     {
-      "id": "avp_alien:aberrant_royal_cocoon",
-      "required": false
-    },
-    {
       "id": "avp_alien:aberrant_spitter",
       "required": false
     },
@@ -136,10 +132,6 @@
       "required": false
     },
     {
-      "id": "avp_alien:irradiated_royal_cocoon",
-      "required": false
-    },
-    {
       "id": "avp_alien:irradiated_spitter",
       "required": false
     },
@@ -184,10 +176,6 @@
       "required": false
     },
     {
-      "id": "avp_alien:nether_royal_cocoon",
-      "required": false
-    },
-    {
       "id": "avp_alien:nether_spitter",
       "required": false
     },
@@ -213,10 +201,6 @@
     },
     {
       "id": "avp_alien:razor_claw",
-      "required": false
-    },
-    {
-      "id": "avp_alien:royal_cocoon",
       "required": false
     },
     {

@@ -54,12 +54,16 @@ public final class HibernationActions {
             var navigation = actor.getNavigation();
             if (navigation.isDone()) {
                 var path = navigation.createPath(anchor.getX(), anchor.getY(), anchor.getZ(), 0);
-                if (path == null) {
+                // A blocked route gives a partial path to the nearest reachable spot, not null. Walk it while it
+                // still gets her closer; once it ends where she already stands, she can get no nearer.
+                var cannotGetCloser = path == null
+                    || (!path.canReach()
+                        && (path.getEndNode() == null
+                            || path.getEndNode().asBlockPos().distManhattan(queen.blockPosition()) <= 2));
+                if (cannotGetCloser || !navigation.moveTo(path, RETURN_WALK_SPEED)) {
                     // No route home: re-anchor where she stands and sleep there.
                     queen.getLifecyclePhaseManager().onReturnPathBlocked();
-                    return Action.Signal.CONTINUE;
                 }
-                navigation.moveTo(path, RETURN_WALK_SPEED);
             }
             return Action.Signal.CONTINUE;
         })

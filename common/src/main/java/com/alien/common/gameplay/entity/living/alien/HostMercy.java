@@ -64,7 +64,7 @@ public final class HostMercy {
      */
     public static boolean isLifted(Alien alien, LivingEntity host) {
         // Rule 1: it hit this alien recently.
-        if (host == alien.getLastHurtByMob() && alien.tickCount - alien.getLastHurtByMobTimestamp() < STRUCK_GRUDGE_TICKS) {
+        if (host == alien.getLastHurtByMob() && alien.tickCount - alien.getLastHitByMobTimestamp() < STRUCK_GRUDGE_TICKS) {
             return true;
         }
 

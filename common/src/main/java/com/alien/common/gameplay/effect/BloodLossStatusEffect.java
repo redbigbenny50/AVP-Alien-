@@ -26,17 +26,34 @@ public class BloodLossStatusEffect extends MobEffect {
             return;
         }
 
-        var currentReduction = getCurrentReduction(attributeInstance);
-        var newReduction = currentReduction + damageAmount;
+        setMaxHealthReduction(entity, getCurrentReduction(attributeInstance) + damageAmount);
+    }
+
+    /**
+     * Sets the reduction outright. The modifier is transient (not saved with the attribute), so removing the mod never
+     * leaves a stray max-health penalty behind; the amount is saved and restored by MixinLivingEntity_BloodLoss.
+     */
+    public static void setMaxHealthReduction(LivingEntity entity, float reduction) {
+        var attributeInstance = entity.getAttribute(Attributes.MAX_HEALTH);
+
+        if (attributeInstance == null || reduction <= 0) {
+            return;
+        }
 
         attributeInstance.removeModifier(MODIFIER_ID);
         attributeInstance.addTransientModifier(
-            new AttributeModifier(MODIFIER_ID, -newReduction, AttributeModifier.Operation.ADD_VALUE)
+            new AttributeModifier(MODIFIER_ID, -reduction, AttributeModifier.Operation.ADD_VALUE)
         );
 
         if (entity.getHealth() > entity.getMaxHealth()) {
             entity.setHealth(entity.getMaxHealth());
         }
+    }
+
+    /** The current max-health reduction, or 0 when none is applied. */
+    public static float getMaxHealthReduction(LivingEntity entity) {
+        var attributeInstance = entity.getAttribute(Attributes.MAX_HEALTH);
+        return attributeInstance == null ? 0 : getCurrentReduction(attributeInstance);
     }
 
     public static void removeMaxHealthReduction(LivingEntity entity) {

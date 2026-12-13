@@ -25,12 +25,17 @@ public class AlienDamageTypeTagProvider extends FabricTagProvider<DamageType> {
         getOrCreateTagBuilder(DamageTypeTags.BYPASSES_ARMOR)
             .add(AlienDamageTypeKeys.CHESTBURSTING);
 
-        // Ravager attacks skip armour but stay shield-blockable: vanilla's bypasses_armor implies bypasses_shield, so
-        // use BLib's bypasses_armor_only instead.
+        // The burst must land even on an invulnerable host, or the embryo inside it would never hatch.
+        getOrCreateTagBuilder(DamageTypeTags.BYPASSES_INVULNERABILITY)
+            .add(AlienDamageTypeKeys.CHESTBURSTING);
+
+        // Ravager attacks and the razor claw's charge skip armour but stay shield-blockable: vanilla's bypasses_armor
+        // implies bypasses_shield, so use BLib's bypasses_armor_only instead.
         getOrCreateTagBuilder(BLibDamageTypeTags.BYPASSES_ARMOR_ONLY)
             .add(
                 AlienDamageTypeKeys.RAVAGER_CLAW,
-                AlienDamageTypeKeys.RAVAGER_SPECIAL
+                AlienDamageTypeKeys.RAVAGER_SPECIAL,
+                AlienDamageTypeKeys.RAZOR_CLAW_CHARGE
             );
 
         getOrCreateTagBuilder(DamageTypeTags.BYPASSES_ENCHANTMENTS)

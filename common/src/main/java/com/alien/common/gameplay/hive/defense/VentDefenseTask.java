@@ -198,8 +198,13 @@ public final class VentDefenseTask {
             }
 
             // A party member is on a job even standing still (a raid mustering in the throne room). A worker already
-            // heading into the bank would be double-counted.
-            if (defender.partyMembership() != null || defender.isMarkedForReserveReturn()) {
+            // heading into the bank would be double-counted, and so would a raider: its convoy refunds it when the raid
+            // goes home (a raid fought inside its own hive's claim puts raiders among the loaded members).
+            if (
+                defender.partyMembership() != null
+                    || defender.convoyMembership() != null
+                    || defender.isMarkedForReserveReturn()
+            ) {
                 continue;
             }
 
@@ -211,6 +216,15 @@ public final class VentDefenseTask {
 
             if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(defender)) {
                 continue; // frozen, netted or captured: stays where it is
+            }
+
+            // A growth-suppressed or caged xeno is a player's specimen, never the hive's to bank (as in the brood
+            // bank). The cage test is the costly one, so it goes last.
+            if (
+                defender.isPoisoned()
+                    || com.alien.common.gameplay.hive.containment.ContainmentDetector.isContained(level, defender)
+            ) {
+                continue;
             }
             bank(location, defender);
             recalled++;
@@ -723,7 +737,10 @@ public final class VentDefenseTask {
         }
 
         for (var entry : location.loadedMembersByType().entrySet()) {
-            if (!entry.getKey().is(AlienEntityTypeTags.XENOMORPHS) || isDefenderCaste(entry.getKey())) {
+            // Workers only (drones and runners, as the brood bank counts them). Queens, empresses and harbingers are
+            // neither defenders nor workers and must keep their targets.
+            var type = entry.getKey();
+            if (!type.is(AlienEntityTypeTags.DRONES) && !type.is(AlienEntityTypeTags.RUNNERS)) {
                 continue;
             }
 
@@ -739,6 +756,20 @@ public final class VentDefenseTask {
 
                 if (!isNearAnyIntruder(worker, intruders)) {
                     continue; // Far from the trouble - keep working.
+                }
+
+                // A marked returner skips the brood bank's specimen gate, so the player's own are left out here: named,
+                // leashed or ridden, held in the world, growth-suppressed or caged (as in recallDefenders). The cage
+                // test is the costly one, so it goes last.
+                if (
+                    worker.hasCustomName()
+                        || worker.isPassenger()
+                        || worker.isLeashed()
+                        || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(worker)
+                        || worker.isPoisoned()
+                        || com.alien.common.gameplay.hive.containment.ContainmentDetector.isContained(level, worker)
+                ) {
+                    continue;
                 }
 
                 var vent = com.alien.common.gameplay.hive.economy.BroodBankTask

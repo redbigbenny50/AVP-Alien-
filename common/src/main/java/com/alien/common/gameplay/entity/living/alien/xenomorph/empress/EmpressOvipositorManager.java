@@ -138,7 +138,7 @@ public class EmpressOvipositorManager implements NBTSerializable {
         var empressId = empress.getUUID();
         var dimension = empress.level().dimension();
 
-        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+        for (var location : HiveLocationRegistry.INSTANCE.foundedBy(empressId)) {
             if (
                 location.isAlive()
                     && empressId.equals(location.founderId())
@@ -177,19 +177,37 @@ public class EmpressOvipositorManager implements NBTSerializable {
     /**
      * Seats a founding empress in the middle of her new chamber, on its floor, before her sack forms (as the queen's
      * OvipositorManager does). Lays a 6-block disc of her strain's resin bone first if needed, at no biomass cost. Only
-     * within a chunk of the centre, never in build-free mode, and does nothing once seated.
+     * within a chunk of the centre, and does nothing once seated. In build-free mode she is not moved: the queen's
+     * build-free pad is laid under her where she stands instead.
      */
     private void seatAtFoundingCentre(HiveLocation location) {
         // Build-free: no chamber to seat her in, so lay the same resin pad under her that a build-free queen gets. Her
         // sack needs resin under her and at its support points, and spreading resin is locked until the sack forms.
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             if (!isStandingOnVariantResin()) {
+                // A pad that laid nothing under her (a protected floor) is not rescanned every tick: again only once
+                // she moves or the retry time passes.
+                var now = empress.level().getGameTime();
+                var feet = empress.blockPosition();
+                if (
+                    feet.equals(buildFreePadTriedAt)
+                        && now
+                            - buildFreePadTriedTime < com.alien.common.gameplay.entity.living.alien.xenomorph.queen.OvipositorManager.BUILD_FREE_PAD_RETRY_TICKS
+                ) {
+                    return;
+                }
                 com.alien.common.gameplay.entity.living.alien.xenomorph.queen.OvipositorManager.stampBuildFreePad(
                     empress.level(),
-                    empress.blockPosition(),
+                    feet,
                     strainResinBone().defaultBlockState(),
                     AlienVariantTypes.getFor(empress.getVariant()).resinBlockTag()
                 );
+                if (isStandingOnVariantResin()) {
+                    buildFreePadTriedAt = null;
+                } else {
+                    buildFreePadTriedAt = feet.immutable();
+                    buildFreePadTriedTime = now;
+                }
             }
             return;
         }
@@ -326,7 +344,13 @@ public class EmpressOvipositorManager implements NBTSerializable {
         if (!empress.level().isClientSide) {
             var area = empress.getBoundingBox().inflate(8.0D);
             for (var ovipositor : empress.level().getEntitiesOfClass(Ovipositor.class, area)) {
-                if (ovipositor.getVehicle() == empress || ovipositor.distanceToSqr(empress) <= 16.0D) {
+                // Only her own kind of sack, and never one riding another royal: a queen's sack nearby (a plain
+                // Ovipositor, which the class query also returns) must survive her death.
+                if (ovipositor.getType() != AlienEntityTypes.EMPRESS_OVIPOSITOR.get()) {
+                    continue;
+                }
+                var vehicle = ovipositor.getVehicle();
+                if (vehicle == empress || (vehicle == null && ovipositor.distanceToSqr(empress) <= 16.0D)) {
                     ovipositor.stopRiding();
                     ovipositor.discard();
                 }
@@ -365,9 +389,34 @@ public class EmpressOvipositorManager implements NBTSerializable {
             && AlienVariantTypes.getFor(empress.getVariant()).canReproduce()
             && !empress.isPoisoned()
             && !ovipositorCreationCooldown.isActive()
-            && isStandingOnVariantResin()
+            && hasSackFootingUnderfoot()
             && hasEnoughLocalSupport()
             && canOvipositorFit();
+    }
+
+    /** Where a build-free pad last left her without footing, and when. Not saved: a retry after a load is fine. */
+    private @Nullable BlockPos buildFreePadTriedAt;
+
+    private long buildFreePadTriedTime;
+
+    /** True when her current hive is build-free, where a protected floor also counts as footing (see the queen's). */
+    private boolean isBuildFreeFounder() {
+        var location = currentLocation();
+        return location != null && com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location);
+    }
+
+    private boolean hasSackFootingUnderfoot() {
+        if (isStandingOnVariantResin()) {
+            return true;
+        }
+        var below = empress.blockPosition().below();
+        return com.alien.common.gameplay.entity.living.alien.xenomorph.queen.OvipositorManager.isSackFooting(
+            empress.level(),
+            below,
+            empress.level().getBlockState(below),
+            AlienVariantTypes.getFor(empress.getVariant()).resinBlockTag(),
+            isBuildFreeFounder()
+        );
     }
 
     private boolean isStandingOnVariantResin() {
@@ -465,6 +514,8 @@ public class EmpressOvipositorManager implements NBTSerializable {
 
         var isSupported = false;
         var stepsDown = 0;
+        var resinTag = AlienVariantTypes.getFor(empress.getVariant()).resinBlockTag();
+        var buildFreeFounder = isBuildFreeFounder();
 
         while (!isSupported && stepsDown < 4) {
             blockPos = blockPos.below();
@@ -472,7 +523,13 @@ public class EmpressOvipositorManager implements NBTSerializable {
 
             var aboveBlockState = empress.level().getBlockState(blockPos.above());
             isSupported = (aboveBlockState.isAir() || aboveBlockState.canBeReplaced())
-                && blockState.is(AlienVariantTypes.getFor(empress.getVariant()).resinBlockTag());
+                && com.alien.common.gameplay.entity.living.alien.xenomorph.queen.OvipositorManager.isSackFooting(
+                    empress.level(),
+                    blockPos,
+                    blockState,
+                    resinTag,
+                    buildFreeFounder
+                );
 
             stepsDown++;
         }

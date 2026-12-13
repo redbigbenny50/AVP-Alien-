@@ -61,11 +61,9 @@ public final class FoundingMoveActions {
         }
 
         var target = Vec3.atBottomCenterOf(center);
-        // target is reassigned above, so a lambda cannot capture it directly.
-        var targetFinal = target;
         var result = com.alien.common.gameplay.hive.diag.DiagProfiler.timed(
             "path/FoundingMoveActions",
-            () -> NeoMoveToPosAction.perform(context, targetFinal, MOVE_SPEED)
+            () -> NeoMoveToPosAction.perform(context, target, MOVE_SPEED)
         );
 
         return switch (result) {

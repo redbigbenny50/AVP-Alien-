@@ -100,8 +100,8 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
                 AlienItems.PLATED_IRRADIATED_CHITIN.get()
             )
             // AVP: Predator's veritanium set is fully acid-immune; only the feet slot is read today. Named by string:
-            // those classes are modCompileOnly and datagen would throw NoClassDefFoundError (see siblingEntityTag in
-            // AlienEntityTypeTagProvider). addOptional drops unresolved ids, so this is harmless without avp_predator.
+            // avp_predator is only runtime-only on the datagen classpath, so a datagen run without its jar would throw
+            // NoClassDefFoundError on its classes. addOptional drops unresolved ids, so this is harmless without it.
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_predator", "jungle_predator_helmet"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_predator", "jungle_predator_chestplate"))
             .addOptional(ResourceLocation.fromNamespaceAndPath("avp_predator", "jungle_predator_leggings"))
@@ -117,9 +117,9 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
                 AlienItems.VECTOR_POTTERY_SHERD.get()
             );
 
-        // avp_human's tags, named by string: avp_human is compile-only here, so an isLoaded() check is always false
-        // during datagen and these were never written (same trap as siblingEntityTag in AlienEntityTypeTagProvider).
-        // The entries are this mod's own items; without avp_human the tags are simply never read.
+        // avp_human's tags, named by string and written without an isLoaded() guard: avp_human is only runtime-only on
+        // the datagen classpath, so the tags are written whether or not its jar is there (see siblingEntityTag in
+        // AlienEntityTypeTagProvider). The entries are this mod's own items; without avp_human they are never read.
         getOrCreateTagBuilder(siblingItemTag("avp_human", "radioactive_items"))
             .add(
                 AlienItems.IRRADIATED_CHITIN.get(),
@@ -130,6 +130,64 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
                 IrradiatedAlienResinBlockItems.IRRADIATED_RESIN_VEIN.get(),
                 IrradiatedAlienResinBlockItems.IRRADIATED_RESIN_WEB.get()
             );
+        // What they are crafted into stays hot too: compressing irradiated chitin or resin into blocks and back was a
+        // way to carry it safely. Building blocks and jelly only; armour, heads and facades are not raw material.
+        var radioactive = getOrCreateTagBuilder(siblingItemTag("avp_human", "radioactive_items"));
+        for (
+            var path : java.util.List.of(
+                "chiseled_irradiated_chitin_bricks",
+                "chiseled_irradiated_chitin_bricks_embryo",
+                "irradiated_chitin_block",
+                "irradiated_chitin_block_slab",
+                "irradiated_chitin_block_stairs",
+                "irradiated_chitin_block_wall",
+                "irradiated_chitin_bricks",
+                "irradiated_chitin_brick_slab",
+                "irradiated_chitin_brick_stairs",
+                "irradiated_chitin_brick_wall",
+                "polished_irradiated_chitin",
+                "polished_irradiated_chitin_slab",
+                "polished_irradiated_chitin_stairs",
+                "polished_irradiated_chitin_wall",
+                "raw_irradiated_jelly",
+                "irradiated_jelly_block",
+                "irradiated_resin_slab",
+                "irradiated_resin_stairs",
+                "irradiated_resin_bricks",
+                "irradiated_resin_brick_slab",
+                "irradiated_resin_brick_stairs",
+                "irradiated_resin_brick_wall",
+                "smooth_irradiated_resin",
+                "smooth_irradiated_resin_slab",
+                "smooth_irradiated_resin_stairs",
+                "smooth_irradiated_resin_wall",
+                "ribbed_irradiated_resin",
+                "ribbed_irradiated_resin_slab",
+                "ribbed_irradiated_resin_stairs",
+                "irradiated_resin_bone",
+                "irradiated_resin_bone_slab",
+                "irradiated_resin_bone_stairs",
+                "irradiated_resin_doorway",
+                "irradiated_resin_etched",
+                "irradiated_resin_spine",
+                "irradiated_resin_stretched",
+                "irradiated_resin_tendril",
+                "irradiated_resin_etched_slab",
+                "irradiated_resin_etched_stairs",
+                "irradiated_resin_stretched_slab",
+                "irradiated_resin_stretched_stairs",
+                "irradiated_resin_tendril_slab",
+                "irradiated_resin_tendril_stairs",
+                "irradiated_resin_vent"
+            )
+        ) {
+            radioactive.add(
+                net.minecraft.resources.ResourceKey.create(
+                    net.minecraft.core.registries.Registries.ITEM,
+                    ResourceLocation.fromNamespaceAndPath("avp_alien", path)
+                )
+            );
+        }
         getOrCreateTagBuilder(siblingItemTag("avp_human", "uranium_nugget_like"))
             .add(AlienItems.IRRADIATED_CHITIN.get());
     }
@@ -242,14 +300,6 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
                 AlienArmorItems.NETHER_CHITIN_LEGGINGS.get()
             );
 
-        getOrCreateTagBuilder(AlienItemTags.PLATED_NETHER_CHITIN_ARMOR)
-            .add(
-                AlienArmorItems.PLATED_NETHER_CHITIN_BOOTS.get(),
-                AlienArmorItems.PLATED_NETHER_CHITIN_CHESTPLATE.get(),
-                AlienArmorItems.PLATED_NETHER_CHITIN_HELMET.get(),
-                AlienArmorItems.PLATED_NETHER_CHITIN_LEGGINGS.get()
-            );
-
         getOrCreateTagBuilder(AlienItemTags.ABERRANT_CHITIN_ARMOR)
             .add(
                 AlienArmorItems.ABERRANT_CHITIN_HELMET.get(),
@@ -315,7 +365,8 @@ public class AlienItemTagProvider extends FabricTagProvider.ItemTagProvider {
             .addTag(AlienItemTags.NORMAL_CHITIN_ARMOR);
 
         // BLibItemTags.FIRE_RESISTANT_ARMORS is deprecated and unread, so it is no longer populated. The nether chitin
-        // armour items are still fireproof; nothing gives the wearer fire resistance.
+        // armour items are still fireproof, and a full nether chitin or plated nether chitin set makes the wearer
+        // immune to fire through MixinLivingEntity_FireproofArmor, not through any tag.
 
         getOrCreateTagBuilder(AlienItemTags.PLATED_CHITIN_ARMORS)
             .addTag(AlienItemTags.PLATED_ABERRANT_CHITIN_ARMOR)

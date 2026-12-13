@@ -44,8 +44,6 @@ public class AlienEntityTypeTags {
 
     public static final TagKey<EntityType<?>> HATED_BY_XENOMORPHS = create("hated_by_xenomorphs");
 
-    public static final TagKey<EntityType<?>> HIVE_ALIENS = create("hive_aliens");
-
     public static final TagKey<EntityType<?>> HOSTS = create("hosts");
 
     public static final TagKey<EntityType<?>> IGNORED_BY_XENOMORPHS = create("ignored_by_xenomorphs");
@@ -93,14 +91,6 @@ public class AlienEntityTypeTags {
     public static final TagKey<EntityType<?>> RUNNERS = create("runners");
 
     public static final TagKey<EntityType<?>> SCOURGE_ALIENS = create("scourge_aliens");
-
-    public static final TagKey<EntityType<?>> SPAWNS_IN_HIVE_DRONE_LAYER = create("spawns_in_hive_drone_layer");
-
-    public static final TagKey<EntityType<?>> SPAWNS_IN_HIVE_PRAETORIAN_LAYER = create("spawns_in_hive_praetorian_layer");
-
-    public static final TagKey<EntityType<?>> SPAWNS_IN_HIVE_QUEEN_LAYER = create("spawns_in_hive_queen_layer");
-
-    public static final TagKey<EntityType<?>> SPAWNS_IN_HIVE_WARRIOR_LAYER = create("spawns_in_hive_warrior_layer");
 
     public static final TagKey<EntityType<?>> SPITTERS = create("spitters");
 

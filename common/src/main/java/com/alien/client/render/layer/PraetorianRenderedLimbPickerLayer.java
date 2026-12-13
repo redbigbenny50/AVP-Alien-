@@ -72,9 +72,19 @@ public final class PraetorianRenderedLimbPickerLayer<T> implements AzRenderLayer
 
     private Vec3 activeCameraPosition;
 
+    private static final boolean CAPTURE_ENABLED = false;
+
     @Override
     public void preRender(AzRendererPipelineContext<UUID, T> context) {
         reset();
+
+        // Switched off: nothing reads the captured limb shapes yet (no gun or debug view asks
+        // LimbHitPredictionRegistry), so this was per-frame work on every xeno in view for nothing, and its samples
+        // were never cleared. With activeModel left null, render and renderForBone return at once. Set this true
+        // when something uses the shapes.
+        if (!CAPTURE_ENABLED) {
+            return;
+        }
 
         if (!(context.animatable() instanceof Xenomorph xenomorph)) {
             return;

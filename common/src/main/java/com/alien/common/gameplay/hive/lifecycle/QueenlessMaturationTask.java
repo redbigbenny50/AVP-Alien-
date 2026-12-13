@@ -115,8 +115,8 @@ public final class QueenlessMaturationTask {
             return;
         }
 
-        // A queen saved in an unloaded chunk is still the queen: countCaste only sees loaded queens, so trust
-        // founderId.
+        // countCaste counts loaded and banked queens (a banked one is raised by QueenSuccessionTask). A queen saved
+        // in an unloaded chunk is in neither, so trust founderId.
         if (location.founderId() != null) {
             return;
         }
@@ -159,6 +159,13 @@ public final class QueenlessMaturationTask {
         if (currentTick - location.queenlessMaturationLastAdvanceTick() < stageInterval) {
             return;
         }
+
+        // What the crowning charged, so a molt that never starts can be refunded below.
+        var chargedJelly = 0;
+        var chargedFund = false;
+        var priorStableTicks = 0L;
+        var priorSampleTick = 0L;
+        var priorSampleValue = 0;
 
         var stage = pickQueenTrackStage(entity.getType());
         if (stage == null) {
@@ -229,6 +236,11 @@ public final class QueenlessMaturationTask {
                 return;
             }
 
+            chargedJelly = jellyCost;
+            chargedFund = true;
+            priorStableTicks = location.firewallStableAccruedTicks();
+            priorSampleTick = location.firewallBiomassSampleTick();
+            priorSampleValue = location.firewallBiomassSampleValue();
             location.setRoyalJelly(location.royalJelly() - jellyCost);
             location.setFirewallFundAvailable(false);
             location.setFirewallStableAccruedTicks(0L);
@@ -238,6 +250,19 @@ public final class QueenlessMaturationTask {
 
         var result = xenomorph.getGrowthManager().forceGrow(stage);
         location.setQueenlessMaturationLastAdvanceTick(currentTick);
+        // The molt did not start: give back the jelly and the fund, or a queenless hive (which cannot refill the fund
+        // without a queen) would be stuck queenless for good.
+        if (
+            chargedFund
+                && !(result instanceof com.alien.common.gameplay.entity.living.alien.GrowthManager.GrowthResult.Success)
+                && !(result instanceof com.alien.common.gameplay.entity.living.alien.GrowthManager.GrowthResult.CocoonStarted)
+        ) {
+            location.setRoyalJelly(location.royalJelly() + chargedJelly);
+            location.setFirewallFundAvailable(true);
+            location.setFirewallStableAccruedTicks(priorStableTicks);
+            location.setFirewallBiomassSampleTick(priorSampleTick);
+            location.setFirewallBiomassSampleValue(priorSampleValue);
+        }
         Alien.LOGGER.info(
             "Hive: queenless maturation advanced leader {} ({}) → {} (lineage {}); growth result {}",
             leaderId,

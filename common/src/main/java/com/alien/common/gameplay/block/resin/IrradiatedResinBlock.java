@@ -20,17 +20,25 @@ public class IrradiatedResinBlock extends ResinBlock {
 
     @Override
     public void stepOn(@NotNull Level level, @NotNull BlockPos blockPos, @NotNull BlockState blockState, @NotNull Entity entity) {
+        super.stepOn(level, blockPos, blockState, entity);
+
         if (!AVPHuman.MOD.isLoaded()) {
             return;
         }
 
         // Server only: the client added its own unsynced copy to its player.
         if (!level.isClientSide() && HumanPredicates.canBeIrradiated(entity) && entity instanceof LivingEntity livingEntity) {
-            livingEntity.addEffect(
-                new MobEffectInstance(HumanMobEffects.getRadiationHolder(), RadiationStatusEffect.SHORT_EFFECT_DURATION_IN_TICKS, 0)
-            );
+            // Top up about once a second, not every tick: each re-add counts as a change and re-sends the effect.
+            var current = livingEntity.getEffect(HumanMobEffects.getRadiationHolder());
+            if (
+                current == null
+                    || current.isAmbient()
+                    || current.getDuration() < RadiationStatusEffect.SHORT_EFFECT_DURATION_IN_TICKS - 20
+            ) {
+                livingEntity.addEffect(
+                    new MobEffectInstance(HumanMobEffects.getRadiationHolder(), RadiationStatusEffect.SHORT_EFFECT_DURATION_IN_TICKS, 0)
+                );
+            }
         }
-
-        super.stepOn(level, blockPos, blockState, entity);
     }
 }

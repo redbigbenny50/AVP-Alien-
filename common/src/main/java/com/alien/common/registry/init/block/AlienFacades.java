@@ -156,8 +156,9 @@ public final class AlienFacades {
 
     /**
      * Resin's own values (strength 4, needs the right tool, honey-block sound, only that strain's aliens spawn on it),
-     * built fresh since the shared builders are mutable. Neutral facades let any alien spawn. No noOcclusion(): the
-     * BLib facade switches occlusion with its disguise.
+     * built fresh so the facade's own spawn, view-blocking and suffocation rules stay apart from the shared resin
+     * properties. Neutral facades let any alien spawn. No noOcclusion(): the BLib facade switches occlusion with its
+     * disguise.
      */
     private static BlockPropertyBuilder properties(@Nullable AlienVariant variant) {
         var spawnTag = variant == null ? AlienEntityTypeTags.ALIENS : switch (variant) {

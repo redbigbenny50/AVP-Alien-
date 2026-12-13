@@ -12,8 +12,9 @@ import com.blib.api.client.animation.v1.command.policy.AzDispatchMode;
 /**
  * The body track while a xenomorph climbs a wall or ceiling, and while it drops from one: {@code crawl} while moving
  * and {@code crawl.idle} while still on the surface; the last frame of {@code jump} (or {@code idle}) while falling;
- * {@code land} on touchdown, or {@code crawl.rise} for the queen, empress and harbinger, which have none. Each climbing
- * caste's animator calls {@link #tick} after its attack handling and returns when it answers true.
+ * {@code land} on touchdown, or {@code crawl.rise} for the queen, empress and harbinger, which have none. The touchdown
+ * clip is held for its full length (read from the caste's animation file), or the gait would replace it the next frame.
+ * Each climbing caste's animator calls {@link #tick} after its attack handling and returns when it answers true.
  */
 public final class XenomorphClimbAnimation {
 
@@ -47,10 +48,14 @@ public final class XenomorphClimbAnimation {
      * @param xenomorph the xenomorph being animated (client side)
      * @return true when the body track was handled here and the animator should stop
      */
-    public static boolean tick(Xenomorph xenomorph) {
+    public static <T extends Xenomorph> boolean tick(
+        T xenomorph,
+        com.blib.api.client.animation.v1.animator.AzAnimator<?, T> animator
+    ) {
         if (xenomorph.isClimbingSurface()) {
             xenomorph.climbAnimationWasAttached = true;
             xenomorph.climbAnimationDropping = false;
+            xenomorph.climbAnimationHoldUntil = Long.MIN_VALUE;
 
             if (isMoving(xenomorph)) {
                 AzAlienAnimationUtil.<Xenomorph>singleWithSpeed(
@@ -78,17 +83,29 @@ public final class XenomorphClimbAnimation {
             }
 
             // Stepped straight off onto the floor (or over the top of a wall): touched down already.
-            landing(xenomorph);
+            landing(xenomorph, animator);
             return true;
         }
 
         if (xenomorph.climbAnimationDropping) {
             if (xenomorph.onGround() || xenomorph.isInWater()) {
                 xenomorph.climbAnimationDropping = false;
-                landing(xenomorph);
+                landing(xenomorph, animator);
             }
 
             return true; // holding the fall pose until the ground comes back
+        }
+
+        // Let the touchdown clip finish. Water or leaving the ground again ends it early.
+        if (xenomorph.climbAnimationHoldUntil != Long.MIN_VALUE) {
+            if (
+                xenomorph.level().getGameTime() < xenomorph.climbAnimationHoldUntil
+                    && xenomorph.onGround()
+                    && !xenomorph.isInWater()
+            ) {
+                return true;
+            }
+            xenomorph.climbAnimationHoldUntil = Long.MIN_VALUE;
         }
 
         return false;
@@ -98,8 +115,19 @@ public final class XenomorphClimbAnimation {
         (isRoyal(xenomorph) ? FALL_IDLE : FALL_JUMP).dispatchForEntity(xenomorph);
     }
 
-    private static void landing(Xenomorph xenomorph) {
-        (isRoyal(xenomorph) ? CRAWL_RISE : LAND).dispatchForEntity(xenomorph);
+    private static <T extends Xenomorph> void landing(
+        T xenomorph,
+        com.blib.api.client.animation.v1.animator.AzAnimator<?, T> animator
+    ) {
+        var royal = isRoyal(xenomorph);
+        (royal ? CRAWL_RISE : LAND).dispatchForEntity(xenomorph);
+        if (xenomorph.isInWater()) {
+            return; // the swim takes over at once
+        }
+        var holdTicks = AnimationTickGate.clipTicks(animator, xenomorph, royal ? "crawl.rise" : "land", 1.0F);
+        if (holdTicks > 0) {
+            xenomorph.climbAnimationHoldUntil = xenomorph.level().getGameTime() + holdTicks;
+        }
     }
 
     /** The three castes with no jump or land clip, which rise from the crawl instead. */

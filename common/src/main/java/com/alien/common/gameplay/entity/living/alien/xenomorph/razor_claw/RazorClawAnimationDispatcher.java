@@ -205,6 +205,15 @@ public class RazorClawAnimationDispatcher {
         CRAWL_ATTACK_BITE.dispatchForEntity(razorClaw);
     }
 
+    /** The crawl bite stretched to fit the attack's synced length. */
+    public void crawlBiteAttack(float speed) {
+        AzCommand.<RazorClaw>replay()
+            .play(AzAlienAnimationUtil.BODY, RazorClawAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME, AzPlayBehaviors.PLAY_ONCE)
+            .setSpeed(AzAlienAnimationUtil.BODY, speed)
+            .build()
+            .dispatchForEntity(razorClaw);
+    }
+
     public void jump() {
         JUMP.dispatchForEntity(razorClaw);
     }

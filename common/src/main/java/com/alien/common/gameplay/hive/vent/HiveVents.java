@@ -225,8 +225,9 @@ public final class HiveVents {
         if (entry == null || exit == null || entry.equals(exit)) {
             return Optional.empty();
         }
-        // No leg out through a vent in an unloaded chunk (it has no exit); walk instead.
-        if (!traveller.level().hasChunkAt(exit)) {
+        // No leg out through a vent in an unloaded chunk or with no standable mouth (ductTravel would refuse the
+        // hop); walk instead.
+        if (!traveller.level().hasChunkAt(exit) || emergencePosNear(traveller.level(), exit) == null) {
             return Optional.empty();
         }
 
@@ -312,7 +313,8 @@ public final class HiveVents {
 
     /**
      * Promotes FRONTIER vents that are really on the surface to SURFACE, since classification is saved once and older
-     * code stamped surface vents FRONTIER. Never touches STRUCTURE or demotes SURFACE.
+     * code stamped surface vents FRONTIER. Never touches STRUCTURE or demotes SURFACE, and skips vents retired on
+     * purpose (an unreachable surface door that was moved), or they would become host doors again within a second.
      *
      * @return how many vents were promoted
      */
@@ -326,6 +328,18 @@ public final class HiveVents {
         for (var vent : new java.util.ArrayList<>(location.ventManager().ventsOfKind(VentKind.FRONTIER))) {
             // Skip unloaded chunks; isNearSurface reads the world, and a forced load would pull in half the hive.
             if (!level.hasChunk(vent.getX() >> 4, vent.getZ() >> 4)) {
+                continue;
+            }
+
+            // Each vent is checked once per load: a FRONTIER vent that really is FRONTIER would otherwise run the
+            // surface scan (a full column scan in ceiling dimensions) every second forever. No vent block, nothing to
+            // promote.
+            var ventEntity = level.getBlockEntity(vent);
+            if (
+                !(ventEntity instanceof com.alien.common.gameplay.block.entity.resin.vent.ResinVentBlockEntity ventBlock)
+                    || ventBlock.isRetired()
+                    || !ventBlock.claimFrontierCheck()
+            ) {
                 continue;
             }
 

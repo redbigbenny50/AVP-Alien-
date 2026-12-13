@@ -34,7 +34,7 @@ public class EmpressAnimationDispatcher {
         .build();
 
     private static final AzCommand<Empress> CRAWL_HOLD = AzCommand.<Empress>idempotent()
-        .play(AzAlienAnimationUtil.BODY, EmpressAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
+        .play(AzAlienAnimationUtil.BODY, EmpressAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
     private final Empress empress;
@@ -166,7 +166,11 @@ public class EmpressAnimationDispatcher {
     }
 
     public void crawlBiteAttack() {
-        playAttack(EmpressAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME, 1.0F);
+        crawlBiteAttack(1.0F);
+    }
+
+    public void crawlBiteAttack(float speed) {
+        playAttack(EmpressAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME, speed);
     }
 
     public void biteAttack() {

@@ -39,22 +39,24 @@ public class BlockLootTableProvider extends FabricBlockLootTableProvider {
     }
 
     private void generateOtherDrops() {
+        // Veins and webs drop nothing at all (owner ruling): drops left piles of items behind. Swords and shears only
+        // break them faster, like cobwebs (MixinItemStack_ResinWebSpeed).
         dropOther(AberrantAlienResinBlocks.ABERRANT_RESIN_NODE, AberrantAlienResinBlocks.ABERRANT_RESIN);
-        dropWhenShearsOrSilkTouch(AberrantAlienResinBlocks.ABERRANT_RESIN_VEIN);
+        add(AberrantAlienResinBlocks.ABERRANT_RESIN_VEIN, block -> noDrop());
         dropSelfWithSilkTouchElse(AberrantAlienResinBlocks.ABERRANT_RESIN_VENT, AberrantAlienResinBlocks.ABERRANT_RESIN);
-        dropWhenShearsOrSilkTouch(AberrantAlienResinBlocks.ABERRANT_RESIN_WEB);
+        add(AberrantAlienResinBlocks.ABERRANT_RESIN_WEB, block -> noDrop());
         dropOther(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_NODE, IrradiatedAlienResinBlocks.IRRADIATED_RESIN);
-        dropWhenShearsOrSilkTouch(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_VEIN);
+        add(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_VEIN, block -> noDrop());
         dropSelfWithSilkTouchElse(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_VENT, IrradiatedAlienResinBlocks.IRRADIATED_RESIN);
-        dropWhenShearsOrSilkTouch(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_WEB);
+        add(IrradiatedAlienResinBlocks.IRRADIATED_RESIN_WEB, block -> noDrop());
         dropOther(NetherAlienResinBlocks.NETHER_RESIN_NODE, NetherAlienResinBlocks.NETHER_RESIN);
-        dropWhenShearsOrSilkTouch(NetherAlienResinBlocks.NETHER_RESIN_VEIN);
+        add(NetherAlienResinBlocks.NETHER_RESIN_VEIN, block -> noDrop());
         dropSelfWithSilkTouchElse(NetherAlienResinBlocks.NETHER_RESIN_VENT, NetherAlienResinBlocks.NETHER_RESIN);
-        dropWhenShearsOrSilkTouch(NetherAlienResinBlocks.NETHER_RESIN_WEB);
+        add(NetherAlienResinBlocks.NETHER_RESIN_WEB, block -> noDrop());
         dropOther(AlienResinBlocks.RESIN_NODE, AlienResinBlocks.RESIN);
-        dropWhenShearsOrSilkTouch(AlienResinBlocks.RESIN_VEIN);
+        add(AlienResinBlocks.RESIN_VEIN, block -> noDrop());
         dropSelfWithSilkTouchElse(AlienResinBlocks.RESIN_VENT, AlienResinBlocks.RESIN);
-        dropWhenShearsOrSilkTouch(AlienResinBlocks.RESIN_WEB);
+        add(AlienResinBlocks.RESIN_WEB, block -> noDrop());
 
         // Head blocks (floor and wall) drop the matching head item; StandingAndWallBlockItem re-derives floor vs wall
         // on placement.

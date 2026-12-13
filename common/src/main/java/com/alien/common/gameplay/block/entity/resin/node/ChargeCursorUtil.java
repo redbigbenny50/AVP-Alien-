@@ -9,7 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.block.SculkVeinBlock;
+import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
@@ -47,13 +47,40 @@ public class ChargeCursorUtil {
             if (blockState.getBlock() instanceof VeinSpreadBehavior && isMovementUnobstructed(levelAccessor, blockPos, mutableBlockPos2)) {
                 mutableBlockPos.set(mutableBlockPos2);
 
-                if (SculkVeinBlock.hasSubstrateAccess(levelAccessor, blockState, mutableBlockPos2)) {
+                if (hasResinSubstrateAccess(levelAccessor, blockState, mutableBlockPos2)) {
                     break;
                 }
             }
         }
 
         return mutableBlockPos.equals(blockPos) ? null : mutableBlockPos;
+    }
+
+    /**
+     * Resin version of {@code SculkVeinBlock.hasSubstrateAccess}: true when a resin vein lies on a face its strain can
+     * turn into resin, so cursors head where they can spend charge. Vanilla's version only accepts the sculk vein, so
+     * it never matched resin.
+     */
+    private static boolean hasResinSubstrateAccess(LevelAccessor levelAccessor, BlockState blockState, BlockPos blockPos) {
+        if (!(blockState.getBlock() instanceof com.alien.common.gameplay.block.resin.vein.ResinVeinBlock)) {
+            return false;
+        }
+
+        var variant = com.alien.common.data.AlienVariantTypes.getForOrNull(blockState);
+        if (variant == null) {
+            return false;
+        }
+
+        for (var direction : Direction.values()) {
+            if (
+                MultifaceBlock.hasFace(blockState, direction)
+                    && levelAccessor.getBlockState(blockPos.relative(direction)).is(variant.resinReplaceableTag())
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static boolean isZeroAxis(BlockPos blockPos) {

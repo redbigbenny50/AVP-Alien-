@@ -282,9 +282,10 @@ public final class CarveWorkers {
         int neededPlacers
     ) {
         var reserves = location.localReserves();
-        // Either worker caste can be spawned for a crew.
+        // Either worker caste can be spawned for a crew. Banked identity members count too: disband folds the crew
+        // back as identity entries, so leaving them out would drain the abstract bank build after build.
         var workerTypes = new ArrayList<EntityType<?>>();
-        for (var type : reserves.getAvailableEntityTypes()) {
+        for (var type : reserves.getReliableAvailableEntityTypes()) {
             if (type.is(AlienEntityTypeTags.DRONES) || type.is(AlienEntityTypeTags.RUNNERS)) {
                 workerTypes.add(type);
             }
@@ -315,11 +316,29 @@ public final class CarveWorkers {
                 if (added[0] >= neededDiggers && added[1] >= neededPlacers) {
                     return;
                 }
+                // A banked identity member first (whole saved entity, its own genes and data), then the bank.
+                var jitteredPos = BlockPos.containing(
+                    spawnPos.getX() + (level.random.nextDouble() - 0.5) * 2.0,
+                    spawnPos.getY(),
+                    spawnPos.getZ() + (level.random.nextDouble() - 0.5) * 2.0
+                );
+                var restored = com.alien.common.gameplay.hive.spawning.HiveLoadedSpawner
+                    .trySpawnIdentityReserve(level, location, type, jitteredPos);
+                if (restored != null) {
+                    com.alien.common.gameplay.hive.spawning.ReserveSpawnUtil.markSpawnedFromReserves(restored);
+                    if (restored instanceof Mob mob) {
+                        mob.setPersistenceRequired();
+                    }
+                    assign(site, restored.getUUID(), added, neededDiggers, neededPlacers, true);
+                    progressed = true;
+                    continue;
+                }
                 if (!reserves.trySpawn(type)) {
                     continue;
                 }
                 var entity = type.create(level);
                 if (entity == null) {
+                    reserves.addBrood(type, 1); // refund the unit taken above
                     continue;
                 }
                 var jitterX = spawnPos.getX() + 0.5 + (level.random.nextDouble() - 0.5) * 2.0;
@@ -331,6 +350,10 @@ public final class CarveWorkers {
                     mob.setPersistenceRequired();
                 }
                 level.addFreshEntityWithPassengers(entity);
+                if (level.getEntity(entity.getUUID()) != entity) {
+                    reserves.addBrood(type, 1); // another mod cancelled the join: refund, don't assign a ghost
+                    continue;
+                }
                 assign(site, entity.getUUID(), added, neededDiggers, neededPlacers, true);
                 progressed = true;
             }
@@ -364,8 +387,8 @@ public final class CarveWorkers {
     private static final double DISBAND_VENT_RANGE_SQUARED = 4.0 * 4.0;
 
     /**
-     * Clears a dig gait left on a xenomorph that is on no carve site. The flag is synced and saved, and the roster
-     * exits skip unloaded workers, so a drone can come back still "digging" in a finished room. Cheap: one map lookup,
+     * Clears a dig gait left on a loaded xenomorph that is on no carve site, e.g. one whose site ended while the roster
+     * could not resolve it. The flag is synced but not saved, so a reload already resets it. Cheap: one map lookup,
      * only when the flag is set.
      */
     public static void clearStaleDigGait(Xenomorph xenomorph) {

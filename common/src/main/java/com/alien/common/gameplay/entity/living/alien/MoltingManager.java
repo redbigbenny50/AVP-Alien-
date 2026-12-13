@@ -145,7 +145,8 @@ public class MoltingManager implements NBTSerializable {
         entity.moltAlpha.set(moltAlpha);
 
         if (isMolting(currentPhase)) {
-            applyScaleModifier(data);
+            // Only after a visible step: every change re-sends the scale to all trackers and re-measures the hitbox.
+            applyScaleModifierIfMoved(data);
         }
     }
 
@@ -340,6 +341,26 @@ public class MoltingManager implements NBTSerializable {
         }
 
         return 1.0F;
+    }
+
+    /** Smallest scale change worth re-applying mid-molt; phase starts and ends always apply exactly. */
+    private static final double SCALE_REAPPLY_STEP = 0.01;
+
+    private void applyScaleModifierIfMoved(MoltingProfile data) {
+        var scaleInstance = entity.getAttribute(Attributes.SCALE);
+
+        if (scaleInstance == null) {
+            return;
+        }
+
+        var applied = scaleInstance.getModifier(MOLTING_PROFILE_MODIFIER);
+        var appliedValue = applied == null ? 0.0 : applied.amount();
+
+        if (Math.abs((getCurrentScale() - 1.0) - appliedValue) < SCALE_REAPPLY_STEP) {
+            return;
+        }
+
+        applyScaleModifier(data);
     }
 
     private void applyScaleModifier(MoltingProfile data) {

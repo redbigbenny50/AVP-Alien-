@@ -14,8 +14,8 @@ import java.util.ArrayList;
 
 /**
  * Saves vanilla mob spawners before a hive piece stamps over them. The slab band of each footprint chunk is scanned
- * (block-entity map only, so it's cheap); spawners found are removed, their mob converted to zombie or skeleton, and
- * held on the location's pending list until a harvest chamber has a free slot to rebuild them.
+ * (block-entity map only, so it's cheap); spawners found (except protected ones) are removed, their mob converted to
+ * zombie or skeleton, and held on the location's pending list until a harvest chamber has a free slot to rebuild them.
  */
 public final class HarvestSpawnerCapture {
 
@@ -41,6 +41,10 @@ public final class HarvestSpawnerCapture {
             }
             for (var pos : spawnerPositions) {
                 if (!(level.getBlockEntity(pos) instanceof SpawnerBlockEntity spawnerBe)) {
+                    continue;
+                }
+                // A map maker's protected spawner stays put; the stamp leaves it alone too (KEEP_PROTECTED).
+                if (HiveBlockProtection.isProtected(level, pos, level.getBlockState(pos))) {
                     continue;
                 }
                 var type = resolveMonsterType(level, spawnerBe);

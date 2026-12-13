@@ -109,8 +109,12 @@ public final class HiveStructurePlanner {
         }
 
         var registry = HivePieceRegistry.get(server);
-        var claimed = location.claimedChunks();
-        java.util.function.Predicate<ChunkPos> chunkIsFree = chunk -> !claimed.contains(chunk);
+        // Occupancy is what is built, not what is claimed (claimed-but-empty ground can still be built on), and only
+        // loaded chunks may be touched: hasChunk never loads, so nothing is generated or stamped synchronously.
+        var claimed = location.structurePieceByChunk().keySet();
+        java.util.function.Predicate<ChunkPos> chunkIsFree = chunk -> !claimed.contains(chunk)
+            && level.hasChunk(chunk.x, chunk.z);
+        var variant = location.lineageVariantOrNull();
 
         var centerChunk = new ChunkPos(location.centerPos());
         var random = level.getRandom();
@@ -127,7 +131,11 @@ public final class HiveStructurePlanner {
         shuffle(sockets, random);
 
         for (FrontierSocket socket : sockets) {
-            var matches = HivePieceMatcher.matchesFromRegistry(socket, registry, chunkIsFree);
+            if (!level.hasChunk(socket.chunk().x, socket.chunk().z)) {
+                continue;
+            }
+            // The hive's own strain set, as the router uses; the strain-less lookup grew normal pieces in strain hives.
+            var matches = HivePieceMatcher.matchesFromRegistry(socket, registry, chunkIsFree, variant);
             if (matches.isEmpty()) {
                 continue;
             }
@@ -242,6 +250,9 @@ public final class HiveStructurePlanner {
             if (!claimed.contains(faced)) {
                 continue; // faced chunk is free and in-bounds: a live growth point
             }
+            if (!level.hasChunk(socket.chunk().x, socket.chunk().z)) {
+                continue; // capping writes into the socket's chunk; wait until it is loaded
+            }
             // Faced chunk is claimed and in-bounds: a real interior dead end, connect or cap below.
 
             var aligned = findAlignedSocket(socket, faced, frontier, handled);
@@ -289,7 +300,7 @@ public final class HiveStructurePlanner {
      * The ribbed resin of the hive's own strain, so capped dead ends match the hive. Note the word order: the strain
      * blocks are {@code RIBBED_NETHER_RESIN}, not {@code NETHER_RIBBED_RESIN}.
      */
-    private static net.minecraft.world.level.block.Block strainRibbedResin(HiveLocation location) {
+    static net.minecraft.world.level.block.Block strainRibbedResin(HiveLocation location) {
         var variant = location.lineageVariantOrNull();
 
         if (variant == null) {
@@ -332,6 +343,7 @@ public final class HiveStructurePlanner {
                     pos.set(x, y, z);
                     if (level.getBlockState(pos).isAir()) {
                         level.setBlock(pos, resin, BULK_HIVE_BLOCK_FLAGS);
+                        location.sealedDoorCells().add(pos.asLong()); // upkeep keeps it as wall
                     }
                 }
             }
@@ -343,6 +355,7 @@ public final class HiveStructurePlanner {
                     pos.set(x, y, z);
                     if (level.getBlockState(pos).isAir()) {
                         level.setBlock(pos, resin, BULK_HIVE_BLOCK_FLAGS);
+                        location.sealedDoorCells().add(pos.asLong()); // upkeep keeps it as wall
                     }
                 }
             }

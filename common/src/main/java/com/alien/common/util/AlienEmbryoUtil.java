@@ -47,16 +47,33 @@ public class AlienEmbryoUtil {
         }
 
         if (hostEntity instanceof Player player && (player.isCreative() || player.isSpectator() || player.isInvulnerable())) {
-            host.removeEmbryo();
+            if (!isClear(host)) {
+                host.removeEmbryo();
+            }
             return;
         }
 
         if (host.getEmbryoType().isSome()) {
             markIrradiatedEmbryo(hostEntity, host);
             tickAlienEmbryoGrowth(hostEntity);
-        } else {
+        } else if (!isClear(host)) {
             host.removeEmbryo();
         }
+    }
+
+    /**
+     * No embryo and nothing left over from one. This runs for every living entity every tick, and a full removeEmbryo
+     * there made a gene container for every mob and garbage every tick; it now runs once, on the way out. Any embryo
+     * that lived a tick has grown, so its growth time marks the leftovers.
+     */
+    private static boolean isClear(Host host) {
+        return host.getEmbryoType().isNone()
+            && host.getEmbryoGrowthTimeInTicks() == 0
+            && host.getSuppressionDoseCount() == 0
+            && host.getJellyToxicity() == 0
+            && !host.isSuppressionSpent()
+            && !host.isEmbryoWithered()
+            && !host.isEmbryoIrradiated();
     }
 
     /**
@@ -145,7 +162,8 @@ public class AlienEmbryoUtil {
         hostEntity.level().playSound(null, hostEntity, AlienSoundEvents.ENTITY_CHESTBURSTER_BURST.get(), SoundSource.HOSTILE, 0.25F, 1);
 
         if (totemPlayer == null) {
-            hurtChestbursting(hostEntity, Float.MAX_VALUE);
+            // LethalDamage.AMOUNT, not Float.MAX_VALUE: with Resistance or armour that became NaN and the host lived.
+            hurtChestbursting(hostEntity, LethalDamage.AMOUNT);
         } else {
             consumeTotem(totemPlayer);
         }

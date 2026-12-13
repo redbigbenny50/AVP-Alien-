@@ -141,6 +141,7 @@ public class AlienAdvancementProvider {
         AlienEntityTypes.IRRADIATED_EMPRESS.get(),
         AlienEntityTypes.IRRADIATED_BURSTER.get(),
         AlienEntityTypes.IRRADIATED_RUNNER.get(),
+        AlienEntityTypes.IRRADIATED_SPITTER.get(),
         AlienEntityTypes.IRRADIATED_WARRIOR.get()
     );
 
@@ -182,7 +183,7 @@ public class AlienAdvancementProvider {
     ) {
         var root = addRootAdvancement(consumer);
 
-        addLifecycleAdvancements(root, consumer);
+        addLifecycleAdvancements(root, consumer, avpHumanConsumer);
         addCombatAdvancements(root, consumer, avpHumanConsumer);
     }
 
@@ -202,14 +203,19 @@ public class AlienAdvancementProvider {
             .save(consumer, AlienAdvancements.ROOT.resourceLocation().toString());
     }
 
-    private static void addLifecycleAdvancements(AdvancementHolder root, Consumer<AdvancementHolder> consumer) {
+    private static void addLifecycleAdvancements(
+        AdvancementHolder root,
+        Consumer<AdvancementHolder> consumer,
+        Consumer<AdvancementHolder> avpHumanConsumer
+    ) {
         addRemoveEmbryoWithChorusFruitAdvancement(root, consumer);
         addEatRawRoyalJellyAdvancement(root, consumer);
         addEatRawScourgeJellyAdvancement(root, consumer);
         addEatPoisonJellyAdvancement(root, consumer);
         addEatEveryJellyAdvancement(root, consumer);
 
-        addEatRawIrradiatedJellyAdvancement(root, consumer);
+        // Irradiated jelly only exists with avp_human, so the advancement is only shown with it.
+        addEatRawIrradiatedJellyAdvancement(root, avpHumanConsumer);
     }
 
     private static void addCombatAdvancements(
@@ -380,6 +386,15 @@ public class AlienAdvancementProvider {
                 )
             )
             .addCriterion(
+                "irradiated_chitin_armor",
+                InventoryChangeTrigger.TriggerInstance.hasItems(
+                    AlienArmorItems.IRRADIATED_CHITIN_HELMET.get(),
+                    AlienArmorItems.IRRADIATED_CHITIN_CHESTPLATE.get(),
+                    AlienArmorItems.IRRADIATED_CHITIN_LEGGINGS.get(),
+                    AlienArmorItems.IRRADIATED_CHITIN_BOOTS.get()
+                )
+            )
+            .addCriterion(
                 "nether_chitin_armor",
                 InventoryChangeTrigger.TriggerInstance.hasItems(
                     AlienArmorItems.NETHER_CHITIN_HELMET.get(),
@@ -421,6 +436,15 @@ public class AlienAdvancementProvider {
                     AlienArmorItems.PLATED_CHITIN_CHESTPLATE.get(),
                     AlienArmorItems.PLATED_CHITIN_LEGGINGS.get(),
                     AlienArmorItems.PLATED_CHITIN_BOOTS.get()
+                )
+            )
+            .addCriterion(
+                "plated_irradiated_chitin_armor",
+                InventoryChangeTrigger.TriggerInstance.hasItems(
+                    AlienArmorItems.PLATED_IRRADIATED_CHITIN_HELMET.get(),
+                    AlienArmorItems.PLATED_IRRADIATED_CHITIN_CHESTPLATE.get(),
+                    AlienArmorItems.PLATED_IRRADIATED_CHITIN_LEGGINGS.get(),
+                    AlienArmorItems.PLATED_IRRADIATED_CHITIN_BOOTS.get()
                 )
             )
             .addCriterion(

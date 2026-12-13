@@ -95,6 +95,16 @@ public final class QueenScreamDefense {
             queen.screamedAtSecondThreshold().set(false);
         }
 
+        // Never from the floor: while she is down her health rides the recovery bar under both thresholds, and a
+        // scream would stun the players finishing or chaining her and call praetorians onto them. The cooldown and the
+        // latches above still run, so a royal back on her feet screams by the normal rules.
+        if (
+            queen instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.IncapacitatableRoyal royal
+                && royal.isIncapacitated()
+        ) {
+            return false;
+        }
+
         if (queen.screamCooldownTicks().get() > 0) {
             return false;
         }

@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The capture chain as one of BLib's shared holds, so a frozen yautja that thaws above 15% breaks out of it like the
  * shackles, cord and lead. Held in a hand, the player lets go; chained to another mob, the chain snaps and drops at the
- * mob; chained to an anchor, it comes off the mob and stays on the anchor.
+ * mob; chained to an anchor, it comes off the mob and drops as an item at the anchor.
  */
 public final class CaptureChainBinding implements CaptureRules.Binding {
 

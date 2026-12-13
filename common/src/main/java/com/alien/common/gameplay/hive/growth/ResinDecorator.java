@@ -5,9 +5,9 @@ import net.minecraft.server.level.ServerLevel;
 
 /**
  * Marks a location's loaded claimed chunks as decorated. Polled from HiveLocationLoadedTickTask's 20-tick gate with the
- * non-blocking {@code getChunkNow}, instead of a chunk-load listener: BLib's {@code MixinChunkMap_ChunkLoadEvent} calls
- * a blocking getChunk before any listener runs, which can re-enter the distance manager and crash with a
- * ConcurrentModificationException. Until BLib fixes that, nothing in this mod family may register CHUNK_LOAD.
+ * non-blocking {@code getChunkNow}. (An old BLib chunk-load event used a blocking getChunk and could crash the chunk
+ * system; it now queues its listeners to run between ticks, so CHUNK_LOAD is safe to use, as long as a listener does
+ * not block on loading other chunks.)
  */
 public final class ResinDecorator {
 
@@ -22,7 +22,7 @@ public final class ResinDecorator {
             if (location.decoratedChunks().contains(chunk)) {
                 continue;
             }
-            // Non-blocking loadedness probe; the blocking getChunk is what crashed the chunk system (see class doc).
+            // Non-blocking loadedness probe: a blocking getChunk here could load chunks from inside a tick task.
             if (level.getChunkSource().getChunkNow(chunk.x, chunk.z) == null) {
                 continue;
             }

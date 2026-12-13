@@ -1,6 +1,7 @@
 package com.alien.common.model.lifecycle.growth;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Holder;
@@ -10,14 +11,18 @@ import net.minecraft.world.entity.LivingEntity;
 
 public sealed interface GrowthRequirement {
 
-    Codec<GrowthRequirement> CODEC = Codec.STRING.dispatch(
+    // An unknown type is a parse error, not a thrown exception, so one bad data-pack file is logged and skipped
+    // instead of failing the whole reload.
+    Codec<GrowthRequirement> CODEC = Codec.STRING.partialDispatch(
         "type",
         requirement -> switch (requirement) {
-            case MobEffectRequirement ignored -> "mob_effect";
+            case MobEffectRequirement ignored -> DataResult.success("mob_effect");
         },
         type -> switch (type) {
-            case "mob_effect" -> MobEffectRequirement.CODEC;
-            default -> throw new IllegalArgumentException("Unknown growth requirement type: " + type);
+            case "mob_effect" -> DataResult.<MapCodec<? extends GrowthRequirement>>success(MobEffectRequirement.CODEC);
+            default -> DataResult.<MapCodec<? extends GrowthRequirement>>error(
+                () -> "Unknown growth requirement type: " + type
+            );
         }
     );
 

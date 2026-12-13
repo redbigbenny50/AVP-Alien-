@@ -174,7 +174,9 @@ public class Burster extends Xenomorph implements EggCarrier, GOAPUser<Burster>,
     private void explodeAndDiscard() {
         explode();
         triggerOnDeathMobEffects(RemovalReason.KILLED);
-        discard();
+        // KILLED, not discard(): blowing itself up is its death. Discarded, the hive and the raid never heard of it, so
+        // the next sweep counted the raider "missing" and sent it back.
+        remove(RemovalReason.KILLED);
     }
 
     private void explode() {
@@ -211,7 +213,8 @@ public class Burster extends Xenomorph implements EggCarrier, GOAPUser<Burster>,
     @Override
     public void updateDynamicGameEventListener(@NotNull BiConsumer<DynamicGameEventListener<?>, ServerLevel> biConsumer) {
         super.updateDynamicGameEventListener(biConsumer);
-        eggPickupManager.updateDynamicGameEventListener(biConsumer);
+        // No egg-pickup listener: a burster's AI has no egg-hauling package, so answering an egg's call only silenced
+        // that egg for 30 s while nobody came (EggHaulDispatch skips bursters for the same reason).
     }
 
     @Override

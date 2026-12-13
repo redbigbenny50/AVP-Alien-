@@ -93,11 +93,35 @@ public class Ravager extends Xenomorph implements GOAPUser<Ravager>, com.alien.c
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
         .build();
 
+    /**
+     * The underwater swipe uses both claws (swim.attack.claws), so it follows the double-claw rule: one arm is enough
+     * at half damage, and with no arms it can't swing at all.
+     */
     public static final AttackType SWIM_ATTACK = AttackType.builder("ravager_swim_attack")
-        .requiresTail()
+        .requiresAnyArm()
         .defaultDurationInTicks(10 * ATTACK_DURATION_MULTIPLIER)
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
+        .damageApplicator(Ravager::applySwimAttackDamage)
         .build();
+
+    /** Damage share of the underwater swipe with one arm missing. */
+    private static final float SWIM_ATTACK_MISSING_ARM_PENALTY = 0.5F;
+
+    private static void applySwimAttackDamage(Xenomorph xenomorph, LivingEntity target) {
+        if (!com.alien.common.gameplay.entity.living.alien.xenomorph.ScaledDamage.canReach(xenomorph, target)) {
+            return;
+        }
+
+        var bothArms = !com.alien.common.gameplay.entity.dismemberment.MirroredAttackSide.isArmDetached(xenomorph, true)
+            && !com.alien.common.gameplay.entity.dismemberment.MirroredAttackSide.isArmDetached(xenomorph, false);
+
+        xenomorph.swing(InteractionHand.MAIN_HAND);
+        com.alien.common.gameplay.entity.living.alien.xenomorph.ScaledDamage.hurtScaled(
+            xenomorph,
+            target,
+            bothArms ? 1.0F : SWIM_ATTACK_MISSING_ARM_PENALTY
+        );
+    }
 
     private static final XenomorphConfig CONFIG = XenomorphConfig.builder(XenomorphPathConfig.LARGE, Ravager::getType)
         .attackConfig(

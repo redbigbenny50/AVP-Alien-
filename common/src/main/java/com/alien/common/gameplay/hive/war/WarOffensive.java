@@ -116,6 +116,9 @@ public final class WarOffensive {
                 if (!(level.getEntity(uuid) instanceof Mob member) || !member.isAlive()) {
                     continue;
                 }
+                if (com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(member)) {
+                    continue; // a captive stays where it is held
+                }
                 if (!enemy.claimedChunks().contains(member.chunkPosition())) {
                     continue;
                 }
@@ -319,9 +322,16 @@ public final class WarOffensive {
     private static boolean isDeployable(Mob member) {
         return member.isAlive()
             && member.getTarget() == null
+            // A captive (leashed, netted, frozen, chained) is never warped out of its pen.
+            && !com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(member)
             && !member.isPassenger()
             && member.getPassengers().isEmpty()
             && !EggDutyGuard.isOnEggDuty(member)
+            // Party and convoy members are tracked by their own trip, and a returner is heading for the bank.
+            && !(member instanceof com.alien.common.gameplay.entity.living.alien.Alien alien
+                && (alien.partyMembership() != null
+                    || alien.convoyMembership() != null
+                    || alien.isMarkedForReserveReturn()))
             // Royals and harbingers stay home: the queen is what the war is about, and harbingers only defend. Being
             // the heaviest, they topped the list and were warped into the enemy's throne room.
             && !member.getType().is(com.alien.common.registry.tag.AlienEntityTypeTags.QUEENS)

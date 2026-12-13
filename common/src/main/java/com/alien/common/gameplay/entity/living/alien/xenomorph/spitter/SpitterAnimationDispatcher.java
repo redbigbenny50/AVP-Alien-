@@ -48,8 +48,9 @@ public class SpitterAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, SpitterAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
+    // Prone and still: the authored crawl idle, the same pose the server's limb hitboxes use.
     private static final AzCommand<Spitter> CRAWL_HOLD = AzCommand.<Spitter>idempotent()
-        .play(AzAlienAnimationUtil.BODY, SpitterAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
+        .play(AzAlienAnimationUtil.BODY, SpitterAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
     private static final AzCommand<Spitter> IDLE = AzCommand.<Spitter>idempotent()

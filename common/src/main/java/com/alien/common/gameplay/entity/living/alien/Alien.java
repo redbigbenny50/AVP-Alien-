@@ -171,12 +171,6 @@ public abstract class Alien extends Monster implements DataUser {
 
     private Option<EntityType<?>> hostTypeOption;
 
-    /**
-     * The saved host type's name when it isn't a known mob right now (its mod is missing). Saved back unchanged so one
-     * launch without that mod doesn't lose it. Cleared once a real host type is set.
-     */
-    private @Nullable String unreadHostType;
-
     private @Nullable ConvoyMembership convoyMembership;
 
     private @Nullable com.alien.common.gameplay.hive.party.PartyMembership partyMembership;
@@ -223,9 +217,8 @@ public abstract class Alien extends Monster implements DataUser {
     protected abstract float getHealthRegenPerSecond();
 
     /**
-     * Crawl height multiplier. A crawling alien is shorter so it can step up and see out under low ceilings; width is
-     * unchanged so it can't slip through gaps it couldn't standing. Safe to grow back: isTightSpace measures the type's
-     * standing height, not these live dimensions.
+     * Height multiplier of the flat climbing box, used while lying under a ceiling. A crawl on the ground does not use
+     * it: Xenomorph.getDefaultDimensions scales a ground crawl by UNDERWATER_HEIGHT_SCALE instead.
      */
     public static final float CRAWL_HEIGHT_SCALE = 0.5F;
 
@@ -261,12 +254,8 @@ public abstract class Alien extends Monster implements DataUser {
             return dimensions.scale(widthScale, 1.0F);
         }
 
-        if (!(this instanceof Xenomorph xenomorph) || !xenomorph.getCrawlingManager().isCrawling()) {
-            return dimensions;
-        }
-
-        // Full width, scaled height.
-        return dimensions.scale(1.0F, CRAWL_HEIGHT_SCALE);
+        // Ground crawling is sized by Xenomorph.getDefaultDimensions, the only crawler.
+        return dimensions;
     }
 
     public float maxUpStep() {
@@ -328,7 +317,7 @@ public abstract class Alien extends Monster implements DataUser {
         }
 
         var requiredTicksAfterHurtToHeal = 10 * 20;
-        return this.getTarget() == null && tickCount > getLastHurtByMobTimestamp() + requiredTicksAfterHurtToHeal;
+        return this.getTarget() == null && tickCount > getLastHitByMobTimestamp() + requiredTicksAfterHurtToHeal;
     }
 
     @Override
@@ -370,8 +359,7 @@ public abstract class Alien extends Monster implements DataUser {
             return tabled;
         }
 
-        // Aliens outside the table (the ovipositor and the empress ovipositor) still answer through their own type
-        // checks.
+        // Any alien type the table does not list still answers through its own type checks.
         if (isAberrant()) {
             return AlienVariant.ABERRANT;
         } else if (isIrradiated()) {
@@ -613,6 +601,14 @@ public abstract class Alien extends Monster implements DataUser {
         @NotNull MobSpawnType spawnType,
         @Nullable SpawnGroupData spawnGroupData
     ) {
+        // Structure pieces (royal altar eggs, the mobile lab egg) are placed during chunk generation on a worldgen
+        // thread, where the shared faction and hive state must not be touched. That copy of the entity is only saved
+        // into the new chunk; the real one joins its variant faction through the entity-load listener on the server
+        // thread.
+        if (spawnType == MobSpawnType.STRUCTURE || !level.getLevel().getServer().isSameThread()) {
+            return super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
+        }
+
         // Join the variant faction once per fresh spawn. Idempotent; see HiveManager.ensureVariantFactionMembership.
         hiveManager.ensureVariantFactionMembership();
 
@@ -622,11 +618,19 @@ public abstract class Alien extends Monster implements DataUser {
             moltingManager.matureImmediately();
         }
 
-        // Spawned inside a location that holds it in reserve: decrement the reserves and copy the leader's genes.
-        var locationAtPos = HiveLocationRegistry.INSTANCE.getByChunk(
-            level.getLevel().dimension(),
-            new net.minecraft.world.level.ChunkPos(blockPosition())
-        );
+        // Spawned inside a location that holds it in reserve: decrement the reserves and copy the leader's genes. A
+        // free
+        // spawn (a penalty raid) belongs to no hive, so it skips all of this.
+        var locationAtPos = ReserveSpawnUtil.isFreeSpawn()
+            ? null
+            : HiveLocationRegistry.INSTANCE.getByChunk(
+                level.getLevel().dimension(),
+                new net.minecraft.world.level.ChunkPos(blockPosition())
+            );
+        // A member another hive paid for (a party landing in a rival's claim) is none of this hive's business.
+        if (locationAtPos != null && ReserveSpawnUtil.isForeignToPayer(locationAtPos)) {
+            locationAtPos = null;
+        }
         if (locationAtPos != null && locationAtPos.isAlive()) {
             if (locationAtPos.localReserves().getCount(getType()) > 0) {
                 if (locationAtPos.localReserves().trySpawn(getType())) {
@@ -994,9 +998,11 @@ public abstract class Alien extends Monster implements DataUser {
             if (location != null && location.isAlive()) {
                 var wasRunnerHostKilled = entity.getType().is(AlienEntityTypeTags.RUNNER_HOSTS);
 
+                // The gene is extra on top of the one every kill earns, as avp_human's embryo code reads it: on its own
+                // it is 0 for nearly every xeno, and kills stopped growing the hive whenever avp_human was installed.
                 var bonusCount = switch (getGeneManager()) {
                     case GeneManagerProxy.EMPTY ignored -> 1;
-                    case GeneManagerProxy.Wrapper geneManagerProxy -> (int) geneManagerProxy.geneManager()
+                    case GeneManagerProxy.Wrapper geneManagerProxy -> 1 + (int) geneManagerProxy.geneManager()
                         .getGeneContainer()
                         .getActiveGeneMap()
                         .getValue(Genes.BONUS_EMBRYO_COUNT);
@@ -1088,26 +1094,33 @@ public abstract class Alien extends Monster implements DataUser {
             damage *= traits.radiationDamageMultiplier();
         }
 
-        // Rescue: hurting a xenomorph carrying a captured host makes it drop the host and be stunned. Not when the
-        // captive hits it (they can hit their carrier); their way out is HostStruggle.
-        if (!level().isClientSide) {
-            var captive = com.alien.common.gameplay.hive.party.HostCaptureTask.carriedHost(this);
-            var attacker = damageSource.getEntity();
-            var directAttacker = damageSource.getDirectEntity();
-            if (captive != null && attacker != captive && directAttacker != captive) {
-                com.alien.common.gameplay.hive.party.HostGrabImmunity.breakCapture(this, captive);
-            }
-        }
         var healthBefore = getHealth();
         var isHurt = super.hurt(damageSource, damage);
 
+        // Rescue: hurting a xenomorph carrying a captured host makes it drop the host and be stunned. Only a blow that
+        // lands and comes from someone: walls, falls, fire and refused damage are not a rescuer. Not when the captive
+        // hits it (they can hit their carrier); their way out is HostStruggle.
+        if (isHurt && !level().isClientSide) {
+            var attacker = damageSource.getEntity();
+            var directAttacker = damageSource.getDirectEntity();
+            if (attacker != null || directAttacker != null) {
+                var captive = com.alien.common.gameplay.hive.party.HostCaptureTask.carriedHost(this);
+                if (captive != null && attacker != captive && directAttacker != captive) {
+                    com.alien.common.gameplay.hive.party.HostGrabImmunity.breakCapture(this, captive);
+                }
+            }
+        }
+
         // An aberrant left alive at or under a tenth of its health by radiation bursts (limbs off, no blocks broken).
-        // Never on a lethal dose, and rate-limited per world by IrradiatedFireBurst.allowBurst.
+        // Never on a lethal dose, and rate-limited per world by IrradiatedFireBurst.allowBurst. Never on a royal this
+        // blow has just put down either: the burst ends in kill(), which would finish her instead of leaving her down.
         if (
             isHurt
                 && aberrantRadiation
                 && !lethalDose
                 && isAlive()
+                && !(this instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.IncapacitatableRoyal royal
+                    && royal.isIncapacitated())
                 && !level().isClientSide
                 && getHealth() <= getMaxHealth() * IrradiatedFireBurst.HEALTH_FRACTION
                 && IrradiatedFireBurst.allowBurst(level())
@@ -1413,9 +1426,71 @@ public abstract class Alien extends Monster implements DataUser {
         return isNetherAfflicted() || super.fireImmune();
     }
 
+    /**
+     * When something last really hurt this alien, or an ally passed on its grudge. AlienRetaliation's leash re-stamps
+     * vanilla's own timestamp every tick while the attacker stays close, so that timestamp means "still holding a
+     * grudge". Checks that mean "was just hit" (lunge wind-up, giving up a chase, healing, rallying) read this one. Not
+     * saved: vanilla does not save the attacker either.
+     */
+    private int lastHitByMobTimestamp;
+
+    /** True only while the leash re-stamps the grudge, so that refresh does not count as a fresh hit. */
+    private boolean refreshingGrudge;
+
+    @Override
+    public void setLastHurtByMob(@Nullable LivingEntity livingEntity) {
+        super.setLastHurtByMob(livingEntity);
+        // Vanilla clears the attacker (null) when the grudge times out or the attacker dies: that is not a hit.
+        if (!refreshingGrudge && livingEntity != null) {
+            lastHitByMobTimestamp = tickCount;
+        }
+    }
+
+    /**
+     * {@return the tick something last really hurt this alien} Unlike getLastHurtByMobTimestamp, the leash never moves
+     * it.
+     */
+    public int getLastHitByMobTimestamp() {
+        return lastHitByMobTimestamp;
+    }
+
+    /** Keeps the current attacker from timing out without counting as a new hit. Used only by AlienRetaliation. */
+    void refreshGrudgeStamp(LivingEntity attacker) {
+        refreshingGrudge = true;
+        try {
+            setLastHurtByMob(attacker);
+        } finally {
+            refreshingGrudge = false;
+        }
+    }
+
+    /**
+     * Vanilla credits the last attacker until it times out after 100 ticks, but the grudge leash keeps it from ever
+     * timing out while it stands close. Credit goes only to an attacker that really hit inside vanilla's own window, so
+     * a queen who later dies to lava is not credited to a player who hit her minutes earlier.
+     */
+    @Override
+    public @Nullable LivingEntity getKillCredit() {
+        var credit = super.getKillCredit();
+        if (credit != null && credit != lastHurtByPlayer && tickCount - lastHitByMobTimestamp > 100) {
+            return null;
+        }
+        return credit;
+    }
+
     @Override
     public boolean isPersistenceRequired() {
         if (super.isPersistenceRequired()) {
+            return true;
+        }
+        // A carrier must not despawn mid-haul (its egg or captured host would drop). Held only while the load rides
+        // it, so a hauler or captor goes back to normal despawn rules once it sets the load down.
+        for (var passenger : getPassengers()) {
+            if (passenger instanceof com.alien.common.gameplay.entity.living.alien.ovomorph.Ovomorph) {
+                return true;
+            }
+        }
+        if (com.alien.common.gameplay.hive.party.HostCaptureTask.isCarryingHost(this)) {
             return true;
         }
         // Until the hive registry is rebuilt on load it can't place any member, so hold every hive xenomorph persistent
@@ -1575,7 +1650,8 @@ public abstract class Alien extends Monster implements DataUser {
 
     @Override
     public void remove(@NotNull RemovalReason removalReason) {
-        // Gone for good: its stillness record goes too, or the map grew by one per alien ever seen.
+        // Gone for good: its stillness record goes too. Unloads are forgotten by the remove listener in the mod class
+        // (unloading calls setRemoved, never this method); the record rides in the saved NBT for the next load.
         if (!level().isClientSide && removalReason.shouldDestroy()) {
             com.alien.common.gameplay.hive.containment.ContainmentDetector.forget(getUUID());
         }
@@ -1680,8 +1756,10 @@ public abstract class Alien extends Monster implements DataUser {
                 com.alien.common.gameplay.hive.growth.DaughterQueenAnnouncements
                     .announceFailed(daughterDeathLevel, this);
             }
+            // Remember which hives she founded before the seat is cleared: the grudge below needs them.
+            java.util.Set<com.alien.common.gameplay.hive.id.HiveLocationId> foundedAtDeath = java.util.Set.of();
             if (getType().is(AlienEntityTypeTags.QUEENS)) {
-                onRoyalDiedClearFounder();
+                foundedAtDeath = onRoyalDiedClearFounder();
             }
             // An empress death clears the lineage's empress slot so the next emergence ritual can fire.
             if (getType().is(AlienEntityTypeTags.EMPRESSES)) {
@@ -1696,14 +1774,14 @@ public abstract class Alien extends Monster implements DataUser {
                 }
                 onEmpressDied();
             }
-            // Queen killed by a player: ungated 3-wave revenge raid on the killer, and mark her location so the
-            // successor targets that player.
+            // Queen killed by a player: a revenge raid on the killer (no kill count needed, other raid gates apply),
+            // and mark her location so the successor targets that player.
             if (
                 getType().is(AlienEntityTypeTags.QUEENS)
                     && getKillCredit() instanceof ServerPlayer queenKiller
                     && level() instanceof ServerLevel queenLevel
             ) {
-                onQueenKilled(queenKiller, queenLevel);
+                onQueenKilled(queenKiller, queenLevel, foundedAtDeath);
             }
             // End-style hive: any royal death raises a regent praetorian at the spot, whatever the killer.
             if (
@@ -1733,7 +1811,11 @@ public abstract class Alien extends Monster implements DataUser {
         return super.canAttack(target);
     }
 
-    private void onQueenKilled(ServerPlayer killer, ServerLevel serverLevel) {
+    private void onQueenKilled(
+        ServerPlayer killer,
+        ServerLevel serverLevel,
+        java.util.Set<com.alien.common.gameplay.hive.id.HiveLocationId> foundedAtDeath
+    ) {
         var server = serverLevel.getServer();
 
         // Case A: a captured queen dies mid-recovery. Her only link back is the RescueCampaign holding her UUID: turn
@@ -1752,9 +1834,10 @@ public abstract class Alien extends Monster implements DataUser {
                 continue;
             }
 
-            // Mark the location she founded for the post-replacement grudge.
+            // Mark the location she founded for the post-replacement grudge. Her founder seat is already cleared by
+            // now, so match on the hives recorded just before that.
             for (var location : lineage.locationsById().values()) {
-                if (getUUID().equals(location.founderId())) {
+                if (foundedAtDeath.contains(location.id())) {
                     location.setGrudgePlayerId(killer.getUUID());
                     var lineageFaction = com.alien.Alien.MOD.factions().get(location.lineageFactionId());
                     if (lineageFaction != null && lineageFaction.data() instanceof LineageFactionData ld) {
@@ -1786,7 +1869,8 @@ public abstract class Alien extends Monster implements DataUser {
                     continue;
                 }
 
-                // The revenge raid fires ungated; the grudge makes the replacement target them too.
+                // The revenge raid skips the kill count (other raid gates still apply); the grudge makes the
+                // replacement target them too.
                 location.setGrudgePlayerId(killer.getUUID());
                 location.setRescueCampaign(null);
                 lineage.markDirty();
@@ -1826,8 +1910,9 @@ public abstract class Alien extends Monster implements DataUser {
                 .announceFailed(abductedDaughterLevel, this);
         }
 
+        java.util.Set<com.alien.common.gameplay.hive.id.HiveLocationId> foundedAtDeath = java.util.Set.of();
         if (getType().is(AlienEntityTypeTags.QUEENS)) {
-            onRoyalDiedClearFounder();
+            foundedAtDeath = onRoyalDiedClearFounder();
         }
 
         if (getType().is(AlienEntityTypeTags.EMPRESSES)) {
@@ -1840,7 +1925,7 @@ public abstract class Alien extends Monster implements DataUser {
                 : recentTerritoryVisitor(abductedLevel);
 
             if (abductor != null) {
-                onQueenKilled(abductor, abductedLevel);
+                onQueenKilled(abductor, abductedLevel, foundedAtDeath);
             }
         }
 
@@ -1886,8 +1971,12 @@ public abstract class Alien extends Monster implements DataUser {
     /** How recently a player must have been seen in the territory to be blamed for a royal vanishing (30 seconds). */
     private static final long ABDUCTION_WITNESS_WINDOW_TICKS = 600L;
 
-    /** Clears this royal's founder seat on every hive of every lineage she belonged to, wherever she died. */
-    private void onRoyalDiedClearFounder() {
+    /**
+     * Clears this royal's founder seat on every hive of every lineage she belonged to, wherever she died. Returns the
+     * hives whose seat she held.
+     */
+    private java.util.Set<com.alien.common.gameplay.hive.id.HiveLocationId> onRoyalDiedClearFounder() {
+        var founded = new java.util.HashSet<com.alien.common.gameplay.hive.id.HiveLocationId>();
         for (var factionId : com.alien.Alien.MOD.factions().getFactionIds(getUUID())) {
             if (!com.alien.common.gameplay.hive.id.LineageIds.isLineageId(factionId)) {
                 continue;
@@ -1898,6 +1987,7 @@ public abstract class Alien extends Monster implements DataUser {
             }
             for (var location : lineage.locationsById().values()) {
                 if (getUUID().equals(location.founderId())) {
+                    founded.add(location.id());
                     location.setFounderId(null);
                     com.alien.Alien.LOGGER.info(
                         "Hive: royal {} died - location {} is now queenless",
@@ -1908,9 +1998,24 @@ public abstract class Alien extends Monster implements DataUser {
             }
             lineage.markDirty();
         }
+        return founded;
     }
 
     private void onEmpressDied() {
+        // Vacate her seat first, whatever lineage she still belongs to: a seat left naming a dead empress makes
+        // ForcedEmpressFounding treat the rightful heir as an intruder forever. Safe: promoteNextEmpress works off the
+        // pretender list and never reads the seat. The setter marks nothing and BLib only saves dirty faction data, so
+        // mark the owning lineage, or an exiled empress's seat comes back after a restart.
+        for (var location : com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.all()) {
+            if (getUUID().equals(location.sittingEmpressId())) {
+                location.setSittingEmpressId(null);
+                var owner = com.alien.Alien.MOD.factions().get(location.lineageFactionId());
+                if (owner != null && owner.data() instanceof LineageFactionData ownerLineage) {
+                    ownerLineage.markDirty();
+                }
+            }
+        }
+
         for (var factionId : com.alien.Alien.MOD.factions().getFactionIds(getUUID())) {
             if (!com.alien.common.gameplay.hive.id.LineageIds.isLineageId(factionId)) {
                 continue;
@@ -1918,14 +2023,6 @@ public abstract class Alien extends Monster implements DataUser {
             var faction = com.alien.Alien.MOD.factions().get(factionId);
             if (faction == null || !(faction.data() instanceof LineageFactionData lineage)) {
                 continue;
-            }
-            // Vacate her seat before the succession branch below: when an heir inherits, that branch skips ahead, and a
-            // seat left naming a dead empress makes ForcedEmpressFounding treat the rightful heir as an intruder
-            // forever. Safe: promoteNextEmpress works off the pretender list and never reads the seat.
-            for (var location : com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.all()) {
-                if (getUUID().equals(location.sittingEmpressId())) {
-                    location.setSittingEmpressId(null);
-                }
             }
 
             if (getUUID().equals(lineage.empressId()) && lineage.promoteNextEmpress()) {
@@ -2072,6 +2169,20 @@ public abstract class Alien extends Monster implements DataUser {
         this.hostBorn = hostBorn;
     }
 
+    /**
+     * The stillness anchor read from this alien's save, held until it is added to the world (see
+     * {@link #applyPendingContainmentAnchor}). Server only, not saved itself.
+     */
+    private @org.jetbrains.annotations.Nullable CompoundTag pendingContainmentAnchor;
+
+    /** Called when the alien enters a level: its saved stillness anchor now goes into the containment map. */
+    public void applyPendingContainmentAnchor() {
+        if (pendingContainmentAnchor != null && !level().isClientSide) {
+            com.alien.common.gameplay.hive.containment.ContainmentDetector.restore(this, pendingContainmentAnchor);
+            pendingContainmentAnchor = null;
+        }
+    }
+
     @Override
     public void readAdditionalSaveData(@NotNull CompoundTag compoundTag) {
         super.readAdditionalSaveData(compoundTag);
@@ -2084,20 +2195,20 @@ public abstract class Alien extends Monster implements DataUser {
         hiveManager.load(compoundTag);
         moltingManager.load(compoundTag);
         this.hostBorn = compoundTag.getBoolean(NBT_HOST_BORN);
+        // Server only: the client never judges containment. Held until the alien is in the world, so a save loaded only
+        // to be measured (a jar check) or re-keyed (a jar release) leaves nothing in the map.
+        if (!level().isClientSide) {
+            this.pendingContainmentAnchor = com.alien.common.gameplay.hive.containment.ContainmentDetector.readAnchor(compoundTag);
+        }
 
         if (compoundTag.contains(NBT_HOST_TYPE)) {
-            var resourceLocationString = compoundTag.getString(NBT_HOST_TYPE);
-            // tryParse: a broken name must not stop the alien loading.
-            var resourceLocation = ResourceLocation.tryParse(resourceLocationString);
-            var savedHostType = resourceLocation == null
-                ? null
-                : BuiltInRegistries.ENTITY_TYPE.getOptional(resourceLocation).orElse(null);
+            // tryParse: a broken name must not stop the alien loading. A host type whose mod is not installed is
+            // dropped.
+            var resourceLocation = ResourceLocation.tryParse(compoundTag.getString(NBT_HOST_TYPE));
 
-            if (savedHostType != null) {
-                this.hostTypeOption = Option.some(savedHostType);
-                this.unreadHostType = null;
-            } else {
-                this.unreadHostType = resourceLocationString;
+            if (resourceLocation != null) {
+                BuiltInRegistries.ENTITY_TYPE.getOptional(resourceLocation)
+                    .ifPresent(savedHostType -> this.hostTypeOption = Option.some(savedHostType));
             }
         }
         this.convoyMembership = loadConvoyMembership(compoundTag);
@@ -2119,15 +2230,14 @@ public abstract class Alien extends Monster implements DataUser {
         hiveManager.save(compoundTag);
         moltingManager.save(compoundTag);
         compoundTag.putBoolean(NBT_HOST_BORN, hostBorn);
-
-        if (unreadHostType != null) {
-            compoundTag.putString(NBT_HOST_TYPE, unreadHostType);
-        } else {
-            hostTypeOption.ifSome(hostType -> {
-                var resourceLocation = BuiltInRegistries.ENTITY_TYPE.getKey(hostTypeOption.unwrap());
-                compoundTag.putString(NBT_HOST_TYPE, resourceLocation.toString());
-            });
+        if (!level().isClientSide) {
+            com.alien.common.gameplay.hive.containment.ContainmentDetector.save(this, compoundTag, pendingContainmentAnchor);
         }
+
+        hostTypeOption.ifSome(hostType -> {
+            var resourceLocation = BuiltInRegistries.ENTITY_TYPE.getKey(hostTypeOption.unwrap());
+            compoundTag.putString(NBT_HOST_TYPE, resourceLocation.toString());
+        });
         if (convoyMembership != null) {
             var convoyTag = new CompoundTag();
             convoyTag.putString("LineageFactionId", convoyMembership.lineageFactionId().toString());
@@ -2225,7 +2335,6 @@ public abstract class Alien extends Monster implements DataUser {
 
     public void setHostType(EntityType<?> hostType) {
         this.hostTypeOption = Option.some(hostType);
-        this.unreadHostType = null;
     }
 
     private static final ResourceLocation aberrantDebuff = com.alien.Alien.MOD.resources().createLocation("aberrant_debuff");

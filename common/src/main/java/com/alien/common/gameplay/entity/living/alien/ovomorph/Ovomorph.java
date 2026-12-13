@@ -97,6 +97,12 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     public boolean pickupRequestAcknowledged;
 
     /**
+     * The carrier holding the current claim, or null. Only that carrier may release the claim, so a carrier whose claim
+     * lapsed and was taken by another can't reopen the egg for a third. Not saved: claims never outlive a reload.
+     */
+    public @org.jetbrains.annotations.Nullable java.util.UUID pickupClaimer;
+
+    /**
      * Ticks this egg has sat reserved without being collected. An acknowledged egg stops broadcasting, so if its
      * claimer dies or wanders off the claim lapses after {@link #PICKUP_CLAIM_TIMEOUT_TICKS} and it calls for a carrier
      * again.
@@ -329,7 +335,10 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
     private void tickEggParts() {
         // Profiler laps; free while no session runs.
         var perfLap = com.blib.api.common.perf.v1.BLibPerf.start();
-        growthManager.tick();
+        // No built-in stage starts from an egg (royalty comes from jelly); a datapack may add one.
+        if (com.alien.common.registry.GrowthStageRegistry.hasStagesFor(getType())) {
+            growthManager.tick();
+        }
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "ovomorph.growth", perfLap);
         hatchManager.tick();
         perfLap = com.blib.api.common.perf.v1.BLibPerf.lap(this, "ovomorph.hatch", perfLap);
@@ -349,6 +358,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             if (pickupRequestAcknowledged && wantsPickup && !isPassenger()) {
                 if (++pickupClaimTicks > PICKUP_CLAIM_TIMEOUT_TICKS) {
                     this.pickupRequestAcknowledged = false;
+                    this.pickupClaimer = null;
                     this.pickupClaimTicks = 0;
                 }
             } else {
@@ -366,6 +376,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
 
             if (isPassenger()) {
                 this.pickupRequestAcknowledged = false;
+                this.pickupClaimer = null;
             }
 
             com.blib.api.common.perf.v1.BLibPerf.lap(this, "ovomorph.remains+raid+pickup", perfLap);
@@ -467,6 +478,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         converted.copyPosition(this);
         converted.hatchStateId.set(this.hatchStateId.get());
         converted.maxSpawnCount.set(this.maxSpawnCount.get());
+        hatchManager.copyProgressTo(converted.getHatchManager());
         converted.isRooted.set(this.isRooted.get());
         converted.tiedWith.set(this.tiedWith.get());
 
@@ -665,9 +677,14 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             itemStack.hurtAndBreak(1, player, getSlotForHand(interactionHand));
 
             return InteractionResult.SUCCESS;
-        } else if (!isRoyal() && itemStack.is(com.alien.common.registry.init.item.AlienItems.RAW_ROYAL_JELLY.get())) {
+        } else if (
+            !isRoyal()
+                && getHatchState().contains(HatchState.SLEEPING)
+                && itemStack.is(com.alien.common.registry.init.item.AlienItems.RAW_ROYAL_JELLY.get())
+        ) {
             // Royal jelly makes an ordinary egg royal, one egg and one jelly at a time. Irradiated eggs have no royal
-            // form, so getType returns null and the jelly stays in hand.
+            // form, so getType returns null and the jelly stays in hand. Only a closed egg takes it: an opening or
+            // spent shell would waste the jelly.
             var royalType = getType(getVariant(), true);
 
             if (royalType != null && level() instanceof ServerLevel serverLevel) {
@@ -678,6 +695,7 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
             }
         } else if (
             getVariant() != AlienVariant.IRRADIATED
+                && getHatchState().contains(HatchState.SLEEPING)
                 && itemStack.is(com.alien.common.registry.init.item.AlienItems.RAW_IRRADIATED_JELLY.get())
         ) {
             // Irradiation: the same one-egg-one-item investment, aimed at strain instead of rank. Normal, nether and
@@ -840,14 +858,23 @@ public class Ovomorph extends Alien implements GOAPUser<Ovomorph>, Shearable {
         return isRooted.get();
     }
 
+    /** Set once an irradiated egg goes off, so a nested blast in the same chain cannot set it off again. */
+    private boolean detonated;
+
     @Override
     public boolean hurt(@NotNull DamageSource damageSource, float damage) {
+        // A detonated egg is already gone; the blast loop it started can still reach it before the discard lands.
+        if (detonated || isRemoved()) {
+            return false;
+        }
+
         var isHurt = super.hurt(damageSource, damage);
 
         if (!level().isClientSide && isHurt && damageSource.getEntity() != null) {
             // An irradiated egg is ordnance: damage sets it off instead of hatching it. Shearing never damages the egg,
             // so harvesting one is as safe as for any other strain.
             if (getVariant() == AlienVariant.IRRADIATED) {
+                detonated = true;
                 IrradiatedDetonation.detonate(this);
                 // The lead or cord it was tied with comes back first: discard skips the death loot that returns it.
                 untie(null);

@@ -10,14 +10,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobSpawnType;
 
 import java.util.ArrayList;
 
 /**
  * Refills a converted (irradiated) hive in order: the core floor first, free (the nuke crater may have taken it), then
- * a queen, then the retinue. The crown goes to a banked queen if there is one, otherwise a praetorian or crusher is
- * spawned for {@code QueenlessMaturationTask} to promote. Everything above the floor is rebuilt by the crew.
+ * a queen, then the retinue. The crown goes to a banked queen if there is one. Otherwise the strongest banked guard (a
+ * praetorian or crusher) is spawned, but it is never promoted: irradiated hives have no growth stages, so this hive is
+ * only crowned again from a banked queen. Everything above the floor is rebuilt by the crew.
  */
 public final class IrradiatedRepopulation {
 
@@ -29,6 +29,22 @@ public final class IrradiatedRepopulation {
     }
 
     public static void repopulate(ServerLevel level, HiveLocation location) {
+        // The nuke converts hives up to 16 chunks out, loaded or not. Touching an unloaded core would load its chunks
+        // just to drop the new members straight back to disk, so leave the queen and retinue banked: the hive's own
+        // reserve release brings them out once a player is near enough to load it.
+        var centre = location.centerPos();
+        if (
+            !level.hasChunksAt(
+                centre.getX() - CORE_FLOOR_RADIUS,
+                centre.getZ() - CORE_FLOOR_RADIUS,
+                centre.getX() + CORE_FLOOR_RADIUS,
+                centre.getZ() + CORE_FLOOR_RADIUS
+            )
+        ) {
+            Alien.LOGGER.info("Nuke: hive {} core is unloaded - reserves stay banked until it loads", location.id().value());
+            return;
+        }
+
         layCoreFloor(level, location);
 
         var queenSpawned = spawnRoyalty(level, location);
@@ -42,8 +58,15 @@ public final class IrradiatedRepopulation {
         );
     }
 
-    /** Solid ground under the throne, free. Only fills empty space, so an intact core is untouched. */
+    /**
+     * Solid ground under the throne, free. Only fills empty space, so an intact core is untouched. Not in build-free
+     * hives: nothing was carved there, and the band's floor Y is inside rock or across open caves.
+     */
     private static void layCoreFloor(ServerLevel level, HiveLocation location) {
+        if (location.isBuildFree()) {
+            return;
+        }
+
         var centre = location.centerPos();
         var floorY = location.hiveFloorY();
         var resin = IrradiatedAlienResinBlocks.IRRADIATED_RESIN.get().defaultBlockState();
@@ -66,9 +89,9 @@ public final class IrradiatedRepopulation {
         }
     }
 
-    /** A banked queen if there is one, otherwise a praetorian or crusher for the crowning task to promote. */
+    /** A banked queen if there is one, otherwise a praetorian or crusher as its strongest guard (never promoted). */
     private static boolean spawnRoyalty(ServerLevel level, HiveLocation location) {
-        var throne = throneOf(location);
+        var throne = throneOf(level, location);
 
         for (
             var casteTag : new java.util.ArrayList<>(
@@ -92,7 +115,7 @@ public final class IrradiatedRepopulation {
     /** The rest of the household, up to the loaded cap, scattered around her. */
     private static int spawnRetinue(ServerLevel level, HiveLocation location) {
         var cap = HiveLocationRegistry.INSTANCE.config().hiveSpawnerMinimumLoadedXenomorphs();
-        var throne = throneOf(location);
+        var throne = throneOf(level, location);
         var spawned = 0;
 
         var types = new ArrayList<>(location.localReserves().getAvailableEntityTypes());
@@ -116,8 +139,9 @@ public final class IrradiatedRepopulation {
         return spawned;
     }
 
-    private static BlockPos throneOf(HiveLocation location) {
-        return new BlockPos(location.centerPos().getX(), location.hiveFloorY() + 1, location.centerPos().getZ());
+    // throneFloorY, not hiveFloorY: in build-free the latter is the bottom of the band, inside rock under the queen.
+    private static BlockPos throneOf(ServerLevel level, HiveLocation location) {
+        return new BlockPos(location.centerPos().getX(), location.throneFloorY(level) + 1, location.centerPos().getZ());
     }
 
     private static int countLoaded(HiveLocation location) {
@@ -137,6 +161,7 @@ public final class IrradiatedRepopulation {
 
         var entity = type.create(level);
         if (entity == null) {
+            location.localReserves().addBrood(type, 1); // refund the unit taken above
             return false;
         }
 
@@ -145,12 +170,23 @@ public final class IrradiatedRepopulation {
         entity.moveTo(x, around.getY(), z, level.random.nextFloat() * 360.0F, 0.0F);
 
         if (entity instanceof Mob mob) {
-            mob.finalizeSpawn(level, level.getCurrentDifficultyAt(around), MobSpawnType.MOB_SUMMONED, null);
+            // Already paid for above: the throne is inside this hive's own claim, so a plain finalizeSpawn would debit
+            // the bank a second time. This refunds any second debit and marks the spawn exactly once.
+            ReserveSpawnUtil.finalizePrepaidSpawn(level, mob, mob.blockPosition());
             mob.setPersistenceRequired();
         }
 
         level.addFreshEntityWithPassengers(entity);
-        ReserveSpawnUtil.markSpawnedFromReserves(entity);
+
+        // Another mod can cancel the join: refund the unit instead of counting a body that never arrived.
+        if (level.getEntity(entity.getUUID()) != entity) {
+            location.localReserves().addBrood(type, 1);
+            return false;
+        }
+
+        if (!(entity instanceof Mob)) {
+            ReserveSpawnUtil.markSpawnedFromReserves(entity);
+        }
         return true;
     }
 }

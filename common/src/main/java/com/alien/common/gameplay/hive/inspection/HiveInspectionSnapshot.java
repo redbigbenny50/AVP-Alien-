@@ -341,7 +341,7 @@ public final class HiveInspectionSnapshot {
         }
         tag.put(K_LOADED_BY_TYPE, loadedList);
 
-        tag.put(K_RESERVES_BY_TYPE, reserveRows(location.localReserves().underlying()));
+        tag.put(K_RESERVES_BY_TYPE, reliableReserveRows(location.localReserves()));
 
         var locationFaction = Alien.MOD.factions().get(locationFactionId);
         var locationFactionMembers = locationFaction != null ? locationFaction.membership().getMembers().size() : 0;
@@ -689,6 +689,27 @@ public final class HiveInspectionSnapshot {
         return tag;
     }
 
+    /**
+     * Per-type rows for a hive's whole bank: main bank, brood and identity entries (host-born, named, persistent
+     * members) together, so the rows add up to the reserve totals shown beside them.
+     */
+    private static ListTag reliableReserveRows(com.alien.common.gameplay.hive.location.HiveLocationReserves reserves) {
+        var rows = new ListTag();
+        var types = new ArrayList<>(reserves.getReliableAvailableEntityTypes());
+        types.sort(Comparator.comparing(type -> BuiltInRegistries.ENTITY_TYPE.getKey(type).toString()));
+        for (var type : types) {
+            var count = reserves.getReliableCount(type);
+            if (count <= 0) {
+                continue;
+            }
+            var row = new CompoundTag();
+            row.putString(K_KEY, BuiltInRegistries.ENTITY_TYPE.getKey(type).toString());
+            row.putInt(K_VALUE, count);
+            rows.add(row);
+        }
+        return rows;
+    }
+
     private static ListTag reserveRows(EntityReserves reserves) {
         var rows = new ListTag();
         var entries = new ArrayList<>(reserves.getBackingMap().entrySet());
@@ -734,8 +755,9 @@ public final class HiveInspectionSnapshot {
 
     private static int convoyMemberTotal(LineageFactionData data) {
         var total = 0;
+        // Members out in the world (intercepted, or a raid wave) still belong to the convoy.
         for (var convoy : data.convoys()) {
-            total += convoy.composition().getCount();
+            total += convoy.composition().getCount() + convoy.materializedMembers().size();
         }
         return total;
     }
@@ -746,7 +768,7 @@ public final class HiveInspectionSnapshot {
             var row = new CompoundTag();
             row.putString(K_TYPE, convoyType(convoy));
             row.putString(K_DIMENSION, convoy.dimension().location().toString());
-            row.putInt(K_VALUE, convoy.composition().getCount());
+            row.putInt(K_VALUE, convoy.composition().getCount() + convoy.materializedMembers().size());
             row.putLong(K_DISPATCHED_TICK, convoy.dispatchedTick());
             row.putInt(K_CURRENT_X, (int) Math.floor(convoy.currentPos().x));
             row.putInt(K_CURRENT_Y, (int) Math.floor(convoy.currentPos().y));

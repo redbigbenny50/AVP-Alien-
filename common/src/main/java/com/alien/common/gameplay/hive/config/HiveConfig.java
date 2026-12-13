@@ -13,7 +13,6 @@ public record HiveConfig(
     long locationMaxNoContactTicks,
     long locationBootstrapGraceTicks,
     int bossBarDisplayRadiusBlocks,
-    long angryGraceTicks,
     long contestTickWindow,
     int minimumHiveLocationDistanceChunks,
     int initialHiveLocationClaimRadiusChunks,
@@ -27,9 +26,6 @@ public record HiveConfig(
     int arrivalRadiusBlocks,
     int manifestDistanceBlocks,
     int convoyInterceptRadiusBlocks,
-    double reinforcementSpeedMultiplier,
-    double migrationSpeedMultiplier,
-    double raidSpeedMultiplier,
 
     // ---------- § 5 Reinforcement convoys ----------
     long reinforcementSourceCooldownTicks,
@@ -37,8 +33,6 @@ public record HiveConfig(
     int reinforcementMaxSize,
 
     // ---------- § 6 Migration convoys ----------
-    long resettleGraceTicks,
-    long migrationBiomassDecayTicks,
     int migrationTerritoryFloorChunks,
     long migrationRallyTicks,
     int migrationBiomassPayloadCap,
@@ -49,9 +43,6 @@ public record HiveConfig(
     int raidMinLocationSizeChunks,
     long perSourceRaidCooldownTicks,
     long raidExpiryTicks,
-    int baseRaidSize,
-    double raidSizePerClaimedChunk,
-    int raidEngageRadiusBlocks,
     int raidFrenzyExtraMemberCap,
     long raidLossDeathWindowTicks,
     int raidLossDeathThreshold,
@@ -63,14 +54,12 @@ public record HiveConfig(
     int maxDaughterHivesPerLocation,
     int queenPromotionJellyCost,
     long queenPromotionMoltTicks,
-    long localLeaderPickCadenceTicks,
     int empressCandidateMinMembers,
     long empressCrowningCooldownTicks,
     int empressCapPercent,
     int empressRescuesPerHive,
     int empressRescueBudget,
     long firewallCooldownTicks,
-    long firewallStabilityScanIntervalTicks,
     int firewallJellyFloor,
     int firewallCrowningJellyCost,
     int minRoyalJellyCap,
@@ -90,17 +79,13 @@ public record HiveConfig(
     int minimumPopulationForHiveSpread,
     int abstractSpreadMinFounderGroupSize,
     int abstractSpreadMaxFounderGroupSize,
-    long foragerJoinTicks,
 
     // ---------- § 10 Growth ----------
-    long claimActivityWindowTicks,
-    long perLocationClaimCooldownTicks,
     long lineageScanIntervalTicks,
     int maxChunksPerLocation,
     int maxTerritoryRadiusChunks,
     int maxChunksPerLineage,
     int maxClaimsPerScan,
-    long resinFullDensityTicks,
     int maxPassiveClaimsPerUnloadedScan,
 
     // ---------- § 11 Biomass ----------
@@ -119,15 +104,12 @@ public record HiveConfig(
     double unloadedEmpressBonusPerSec,
     double loadedBiomassPerLoadedXenomorphPerSec,
     int loadedBiomassPerNonAlienKill,
-    int loadedBiomassPerResinBlockPlaced,
     double loadedBiomassPerOvomorphPerSec,
     double loadedBiomassEmpressPresentBonusPerSec,
     double loadedBiomassIdleBonusPerSec,
     int biomassAccumulationCapMultiplier,
 
     // ---------- § 12 Persistence and performance ----------
-    int biomassDirtyThreshold,
-    long lastGrowthTickDirtyThreshold,
     int slowPathLocationUpdatesPerTick,
     int passiveClaimCatchUpWindowCap,
 
@@ -268,7 +250,7 @@ public record HiveConfig(
     int buildFreeEggClusterAmount,
 
     /**
-     * Jelly vat clusters scattered through the territory, 6 vats each. Default/max 6. Not decoration: with no vault
+     * Jelly vat clusters scattered through the territory, 6 vats each. Default/max 9. Not decoration: with no vault
      * chamber these are the only vats, which irradiated conversion needs; they double as the mode's loot.
      */
     int buildFreeJellyClusterAmount,
@@ -327,7 +309,7 @@ public record HiveConfig(
     // TICKS_PER_MINECRAFT_DAY for game days and TICKS_PER_MINUTE for real time.
 
     /**
-     * Catches a shuffled argument list, which the compiler cannot: this record takes 154 positional arguments, mostly
+     * Catches a shuffled argument list, which the compiler cannot: this record takes 140 positional arguments, mostly
      * {@code int}, and three empress values once shipped in the wrong order. These are impossibility checks, far
      * outside any sane tuning, and they log rather than throw so a bad default never stops the game booting.
      */
@@ -369,7 +351,6 @@ public record HiveConfig(
             // nobody in it.
             30L * TICKS_PER_MINUTE, // locationBootstrapGraceTicks: protect newborn locations for 30 min
             96, // bossBarDisplayRadiusBlocks
-            60L * TICKS_PER_SECOND, // angryGraceTicks: 60s
             60L * TICKS_PER_SECOND, // contestTickWindow: 60s
             17, // minimumHiveLocationDistanceChunks: 17 so two hive centres are >=17 chunks apart, guaranteeing a
             // full 16-chunk gap between them (16 would leave centers 16 apart = a <16 edge-to-edge gap).
@@ -384,9 +365,6 @@ public record HiveConfig(
             16, // arrivalRadiusBlocks
             80, // manifestDistanceBlocks
             32, // convoyInterceptRadiusBlocks
-            1.0, // reinforcementSpeedMultiplier
-            0.7, // migrationSpeedMultiplier
-            1.5, // raidSpeedMultiplier
 
             // § 5 Reinforcement convoys
             5L * TICKS_PER_MINUTE, // reinforcementSourceCooldownTicks
@@ -394,8 +372,6 @@ public record HiveConfig(
             10, // reinforcementMaxSize
 
             // § 6 Migration convoys
-            5L * TICKS_PER_MINUTE, // resettleGraceTicks
-            30L * TICKS_PER_MINUTE, // migrationBiomassDecayTicks
             2, // migrationTerritoryFloorChunks
             30L * TICKS_PER_SECOND, // migrationRallyTicks
             500, // migrationBiomassPayloadCap
@@ -406,9 +382,6 @@ public record HiveConfig(
             8, // raidMinLocationSizeChunks
             5L * TICKS_PER_MINECRAFT_DAY, // perSourceRaidCooldownTicks (5 MC days - a raid is a campaign, not a habit)
             30L * TICKS_PER_MINUTE, // raidExpiryTicks
-            4, // baseRaidSize
-            0.25, // raidSizePerClaimedChunk
-            32, // raidEngageRadiusBlocks
             6, // raidFrenzyExtraMemberCap: max extra members that can frenzy-join an in-progress raid
             30L * TICKS_PER_SECOND, // raidLossDeathWindowTicks: window for counting repeated target deaths
             3, // raidLossDeathThreshold: target deaths within the window that confirm a raid loss
@@ -423,7 +396,6 @@ public record HiveConfig(
             // into a founding queen. Deliberately not tied to firewallCrowningJellyCost (100); the vats back this
             // spend.
             30L * TICKS_PER_SECOND, // queenPromotionMoltTicks: same window as the empress molt
-            5L * TICKS_PER_SECOND, // localLeaderPickCadenceTicks (100 ticks)
             0, // empressCandidateMinMembers: population floor for empress
                // eligibility; 0 = off. The design gate is hive count (4+ locations), and member count is a ranking
                // factor (see EmpressCandidatePicker). The old 250 equalled HiveBalanceTask.MEMBER_CAP, so no empress
@@ -440,8 +412,6 @@ public record HiveConfig(
             6, // empressRescueBudget: network-wide transfer cap per empress,
                // keyed on her empressId, so she cannot rescue everywhere forever. A fresh empress gets a fresh budget.
             7L * TICKS_PER_MINECRAFT_DAY, // firewallCooldownTicks: 7 MC days of accrued stability to refill the fund
-            5L * TICKS_PER_MINUTE, // firewallStabilityScanIntervalTicks: cadence for both the stability check and the
-            // biomass income-rate sample
             50, // firewallJellyFloor: jelly reserve floor for the "has jelly reserves" stability condition
             100, // firewallCrowningJellyCost: jelly cost paid when a queen is crowned via QueenlessMaturationTask
             128, // minRoyalJellyCap: floor under the royal jelly ceiling
@@ -461,11 +431,8 @@ public record HiveConfig(
                 // AbstractSpreadAttempt, so it governs the abstract spread path too, not just the visible promotion.
             4, // abstractSpreadMinFounderGroupSize
             10, // abstractSpreadMaxFounderGroupSize
-            30L * TICKS_PER_SECOND, // foragerJoinTicks
 
             // § 10 Growth
-            30L * TICKS_PER_SECOND, // claimActivityWindowTicks
-            30L * TICKS_PER_SECOND, // perLocationClaimCooldownTicks
             5L * TICKS_PER_MINUTE, // lineageScanIntervalTicks
             256, // maxChunksPerLocation
             9, // maxTerritoryRadiusChunks: 3x3 core + 8 outward = 19x19
@@ -474,7 +441,6 @@ public record HiveConfig(
             4500, // maxChunksPerLineage
             64, // maxClaimsPerScan (enough to complete a 7x7 ring boundary in one scan, so partial fills
             // align with ring boundaries instead of breaking mid-ring)
-            1L * TICKS_PER_MINECRAFT_DAY, // resinFullDensityTicks: 1 MC day
             1, // maxPassiveClaimsPerUnloadedScan
 
             // § 11 Biomass
@@ -490,15 +456,12 @@ public record HiveConfig(
             1.0, // unloadedEmpressBonusPerSec
             1.0, // loadedBiomassPerLoadedXenomorphPerSec
             25, // loadedBiomassPerNonAlienKill
-            5, // loadedBiomassPerResinBlockPlaced
             0.5, // loadedBiomassPerOvomorphPerSec
             5.0, // loadedBiomassEmpressPresentBonusPerSec
             0.1, // loadedBiomassIdleBonusPerSec
             100, // biomassAccumulationCapMultiplier
 
             // § 12 Persistence and performance
-            10, // biomassDirtyThreshold (±10)
-            30L * TICKS_PER_MINUTE, // lastGrowthTickDirtyThreshold (30 min)
             4, // slowPathLocationUpdatesPerTick
             4, // passiveClaimCatchUpWindowCap
 
@@ -566,7 +529,7 @@ public record HiveConfig(
             true, // buildFreeAdditionalEggClusters
             6, // buildFreeEggClusterSize: max 6
             4, // buildFreeEggClusterAmount: max 8
-            6, // buildFreeJellyClusterAmount: 6 vats each
+            9, // buildFreeJellyClusterAmount: 6 vats each, max 9
             1, // buildFreeScourgeClusterAmount
             50, // buildFreeInvasionClaimBiomassCost
             // Lets a rival reach across a 2-chunk gap between two 19x19 territories (centres ~18 chunks apart) without

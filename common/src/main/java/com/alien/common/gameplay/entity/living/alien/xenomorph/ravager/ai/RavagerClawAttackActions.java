@@ -61,10 +61,11 @@ public class RavagerClawAttackActions {
             }
 
             var healthBefore = target.getHealth();
-            target.hurt(damageSource, damage);
+            var landed = target.hurt(damageSource, damage);
             var damageDealt = Math.max(0F, healthBefore - target.getHealth());
 
-            if (!RavagerAreaAttackUtil.isSmallerThanRavager(ravager, target)) {
+            // A blocked or refused swing (shield, hurt cooldown, dodge) takes no arm.
+            if (!landed || !RavagerAreaAttackUtil.isSmallerThanRavager(ravager, target)) {
                 continue;
             }
 

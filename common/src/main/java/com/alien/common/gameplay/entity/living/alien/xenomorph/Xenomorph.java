@@ -169,6 +169,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
     public final DataAccessor<Integer> cocoonAnimationId;
 
+    /** What the current molt will produce, as a registry path; see AlienDataSyncKeys.XENOMORPH_COCOON_TARGET_PATH. */
+    public final DataAccessor<String> cocoonTargetPath;
+
     protected final CrawlingManager crawlingManager;
 
     private final CocoonManager cocoonManager;
@@ -237,6 +240,7 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         this.isHibernating = new DataAccessor<>(this, AlienDataSyncKeys.XENOMORPH_IS_HIBERNATING.get());
         this.isDiggingSynced = new DataAccessor<>(this, AlienDataSyncKeys.XENOMORPH_IS_DIGGING.get());
         this.cocoonAnimationId = new DataAccessor<>(this, AlienDataSyncKeys.XENOMORPH_COCOON_ANIMATION_ID.get());
+        this.cocoonTargetPath = new DataAccessor<>(this, AlienDataSyncKeys.XENOMORPH_COCOON_TARGET_PATH.get());
 
         this.crawlingManager = new CrawlingManager(this, isCrawling, config.canCrawl(), config.canCrawlAfterLegLoss());
         this.cocoonManager = new CocoonManager(this);
@@ -249,8 +253,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             .addTrackedTag(AlienEntityTypeTags.XENOMORPHS)
             .withRefreshPolicy(cache -> {
                 var ticksSinceRefresh = cache.getEntity().tickCount - cache.getLastSenseTick();
-                var wasRecentlyHurt = getLastHurtByMobTimestamp() > 0
-                    && tickCount - getLastHurtByMobTimestamp() < 10;
+                var wasRecentlyHurt = getLastHitByMobTimestamp() > 0
+                    && tickCount - getLastHitByMobTimestamp() < 10;
 
                 return ticksSinceRefresh > 20 || (wasRecentlyHurt && ticksSinceRefresh > 10);
             })
@@ -576,6 +580,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
     /** Client only: let go of a wall and not yet touched down. */
     public boolean climbAnimationDropping;
+
+    /** Client only: game time until which the touchdown clip (land or crawl.rise) after a climb owns the body. */
+    public long climbAnimationHoldUntil = Long.MIN_VALUE;
 
     @Override
     protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder builder) {
@@ -1097,10 +1104,6 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         startAttack(attack, getTarget());
     }
 
-    public void runDigAnimation() {
-        runAttackAnimations();
-    }
-
     public boolean isAttacking() {
         return !attackType.get().isNone();
     }
@@ -1175,7 +1178,12 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
     @SuppressWarnings("unchecked")
     protected <T extends Xenomorph> Graph<T> getActiveGOAPGraph(Graph<T> defaultGraph) {
-        return cocoonManager.shouldRunCocoonAction() ? (Graph<T>) CocoonGOAP.GRAPH : defaultGraph;
+        if (cocoonManager.shouldRunCocoonAction()) {
+            return (Graph<T>) CocoonGOAP.GRAPH;
+        }
+
+        // A counting gauntlet or a lit nuke nearby: drop everything and tear it apart.
+        return com.alien.common.gameplay.entity.living.alien.xenomorph.ai.threat.ThreatResponse.choose(this, defaultGraph);
     }
 
     public void beginAttack(int durationInTicks) {
@@ -1211,12 +1219,41 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
     private long lastRetreatSteerTick;
 
+    /** How often the retreat rule re-asks whether this xeno is caged; the containment check is too costly per tick. */
+    private static final long RETREAT_CONTAINED_RECHECK_TICKS = 100L;
+
+    /** The last containment answer for the retreat rule, and the game time to ask again. Transient. */
+    private boolean retreatContained;
+
+    private long retreatContainedNextCheck;
+
+    private boolean isContainedForRetreat() {
+        if (!(level() instanceof net.minecraft.server.level.ServerLevel containmentLevel)) {
+            return false;
+        }
+        var gameTime = containmentLevel.getGameTime();
+        // Also re-ask if the clock went backwards (a /time set), so the cached answer can't stick.
+        if (
+            gameTime >= retreatContainedNextCheck || retreatContainedNextCheck - gameTime > RETREAT_CONTAINED_RECHECK_TICKS
+        ) {
+            retreatContainedNextCheck = gameTime + RETREAT_CONTAINED_RECHECK_TICKS;
+            retreatContained = com.alien.common.gameplay.hive.containment.ContainmentDetector.isContained(
+                containmentLevel,
+                this
+            );
+        }
+        return retreatContained;
+    }
+
     private void tickCrawlRetreat() {
         var retreating = getCrawlingManager().isCrawling()
             && !XenomorphAttackLimbRequirement.ANY_ARM.isSatisfiedBy(this)
             && !getType().is(AlienEntityTypeTags.QUEENS)
             && convoyMembership() == null
-            && !hasCustomName();
+            && !hasCustomName()
+            // A player's growth-suppressed or caged specimen is never sent off to be banked.
+            && !isPoisoned()
+            && !isContainedForRetreat();
 
         com.alien.common.gameplay.hive.location.HiveLocation location = null;
         if (retreating) {
@@ -1352,7 +1389,8 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
             isLunging.set(false);
         }
 
-        if (!level().isClientSide && activeAttack != null && !canUseAttack(activeAttack)) {
+        // canContinue, not canUseAttack: a posture flip mid-swing must not cut the running attack short.
+        if (!level().isClientSide && activeAttack != null && (activeAttack.isNone() || !activeAttack.canContinue(this))) {
             completeActiveAttack();
         }
 
@@ -1441,6 +1479,11 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
         // Throttled: the hitbox scan is expensive and almost never finds a cobweb, and a web slows a mob far longer
         // than the interval.
         if (tickCount % COBWEB_SWEEP_INTERVAL_TICKS != 0) {
+            return;
+        }
+
+        // Webs never slow a xeno (makeStuckInBlock skips them), so with mobGriefing off they are left alone.
+        if (!level().getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
             return;
         }
 
@@ -2306,7 +2349,9 @@ public abstract class Xenomorph extends Alien implements ResinProducer, EntitySe
 
     private void tryAlertNearbyXenomorphs() {
         var attacker = getLastHurtByMob();
-        var hurtTimestamp = getLastHurtByMobTimestamp();
+        // The real last hit: the grudge leash re-stamps vanilla's timestamp every tick, which would rally every 10
+        // ticks.
+        var hurtTimestamp = getLastHitByMobTimestamp();
 
         if (attacker == null || hurtTimestamp == xenomorphData.getLastAlertedHurtTimestamp()) {
             return;

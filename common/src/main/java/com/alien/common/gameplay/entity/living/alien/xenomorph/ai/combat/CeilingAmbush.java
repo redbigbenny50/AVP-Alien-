@@ -208,7 +208,8 @@ public final class CeilingAmbush {
         var away = new Vec3(xenomorph.getX() - target.getX(), 0.0, xenomorph.getZ() - target.getZ());
         away = away.lengthSqr() < 1.0E-4 ? new Vec3(1.0, 0.0, 0.0) : away.normalize();
 
-        var flat = xenomorph.getType().getDimensions().height() * com.alien.common.gameplay.entity.living.alien.Alien.CRAWL_HEIGHT_SCALE;
+        var flat = xenomorph.getType().getDimensions().height() * xenomorph.getScale()
+            * com.alien.common.gameplay.entity.living.alien.Alien.CRAWL_HEIGHT_SCALE;
         var under = Math.max(1, (int) Math.ceil(flat));
 
         return BlockPos.containing(

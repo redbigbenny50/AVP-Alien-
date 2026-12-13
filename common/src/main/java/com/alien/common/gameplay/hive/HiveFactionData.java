@@ -43,6 +43,10 @@ public class HiveFactionData extends FactionData {
 
     private @Nullable UUID leaderId;
 
+    // The tag exactly as loaded. A faction the migrator could not move yet is kept for a later boot, so its data must
+    // be written back unchanged whenever its save shard is rewritten, or the hive would come back as an empty default.
+    private @Nullable CompoundTag rawTag;
+
     public HiveFactionData() {
         this.reserves = new EntityReserves();
         this.centerPos = BlockPos.ZERO;
@@ -73,6 +77,8 @@ public class HiveFactionData extends FactionData {
 
     @Override
     public void load(CompoundTag tag) {
+        this.rawTag = tag.copy();
+
         if (tag.contains(NBT_CENTER_POS)) {
             var components = tag.getIntArray(NBT_CENTER_POS);
             if (components.length >= 3) {
@@ -102,6 +108,11 @@ public class HiveFactionData extends FactionData {
 
     @Override
     public void save(CompoundTag tag) {
-        // Read-only: the migrator drops the faction after running. An empty save() keeps BLib's dirty flush happy.
+        // Read-only: write back what was loaded, so a legacy hive waiting to be migrated survives every save.
+        if (rawTag != null) {
+            for (var key : rawTag.getAllKeys()) {
+                tag.put(key, rawTag.get(key).copy());
+            }
+        }
     }
 }

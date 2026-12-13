@@ -23,7 +23,7 @@ public final class BackhandAttack {
      * Builds a caste's backhand.
      *
      * @param id                attack id, e.g. {@code praetorian_backhand}
-     * @param damageFraction    multiplier on the caste's own {@code ATTACK_DAMAGE} (praetorian 9, predalien 15)
+     * @param damageFraction    multiplier on the caste's own {@code ATTACK_DAMAGE} (praetorian 0.6, predalien 0.8)
      * @param knockbackStrength horizontal impulse in blocks/tick; roughly {@code strength x 11} blocks of travel with
      *                          the lift above
      * @param durationInTicks   swing length, matched to the authored clip
@@ -52,6 +52,14 @@ public final class BackhandAttack {
     }
 
     /**
+     * What is left of a shove after knockback resistance: 1 with none, 0 when fully resistant. Extra lift added after
+     * vanilla's knockback() must be scaled by this, or Immovable and resistant targets still get thrown up.
+     */
+    public static double knockbackScale(LivingEntity target) {
+        return Math.max(0.0, 1.0 - target.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE));
+    }
+
+    /**
      * Shoves the target directly away from the attacker. The vector is negated on purpose: {@code
      * LivingEntity.knockback} subtracts the direction it is given (same as {@code
      * RazorClawSweepAttack.applyRadialKnockback}).
@@ -70,7 +78,12 @@ public final class BackhandAttack {
         }
 
         target.knockback(knockbackStrength, -(dx / length), -(dz / length));
-        target.setDeltaMovement(target.getDeltaMovement().add(0.0, KNOCKBACK_VERTICAL_BOOST, 0.0));
+        // Scale the lift by knockback resistance as vanilla scales the shove: Immovable or a resistance-1 queen stays
+        // put.
+        var lift = KNOCKBACK_VERTICAL_BOOST * knockbackScale(target);
+        if (lift > 0.0) {
+            target.setDeltaMovement(target.getDeltaMovement().add(0.0, lift, 0.0));
+        }
         target.hurtMarked = true; // the shove is server-side; without this the client never sees the player move
     }
 }

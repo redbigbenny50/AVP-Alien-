@@ -88,7 +88,8 @@ public class BoilerAnimationDispatcher {
      * @param speed the playback speed
      */
     public void run(float speed) {
-        AzAlienAnimationUtil.<Boiler>pacedLoop(BoilerAnimationRefs.RUN_ANIMATION_NAME, speed).dispatchForEntity(boiler);
+        AzAlienAnimationUtil.<Boiler>pacedLoop(BoilerAnimationRefs.FULL_BODY, BoilerAnimationRefs.RUN_ANIMATION_NAME, speed)
+            .dispatchForEntity(boiler);
     }
 
     public void swim() {
@@ -107,7 +108,8 @@ public class BoilerAnimationDispatcher {
      * @param speed the playback speed
      */
     public void walk(float speed) {
-        AzAlienAnimationUtil.<Boiler>pacedLoop(BoilerAnimationRefs.WALK_ANIMATION_NAME, speed).dispatchForEntity(boiler);
+        AzAlienAnimationUtil.<Boiler>pacedLoop(BoilerAnimationRefs.FULL_BODY, BoilerAnimationRefs.WALK_ANIMATION_NAME, speed)
+            .dispatchForEntity(boiler);
     }
 
 }

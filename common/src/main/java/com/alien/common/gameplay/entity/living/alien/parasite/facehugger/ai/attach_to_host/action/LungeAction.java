@@ -40,7 +40,7 @@ public class LungeAction {
         var windUpTicksRemaining = blackboard.getOrDefault(KEY_WIND_UP_TICKS_REMAINING, LUNGE_WIND_UP_TICKS);
 
         // If recently hurt or target is moving away, skip wind-up.
-        if (facehugger.getLastHurtByMobTimestamp() > 0 && facehugger.tickCount - facehugger.getLastHurtByMobTimestamp() < 20) {
+        if (facehugger.getLastHitByMobTimestamp() > 0 && facehugger.tickCount - facehugger.getLastHitByMobTimestamp() < 20) {
             windUpTicksRemaining = 0;
         }
 

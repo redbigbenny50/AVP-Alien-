@@ -29,6 +29,9 @@ public class AlienDamageTypeKeys {
 
     public static final ResourceKey<DamageType> RAVAGER_SPECIAL = create("ravager_special");
 
+    /** The razor claw's charge: through armour like the ravager's claws, but a raised shield still blocks it. */
+    public static final ResourceKey<DamageType> RAZOR_CLAW_CHARGE = create("razor_claw_charge");
+
     public static final ResourceKey<DamageType> SMOTHERING = create("smothering");
 
     private static ResourceKey<DamageType> create(String id) {

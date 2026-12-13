@@ -3,7 +3,7 @@ package com.alien.common.gameplay.entity.living.alien.adolescent;
 /**
  * Clip names for the adolescent skeleton. These are whole-body clips; dotted names are sub-names, not limb tracks, so
  * everything dispatches on {@code AzAlienAnimationUtil.BODY}. The royal adolescent uses the same {@link Adolescent}
- * class and an identical clip set, so one dispatcher drives both.
+ * class and the same clip names except the molt clips (see the form lists below), so one dispatcher drives both.
  */
 public class AdolescentAnimationRefs {
 
@@ -43,36 +43,32 @@ public class AdolescentAnimationRefs {
 
     private static final String MOLT_LOOP_SUFFIX = ".loop";
 
-    /**
-     * Forms the adolescent has molt clips for. Keep in step with the art: an unlisted form falls back to the drone
-     * pair, since an unresolved clip name fails silently every frame.
+    /*
+     * The molt forms each animation file has clips for; the first is the fallback. Keep in step with the art: an
+     * unresolved clip name fails silently every frame. The fallback is used when the adolescent is netted or asleep
+     * rather than cocooning (no target form), so each file needs one of its own.
      */
-    private static final java.util.Set<String> MOLT_FORMS = java.util.Set.of(
-        // adolescent.animation.json
-        "drone",
-        "runner",
-        "spitter",
-        // royal_adolescent.animation.json - same class and animator, only the file differs (getAnimationLocation checks
-        // isRoyal()), so names must agree across all three files.
-        "praetorian",
-        "crusher",
-        // predalien_adolescent.animation.json - its own dispatcher and animator, but the same names.
-        "predalien"
-    );
 
-    private static final String MOLT_FALLBACK_FORM = "drone";
+    /** adolescent.animation.json. */
+    public static final java.util.List<String> ADOLESCENT_FORMS = java.util.List.of("drone", "runner", "spitter");
+
+    /** royal_adolescent.animation.json - same class and animator, only the file differs (isRoyal()). */
+    public static final java.util.List<String> ROYAL_ADOLESCENT_FORMS = java.util.List.of("praetorian", "crusher");
+
+    /** predalien_adolescent.animation.json - its own animator, same names. */
+    public static final java.util.List<String> PREDALIEN_ADOLESCENT_FORMS = java.util.List.of("predalien");
 
     /** Wrapping up, holding on its last frame until the loop takes over. */
-    public static String moltEnterFor(String form) {
-        return MOLT_PREFIX + resolveForm(form) + MOLT_ENTER_SUFFIX;
+    public static String moltEnterFor(String form, java.util.List<String> fileForms) {
+        return MOLT_PREFIX + resolveForm(form, fileForms) + MOLT_ENTER_SUFFIX;
     }
 
     /** The in-cocoon loop, which on this caste covers the whole molt - see GrowthManager's destination collapse. */
-    public static String moltLoopFor(String form) {
-        return MOLT_PREFIX + resolveForm(form) + MOLT_LOOP_SUFFIX;
+    public static String moltLoopFor(String form, java.util.List<String> fileForms) {
+        return MOLT_PREFIX + resolveForm(form, fileForms) + MOLT_LOOP_SUFFIX;
     }
 
-    private static String resolveForm(String form) {
-        return form != null && MOLT_FORMS.contains(form) ? form : MOLT_FALLBACK_FORM;
+    private static String resolveForm(String form, java.util.List<String> fileForms) {
+        return form != null && fileForms.contains(form) ? form : fileForms.get(0);
     }
 }

@@ -31,8 +31,8 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
      */
     private Boolean previousCrawling;
 
-    /** How long the sit/getoff one-shots own the track. Matched to the authored clips. */
-    private static final int SACK_TRANSITION_TICKS = 20;
+    /** How long the sit/getoff one-shots own the track: both clips are 1.5 s (30 ticks) in empress.animation.json. */
+    private static final int SACK_TRANSITION_TICKS = 30;
 
     /** Ticks the current crawl transition one-shot still owns the track. */
     private int crawlOneShotHoldTicks;
@@ -46,8 +46,12 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
         empress -> EmpressAnimationRefs.MOLT_EMERGE_ANIMATION_NAME
     );
 
-    /** Edge detection for the scream; the id is bumped server-side each time she screams. */
-    private int previousScreamId = -1;
+    /**
+     * Edge detection for the scream; the id is bumped server-side each time she screams. Unset until the first look:
+     * the id is not reset, so a new animator (tracking range, relog, resource reload) seeds it instead of replaying an
+     * old scream.
+     */
+    private int previousScreamId = Integer.MIN_VALUE;
 
     private int screamHoldTicks;
 
@@ -118,7 +122,9 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
         // The scream outranks everything: its stun lasts exactly as long as the clip.
         var screamId = empress.screamId.get();
 
-        if (screamId != previousScreamId) {
+        if (previousScreamId == Integer.MIN_VALUE) {
+            previousScreamId = screamId;
+        } else if (screamId != previousScreamId) {
             previousScreamId = screamId;
 
             if (screamId > 0) {
@@ -264,7 +270,7 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
                 else if (empress.isUnderWater())
                     dispatcher.swimBiteAttack();
                 else if (attackType == Empress.CRAWL_BITE)
-                    dispatcher.crawlBiteAttack();
+                    dispatcher.crawlBiteAttack(speed);
                 else if (attackType == Empress.CRAWL_ATTACK)
                     dispatcher.crawlAttack(speed);
                 else if (attackType == Empress.HEAD_RAM)
@@ -285,7 +291,7 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track (crawl / crawl.idle, then land or
         // crawl.rise on touchdown). Attacks and lunges above still win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(empress)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(empress, this)) {
             return;
         }
 
@@ -351,7 +357,10 @@ public class EmpressAnimator extends AzEntityAnimator<Empress> {
         return (float) (animation.length() / durationInTicks);
     }
 
-    /** Queen's numbers, shared so the two royals cannot drift apart. */
+    /**
+     * Lengths of the empress's dig and incapacitation one-shots, in ticks (see empress.animation.json). The same values
+     * as the queen's today, but kept separately: each matches its own clip file.
+     */
     private static final int DIG_DOWN_TICKS = 7;
 
     private static final int DIG_UP_TICKS = 15;

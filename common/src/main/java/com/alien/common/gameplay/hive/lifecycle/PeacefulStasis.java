@@ -135,6 +135,9 @@ public final class PeacefulStasis extends SavedData {
 
                 if (!entity.isRemoved()) {
                     entity.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                    // Kept in this data, not its chunk: without this BLib took it as gone when that chunk next loaded
+                    // and removed it from its hive's factions, so it came back from stasis hiveless.
+                    com.blib.api.common.entity.v1.HeldOffWorld.held(entity);
                 }
             }
 
@@ -236,6 +239,15 @@ public final class PeacefulStasis extends SavedData {
 
         tag.put(NBT_ENTRIES, list);
         return tag;
+    }
+
+    /**
+     * Whether any aliens of this level are held in stasis. A chain (anchor or mob-to-mob) whose mob is missing waits
+     * while this is true: the mob may be in here, and comes back when the difficulty rises. Checked by
+     * AnchorBlockEntity and MobChainManager, which otherwise released a captured queen after 30 s on peaceful.
+     */
+    public static boolean holdsAny(ServerLevel level) {
+        return !get(level).byChunk.isEmpty();
     }
 
     /**

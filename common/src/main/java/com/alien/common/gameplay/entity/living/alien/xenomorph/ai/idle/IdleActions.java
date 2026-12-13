@@ -61,10 +61,7 @@ public class IdleActions {
         })
         .build();
 
-    /**
-     * Heartbeat for re-issuing a wander path while the actor is still walking it. A finished or lost path is re-issued
-     * straight away; this only limits pointless re-asks.
-     */
+    /** Heartbeat for the no-progress test: how often the wanderer's position is sampled. */
     private static final int WANDER_REPATH_INTERVAL_TICKS = 20;
 
     /** Squared distance an actor must cover in a heartbeat to count as moving at all. */
@@ -117,42 +114,42 @@ public class IdleActions {
             blackboard.set(KEY_WANDER_TARGET, target);
         }
 
-        // Don't re-issue the path every tick: this was the mod's biggest pathing cost. Each actor has its own cooldown
-        // (a shared tickCount beat made whole groups re-path in lockstep), re-paths immediately when the navigator is
-        // done, and otherwise only on the heartbeat. The minimum gap also caps the stuck case, where isDone() is true
-        // every tick.
-        var navigation = actor.getNavigation();
+        // Only a NEW path request is throttled (this was the mod's biggest pathing cost): each actor has its own
+        // cooldown, so a group does not re-path in lockstep. While BLib's navigator is on a route it is followed every
+        // tick. The old test asked vanilla navigation, which xenos never use, so it always read "done" and the
+        // follower ran one tick in three: the wander was a stutter at a third of its speed.
+        var navigating = actor.getPathNavigator().getState().isNavigating();
         var now = actor.tickCount;
         var lastPathTick = blackboard.getOrDefault(KEY_WANDER_LAST_PATH_TICK, 0);
-        var sinceLastPath = now - lastPathTick;
 
-        if (sinceLastPath < MIN_TICKS_BETWEEN_WANDER_PATHS) {
-            return Action.Signal.CONTINUE;
+        if (!navigating) {
+            if (now - lastPathTick < MIN_TICKS_BETWEEN_WANDER_PATHS) {
+                return Action.Signal.CONTINUE;
+            }
+
+            blackboard.set(KEY_WANDER_LAST_PATH_TICK, now);
         }
-
-        if (!navigation.isDone() && sinceLastPath < WANDER_REPATH_INTERVAL_TICKS) {
-            return Action.Signal.CONTINUE; // still walking and asked recently
-        }
-
-        blackboard.set(KEY_WANDER_LAST_PATH_TICK, now);
 
         // Drop a target it isn't reaching: no ground covered over a full heartbeat means it's stuck against something.
-        // Only judged over a full heartbeat, since samples can now be a few ticks apart.
+        // Sampled once a heartbeat, not every tick, so the distance is measured over the whole beat.
         var here = actor.position();
         var lastSeen = blackboard.getOrDefault(KEY_WANDER_LAST_POS, (Vec3) null);
         var lastSeenTick = blackboard.getOrDefault(KEY_WANDER_LAST_POS_TICK, 0);
         var measuredOverFullBeat = now - lastSeenTick >= WANDER_REPATH_INTERVAL_TICKS;
 
-        blackboard.set(KEY_WANDER_LAST_POS, here);
-        blackboard.set(KEY_WANDER_LAST_POS_TICK, now);
+        if (lastSeen == null || measuredOverFullBeat) {
+            if (measuredOverFullBeat && lastSeen != null && here.distanceToSqr(lastSeen) < STUCK_DISTANCE_SQR) {
+                actor.getXenomorphData().resetTicksUntilBored();
+                blackboard.set(KEY_WANDER_TARGET, null);
+                blackboard.set(KEY_WANDER_LAST_POS, null);
+                blackboard.set(KEY_WANDER_LAST_POS_TICK, 0);
+                actor.getNavigation().stop();
+                actor.getPathNavigator().stop();
+                return Action.Signal.ABORT;
+            }
 
-        if (measuredOverFullBeat && lastSeen != null && here.distanceToSqr(lastSeen) < STUCK_DISTANCE_SQR) {
-            actor.getXenomorphData().resetTicksUntilBored();
-            blackboard.set(KEY_WANDER_TARGET, null);
-            blackboard.set(KEY_WANDER_LAST_POS, null);
-            blackboard.set(KEY_WANDER_LAST_POS_TICK, 0);
-            navigation.stop();
-            return Action.Signal.ABORT;
+            blackboard.set(KEY_WANDER_LAST_POS, here);
+            blackboard.set(KEY_WANDER_LAST_POS_TICK, now);
         }
 
         // Effectively-final copy for the lambda below.

@@ -112,22 +112,6 @@ public final class EmpressLastStand {
         return 0;
     }
 
-    /** The caste this donor has most of, so a levy takes its surplus rather than its last specialist. */
-    private static EntityType<?> richestReserveType(HiveLocation donor) {
-        EntityType<?> best = null;
-        var bestCount = 0;
-
-        for (var type : donor.localReserves().getAvailableEntityTypes()) {
-            var count = donor.localReserves().getCount(type);
-            if (count > bestCount) {
-                best = type;
-                bestCount = count;
-            }
-        }
-
-        return best;
-    }
-
     /** Every hive she holds except the seat itself, and never a written-off remnant. */
     private static List<HiveLocation> donorsFor(UUID empressId, HiveLocation seat) {
         var donors = new ArrayList<HiveLocation>();

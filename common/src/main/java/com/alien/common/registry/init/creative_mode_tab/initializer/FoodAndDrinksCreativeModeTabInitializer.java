@@ -1,6 +1,7 @@
 package com.alien.common.registry.init.creative_mode_tab.initializer;
 
 import com.alien.common.registry.init.AlienPotions;
+import com.alien.compatibility.avp_human.AVPHuman;
 import com.blib.api.common.registry.v1.BLibHolder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.CreativeModeTab;
@@ -18,17 +19,24 @@ public class FoodAndDrinksCreativeModeTabInitializer {
         acceptPotion(output, AlienPotions.METAMORPHOSIS);
         acceptPotion(output, AlienPotions.GROWTH_SUPPRESSION);
         acceptPotion(output, AlienPotions.SCOURGE);
-        acceptPotion(output, AlienPotions.IRRADIATION);
+        // Irradiation is AVP: Human content, like every other irradiated group.
+        if (AVPHuman.MOD.isLoaded()) {
+            acceptPotion(output, AlienPotions.IRRADIATION);
+        }
 
         acceptSplashPotion(output, AlienPotions.METAMORPHOSIS);
         acceptSplashPotion(output, AlienPotions.GROWTH_SUPPRESSION);
         acceptSplashPotion(output, AlienPotions.SCOURGE);
-        acceptSplashPotion(output, AlienPotions.IRRADIATION);
+        if (AVPHuman.MOD.isLoaded()) {
+            acceptSplashPotion(output, AlienPotions.IRRADIATION);
+        }
 
         acceptLingeringPotion(output, AlienPotions.METAMORPHOSIS);
         acceptLingeringPotion(output, AlienPotions.GROWTH_SUPPRESSION);
         acceptLingeringPotion(output, AlienPotions.SCOURGE);
-        acceptLingeringPotion(output, AlienPotions.IRRADIATION);
+        if (AVPHuman.MOD.isLoaded()) {
+            acceptLingeringPotion(output, AlienPotions.IRRADIATION);
+        }
     };
 
     private static void acceptPotion(CreativeModeTab.Output output, BLibHolder<Potion> potionHolder) {

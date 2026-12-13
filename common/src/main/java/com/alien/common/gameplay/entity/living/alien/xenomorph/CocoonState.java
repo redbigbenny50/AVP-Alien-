@@ -12,7 +12,19 @@ public enum CocoonState {
     DESTINATION_COCOONING,
     EMERGING;
 
-    public static final Codec<CocoonState> PERSISTENT_CODEC = Codec.STRING.xmap(CocoonState::valueOf, CocoonState::name);
+    public static final Codec<CocoonState> PERSISTENT_CODEC = Codec.STRING.xmap(
+        name -> {
+            // An unknown saved name (renamed or removed later, or edited data) reads as NONE instead of failing.
+            for (var value : CocoonState.values()) {
+                if (value.name().equals(name)) {
+                    return value;
+                }
+            }
+
+            return NONE;
+        },
+        CocoonState::name
+    );
 
     public static final StreamCodec<CocoonState> STREAM_CODEC = EnumStreamCodec.of(CocoonState.class, NONE);
 

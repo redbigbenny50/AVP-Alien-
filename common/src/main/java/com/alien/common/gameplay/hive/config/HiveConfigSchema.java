@@ -52,7 +52,6 @@ public final class HiveConfigSchema {
             "locationMaxNoContactTicks",
             "locationBootstrapGraceTicks",
             "bossBarDisplayRadiusBlocks",
-            "angryGraceTicks",
             "contestTickWindow",
             "minimumHiveLocationDistanceChunks",
             "initialHiveLocationClaimRadiusChunks"
@@ -63,16 +62,11 @@ public final class HiveConfigSchema {
             "convoySpeedBlocksPerSecond",
             "arrivalRadiusBlocks",
             "manifestDistanceBlocks",
-            "convoyInterceptRadiusBlocks",
-            "reinforcementSpeedMultiplier",
-            "migrationSpeedMultiplier",
-            "raidSpeedMultiplier"
+            "convoyInterceptRadiusBlocks"
         ),
         group("Reinforcements", "reinforcementSourceCooldownTicks", "reinforcementMinSize", "reinforcementMaxSize"),
         group(
             "Migration",
-            "resettleGraceTicks",
-            "migrationBiomassDecayTicks",
             "migrationTerritoryFloorChunks",
             "migrationRallyTicks",
             "migrationBiomassPayloadCap"
@@ -84,9 +78,6 @@ public final class HiveConfigSchema {
             "raidMinLocationSizeChunks",
             "perSourceRaidCooldownTicks",
             "raidExpiryTicks",
-            "baseRaidSize",
-            "raidSizePerClaimedChunk",
-            "raidEngageRadiusBlocks",
             "raidFrenzyExtraMemberCap",
             "raidLossDeathWindowTicks",
             "raidLossDeathThreshold",
@@ -97,7 +88,6 @@ public final class HiveConfigSchema {
         group(
             "Leadership",
             "empressMoltDurationTicks",
-            "localLeaderPickCadenceTicks",
             "empressCandidateMinMembers",
             "empressCrowningCooldownTicks",
             "empressCapPercent",
@@ -107,7 +97,6 @@ public final class HiveConfigSchema {
             "queenPromotionJellyCost",
             "queenPromotionMoltTicks",
             "firewallCooldownTicks",
-            "firewallStabilityScanIntervalTicks",
             "firewallJellyFloor",
             "firewallCrowningJellyCost"
         ),
@@ -120,19 +109,15 @@ public final class HiveConfigSchema {
             "maxLocationsUnderEmpress",
             "minimumPopulationForHiveSpread",
             "abstractSpreadMinFounderGroupSize",
-            "abstractSpreadMaxFounderGroupSize",
-            "foragerJoinTicks"
+            "abstractSpreadMaxFounderGroupSize"
         ),
         group(
             "Claiming And Resin",
-            "claimActivityWindowTicks",
-            "perLocationClaimCooldownTicks",
             "lineageScanIntervalTicks",
             "maxChunksPerLocation",
             "maxTerritoryRadiusChunks",
             "maxChunksPerLineage",
             "maxClaimsPerScan",
-            "resinFullDensityTicks",
             "maxPassiveClaimsPerUnloadedScan"
         ),
         group(
@@ -146,7 +131,6 @@ public final class HiveConfigSchema {
             "unloadedEmpressBonusPerSec",
             "loadedBiomassPerLoadedXenomorphPerSec",
             "loadedBiomassPerNonAlienKill",
-            "loadedBiomassPerResinBlockPlaced",
             "loadedBiomassPerOvomorphPerSec",
             "loadedBiomassEmpressPresentBonusPerSec",
             "loadedBiomassIdleBonusPerSec",
@@ -154,8 +138,6 @@ public final class HiveConfigSchema {
         ),
         group(
             "Persistence",
-            "biomassDirtyThreshold",
-            "lastGrowthTickDirtyThreshold",
             "slowPathLocationUpdatesPerTick",
             "passiveClaimCatchUpWindowCap"
         ),

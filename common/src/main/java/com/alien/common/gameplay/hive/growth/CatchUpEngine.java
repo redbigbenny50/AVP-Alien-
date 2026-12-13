@@ -10,46 +10,86 @@ import net.minecraft.server.level.ServerLevel;
  * Deferred simulation: catches a {@link HiveLocation} up to {@code currentTick} by adding biomass for the elapsed time
  * ({@link BiomassIncome#unloadedPerSecond}), claiming chunks while it can afford them (explorer-driven when loaded,
  * slower passive claims when unloaded), and setting {@code lastGrowthTick}. Calling twice in one tick does nothing.
- * Used by {@link com.alien.common.gameplay.hive.tick.HiveLocationSlowTickTask} and
+ * While {@link LoadedBiomassTicker} is paying a watched hive, the loaded path claims only, so that time is never also
+ * paid at the unloaded rate. Used by {@link com.alien.common.gameplay.hive.tick.HiveLocationSlowTickTask} and
  * {@link com.alien.common.gameplay.hive.tick.HiveLocationLoadedTickTask}.
  */
 public final class CatchUpEngine {
 
+    /** Unpaid fraction of unloaded income per location. Weak keys: a removed location drops out by itself. */
+    private static final java.util.Map<HiveLocation, Double> REMAINDER = new java.util.WeakHashMap<>();
+
     private CatchUpEngine() {}
 
     public static void catchUpTo(ServerLevel level, HiveLocation location, LineageFactionData lineage, long currentTick) {
-        catchUpTo(level, location, lineage, currentTick, false);
+        run(level, location, lineage, currentTick, false, true);
     }
 
-    public static void catchUpUnloadedTo(ServerLevel level, HiveLocation location, LineageFactionData lineage, long currentTick) {
-        catchUpTo(level, location, lineage, currentTick, true);
-    }
-
-    private static void catchUpTo(
+    /**
+     * Loaded catch-up. Pass {@code loadedIncomeActive} true while {@link LoadedBiomassTicker} is paying this hive (a
+     * player is near): then only claims run and the clock is left to the ticker.
+     */
+    public static void catchUpTo(
         ServerLevel level,
         HiveLocation location,
         LineageFactionData lineage,
         long currentTick,
-        boolean passiveClaims
+        boolean loadedIncomeActive
+    ) {
+        run(level, location, lineage, currentTick, false, !loadedIncomeActive);
+    }
+
+    public static void catchUpUnloadedTo(ServerLevel level, HiveLocation location, LineageFactionData lineage, long currentTick) {
+        run(level, location, lineage, currentTick, true, true);
+    }
+
+    /**
+     * Pays the unloaded rate for exactly the time from {@code lastGrowthTick} to {@code upToTick} and moves the clock
+     * there. Whole biomass is paid and the fraction carried to the next visit, so a hive visited every tick still earns
+     * its full rate. Does nothing when no time has passed.
+     */
+    public static void payUnloadedIncome(
+        HiveLocation location,
+        LineageFactionData lineage,
+        long upToTick,
+        boolean pastFoundingTarget
+    ) {
+        var elapsed = upToTick - location.lastGrowthTick();
+        if (elapsed <= 0) {
+            return;
+        }
+
+        var config = HiveLocationRegistry.INSTANCE.config();
+        var perSec = BiomassIncome.unloadedPerSecond(location, lineage, config);
+        var earned = Math.max(0.0, perSec) * elapsed / 20.0 + REMAINDER.getOrDefault(location, 0.0);
+        var whole = Math.floor(earned);
+        var income = whole >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) whole;
+        REMAINDER.put(location, earned - whole);
+
+        if (income > 0) {
+            // Unloaded income banks past the founding target (see BiomassIncome.unloadedBiomassCap).
+            var cap = pastFoundingTarget
+                ? BiomassIncome.unloadedBiomassCap(location, config)
+                : BiomassIncome.biomassCap(location, config);
+            BiomassIncome.addUpToCap(location, income, cap);
+        }
+
+        location.setLastGrowthTick(upToTick);
+    }
+
+    private static void run(
+        ServerLevel level,
+        HiveLocation location,
+        LineageFactionData lineage,
+        long currentTick,
+        boolean passiveClaims,
+        boolean payIncome
     ) {
         var config = HiveLocationRegistry.INSTANCE.config();
         HiveLocationClaims.releaseDisconnectedClaims(level, location);
 
-        var elapsed = currentTick - location.lastGrowthTick();
-
-        if (elapsed > 0) {
-            var perSec = BiomassIncome.unloadedPerSecond(location, lineage, config);
-            var income = (int) Math.round(perSec * elapsed / 20.0);
-
-            if (income > 0) {
-                // Unloaded income banks past the founding target (see BiomassIncome.unloadedBiomassCap).
-                var cap = passiveClaims
-                    ? BiomassIncome.unloadedBiomassCap(location, config)
-                    : BiomassIncome.biomassCap(location, config);
-                BiomassIncome.addUpToCap(location, income, cap);
-            }
-
-            location.setLastGrowthTick(currentTick);
+        if (payIncome) {
+            payUnloadedIncome(location, lineage, currentTick, passiveClaims);
         }
 
         if (!passiveClaims) {

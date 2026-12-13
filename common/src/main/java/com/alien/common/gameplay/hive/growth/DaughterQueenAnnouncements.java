@@ -134,7 +134,7 @@ public final class DaughterQueenAnnouncements {
             return false;
         }
 
-        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+        for (var location : HiveLocationRegistry.INSTANCE.foundedBy(queen.getUUID())) {
             if (location.isAlive() && queen.getUUID().equals(location.founderId())) {
                 return false;
             }

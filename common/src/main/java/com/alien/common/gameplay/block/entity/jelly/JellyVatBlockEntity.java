@@ -143,6 +143,13 @@ public class JellyVatBlockEntity extends BlockEntity {
     }
 
     /**
+     * Vats that joined a server level before the hive registry was built. Spawn and force-loaded chunks load before
+     * factions do, so their lookup would find no hive and reset the strain to normal; they wait here instead and are
+     * handled by {@link #onHiveRegistryBuilt} once factions load.
+     */
+    private static final java.util.List<JellyVatBlockEntity> AWAITING_REGISTRY = new java.util.ArrayList<>();
+
+    /**
      * Adopts the hive strain whenever the block entity joins a level, so fresh, player-placed and existing vats all
      * pick up the right shell (and re-adopt after a hive is converted). setLevel rather than onLoad: onLoad is a
      * NeoForge patch and is not available in the common module.
@@ -150,8 +157,44 @@ public class JellyVatBlockEntity extends BlockEntity {
     @Override
     public void setLevel(net.minecraft.world.level.Level level) {
         super.setLevel(level);
+        if (level instanceof ServerLevel && !HiveLocationRegistry.INSTANCE.hasRebuilt()) {
+            synchronized (AWAITING_REGISTRY) {
+                AWAITING_REGISTRY.add(this);
+            }
+            return;
+        }
         adoptHiveStrain();
         catchUpOnStrainConversion();
+    }
+
+    /** Runs the strain adopt and conversion catch-up for vats that loaded before the hive registry was built. */
+    public static void onHiveRegistryBuilt(net.minecraft.server.MinecraftServer server) {
+        java.util.List<JellyVatBlockEntity> pending;
+        synchronized (AWAITING_REGISTRY) {
+            if (AWAITING_REGISTRY.isEmpty()) {
+                return;
+            }
+            pending = new java.util.ArrayList<>(AWAITING_REGISTRY);
+            AWAITING_REGISTRY.clear();
+        }
+
+        for (var vat : pending) {
+            if (vat.isRemoved() || !(vat.level instanceof ServerLevel serverLevel) || serverLevel.getServer() != server) {
+                continue;
+            }
+            if (serverLevel.getBlockEntity(vat.getBlockPos()) != vat) {
+                continue;
+            }
+            vat.adoptHiveStrain();
+            vat.catchUpOnStrainConversion();
+        }
+    }
+
+    /** Drops waiting vats when the server stops, so a closed world is not kept in memory. */
+    public static void clearAwaitingRegistry() {
+        synchronized (AWAITING_REGISTRY) {
+            AWAITING_REGISTRY.clear();
+        }
     }
 
     /**
@@ -198,6 +241,10 @@ public class JellyVatBlockEntity extends BlockEntity {
      */
     public void adoptHiveStrain() {
         if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        // Before factions load the registry is empty and every vat would read as normal; keep the saved strain.
+        if (!HiveLocationRegistry.INSTANCE.hasRebuilt()) {
             return;
         }
 

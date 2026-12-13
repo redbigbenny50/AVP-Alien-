@@ -1,7 +1,7 @@
 {
-  "detachDelayInTicks": 1200,
+  "detachDelayInTicks": 640,
   "embryoType": "avp_alien:royal_aberrant_chestburster",
   "gestationTimeInTicks": 6000,
-  "impregnationDelayInTicks": 60,
+  "impregnationDelayInTicks": 400,
   "parasiteType": "avp_alien:royal_aberrant_facehugger"
 }

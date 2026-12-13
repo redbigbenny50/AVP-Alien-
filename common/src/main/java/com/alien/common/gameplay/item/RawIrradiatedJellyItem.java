@@ -15,9 +15,9 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * The third jelly: Strength IV and Speed IV, night vision and regeneration, at the price of avp_human radiation
- * sickness on top of the usual jelly sickness. Without avp_human the buffs still land and the backlash doesn't (via
- * {@link RadiationCompat}).
+ * The third jelly: Strength IV and Speed IV, night vision and regeneration, at the price of radiation sickness on top
+ * of the usual jelly sickness. With avp_human the dose goes on its exposure counter (via {@link RadiationCompat});
+ * without it, this mod's own Radiation Sickness is applied instead, so the backlash lands either way.
  */
 public class RawIrradiatedJellyItem extends Item {
 

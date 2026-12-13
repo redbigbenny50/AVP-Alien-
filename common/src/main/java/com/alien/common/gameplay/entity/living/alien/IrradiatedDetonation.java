@@ -96,13 +96,24 @@ public final class IrradiatedDetonation {
         cloud.setDuration(CLOUD_DURATION_TICKS);
         cloud.setRadiusPerTick(-cloud.getRadius() / cloud.getDuration());
         cloud.setParticle(ParticleTypes.ASH);
-        cloud.addEffect(
-            new MobEffectInstance(
-                AlienMobEffects.getRadiationSicknessHolder(),
-                RadiationSicknessStatusEffect.JELLY_DOSE_DURATION_TICKS,
-                0
-            )
-        );
+
+        // With AVP: Human loaded our own sickness effect does nothing, so the cloud carries Human's radiation effect.
+        // Human folds a foreign dose into its exposure counter; amplifier 1 is one sickness level, the same as a dose
+        // from irradiate().
+        var humanRadiation = AVPHuman.MOD.isLoaded() ? Alien.radiationEffect().orElse(null) : null;
+        if (humanRadiation != null) {
+            cloud.addEffect(
+                new MobEffectInstance(humanRadiation, RadiationSicknessStatusEffect.JELLY_DOSE_DURATION_TICKS, 1)
+            );
+        } else {
+            cloud.addEffect(
+                new MobEffectInstance(
+                    AlienMobEffects.getRadiationSicknessHolder(),
+                    RadiationSicknessStatusEffect.JELLY_DOSE_DURATION_TICKS,
+                    0
+                )
+            );
+        }
 
         serverLevel.addFreshEntity(cloud);
     }

@@ -31,6 +31,9 @@ public record HiveIdentityReserveEntry(
         }
 
         var entityTag = entity.saveWithoutId(new CompoundTag());
+        // Only the member itself is banked. Its riders (a carried host, a hauled egg, facehuggers) are real entities
+        // that stay in the world; saved here they came back as invisible copies that were never added to the level.
+        entityTag.remove("Passengers");
         entityTag.putString("id", typeId.toString());
         entityTag.putUUID(Entity.UUID_TAG, entity.getUUID());
         return new HiveIdentityReserveEntry(entity.getType(), entity.getUUID(), entityTag);
@@ -59,6 +62,8 @@ public record HiveIdentityReserveEntry(
         }
 
         var entityTag = tag.getCompound(NBT_ENTITY).copy();
+        // Entries banked before riders were stripped may still hold them; drop them so they never come back as copies.
+        entityTag.remove("Passengers");
         entityTag.putString("id", typeId.toString());
         entityTag.putUUID(Entity.UUID_TAG, tag.getUUID(NBT_UUID));
         return new HiveIdentityReserveEntry(type, tag.getUUID(NBT_UUID), entityTag);
@@ -68,6 +73,7 @@ public record HiveIdentityReserveEntry(
         var tag = entityTag.copy();
         tag.putString("id", BuiltInRegistries.ENTITY_TYPE.getKey(type).toString());
         tag.putUUID(Entity.UUID_TAG, uuid);
+        tag.remove("Passengers");
         return EntityType.loadEntityRecursive(tag, level, entity -> entity);
     }
 }

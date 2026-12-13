@@ -46,14 +46,6 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * Withered mark: wither-immune, black smoke aura, attacks inflict wither. Saved and not in
-     * {@code GrowthManager.TRANSITION_NBT_KEY_BLACKLIST}, so it rides every growth transition.
-     */
-    /**
-     * Born of an irradiated host: grows into a boiler instead of a drone/runner. Saved and not transition-blacklisted,
-     * so it lasts to the transition that reads it. Networked so the chestburster can show it.
-     */
-    /**
      * The host blood a chestburster is born covered in: 0xAARRGGBB, where A = 0xFF marks glowing blood (yautja) and A =
      * 0x01 ordinary; 0 = none. Set once at birth. See Alien.setBirthBlood.
      */
@@ -79,6 +71,10 @@ public class AlienDataSyncKeys {
             .build(false)
     );
 
+    /**
+     * Born of an irradiated host: grows into a boiler instead of a drone/runner. Saved and not transition-blacklisted,
+     * so it lasts to the transition that reads it. Networked so the chestburster can show it.
+     */
     public static final BLibHolder<DataSyncKey<Boolean>> ALIEN_IS_BOILER_DESTINED = create(
         "alien_is_boiler_destined",
         // Also sent to clients: a boiler-destined chestburster wears the boiler texture.
@@ -87,6 +83,10 @@ public class AlienDataSyncKeys {
             .build(false)
     );
 
+    /**
+     * Withered mark: wither-immune, black smoke aura, attacks inflict wither. Saved and not in
+     * {@code GrowthManager.TRANSITION_NBT_KEY_BLACKLIST}, so it rides every growth transition.
+     */
     public static final BLibHolder<DataSyncKey<Boolean>> ALIEN_IS_WITHERED = create(
         "alien_is_withered",
         builder -> builder.networkSynchronized(StreamCodecs.BOOLEAN)
@@ -134,10 +134,6 @@ public class AlienDataSyncKeys {
     );
 
     /**
-     * What an egg is tied shut with: 0 nothing, 1 a lead, 2 avp_human's titanium capture cord. Synced for the strap
-     * overlay; saved so a tied egg stays tied.
-     */
-    /**
      * How many ticks into its cocoon a chestburster is, or -1 when it is not cocooning ({@code ChestbursterCocoon}).
      * Not persistent: the cocoon manager saves the real count and the server re-sends it from that.
      */
@@ -147,6 +143,10 @@ public class AlienDataSyncKeys {
             .build(-1)
     );
 
+    /**
+     * What an egg is tied shut with: 0 nothing, 1 a lead, 2 avp_human's titanium capture cord. Synced for the strap
+     * overlay; saved so a tied egg stays tied.
+     */
     public static final BLibHolder<DataSyncKey<Byte>> OVOMORPH_TIE = create(
         "ovomorph_tie",
         builder -> builder.networkSynchronized(StreamCodecs.BYTE)
@@ -479,6 +479,17 @@ public class AlienDataSyncKeys {
         "xenomorph_cocoon_source_form",
         builder -> builder.networkSynchronized(CocoonSourceForm.STREAM_CODEC)
             .build(CocoonSourceForm.NONE)
+    );
+
+    /**
+     * The registry path of the form a molt will produce ("nether_spitter"), or "" when none. The target type itself is
+     * server-only, and the client picks the adolescent's molt clip from it. Synced, not saved (the cocoon's own NBT
+     * restores it).
+     */
+    public static final BLibHolder<DataSyncKey<String>> XENOMORPH_COCOON_TARGET_PATH = create(
+        "xenomorph_cocoon_target_path",
+        builder -> builder.networkSynchronized(StreamCodecs.STRING_UTF8)
+            .build("")
     );
 
     public static final BLibHolder<DataSyncKey<Integer>> XENOMORPH_COCOON_ANIMATION_ID = create(

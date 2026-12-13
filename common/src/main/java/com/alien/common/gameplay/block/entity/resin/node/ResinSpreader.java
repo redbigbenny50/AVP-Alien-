@@ -44,6 +44,11 @@ public class ResinSpreader implements NBTSerializable {
         this.cursors = new ArrayList<>();
     }
 
+    /** Whether any spread is under way (cursors to save). */
+    public boolean hasCursors() {
+        return !cursors.isEmpty();
+    }
+
     public int chargeDecayRate() {
         return this.chargeDecayRate;
     }

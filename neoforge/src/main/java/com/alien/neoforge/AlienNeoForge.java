@@ -28,12 +28,18 @@ public class AlienNeoForge {
         NeoForge.EVENT_BUS.addListener(
             (ServerTickEvent.Post event) -> MobChainManager.tick(event.getServer())
         );
+        // A downed royal's bar must leave players' screens when she unloads or stops ticking.
+        NeoForge.EVENT_BUS.addListener(
+            (ServerTickEvent.Post event) -> com.alien.common.gameplay.entity.living.alien.xenomorph.queen.QueenIncapacitationManager
+                .sweepStaleBars(event.getServer())
+        );
 
         // Field manual on first join (the grant is shared and idempotent). After it, the capture chain listener grabs a
         // mob before its own right-click (e.g. a villager trade) can use the interaction.
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
             if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
                 FieldManualGrant.grantIfNeeded(serverPlayer);
+                com.alien.common.gameplay.advancement.AlienAdvancementEvents.onPlayerJoin(serverPlayer);
             }
         });
 

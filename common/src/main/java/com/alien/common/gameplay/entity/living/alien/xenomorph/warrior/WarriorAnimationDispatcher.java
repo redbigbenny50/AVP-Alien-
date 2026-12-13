@@ -28,8 +28,9 @@ public class WarriorAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, WarriorAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
+    // Prone and still: the authored crawl idle, the same pose the server's limb hitboxes use.
     private static final AzCommand<Warrior> CRAWL_HOLD = AzCommand.<Warrior>idempotent()
-        .play(AzAlienAnimationUtil.BODY, WarriorAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
+        .play(AzAlienAnimationUtil.BODY, WarriorAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
     private static final AzCommand<Warrior> IDLE = AzCommand.<Warrior>idempotent()

@@ -99,10 +99,23 @@ public final class LineageConvoyTickTask {
                             anyChanged = true;
                         }
                         var returnHomeReason = returnHomeReason(raid, server, config, currentTick);
+                        // A spent or fully cleared raid is the target's win: grant it here, because this path removes
+                        // the raid before the fallback check further down is ever reached. A last wave that emptied
+                        // because its raiders unloaded, stalled or were left behind (the target ran off or changed
+                        // dimension) was escaped, not beaten, so it earns nothing.
+                        if (
+                            returnHomeReason == ReturnHomeReason.RAID_SPENT
+                                || (returnHomeReason == ReturnHomeReason.RAID_WAVES_EXHAUSTED
+                                    && !ConvoyMemberTracker.refundedDuringActiveWave(raid)
+                                    && targetInRaidDimension(raid, server))
+                        ) {
+                            grantDefeatRaidAdvancement(raid, server);
+                        }
                         if (
                             returnHomeReason != ReturnHomeReason.NONE
                                 && beginRaidReturnHome(raid, server, lineage, returnHomeReason)
                         ) {
+                            ConvoyMemberTracker.forgetRaid(raid.id());
                             ConvoyBossBars.remove(convoy);
                             activeConvoyIds.remove(convoy.id());
                             iterator.remove();
@@ -116,7 +129,7 @@ public final class LineageConvoyTickTask {
                 }
 
                 if (convoy instanceof Convoy.Reinforcement reinforcement) {
-                    var redirected = turnReinforcementHomeIfDestinationGone(server, reinforcement);
+                    var redirected = turnReinforcementHomeIfDestinationGone(server, reinforcement, lineage);
                     if (redirected == null) {
                         ConvoyBossBars.remove(convoy);
                         activeConvoyIds.remove(convoy.id());
@@ -199,6 +212,7 @@ public final class LineageConvoyTickTask {
         }
 
         ConvoyBossBars.retain(activeConvoyIds);
+        ConvoyMemberTracker.retainRaids(activeConvoyIds);
         grantDualVariantRaidAdvancements(server);
     }
 
@@ -332,22 +346,27 @@ public final class LineageConvoyTickTask {
 
     private static Convoy.Reinforcement turnReinforcementHomeIfDestinationGone(
         MinecraftServer server,
-        Convoy.Reinforcement reinforcement
+        Convoy.Reinforcement reinforcement,
+        LineageFactionData lineage
     ) {
+        // Alive and still this lineage's: a nuke moves a hive into a fresh irradiated lineage, which counts as gone.
         var destination = HiveLocationRegistry.INSTANCE.get(reinforcement.destinationLocationId());
-        if (destination != null && destination.isAlive()) {
+        if (destination != null && destination.isAlive() && destination.lineageFactionId().equals(reinforcement.lineageFactionId())) {
             return reinforcement;
         }
 
         ConvoyMemberTracker.recallMaterializedMembers(server, reinforcement);
 
         var source = HiveLocationRegistry.INSTANCE.get(reinforcement.sourceLocationId());
-        if (source == null || !source.isAlive()) {
+        if (source == null || !source.isAlive() || !source.lineageFactionId().equals(reinforcement.lineageFactionId())) {
+            // Both ends gone: the nearest live hive of the lineage in this dimension takes them in, as a raid does.
+            source = nearestLiveLocation(lineage, reinforcement);
+        }
+        if (source == null) {
             Alien.LOGGER.info(
-                "Hive: reinforcement {} target location {} is gone, but source location {} is not alive; disbanding {} member(s)",
+                "Hive: reinforcement {} target location {} is gone, and the lineage has no live hive left here; disbanding {} member(s)",
                 reinforcement.id(),
                 reinforcement.destinationLocationId(),
-                reinforcement.sourceLocationId(),
                 reinforcement.composition().getCount()
             );
             return null;
@@ -479,6 +498,11 @@ public final class LineageConvoyTickTask {
         );
     }
 
+    private static boolean targetInRaidDimension(Convoy.Raid raid, MinecraftServer server) {
+        var player = server.getPlayerList().getPlayer(raid.targetPlayerId());
+        return player != null && player.level().dimension().equals(raid.dimension());
+    }
+
     private static void grantDefeatRaidAdvancement(Convoy.Raid raid, MinecraftServer server) {
         var player = server.getPlayerList().getPlayer(raid.targetPlayerId());
         if (player != null) {
@@ -592,9 +616,9 @@ public final class LineageConvoyTickTask {
         }
 
         var player = server.getPlayerList().getPlayer(raid.targetPlayerId());
-        if (player == null) {
-            // A logged-out target: the raid waits config.raidExpiryTicks from when they were first seen absent, then
-            // gives up. A target who stays online is hunted indefinitely.
+        if (player == null || !player.level().dimension().equals(raid.dimension())) {
+            // A logged-out target, or one who left for another dimension: the raid waits config.raidExpiryTicks from
+            // when they were first seen absent, then gives up. A target who stays online here is hunted indefinitely.
             if (raid.targetOfflineSinceTick() < 0L) {
                 raid.setTargetOfflineSinceTick(currentTick);
                 return ReturnHomeReason.NONE;
@@ -705,9 +729,28 @@ public final class LineageConvoyTickTask {
         };
     }
 
+    private static HiveLocation nearestLiveLocation(LineageFactionData lineage, Convoy.Reinforcement reinforcement) {
+        HiveLocation best = null;
+        var bestDistance = Double.MAX_VALUE;
+        for (var location : lineage.locationsById().values()) {
+            if (!location.isAlive() || !location.dimension().equals(reinforcement.dimension())) {
+                continue;
+            }
+            var dx = location.centerPos().getX() - reinforcement.currentPos().x;
+            var dz = location.centerPos().getZ() - reinforcement.currentPos().z;
+            var distance = dx * dx + dz * dz;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = location;
+            }
+        }
+        return best;
+    }
+
     private static HiveLocation pickReturnLocation(Convoy.Raid raid, LineageFactionData lineage) {
         var source = HiveLocationRegistry.INSTANCE.get(raid.sourceLocationId());
-        if (source != null && source.isAlive()) {
+        // Alive is not enough: a nuke moves a hive into a fresh irradiated lineage, whose bank refuses these members.
+        if (source != null && source.isAlive() && source.lineageFactionId().equals(raid.lineageFactionId())) {
             return source;
         }
 

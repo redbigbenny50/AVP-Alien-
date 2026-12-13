@@ -2,20 +2,18 @@ package com.alien.common.network.handler;
 
 import com.alien.Alien;
 import com.alien.common.gameplay.hive.render.HiveRenderDataBuilder;
-import com.alien.common.network.payload.C2SToggleHiveRenderPayload;
 import com.alien.common.network.payload.S2CHiveRenderDataPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
 
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Server-side coordinator for the hive render overlay. {@link #handle} processes {@link C2SToggleHiveRenderPayload}
- * (op-gated) and pushes data at once on enable; {@link #tick} re-pushes to opted-in players. Opt-in state is in memory
- * only; players who log out are pruned.
+ * Server-side coordinator for the hive render overlay. The op-only debug command turns it on and off through
+ * {@link #setEnabled}, which pushes data at once on enable; {@link #tick} re-pushes to opted-in players. Opt-in state
+ * is in memory only; players who log out are pruned.
  */
 public final class HiveRenderToggleHandler {
 
@@ -27,23 +25,6 @@ public final class HiveRenderToggleHandler {
     private static int tickCounter;
 
     private HiveRenderToggleHandler() {}
-
-    public static void handle(C2SToggleHiveRenderPayload payload, Player player) {
-        if (!(player instanceof ServerPlayer sp)) {
-            return;
-        }
-        if (!sp.hasPermissions(2)) {
-            return;
-        }
-
-        if (payload.enabled()) {
-            ENABLED_PLAYERS.add(sp.getUUID());
-            push(sp);
-        } else {
-            ENABLED_PLAYERS.remove(sp.getUUID());
-            clear(sp);
-        }
-    }
 
     public static void tick(MinecraftServer server) {
         if (ENABLED_PLAYERS.isEmpty()) {
@@ -57,6 +38,13 @@ public final class HiveRenderToggleHandler {
         // Players who logged out are dropped (as the class comment always said); a relog starts with it off, as the
         // client does.
         ENABLED_PLAYERS.removeIf(id -> server.getPlayerList().getPlayer(id) == null);
+
+        // The overlay is turned on by an op-only command: a player deopped since then stops receiving hive data.
+        for (var sp : server.getPlayerList().getPlayers()) {
+            if (ENABLED_PLAYERS.contains(sp.getUUID()) && !sp.hasPermissions(net.minecraft.commands.Commands.LEVEL_GAMEMASTERS)) {
+                setEnabled(sp, false);
+            }
+        }
 
         for (var sp : server.getPlayerList().getPlayers()) {
             if (ENABLED_PLAYERS.contains(sp.getUUID())) {

@@ -118,10 +118,17 @@ public class EggLayingSensors {
         if (com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled(location)) {
             var buildFreeConfig = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.config();
             // Counts the egg clusters that exist now (in claimed chunks), not the configured amount: otherwise, until
-            // they are claimed, the eggs they would hold all piled into the queen's clutch.
+            // they are claimed, the eggs they would hold all piled into the queen's clutch. Only clusters whose eggs
+            // are loaded count, since only loaded eggs are counted against the cap; an unloaded cluster's room let the
+            // queen lay its eggs again where she is.
             var clusters = com.alien.common.gameplay.hive.config.BuildFreeClusters
                 .eggClusterChunks(location, new net.minecraft.world.level.ChunkPos(location.centerPos()))
-                .size();
+                .stream()
+                .filter(
+                    chunk -> !(level instanceof net.minecraft.server.level.ServerLevel serverLevel)
+                        || serverLevel.areEntitiesLoaded(chunk.toLong())
+                )
+                .count();
             var buildFreeCap = Math.max(0, buildFreeConfig.buildFreeQueenEggClusterSize())
                 + clusters * Math.max(1, buildFreeConfig.buildFreeEggClusterSize());
             return countSameVariantOvomorphs(level, location, fallbackVariant) < buildFreeCap;

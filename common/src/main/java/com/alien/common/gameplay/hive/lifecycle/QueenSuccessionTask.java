@@ -59,8 +59,17 @@ public final class QueenSuccessionTask {
         if (!location.reproductiveEstablished()) {
             return;
         }
-        if (CastePopulation.countCaste(location, AlienEntityTypeTags.QUEENS) > 0) {
+        // A queen on the field, or saved in an unloaded chunk (founderId), still holds the throne. Banked queens are
+        // deliberately not counted here: they are what this task raises.
+        if (
+            CastePopulation.countLoadedCaste(location, AlienEntityTypeTags.QUEENS) > 0
+                || location.founderId() != null
+        ) {
             LAST_WATCHED.remove(location);
+            return;
+        }
+        // An irradiated hive never regrows a queen, from the bank or otherwise.
+        if (com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(location)) {
             return;
         }
         // No ordinary queen replacement while two empires are at war; same gate QueenlessMaturationTask uses.
@@ -74,7 +83,7 @@ public final class QueenSuccessionTask {
         }
         var queenType = Queen.getType(variant);
         if (queenType == null) {
-            return; // This strain has no queen form (irradiated).
+            return; // No queen form registered for this strain.
         }
         if (location.localReserves().getReliableCount(queenType) <= 0) {
             return; // Nothing banked to promote; the slow maturation ladder handles it.

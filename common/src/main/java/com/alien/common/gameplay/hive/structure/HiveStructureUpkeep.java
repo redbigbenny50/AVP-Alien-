@@ -39,6 +39,50 @@ public final class HiveStructureUpkeep {
         CompoundTag blockEntity
     ) {}
 
+    /** Widest piece footprint looked back over, in chunks. The largest templates are 3 chunks (48 blocks) wide. */
+    private static final int MAX_PIECE_SPAN_CHUNKS = 4;
+
+    /** Hive doors are a fixed 8x8 opening centred on the chunk wall (HiveRouter.DOOR_SIZE). */
+    private static final int DOOR_SIZE = 8;
+
+    /**
+     * The origin chunk of the built piece covering {@code chunk}, or null if none does. Pieces are keyed by their
+     * min-corner chunk, so a break in any other chunk of a multi-chunk piece (the queen chamber is 3x3) looks back
+     * along -X and -Z for the origin whose footprint reaches it. At most 16 map lookups.
+     */
+    public static @org.jetbrains.annotations.Nullable ChunkPos originCovering(ServerLevel level, HiveLocation location, ChunkPos chunk) {
+        var placements = location.builtPlacements();
+        if (placements.containsKey(chunk)) {
+            return chunk;
+        }
+        var registry = HivePieceRegistry.get(level.getServer());
+        if (registry == null) {
+            return null;
+        }
+        for (var dx = 0; dx < MAX_PIECE_SPAN_CHUNKS; dx++) {
+            for (var dz = 0; dz < MAX_PIECE_SPAN_CHUNKS; dz++) {
+                if (dx == 0 && dz == 0) {
+                    continue;
+                }
+                var origin = new ChunkPos(chunk.x - dx, chunk.z - dz);
+                var placement = placements.get(origin);
+                if (placement == null) {
+                    continue;
+                }
+                var pieceId = ResourceLocation.tryParse(placement.pieceId());
+                var piece = pieceId == null ? null : registry.get(pieceId);
+                if (
+                    piece != null && dx < piece.rotatedFootprintX(placement.rotation()) && dz < piece.rotatedFootprintZ(
+                        placement.rotation()
+                    )
+                ) {
+                    return origin;
+                }
+            }
+        }
+        return null;
+    }
+
     /**
      * Checks one finished piece for damage and files a repair job. No-op when the piece is unknown, its chunks aren't
      * loaded, or the placement can't be resolved; upkeep must never be the reason a tick throws.
@@ -216,11 +260,30 @@ public final class HiveStructureUpkeep {
                 return false;
             }
         }
+        // Salvage first, then snapshot: ore or a chest in the footprint is deposited into the hive's containers, and
+        // the snapshot then holds it. Swept after the snapshot (inside the stamp), the deposit went into containers the
+        // stamp cleared and the restore filled back from the older snapshot, so that ore was lost.
+        var resolvedForSalvage = HiveStructurePlacer.resolvePlacement(level, location, match);
+        if (resolvedForSalvage == null) {
+            return false;
+        }
+        com.alien.common.gameplay.hive.structure.carve.HiveSalvage.sweepBeforeStamp(
+            level,
+            location,
+            resolvedForSalvage.template().getBoundingBox(resolvedForSalvage.settings(), resolvedForSalvage.placeAt()),
+            com.alien.common.gameplay.hive.structure.carve.HiveSalvage.writtenCells(
+                resolvedForSalvage.template(),
+                resolvedForSalvage.settings(),
+                resolvedForSalvage.placeAt()
+            )
+        );
         var preserved = snapshotHiveBlocks(level, location, chunks);
-        if (!HiveStructurePlacer.placeWorld(level, location, match)) {
+        if (!HiveStructurePlacer.placeWorld(level, location, match, false)) {
             return false;
         }
         restore(level, preserved);
+        resealDoorways(level, location, chunks);
+        reopenDoorways(level, location, chunks);
         // A re-stamp can remove what restored growth hung from; clear whatever was left floating before judging cells.
         var restamped = HiveStructurePlacer.resolvePlacement(level, location, match);
         if (restamped != null) {
@@ -269,10 +332,19 @@ public final class HiveStructureUpkeep {
             airSet.add(cell.pos());
         }
         var retired = HiveBreachRepair.retiredCells(location, originChunk);
+        var opened = location.openedDoorCells();
         var bounds = resolved.template().getBoundingBox(resolved.settings(), resolved.placeAt());
         for (var cell : airCells) {
             var state = level.getBlockState(cell.pos());
-            if (!state.isAir() && !isPreserved(state)) {
+            if (isSealedDoorCell(location, cell.pos(), state)) {
+                // A walled-off dead end is wall, not an intrusion; once it is gone it is a hole to repair.
+                if (state.isAir() || state.canBeReplaced()) {
+                    breached.add(cell.pos());
+                    if (breached.size() >= MAX_BREACH_CELLS) {
+                        return breached;
+                    }
+                }
+            } else if (!state.isAir() && !isPreserved(state)) {
                 breached.add(cell.pos()); // intrusion
                 if (breached.size() >= MAX_BREACH_CELLS) {
                     return breached;
@@ -293,6 +365,9 @@ public final class HiveStructureUpkeep {
                 if (retired.contains(neighbor)) {
                     continue; // a re-stamp already proved masonry cannot fill this one
                 }
+                if (opened.contains(neighbor.asLong())) {
+                    continue; // wall the router cut away for a side doorway: meant to be open
+                }
                 var neighborState = level.getBlockState(neighbor);
                 if (neighborState.isAir() || neighborState.canBeReplaced()) {
                     breached.add(neighbor); // hole: the authored solid is gone, not merely wet
@@ -303,6 +378,103 @@ public final class HiveStructureUpkeep {
             }
         }
         return breached;
+    }
+
+    /**
+     * Whether this authored air cell is part of a doorway the builder walled off (HiveLocation.sealedDoorCells). Hives
+     * sealed before the cells were recorded are picked up here: ribbed resin in a doorway opening is adopted as a seal.
+     */
+    private static boolean isSealedDoorCell(HiveLocation location, BlockPos pos, BlockState state) {
+        var sealed = location.sealedDoorCells();
+        if (sealed.contains(pos.asLong())) {
+            return true;
+        }
+        if (!isRibbedResin(state) || !inDoorOpening(location, pos)) {
+            return false;
+        }
+        sealed.add(pos.asLong());
+        return true;
+    }
+
+    /** The fixed 8x8 doorway opening, centred on a chunk wall from the hive floor up (as the builder caps it). */
+    private static boolean inDoorOpening(HiveLocation location, BlockPos pos) {
+        int y = pos.getY() - location.hiveFloorY();
+        if (y < 0 || y >= DOOR_SIZE) {
+            return false;
+        }
+        int x = pos.getX() & 15;
+        int z = pos.getZ() & 15;
+        int start = (16 - DOOR_SIZE) / 2;
+        boolean xEdge = x == 0 || x == 15;
+        boolean zEdge = z == 0 || z == 15;
+        return (xEdge && z >= start && z < start + DOOR_SIZE) || (zEdge && x >= start && x < start + DOOR_SIZE);
+    }
+
+    private static boolean isRibbedResin(BlockState state) {
+        return state.is(com.alien.common.registry.init.block.AlienResinBlocks.RIBBED_RESIN.get())
+            || state.is(com.alien.common.registry.init.block.NetherAlienResinBlocks.RIBBED_NETHER_RESIN.get())
+            || state.is(com.alien.common.registry.init.block.AberrantAlienResinBlocks.RIBBED_ABERRANT_RESIN.get())
+            || state.is(com.alien.common.registry.init.block.IrradiatedAlienResinBlocks.RIBBED_IRRADIATED_RESIN.get());
+    }
+
+    /**
+     * Puts back the walls of sealed dead-end doorways inside these chunks: the template has air there, so the stamp
+     * just cleared them. Only empty cells are filled, in the hive's current strain.
+     */
+    private static void resealDoorways(ServerLevel level, HiveLocation location, List<ChunkPos> chunks) {
+        var sealed = location.sealedDoorCells();
+        if (sealed.isEmpty()) {
+            return;
+        }
+        var chunkKeys = new java.util.HashSet<Long>();
+        for (var chunk : chunks) {
+            chunkKeys.add(chunk.toLong());
+        }
+        BlockState resin = null;
+        var pos = new BlockPos.MutableBlockPos();
+        for (long packed : sealed) {
+            pos.set(packed);
+            if (!chunkKeys.contains(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4))) {
+                continue;
+            }
+            var state = level.getBlockState(pos);
+            if (!state.isAir() && !state.canBeReplaced()) {
+                continue;
+            }
+            if (resin == null) {
+                resin = HiveStructurePlanner.strainRibbedResin(location).defaultBlockState();
+            }
+            level.setBlock(pos, resin, BULK_HIVE_BLOCK_FLAGS);
+        }
+    }
+
+    /**
+     * Cuts side doorways back open inside these chunks (HiveLocation.openedDoorCells): the template still has wall
+     * there, so the stamp just rebuilt it. Only plain solid blocks are cleared; hive growth, liquids and protected
+     * blocks are left.
+     */
+    private static void reopenDoorways(ServerLevel level, HiveLocation location, List<ChunkPos> chunks) {
+        var opened = location.openedDoorCells();
+        if (opened.isEmpty()) {
+            return;
+        }
+        var chunkKeys = new java.util.HashSet<Long>();
+        for (var chunk : chunks) {
+            chunkKeys.add(chunk.toLong());
+        }
+        var air = Blocks.AIR.defaultBlockState();
+        var pos = new BlockPos.MutableBlockPos();
+        for (long packed : opened) {
+            pos.set(packed);
+            if (!chunkKeys.contains(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4))) {
+                continue;
+            }
+            var state = level.getBlockState(pos);
+            if (state.isAir() || state.canBeReplaced() || isPreserved(state) || HiveBlockProtection.isProtected(level, pos, state)) {
+                continue;
+            }
+            level.setBlock(pos, air, BULK_HIVE_BLOCK_FLAGS);
+        }
     }
 
     /** Collects the hive's own blocks inside the piece so the stamp can't eat them. */
@@ -335,11 +507,29 @@ public final class HiveStructureUpkeep {
         return preserved;
     }
 
+    /** {@return whether both states are resin containers of any strain} They share one block entity type. */
+    private static boolean bothResinContainers(BlockState a, BlockState b) {
+        return a.getBlock() instanceof com.alien.common.gameplay.block.ResinContainerBlock
+            && b.getBlock() instanceof com.alien.common.gameplay.block.ResinContainerBlock;
+    }
+
     /** Puts the hive's own blocks back, contents and all. */
     private static void restore(ServerLevel level, List<Preserved> preserved) {
         for (var entry : preserved) {
-            // Only refill cells the stamp actually cleared - never overwrite structure it just (re)built.
-            if (!level.getBlockState(entry.pos()).isAir()) {
+            // Only refill cells the stamp actually cleared - never overwrite structure it just (re)built. Except the
+            // contents of a block the stamp put back as itself: the queen chamber's template carries its resin
+            // containers with empty data, and placing it emptied them, so every salvaged item was lost on a repair. A
+            // strain-converted hive restamps with its new strain's container (irradiated instead of normal); that is
+            // still a resin container with the same block entity, so its contents come back too.
+            var now = level.getBlockState(entry.pos());
+            if (!now.isAir()) {
+                if (entry.blockEntity() != null && (now.is(entry.state().getBlock()) || bothResinContainers(now, entry.state()))) {
+                    var stamped = level.getBlockEntity(entry.pos());
+                    if (stamped != null) {
+                        stamped.loadWithComponents(entry.blockEntity(), level.registryAccess());
+                        stamped.setChanged();
+                    }
+                }
                 continue;
             }
             // A vein comes back only on faces that still have a wall; the stamp may have removed what it grew on.

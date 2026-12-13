@@ -240,7 +240,13 @@ public class AnchorBlockEntity extends BlockEntity implements com.blib.api.commo
         }
         if (!(entity instanceof LivingEntity mob)) {
             if (server.getGameTime() % MISSING_CHECK_INTERVAL_TICKS == 0) {
-                if (boundMobAreaLoaded(server)) {
+                // Held in peaceful stasis is not gone: the chain waits for it to come back.
+                if (
+                    level instanceof net.minecraft.server.level.ServerLevel serverLevel
+                        && com.alien.common.gameplay.hive.lifecycle.PeacefulStasis.holdsAny(serverLevel)
+                ) {
+                    missingChecks = 0;
+                } else if (boundMobAreaLoaded(server)) {
                     missingChecks++;
                     if (missingChecks * MISSING_CHECK_INTERVAL_TICKS >= MISSING_RELEASE_TICKS) {
                         missingChecks = 0;

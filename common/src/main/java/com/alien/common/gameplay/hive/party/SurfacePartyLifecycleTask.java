@@ -526,9 +526,23 @@ public final class SurfacePartyLifecycleTask {
             return;
         }
         var nodePos = new BlockPos(centerBlock.getX(), centerY, centerBlock.getZ());
+        // Base protection, as for vents and party spawns: no patch at all near a player, and no cell in block light 8+
+        // (a lit roof or yard).
+        if (
+            com.alien.common.util.AlienPredicates.hasNearbyRealPlayer(
+                serverLevel,
+                nodePos.getX() + 0.5,
+                nodePos.getY(),
+                nodePos.getZ() + 0.5,
+                VENT_PROTECTED_PLAYER_RADIUS
+            )
+        ) {
+            return;
+        }
         var nodeGround = nodePos.below();
         if (
             serverLevel.getBlockState(nodePos).isAir()
+                && serverLevel.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, nodePos) <= MAX_VENT_BLOCK_LIGHT
                 && serverLevel.getBlockState(nodeGround).isFaceSturdy(serverLevel, nodeGround, Direction.UP)
                 && !(lavaSafety && !com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isLavaSafe(serverLevel, nodePos, 2))
         ) {
@@ -545,6 +559,9 @@ public final class SurfacePartyLifecycleTask {
             }
             var pos = new BlockPos(x, y, z);
             if (lavaSafety && !com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isLavaSafe(serverLevel, pos, 1)) {
+                continue;
+            }
+            if (serverLevel.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, pos) > MAX_VENT_BLOCK_LIGHT) {
                 continue;
             }
             var ground = pos.below();

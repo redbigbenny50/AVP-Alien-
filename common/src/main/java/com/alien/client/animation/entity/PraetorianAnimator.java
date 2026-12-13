@@ -74,6 +74,13 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Praetorian animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -98,10 +105,15 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
     private void runPassiveAnimations(Praetorian praetorian) {
         var dispatcher = praetorian.getAnimationDispatcher();
 
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
         var attackType = praetorian.attackType.get();
         var attackId = praetorian.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(praetorian, attackType);
 
@@ -126,23 +138,36 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
 
         // On a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle, then land or
         // crawl.rise on touchdown). Attacks and lunges above still win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(praetorian)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(praetorian, this)) {
             return;
         }
 
         // Airborne, ahead of every gait. Jump fires once when the tick floor is crossed and holds; land only plays
         // after a jump, so a one-tick stumble produces neither. Vertical motion is required, not just !onGround: a mob
         // whose ground contact flickers on uneven floors would otherwise freeze in the held jump pose while it walks.
-        if (praetorian.onGround() || Math.abs(praetorian.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON) {
+        // Swimming and crawling never count as airborne: a swimming xeno is never onGround and dives fast enough to
+        // pass the vertical test, which would hold the jump frame over the swim clip.
+        if (
+            praetorian.onGround()
+                || Math.abs(praetorian.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON
+                || praetorian.isUnderWater()
+                || praetorian.getCrawlingManager().isCrawling()
+        ) {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    praetorian,
+                    PraetorianAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
             }
             airborneTicks = 0;
         } else {
             airborneTicks += tickGate.step();
 
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
             }
@@ -153,6 +178,12 @@ public class PraetorianAnimator extends AzEntityAnimator<Praetorian> {
         }
         var isMovingOnGround = praetorian.isMovingHorizontally.get() && praetorian.onGround();
         var isCrawling = praetorian.getCrawlingManager().isCrawling();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !praetorian.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         if (praetorian.isUnderWater()) {

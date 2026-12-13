@@ -131,10 +131,8 @@ public class HatchDesireManager {
             if (isBeingCarriedHome(candidate)) {
                 continue;
             }
-            if (!ovomorph.getSensing().hasLineOfSight(candidate)) {
-                continue;
-            }
-            if (AlienPredicates.isFreeHost(ovomorph, candidate)) {
+            // Cheap host test first, sight ray last: in a packed nursery most neighbours are other eggs.
+            if (AlienPredicates.isFreeHost(ovomorph, candidate) && ovomorph.getSensing().hasLineOfSight(candidate)) {
                 return true;
             }
         }

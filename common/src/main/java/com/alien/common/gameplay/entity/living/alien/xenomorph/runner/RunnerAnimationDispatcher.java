@@ -28,8 +28,9 @@ public class RunnerAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, RunnerAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
+    // Prone and still: the authored crawl idle, the same pose the server's limb hitboxes use.
     private static final AzCommand<Runner> CRAWL_HOLD = AzCommand.<Runner>idempotent()
-        .play(AzAlienAnimationUtil.BODY, RunnerAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
+        .play(AzAlienAnimationUtil.BODY, RunnerAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
     private static final AzCommand<Runner> IDLE = AzCommand.<Runner>idempotent()
@@ -122,9 +123,12 @@ public class RunnerAnimationDispatcher {
     }
 
     public void walkDig(float speed) {
+        // A prone digger uses the crawling dig clip.
         AzAlienAnimationUtil.singleWithSpeed(
             AzAlienAnimationUtil.BODY,
-            RunnerAnimationRefs.WALK_DIG_ANIMATION_NAME,
+            runner.getCrawlingManager().isCrawling()
+                ? RunnerAnimationRefs.CRAWL_DIG_ANIMATION_NAME
+                : RunnerAnimationRefs.WALK_DIG_ANIMATION_NAME,
             AzPlayBehaviors.LOOP,
             AzDispatchMode.PLAY_IF_NOT_PLAYING,
             speed

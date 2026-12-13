@@ -374,10 +374,13 @@ public class CrawlingManager implements NBTSerializable {
         return true; // every open side was low too (or it is boxed in), so the ceiling genuinely holds
     }
 
-    /** Whether anything solid (not leaves) sits in the column above {@code blockPos} up to the standing height. */
+    /**
+     * Whether anything solid (not leaves) sits in the column above {@code blockPos} up to the standing height. The
+     * height is scaled, since a molting xeno is drawn and boxed at its current size, not its type's.
+     */
     private boolean isTightSpace(BlockPos blockPos) {
         var level = entity.level();
-        var standingHeight = Math.max(1, Mth.ceil(entity.getType().getDimensions().height()));
+        var standingHeight = Math.max(1, Mth.ceil(entity.getType().getDimensions().height() * entity.getScale()));
 
         for (var offset = 1; offset <= standingHeight - 1; offset++) {
             var pos = blockPos.above(offset);

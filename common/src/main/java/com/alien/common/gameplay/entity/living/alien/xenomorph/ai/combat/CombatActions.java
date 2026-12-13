@@ -349,7 +349,8 @@ public class CombatActions {
         net.minecraft.world.entity.LivingEntity target
     ) {
         var targetPos = target.position();
-        var targetVelocity = target.getDeltaMovement();
+        // Known movement: for a player this is the last step their client sent (delta movement is near zero there).
+        var targetVelocity = target.getKnownMovement();
 
         var horizontalVelocity = new net.minecraft.world.phys.Vec3(targetVelocity.x, 0, targetVelocity.z);
         var horizontalSpeed = horizontalVelocity.length();

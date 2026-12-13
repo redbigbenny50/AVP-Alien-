@@ -71,12 +71,12 @@ public final class QueenHeadRamAttack {
 
         for (var victim : xenomorph.level().getEntitiesOfClass(LivingEntity.class, box)) {
             // Her own kind aren't shoved, or opening a wall would scatter her escort.
-            // Nor anything else of the hive (eggs, facehuggers, captive hosts): only what she may target.
+            // Nor anything else of the hive (eggs, facehuggers, captive and embryo-carrying hosts).
             if (
                 victim == xenomorph
                     || xenomorph.isAlliedTo(victim)
                     || victim instanceof Xenomorph
-                    || !com.alien.common.util.AlienPredicates.canTarget(xenomorph, victim)
+                    || com.alien.common.util.AlienPredicates.isSparedBySweep(xenomorph, victim)
             ) {
                 continue;
             }
@@ -100,8 +100,12 @@ public final class QueenHeadRamAttack {
             // knockback() pushes opposite to the direction given, so negate the away-vector to throw outward.
             victim.knockback(RAM_KNOCKBACK_STRENGTH, -(dx / length), -(dz / length));
 
-            var motion = victim.getDeltaMovement();
-            victim.setDeltaMovement(motion.x, Math.max(motion.y, 0.0) + RAM_VERTICAL_BOOST, motion.z);
+            // The lift obeys knockback resistance like the shove does; a fully resistant victim is not lifted.
+            var lift = RAM_VERTICAL_BOOST * com.alien.common.gameplay.entity.living.alien.xenomorph.BackhandAttack.knockbackScale(victim);
+            if (lift > 0.0) {
+                var motion = victim.getDeltaMovement();
+                victim.setDeltaMovement(motion.x, Math.max(motion.y, 0.0) + lift, motion.z);
+            }
             victim.hurtMarked = true; // server-side shove; makes the client see the movement
         }
     }

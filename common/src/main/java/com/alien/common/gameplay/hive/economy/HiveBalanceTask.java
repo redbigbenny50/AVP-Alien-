@@ -173,6 +173,13 @@ public final class HiveBalanceTask {
             return;
         }
         if (CastePopulation.countCaste(location, AlienEntityTypeTags.QUEENS) <= 0) {
+            // A seated founder who is just out of the loaded area still lays: wait for her. A truly queenless hive
+            // (founder dead) only keeps up its workforce from the eggs it already has, banked first and then the
+            // nursery's (EggStock), so raiding the nurseries starves it. Everything this fill buys (drones, runners and
+            // the odd spitter or predalien) is paid in eggs; it promotes no soldiers.
+            if (location.founderId() == null && totalPop < cap) {
+                tryFillPopulation(server, location, lineage, pop, chunks, totalPop);
+            }
             return;
         }
 
@@ -224,6 +231,8 @@ public final class HiveBalanceTask {
             }
 
             if (abstractWorkerBirth(location, lineage, caste)) {
+                // Drop clocks of hives that died while unloaded, so the map holds only live hives.
+                LAST_UNLOADED_BIRTH.keySet().removeIf(id -> HiveLocationRegistry.INSTANCE.get(id) == null);
                 LAST_UNLOADED_BIRTH.put(location.id(), now);
                 // Only dirty factions are saved, so mark the birth here rather than rely on another tick to do it.
                 lineage.markDirty();
@@ -536,11 +545,6 @@ public final class HiveBalanceTask {
             return false;
         }
 
-        // Vats are the hive's savings: tap them only when the bank alone can't cover the jelly cost. An irradiated
-        // hive's vats are loot rather than savings, so these are no-ops there (gated inside JellyVatDisplay).
-        JellyVatDisplay.coverShortfall(server, location, purchase.royalJelly());
-        JellyVatDisplay.coverScourgeShortfall(server, location, purchase.scourgeJelly());
-
         // Every promotion costs a flat biomass + jelly; an irradiated hive keeps its merged pool in royalJelly. A
         // breakaway lineage in its schism grace pays no biomass, only jelly, so a lone new hive can raise troops for
         // its war.
@@ -551,10 +555,20 @@ public final class HiveBalanceTask {
         var jellyCost = irradiated ? IrradiatedHiveRules.PROMOTION_JELLY_COST : purchase.royalJelly();
         var scourgeCost = irradiated ? 0 : purchase.scourgeJelly();
 
+        // Vats are the hive's savings: tap them only when the bank alone can't cover the jelly cost, and only once the
+        // purchase is certain. Until then they are only counted. An irradiated hive's vats are loot rather than
+        // savings, so only its bank counts (gated inside JellyVatDisplay).
+        var vatLevel = server.getLevel(location.dimension());
         if (
             location.biomass() < biomassCost
-                || location.royalJelly() < jellyCost
-                || location.scourgeJelly() < scourgeCost
+                || vatLevel == null && (location.royalJelly() < jellyCost || location.scourgeJelly() < scourgeCost)
+                || vatLevel != null && (!JellyVatDisplay.canCover(
+                    vatLevel,
+                    location,
+                    jellyCost,
+                    com.alien.common.gameplay.block.jelly.JellyType.ROYAL
+                )
+                    || !JellyVatDisplay.canCover(vatLevel, location, scourgeCost, com.alien.common.gameplay.block.jelly.JellyType.SCOURGE))
         ) {
             return false;
         }
@@ -563,8 +577,9 @@ public final class HiveBalanceTask {
         var inputTypes = new ArrayList<EntityType<?>>(purchase.inputEntities().size());
         for (var input : purchase.inputEntities()) {
             var type = input.entity();
-            // Stored nursery eggs back the ovomorph reserve when it runs short. Irradiated hives have no egg pipeline,
-            // and allowsPurchase already refused ovomorph inputs there.
+            // In a queenless hive, stored nursery eggs back the ovomorph reserve when it runs short (EggStock does
+            // nothing while a queen lays). Irradiated hives have no egg pipeline, and allowsPurchase already refused
+            // ovomorph inputs there.
             if (!irradiated) {
                 EggStock.coverInputShortfall(server, location, type, input.count());
             }
@@ -575,6 +590,13 @@ public final class HiveBalanceTask {
         }
 
         if (!location.localReserves().accepts(purchase.outputEntity())) {
+            return false;
+        }
+
+        // Every other gate passed: draw any jelly shortfall from the vats now, then confirm it is in the bank.
+        JellyVatDisplay.coverShortfall(server, location, jellyCost);
+        JellyVatDisplay.coverScourgeShortfall(server, location, scourgeCost);
+        if (location.royalJelly() < jellyCost || location.scourgeJelly() < scourgeCost) {
             return false;
         }
 

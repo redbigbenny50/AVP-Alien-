@@ -72,6 +72,7 @@ public final class LocationMembership {
             .computeIfAbsent(entity.getType(), $ -> new HashSet<>())
             .add(entity.getUUID());
         if (addedKnownMember) {
+            lineage.forgetKnownElsewhere(location, entity.getUUID());
             lineage.markDirty();
         }
     }

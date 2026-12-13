@@ -21,12 +21,6 @@ import java.util.ArrayList;
  */
 public final class LocationDormancyTask {
 
-    /**
-     * How long a hive with nothing loaded may fail to field any defender before its bank stops counting. Five minutes,
-     * so a briefly buried vent can recover. Currently unused: stranded banks are rescued in VentDefenseTask instead.
-     */
-    private static final long STRANDED_BANK_TICKS = 20L * 60L * 5L;
-
     private static final int ZERO_POP_KILL_TICKS = 600;
 
     /**
@@ -56,8 +50,9 @@ public final class LocationDormancyTask {
      * {@return whether any chunk this hive claims is loaded right now} A headcount taken while none is says nothing
      * (the members are saved in those chunks), so every decision that kills or shrinks a hive by headcount asks this
      * first.
+     * <p>
+     * The same answer as the loaded tick task, from its one-second cache rather than another walk of the claim.
      */
-    /** The same answer as the loaded tick task, from its one-second cache rather than another walk of the claim. */
     public static boolean anyClaimedChunkLoaded(ServerLevel level, HiveLocation location) {
         return com.alien.common.gameplay.hive.tick.HiveLocationLoadedTickTask.hasLoadedClaimedChunk(level, location);
     }
@@ -121,8 +116,12 @@ public final class LocationDormancyTask {
             return false;
         }
 
-        // Rule 1: zero claimed chunks, die.
+        // Rule 1: zero claimed chunks, die. An exiled empress remnant has no claims by design; it lives on with her
+        // royal guard while she lives, and goes once she dies (her death clears founderId).
         if (location.claimedChunks().isEmpty()) {
+            if (location.isExiled() && location.founderId() != null) {
+                return false;
+            }
             LocationDeathHandler.killNaturalDecay(level, location, lineage);
             return true;
         }

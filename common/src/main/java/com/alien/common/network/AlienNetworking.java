@@ -6,7 +6,6 @@ import com.alien.common.network.handler.AlienClientPacketListener;
 import com.alien.common.network.handler.DestroyTrackerHandler;
 import com.alien.common.network.handler.HiveConfigUpdateHandler;
 import com.alien.common.network.handler.HiveInspectionRequestHandler;
-import com.alien.common.network.handler.HiveRenderToggleHandler;
 import com.alien.common.network.handler.HostStruggleMashHandler;
 import com.alien.common.network.handler.RenameTrackerHandler;
 import com.alien.common.network.handler.ShieldAbilityActivationHandler;
@@ -18,7 +17,6 @@ import com.alien.common.network.payload.C2SHostStruggleMashPayload;
 import com.alien.common.network.payload.C2SRenameTrackerPayload;
 import com.alien.common.network.payload.C2SRequestHiveInspectionPayload;
 import com.alien.common.network.payload.C2SRequestTrackedQueensPayload;
-import com.alien.common.network.payload.C2SToggleHiveRenderPayload;
 import com.alien.common.network.payload.C2SUpdateHiveConfigPayload;
 import com.alien.common.network.payload.S2CCaptureHoldPayload;
 import com.alien.common.network.payload.S2CHeadAttachmentDataPayload;
@@ -65,9 +63,6 @@ public final class AlienNetworking {
                 com.alien.common.network.payload.S2CHiveConfigSnapshotPayload.TYPE,
                 com.alien.common.network.payload.S2CHiveConfigSnapshotPayload.CODEC
             )
-        );
-        registry.registerPacketDirection(
-            new PacketDirection.C2S<>(C2SToggleHiveRenderPayload.TYPE, C2SToggleHiveRenderPayload.CODEC)
         );
         registry.registerPacketDirection(
             new PacketDirection.S2C<>(S2CHiveRenderDataPayload.TYPE, S2CHiveRenderDataPayload.CODEC)
@@ -155,13 +150,6 @@ public final class AlienNetworking {
                 com.alien.common.network.payload.S2CHiveConfigSnapshotPayload.TYPE,
                 com.alien.common.network.payload.S2CHiveConfigSnapshotPayload.CODEC,
                 AlienClientPacketListener::handleHiveConfigSnapshot
-            )
-        );
-        registry.registerPacketHandler(
-            new NetworkHandler.FromClient<>(
-                C2SToggleHiveRenderPayload.TYPE,
-                C2SToggleHiveRenderPayload.CODEC,
-                HiveRenderToggleHandler::handle
             )
         );
         registry.registerPacketHandler(

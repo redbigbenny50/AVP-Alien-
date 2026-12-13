@@ -27,6 +27,11 @@ public final class ForcedQueenSettlement {
      * Takes a Xenomorph because Empress does not extend Queen.
      */
     public static boolean isForceable(Xenomorph queen) {
+        // The irradiated strain never founds (HiveLocationFoundingService refuses it), so the jelly can't make her.
+        if (com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(queen)) {
+            return false;
+        }
+
         // Captivity and incapacitation live on the concrete royals, so they are asked per type. Only held (chained,
         // inhibited, on a capture chain) or downed refuse; the release/arrival grace is skipped on purpose, since
         // force() still refuses inside a live claim and wherever spacing forbids.
@@ -47,7 +52,7 @@ public final class ForcedQueenSettlement {
     /** Whether a live hive names her as its founder; a destroyed hive's record may still carry her id. */
     private static boolean hasLiveHive(Xenomorph queen) {
         var uuid = queen.getUUID();
-        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+        for (var location : HiveLocationRegistry.INSTANCE.foundedBy(uuid)) {
             if (uuid.equals(location.founderId()) && location.isAlive()) {
                 return true;
             }
@@ -71,6 +76,9 @@ public final class ForcedQueenSettlement {
             }
             if (hasLiveHive(queen)) {
                 return "She already rules a hive";
+            }
+            if (com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(queen)) {
+                return "Irradiated queens never found a hive";
             }
             return "She is in no state to found a hive right now";
         }

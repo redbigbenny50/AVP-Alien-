@@ -30,6 +30,22 @@ public final class AttackPartyDispatch {
     /** Beyond this the walk is long enough that the player has moved on anyway. */
     private static final int MAX_AMBUSH_CHUNKS = 6;
 
+    /** After a search around a player finds no ambush spot, wait this long before searching around them again. */
+    private static final long FAILED_SEARCH_RETRY_TICKS = 200L;
+
+    /**
+     * Per target player: the game time before which no new ambush search runs, after one failed. A failed search reads
+     * up to 160 columns (far more in shelf dimensions), and tryRun runs every second while a wave is due. Server thread
+     * only; entries are dropped on success, pruned once expired, and cleared when the server stops (a single-player
+     * world opened next has an earlier clock).
+     */
+    private static final java.util.Map<UUID, Long> FAILED_SEARCH_UNTIL = new java.util.HashMap<>();
+
+    /** Forgets every failed-search wait; called when the server stops. */
+    public static void clearForServerStop() {
+        FAILED_SEARCH_UNTIL.clear();
+    }
+
     public static void tryRun(MinecraftServer server, HiveLocation location, HiveConfig config) {
         var serverLevel = server.getLevel(location.dimension());
         if (serverLevel == null) {
@@ -61,10 +77,21 @@ public final class AttackPartyDispatch {
             return;
         }
 
+        var retryAt = FAILED_SEARCH_UNTIL.get(target);
+        if (retryAt != null && retryAt - currentTick > FAILED_SEARCH_RETRY_TICKS) {
+            FAILED_SEARCH_UNTIL.remove(target); // set under a later clock (another world, or time set back): stale
+            retryAt = null;
+        }
+        if (retryAt != null && currentTick < retryAt) {
+            return; // the last search around them found nothing; the wave stays due
+        }
         var spawnPos = findAmbushPos(serverLevel, targetPlayer);
         if (spawnPos == null) {
+            FAILED_SEARCH_UNTIL.values().removeIf(until -> currentTick >= until);
+            FAILED_SEARCH_UNTIL.put(target, currentTick + FAILED_SEARCH_RETRY_TICKS);
             return;
         }
+        FAILED_SEARCH_UNTIL.remove(target);
 
         // Scales with claims but is capped by attackPartyMaxSize.
         var attackCap = com.alien.common.gameplay.hive.empress.EmpressCaps.partyCap(
@@ -180,6 +207,10 @@ public final class AttackPartyDispatch {
 
                     var x = origin.getX() + dx * 16 + level.random.nextInt(16);
                     var z = origin.getZ() + dz * 16 + level.random.nextInt(16);
+                    // Never read an unloaded column: a shelf dimension's surface walk would load (or generate) it.
+                    if (!level.hasChunk(x >> 4, z >> 4)) {
+                        continue;
+                    }
                     var surfaceY = com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles
                         .surfaceY(level, profile, x, z, origin.getY());
 
@@ -358,11 +389,20 @@ public final class AttackPartyDispatch {
                 var jitterZ = emergePos.getZ() + 0.5 + (level.random.nextDouble() - 0.5) * 2.0;
                 entity.moveTo(jitterX, emergePos.getY(), jitterZ, level.random.nextFloat() * 360.0F, 0.0F);
                 if (entity instanceof Mob mob) {
+                    // Paid for by its own hive: landing in a rival's claim must not join it.
                     com.alien.common.gameplay.hive.spawning.ReserveSpawnUtil
-                        .finalizePrepaidSpawn(level, mob, spawnPos);
+                        .finalizePrepaidSpawn(
+                            level,
+                            mob,
+                            spawnPos,
+                            com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.get(party.sourceLocationId())
+                        );
                     mob.setPersistenceRequired();
                 }
                 level.addFreshEntityWithPassengers(entity);
+                if (level.getEntity(entity.getUUID()) != entity) {
+                    continue; // another mod cancelled the join: the member stays in the composition, refunded later
+                }
                 if (entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien) {
                     alien.setPartyMembership(new PartyMembership(party.sourceLocationId(), party.id()));
                 }

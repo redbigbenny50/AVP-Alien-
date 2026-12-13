@@ -63,8 +63,18 @@ public class QueenSpawnChunkData extends SavedData {
         this.spawnCooldown = Cooldown.withCooldownTime(NBT_SPAWN_COOLDOWN_IN_TICKS, Duration.ofMinutes(5));
     }
 
+    /** Counts the spawn cooldown down; marks the data for saving while it runs, so a restart keeps what is left. */
     public void tick() {
-        spawnCooldown.tick();
+        if (spawnCooldown.isActive()) {
+            spawnCooldown.tick();
+            setDirty();
+        }
+    }
+
+    /** Starts the spawn cooldown again and marks the data for saving. */
+    public void resetSpawnCooldown() {
+        spawnCooldown.reset();
+        setDirty();
     }
 
     public void addWildQueenChunk(ChunkPos pos) {

@@ -6,7 +6,6 @@ import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
@@ -38,12 +37,9 @@ public class ResinNodeBlock extends BaseEntityBlock {
     ) {
         super.onRemove(blockState, level, blockPos, blockState2, bl);
 
-        // Any fire counts, Burnt's included (ResinFire.RESIN_BURNERS).
-        if (com.alien.common.gameplay.block.resin.ResinFire.isFireAdjacent(level, blockPos)) {
-            level.setBlock(blockPos, Blocks.BASALT.defaultBlockState(), 3);
-            // The hive that claims this spot starts its burnt-resin repair cooldown.
-            com.alien.common.gameplay.hive.structure.HiveBurnCooldown.onConverted(level, blockPos);
-        }
+        // Burning is MixinBlockBehaviour_ResinConversion's job (it runs inside super.onRemove above, as for all resin):
+        // it skips nether resin and a spot something else was put in. Converting here as well burnt nether ones,
+        // overwrote a replacement block next to fire and started the hive's burn cooldown twice.
     }
 
     @Nullable

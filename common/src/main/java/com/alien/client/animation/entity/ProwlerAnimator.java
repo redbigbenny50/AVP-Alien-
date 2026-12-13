@@ -81,6 +81,13 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Prowler animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -105,6 +112,10 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
     private void runPassiveAnimations(Prowler prowler) {
         var dispatcher = prowler.getAnimationDispatcher();
 
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
         // The lunge is a replay() one-shot: dispatch it once on the rising edge, then let it own the track for its
         // length. Re-dispatching every tick restarts it at frame 0 and freezes the pose.
         if (prowler.isLunging.get()) {
@@ -121,6 +132,7 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
         var attackId = prowler.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(prowler, attackType);
 
@@ -145,22 +157,35 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
         // win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(prowler)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(prowler, this)) {
             return;
         }
 
         // Airborne, ahead of every gait. Jump fires once when the floor is crossed and holds; land plays only after a
         // jump. Needs real vertical motion, not just !onGround, or a flickering ground contact freezes the walk.
-        if (prowler.onGround() || Math.abs(prowler.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON) {
+        // Swimming and crawling never count as airborne: a swimming xeno is never onGround and dives fast enough to
+        // pass the vertical test, which would hold the jump frame over the swim clip.
+        if (
+            prowler.onGround()
+                || Math.abs(prowler.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON
+                || prowler.isUnderWater()
+                || prowler.getCrawlingManager().isCrawling()
+        ) {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    prowler,
+                    ProwlerAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
             }
             airborneTicks = 0;
         } else {
             airborneTicks += tickGate.step();
 
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
             }
@@ -171,6 +196,12 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
         }
         var isMoving = prowler.isMovingHorizontally.get() && prowler.onGround();
         var isCrawling = prowler.getCrawlingManager().isCrawling();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !prowler.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         if (prowler.isUnderWater()) {
@@ -187,7 +218,7 @@ public class ProwlerAnimator extends AzEntityAnimator<Prowler> {
                 animFunction = () -> dispatcher.walk(pace);
             }
         } else {
-            // TODO: idle crawl
+            // Prone and still: the crawl idle clip.
             animFunction = isCrawling ? dispatcher::crawlHold : dispatcher::idle;
         }
 

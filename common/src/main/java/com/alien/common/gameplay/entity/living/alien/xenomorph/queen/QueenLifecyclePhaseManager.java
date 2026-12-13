@@ -268,7 +268,11 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         return hibernationTicksRemaining;
     }
 
-    /** Debug: zero the sleep timer so a hibernating queen wakes and founds on the next tick. No-op otherwise. */
+    /**
+     * Debug: zero the sleep timer so a hibernating queen wakes and moves to FOUNDING_HANDOFF: on her next tick if she
+     * is asleep, or once she is back asleep if she is defending or returning. She still founds only after the
+     * settlement calm ({@code settlementTicks}). No-op otherwise.
+     */
     public void skipHibernation() {
         if (phase == QueenLifecyclePhase.HIBERNATION) {
             hibernationTicksRemaining = 0;
@@ -333,6 +337,15 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         if (com.alien.common.gameplay.hive.economy.IrradiatedHiveRules.isIrradiated(queen)) {
             if (queen.isDigging()) {
                 queen.setDigging(false);
+            }
+            // Irradiated while asleep or digging: end the front-end now, as capture does, or the hibernation hold or
+            // the dig action keeps her frozen in that phase for good.
+            if (
+                phase == QueenLifecyclePhase.HIBERNATION
+                    || phase == QueenLifecyclePhase.LOCATION
+                    || Boolean.TRUE.equals(queen.isHibernating.get())
+            ) {
+                endFrontEndForIrradiation();
             }
             return;
         }
@@ -1770,6 +1783,20 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         return out;
     }
 
+    /**
+     * Wakes an irradiated queen and moves a sleeping or digging one to the handoff, where every irradiated queen sits.
+     */
+    private void endFrontEndForIrradiation() {
+        var oldPhase = phase;
+        hibernationTicksRemaining = 0;
+        hibernationActivity = HibernationActivity.ASLEEP;
+        queen.isHibernating.set(false);
+        if (oldPhase == QueenLifecyclePhase.HIBERNATION || oldPhase == QueenLifecyclePhase.LOCATION) {
+            phase = QueenLifecyclePhase.FOUNDING_HANDOFF;
+            Alien.LOGGER.info("Queen lifecycle: {} was irradiated during {} - front-end ended", queen.getUUID(), oldPhase);
+        }
+    }
+
     /** Ends HIBERNATION for good because she was captured - the same wake as the end of her sleep clock. */
     private void wakeFromCapture() {
         var wasAsleep = phase == QueenLifecyclePhase.HIBERNATION;
@@ -1893,7 +1920,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
     private boolean ownsLiveLocation() {
         var dimension = queen.level().dimension();
         var founderId = queen.getUUID();
-        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+        for (var location : HiveLocationRegistry.INSTANCE.foundedBy(founderId)) {
             if (location.isAlive() && founderId.equals(location.founderId()) && location.dimension().equals(dimension)) {
                 return true;
             }
@@ -1913,7 +1940,7 @@ public class QueenLifecyclePhaseManager implements NBTSerializable {
         var dimension = queen.level().dimension();
         var founderId = queen.getUUID();
 
-        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+        for (var location : HiveLocationRegistry.INSTANCE.foundedBy(founderId)) {
             if (location.isAlive() && founderId.equals(location.founderId()) && location.dimension().equals(dimension)) {
                 return true;
             }

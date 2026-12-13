@@ -50,6 +50,9 @@ public final class BiomassHuntingPartyDispatch {
 
         // Biomass hunters leave wherever the hive opens onto the world: surface doors or frontier vents.
         var surfaceVents = PartyVentUtil.findPartyVents(serverLevel, location);
+        // Loaded vents only, as surface parties do: an unloaded one either loaded its chunk on the server thread (the
+        // Nether shelf scan) or found no spot and retried every second.
+        surfaceVents.removeIf(ventPos -> !serverLevel.hasChunk(ventPos.getX() >> 4, ventPos.getZ() >> 4));
         // Surface doors are night-only for biomass hunts; by day only frontier vents (already out of the sun) launch
         // one.
         if (com.alien.common.gameplay.hive.dimension.DimensionHiveProfiles.isHiveDay(serverLevel)) {
@@ -197,11 +200,15 @@ public final class BiomassHuntingPartyDispatch {
                 var jitterZ = emergePos.getZ() + 0.5 + (level.random.nextDouble() - 0.5) * 2.0;
                 entity.moveTo(jitterX, emergePos.getY(), jitterZ, level.random.nextFloat() * 360.0F, 0.0F);
                 if (entity instanceof Mob mob) {
+                    // Paid for by its own hive: landing in a rival's claim must not join it.
                     com.alien.common.gameplay.hive.spawning.ReserveSpawnUtil
-                        .finalizePrepaidSpawn(level, mob, spawnPos);
+                        .finalizePrepaidSpawn(level, mob, spawnPos, location);
                     mob.setPersistenceRequired();
                 }
                 level.addFreshEntityWithPassengers(entity);
+                if (level.getEntity(entity.getUUID()) != entity) {
+                    continue; // another mod cancelled the join: the member stays in the composition, refunded later
+                }
                 if (entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien) {
                     alien.setPartyMembership(new PartyMembership(party.sourceLocationId(), party.id()));
                 }

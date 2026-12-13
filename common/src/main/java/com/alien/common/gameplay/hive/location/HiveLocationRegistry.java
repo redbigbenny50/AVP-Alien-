@@ -25,8 +25,10 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Server-wide registry of {@link HiveLocation}s, indexed by id, by lineage, by (level, chunk), plus per-dimension
@@ -68,7 +70,38 @@ public final class HiveLocationRegistry {
 
     private long ticksSinceLastHiveSpawn = 0L;
 
+    /**
+     * Registered locations by founder, built on demand and dropped whenever a location is added, removed or changes
+     * founder. Queens and empresses look themselves up every tick; scanning every location each time cost queens x
+     * locations per tick.
+     */
+    private @Nullable Map<UUID, List<HiveLocation>> byFounder = null;
+
     private HiveLocationRegistry() {}
+
+    /**
+     * Every registered location naming this founder, alive or not, in any dimension. Callers still check
+     * {@code isAlive()} and the dimension themselves. Never modify the returned list.
+     */
+    public List<HiveLocation> foundedBy(UUID founderId) {
+        var index = byFounder;
+        if (index == null) {
+            index = new HashMap<>();
+            for (var location : byId.values()) {
+                var id = location.founderId();
+                if (id != null) {
+                    index.computeIfAbsent(id, $ -> new ArrayList<>(1)).add(location);
+                }
+            }
+            byFounder = index;
+        }
+        return index.getOrDefault(founderId, List.of());
+    }
+
+    /** Drops the founder lookup so the next {@link #foundedBy} rebuilds it. */
+    public void invalidateFounderIndex() {
+        byFounder = null;
+    }
 
     /** Replaces the in-use config object. */
     public void setConfig(HiveConfig config) {
@@ -106,6 +139,7 @@ public final class HiveLocationRegistry {
 
         byId.put(location.id(), location);
         markLineageDirty(location);
+        byFounder = null;
 
         byLineage
             .computeIfAbsent(location.lineageFactionId(), $ -> new LinkedHashSet<>())
@@ -129,6 +163,7 @@ public final class HiveLocationRegistry {
 
         location.onUnregistered();
         markLineageDirty(location);
+        byFounder = null;
 
         var siblings = byLineage.get(location.lineageFactionId());
         if (siblings != null) {
@@ -342,6 +377,7 @@ public final class HiveLocationRegistry {
 
     /** Walks every loaded lineage's locations and rebuilds all indexes from scratch. Called when factions load. */
     public void rebuildFromFactions() {
+        byFounder = null;
         byId.clear();
         byLineage.clear();
         byChunk.clear();
@@ -663,6 +699,85 @@ public final class HiveLocationRegistry {
     }
 
     /**
+     * Rebuilds a lineage faction whose data was lost but whose locations are still registered: the locations are added
+     * back to it (otherwise the new lineage would save with none and the hives would be gone after a restart). The
+     * strain is read from the members' strain factions, NORMAL if none can be found.
+     */
+    private void recreateLineage(ResourceLocation lineageId) {
+        var lineageFaction = Alien.MOD.factions()
+            .getOrCreate(
+                lineageId,
+                com.alien.common.registry.init.AlienFactionDataTypes.LINEAGE
+            );
+        var lineageData = lineageFaction.data();
+        if (lineageData == null) {
+            return;
+        }
+        var locations = new ArrayList<HiveLocation>();
+        for (var locationId : byLineage.getOrDefault(lineageId, Set.of())) {
+            var location = byId.get(locationId);
+            if (location != null) {
+                locations.add(location);
+            }
+        }
+        var variant = inferVariant(locations);
+        var variantFaction = com.alien.common.gameplay.hive.faction.VariantFactionRegistry.getOrCreate(variant);
+        com.alien.common.gameplay.hive.faction.FactionAesthetics.applyDefaults(
+            lineageFaction,
+            variant,
+            com.alien.common.gameplay.hive.faction.FactionAesthetics.Tier.LINEAGE
+        );
+        lineageData.setFactionId(lineageId);
+        lineageData.setVariant(variant);
+        lineageData.setParentVariantFactionId(variantFaction.id());
+        if (lineageData.lineageNumber() < 0) {
+            var variantData = variantFaction.data();
+            lineageData.setLineageNumber(variantData != null ? variantData.allocateLineageNumber() : 0L);
+        }
+        lineageFaction.setName(
+            com.alien.common.gameplay.hive.faction.FactionNaming.forLineage(variant, lineageData.lineageNumber())
+        );
+        for (var location : locations) {
+            lineageData.setDimension(location.dimension());
+            lineageData.addLocation(location);
+            HiveLocationFactionProvisioner.ensure(location, lineageData);
+        }
+    }
+
+    /** The strain most of these locations' members belong to, NORMAL when none is recorded. */
+    private static com.alien.common.model.alien.variant.AlienVariant inferVariant(java.util.List<HiveLocation> locations) {
+        var counts = new java.util.EnumMap<com.alien.common.model.alien.variant.AlienVariant, Integer>(
+            com.alien.common.model.alien.variant.AlienVariant.class
+        );
+        for (var location : locations) {
+            var locationFaction = Alien.MOD.factions().get(location.id().value());
+            if (locationFaction == null) {
+                continue;
+            }
+            for (var member : locationFaction.membership().getMembers()) {
+                if (!(member instanceof com.blib.api.common.faction.v1.FactionMember.Entity entityMember)) {
+                    continue;
+                }
+                for (var factionId : Alien.MOD.factions().getFactionIds(entityMember.uuid())) {
+                    var variant = com.alien.common.gameplay.hive.id.VariantIds.variantOf(factionId);
+                    if (variant != null) {
+                        counts.merge(variant, 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        var best = com.alien.common.model.alien.variant.AlienVariant.NORMAL;
+        var bestCount = 0;
+        for (var entry : counts.entrySet()) {
+            if (entry.getValue() > bestCount) {
+                best = entry.getKey();
+                bestCount = entry.getValue();
+            }
+        }
+        return best;
+    }
+
+    /**
      * Cross-tier sanity check; logs rather than crashes. Unregisters locations whose lineage faction is gone (or
      * recreates the faction when they still have substance), deletes orphan location factions, and repairs {@code
      * byChunk} and spatial-bucket drift.
@@ -697,7 +812,7 @@ public final class HiveLocationRegistry {
                     "HiveLocationRegistry.validate: lineage {} missing but its locations still have substance - recreating the lineage faction.",
                     lineageId
                 );
-                Alien.MOD.factions().getOrCreate(lineageId, com.alien.common.registry.init.AlienFactionDataTypes.LINEAGE);
+                recreateLineage(lineageId);
                 continue;
             }
             Alien.LOGGER.warn(
@@ -793,6 +908,7 @@ public final class HiveLocationRegistry {
         for (var location : byId.values()) {
             location.onUnregistered();
         }
+        byFounder = null;
         byId.clear();
         byLineage.clear();
         byChunk.clear();

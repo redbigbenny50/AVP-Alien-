@@ -135,11 +135,14 @@ public final class RavagerSpecialCleaveAttack {
                     // then NaN, and NaN
                     // health never reads as dead. A large finite amount still lands thousands of damage through full
                     // armour.
-                    target.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT);
-                    RavagerHeadDismemberment.tryDismemberHead(
-                        target,
-                        RavagerHeadDismemberment.knockbackAwayFrom(ravager)
-                    );
+                    // Only a hit that landed takes the head: a raised shield, a hurt cooldown or a dodge refuses the
+                    // hit, and a fatal head limb would otherwise kill straight through the block.
+                    if (target.hurt(damageSource, com.alien.common.util.LethalDamage.AMOUNT)) {
+                        RavagerHeadDismemberment.tryDismemberHead(
+                            target,
+                            RavagerHeadDismemberment.knockbackAwayFrom(ravager)
+                        );
+                    }
                 } else {
                     target.hurt(damageSource, target.getMaxHealth() * 0.25F);
                 }

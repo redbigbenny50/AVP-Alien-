@@ -32,8 +32,23 @@ public class HiveVentCache extends Cache<BlockPos, Void> {
         super.onAddToCache(id, oldValue, newValue);
     }
 
+    /**
+     * Removes a vent from the cache and both indexes. Use this, not {@code remove}: every value here is null, and the
+     * cache only calls {@link #onRemoveFromCache} for a non-null value, so a plain remove left the vent in both indexes
+     * until a restart.
+     */
+    public void removeVent(BlockPos id) {
+        unindex(id);
+        remove(id);
+    }
+
     @Override
     protected void onRemoveFromCache(BlockPos id, Void value) {
+        unindex(id);
+        super.onRemoveFromCache(id, value);
+    }
+
+    private void unindex(BlockPos id) {
         var sectionPos = SectionPos.of(id);
 
         ventPositionsBySectionPos.compute(sectionPos, ($1, ventPositions) -> {
@@ -54,8 +69,6 @@ public class HiveVentCache extends Cache<BlockPos, Void> {
             ventPositions.remove(id);
             return ventPositions.isEmpty() ? null : ventPositions;
         });
-
-        super.onRemoveFromCache(id, value);
     }
 
     private static long chunkKey(BlockPos pos) {

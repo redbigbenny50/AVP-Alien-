@@ -72,7 +72,9 @@ public final class CorneredTracker {
             return null;
         }
 
-        return mob.tickCount - mob.getLastHurtByMobTimestamp() <= THREATENED_MEMORY_TICKS ? attacker : null;
+        return mob.tickCount - com.alien.common.gameplay.entity.living.alien.AlienRetaliation.lastHitTimestamp(
+            mob
+        ) <= THREATENED_MEMORY_TICKS ? attacker : null;
     }
 
     private static boolean hasSomewhereToRun(PathfinderMob mob, LivingEntity threat) {

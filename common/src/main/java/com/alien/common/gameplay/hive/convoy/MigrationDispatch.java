@@ -2,7 +2,6 @@ package com.alien.common.gameplay.hive.convoy;
 
 import com.alien.Alien;
 import com.alien.common.gameplay.hive.config.HiveConfig;
-import com.alien.common.gameplay.hive.empress.EmpressExileService;
 import com.alien.common.gameplay.hive.faction.LineageFactionData;
 import com.alien.common.gameplay.hive.id.LineageIds;
 import com.alien.common.gameplay.hive.lifecycle.LocationRemovalHelper;
@@ -49,7 +48,7 @@ public final class MigrationDispatch {
             var locations = new java.util.ArrayList<>(lineage.locationsById().values());
             for (var location : locations) {
                 if (com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.isEndStyle(server, location)) {
-                    continue; // End-style: no migration convoys (and so no migration-triggered empress exile)
+                    continue; // End-style: no migration convoys
                 }
                 if (!location.isAlive() || location.isExiled()) {
                     // A remnant has nothing left to evacuate and must never re-trigger the migration that made it.
@@ -125,28 +124,17 @@ public final class MigrationDispatch {
             return false;
         }
 
-        // If this is the empress's own seat, she does NOT evacuate with it - she is written off and exiled here.
-        // Her royal guard refuses the order and stays: praetorians, crushers and predaliens are held back from the
-        // drain below so the remnant keeps its heavies. Everything else leaves, exactly as it would from any hive.
-        var exilingEmpress = EmpressExileService.isEmpressSeat(source, lineage);
-
+        // An empress's seat never gets here: its founderId is the empress, so the live-queen gate above holds it.
         // Drain the source's reserves into the convoy composition.
         var composition = new com.blib.api.common.entity.v1.EntityReserves();
         for (var type : new java.util.ArrayList<>(source.localReserves().getAvailableEntityTypes())) {
-            if (exilingEmpress && EmpressExileService.isRoyalGuard(type)) {
-                continue;
-            }
             var count = source.localReserves().consume(type, source.localReserves().getCount(type));
             composition.add(type, count);
         }
 
         // Identity members (full saved data: names, genes) cannot ride in the convoy's counts; they go to the
         // destination straight away rather than being deleted with the source.
-        source.localReserves()
-            .moveIdentityTo(
-                destination.localReserves(),
-                type -> exilingEmpress && EmpressExileService.isRoyalGuard(type)
-            );
+        source.localReserves().moveIdentityTo(destination.localReserves(), type -> false);
 
         // Biomass payload, capped by migrationBiomassPayloadCap.
         var biomassPayload = Math.min(source.biomass(), config.migrationBiomassPayloadCap());
@@ -186,10 +174,7 @@ public final class MigrationDispatch {
             carriesEmpress ? " (empress)" : ""
         );
 
-        // The empress's seat survives as her exile, holding only her and her guard; every other source is removed.
-        if (!EmpressExileService.exile(serverLevel, source, lineage, true)) {
-            LocationRemovalHelper.remove(serverLevel, source, lineage, new HiveLocationRemovalReason.Migrated(destination.id().value()));
-        }
+        LocationRemovalHelper.remove(serverLevel, source, lineage, new HiveLocationRemovalReason.Migrated(destination.id().value()));
 
         return true;
     }

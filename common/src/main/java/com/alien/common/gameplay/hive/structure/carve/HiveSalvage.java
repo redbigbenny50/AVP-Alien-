@@ -12,22 +12,22 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Keeps what the hive would otherwise delete: ores and chest contents cleared by carving or stamping go into the resin
- * containers in the queen chamber. Runs on every cleared block, so the first check is a single tag test that rejects
- * almost everything. Nothing is queued or persisted: salvage is deposited at the moment of capture.
+ * containers in the queen chamber. Runs on every cleared block, so the first checks are cheap: a tag test and a block
+ * entity lookup, which reject almost everything. Nothing is queued or persisted: salvage is deposited at the moment of
+ * capture.
  */
 public final class HiveSalvage {
 
     /**
      * A cache, not state: container positions per location, so a dig step doesn't rescan the chamber per ore. Safe to
-     * lose.
+     * lose. Weak keys: a removed location (or one from a closed world) drops out by itself.
      */
-    private static final Map<CacheKey, CachedContainers> CONTAINER_CACHE = new HashMap<>();
+    private static final Map<HiveLocation, CachedContainers> CONTAINER_CACHE = new java.util.WeakHashMap<>();
 
     /** How long a container list is trusted before it is rebuilt, in game ticks. */
     private static final long CACHE_LIFETIME_TICKS = 200L;
@@ -83,7 +83,8 @@ public final class HiveSalvage {
      * As {@link #sweepBeforeStamp(ServerLevel, HiveLocation, BoundingBox)}, limited to the cells the stamp writes
      * ({@code written}, packed positions; null means the whole box). A stamp skips structure-void cells, so an ore
      * there was copied into the queen's containers on every re-stamp while staying in place, and a player's chest there
-     * was emptied though never touched.
+     * was emptied though never touched. Protected blocks (unbreakable, or should-not-be-destroyed) are skipped for the
+     * same reason: every stamp leaves them in place (HiveStructurePlacer.KEEP_PROTECTED).
      */
     public static void sweepBeforeStamp(
         ServerLevel level,
@@ -104,7 +105,10 @@ public final class HiveSalvage {
 
                     var state = level.getBlockState(pos);
 
-                    if (state.isAir()) {
+                    if (
+                        state.isAir()
+                            || com.alien.common.gameplay.hive.structure.HiveBlockProtection.isProtected(level, pos, state)
+                    ) {
                         continue;
                     }
 
@@ -188,16 +192,15 @@ public final class HiveSalvage {
      * is voided rather than forcing a chunk load.
      */
     private static List<BlockPos> containersFor(ServerLevel level, HiveLocation location) {
-        var key = CacheKey.of(location);
-        var cached = CONTAINER_CACHE.get(key);
+        var cached = CONTAINER_CACHE.get(location);
         var now = level.getGameTime();
 
-        if (cached != null && now - cached.builtAtTick < CACHE_LIFETIME_TICKS) {
+        if (cached != null && now >= cached.builtAtTick && now - cached.builtAtTick < CACHE_LIFETIME_TICKS) {
             return cached.positions;
         }
 
         var positions = findContainers(level, location);
-        CONTAINER_CACHE.put(key, new CachedContainers(positions, now));
+        CONTAINER_CACHE.put(location, new CachedContainers(positions, now));
 
         return positions;
     }
@@ -247,24 +250,16 @@ public final class HiveSalvage {
         }
     }
 
-    /** Drops a location's cached list, so the next salvage rebuilds it. Called when a chamber is stamped. */
+    /**
+     * Drops a location's cached list, so the next salvage rebuilds it. Called when a queen chamber piece is recorded
+     * (HiveLocation.assignStructure) and after the founding chamber stamp, so new containers are used at once.
+     */
     public static void invalidate(HiveLocation location) {
-        CONTAINER_CACHE.remove(CacheKey.of(location));
+        CONTAINER_CACHE.remove(location);
     }
 
     private record CachedContainers(
         List<BlockPos> positions,
         long builtAtTick
     ) {}
-
-    /** Dimension plus centre, as HiveLocation has no id; two locations cannot share a centre in one dimension. */
-    private record CacheKey(
-        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
-        BlockPos center
-    ) {
-
-        static CacheKey of(HiveLocation location) {
-            return new CacheKey(location.dimension(), location.centerPos());
-        }
-    }
 }

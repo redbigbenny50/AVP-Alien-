@@ -49,6 +49,11 @@ public final class EmpressSchism {
             if (!sibling.isAlive() || sibling.id().equals(occupied.id())) {
                 continue;
             }
+            // A hive already waiting for another empress's succession convoy is taken: its single saved-empress slot
+            // would be overwritten and that empress deleted.
+            if (sibling.pendingEmpressTag() != null) {
+                continue;
+            }
             if (!hasSittingEmpress(sibling)) {
                 Alien.LOGGER.info(
                     "Empress {} displaced from {} - the lineage is at cap, but {} still has an ordinary queen",

@@ -111,6 +111,7 @@ public final class HiveLocationMergeHandler {
         transferLocationFactionMembers(survivor, absorbed);
         remapConvoys(lineage, absorbed.id(), survivor);
         transferStructure(survivor, absorbed);
+        transferInFlight(level, survivor, absorbed);
 
         absorbed.setRemovalReason(new HiveLocationRemovalReason.Migrated(survivor.id().value()));
         HiveLocationRegistry.INSTANCE.unregister(absorbed.id());
@@ -232,6 +233,13 @@ public final class HiveLocationMergeHandler {
             survivor.builtPlacements().putIfAbsent(entry.getKey(), entry.getValue());
         }
 
+        // The doorway records travel with the rooms: without them upkeep would stop resealing the absorbed hive's
+        // walled-off dead ends, wall its cut side doorways back up, and re-stamps would build piers where pillars were
+        // left out on purpose.
+        survivor.sealedDoorCells().addAll(absorbed.sealedDoorCells());
+        survivor.openedDoorCells().addAll(absorbed.openedDoorCells());
+        survivor.supportPillarChunks().addAll(absorbed.supportPillarChunks());
+
         // A travelling empress follows the merge (only one empress can hold a lineage, so there is never a second).
         if (absorbed.pendingEmpressTag() != null && survivor.pendingEmpressTag() == null) {
             survivor.setPendingEmpressTag(absorbed.pendingEmpressTag());
@@ -248,6 +256,57 @@ public final class HiveLocationMergeHandler {
                 );
             }
         }
+    }
+
+    /**
+     * The absorbed hive's jobs in progress. Its parties are sent home to the survivor (unspawned members back into its
+     * bank, live ones banked or released from the party), since their members' party links name a location that is
+     * about to be gone. Campaigns, the grudge, the rescue of a captured queen, captured spawners, breach repairs and a
+     * pending invasion carry over where the survivor has none of its own.
+     */
+    private static void transferInFlight(ServerLevel level, HiveLocation survivor, HiveLocation absorbed) {
+        for (var party : new ArrayList<>(absorbed.parties())) {
+            com.alien.common.gameplay.hive.party.PartyReturn.returnHome(level, survivor, party, null);
+        }
+        absorbed.parties().clear();
+
+        for (var entry : absorbed.attackCampaigns().entrySet()) {
+            survivor.attackCampaigns().putIfAbsent(entry.getKey(), entry.getValue());
+        }
+        absorbed.attackCampaigns().clear();
+
+        if (survivor.grudgePlayerId() == null && absorbed.grudgePlayerId() != null) {
+            survivor.setGrudgePlayerId(absorbed.grudgePlayerId());
+        }
+
+        if (absorbed.rescueCampaign() != null) {
+            if (survivor.rescueCampaign() == null) {
+                survivor.setRescueCampaign(absorbed.rescueCampaign());
+            } else {
+                Alien.LOGGER.warn(
+                    "Hive: merging {} into {}: both are rescuing a captured queen; only the survivor's rescue is kept",
+                    absorbed.id(),
+                    survivor.id()
+                );
+            }
+        }
+
+        survivor.pendingHarvestSpawners().addAll(absorbed.pendingHarvestSpawners());
+        absorbed.pendingHarvestSpawners().clear();
+
+        for (var entry : absorbed.flaggedBreachCells().entrySet()) {
+            survivor.flaggedBreachCells().putIfAbsent(entry.getKey(), entry.getValue());
+        }
+
+        var from = absorbed.invasion();
+        var to = survivor.invasion();
+        if (to.pending() == null && from.pending() != null) {
+            to.setPending(from.pending());
+        }
+        for (var entry : from.beachheads().entrySet()) {
+            to.beachheads().putIfAbsent(entry.getKey(), entry.getValue());
+        }
+        to.counterRights().addAll(from.counterRights());
     }
 
     private static void transferMemberIndexes(HiveLocation survivor, HiveLocation absorbed) {
@@ -360,6 +419,7 @@ public final class HiveLocationMergeHandler {
             remapped.setTargetOfflineSinceTick(raid.targetOfflineSinceTick());
             if (raid.isRevenge()) {
                 remapped.markRevenge();
+                remapped.setRevengeUnderEmpress(raid.revengeUnderEmpress());
             }
             if (raid.isRescue()) {
                 remapped.markRescue();

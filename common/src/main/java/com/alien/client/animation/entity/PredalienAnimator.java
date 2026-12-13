@@ -73,6 +73,13 @@ public class PredalienAnimator extends AzEntityAnimator<Predalien> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Predalien animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -96,6 +103,10 @@ public class PredalienAnimator extends AzEntityAnimator<Predalien> {
     private void runPassiveAnimations(Predalien predalien) {
         var dispatcher = predalien.getAnimationDispatcher();
 
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
         // Pounce owns the body for its duration. The lunge is a one-shot replay(): dispatching it every tick restarts
         // it from frame 0 and freezes the body, so edge-detect the flip and let the clip run.
         if (predalien.isLunging.get()) {
@@ -112,12 +123,13 @@ public class PredalienAnimator extends AzEntityAnimator<Predalien> {
         var attackId = predalien.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(predalien, attackType);
 
                 // Prone, the bite has its own clip rather than borrowing the standing one.
                 if (attackType == Predalien.CRAWL_BITE) {
-                    dispatcher.crawlBiteAttack();
+                    dispatcher.crawlBiteAttack(speed);
                 } else if (attackType == Predalien.BITE) {
                     dispatcher.biteAttack(speed);
                 } else if (attackType == Predalien.CLAW) {
@@ -137,23 +149,36 @@ public class PredalienAnimator extends AzEntityAnimator<Predalien> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track. Attacks and lunges above still
         // win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(predalien)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(predalien, this)) {
             return;
         }
 
         // Airborne, ahead of every gait. Jump fires once when the floor is crossed and holds; land only plays if a jump
         // did. Needs vertical motion too, not just !onGround, or flickering ground contact locks the mob in the jump
         // pose.
-        if (predalien.onGround() || Math.abs(predalien.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON) {
+        // Swimming and crawling never count as airborne: a swimming xeno is never onGround and dives fast enough to
+        // pass the vertical test, which would hold the jump frame over the swim clip.
+        if (
+            predalien.onGround()
+                || Math.abs(predalien.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON
+                || predalien.isUnderWater()
+                || predalien.getCrawlingManager().isCrawling()
+        ) {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    predalien,
+                    PredalienAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
             }
             airborneTicks = 0;
         } else {
             airborneTicks += tickGate.step();
 
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
             }
@@ -164,6 +189,12 @@ public class PredalienAnimator extends AzEntityAnimator<Predalien> {
         }
         var isMovingOnGround = predalien.isMovingHorizontally.get() && predalien.onGround();
         var isCrawling = predalien.getCrawlingManager().isCrawling();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !predalien.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         if (predalien.isUnderWater()) {
@@ -199,6 +230,8 @@ public class PredalienAnimator extends AzEntityAnimator<Predalien> {
             animationName = PredalienAnimationRefs.ATTACK_BACKHAND_RIGHT_ANIMATION_NAME;
         } else if (attackType == Predalien.CRAWL_CLAW) {
             animationName = PredalienAnimationRefs.CRAWL_ATTACK_RIGHT_ANIMATION_NAME;
+        } else if (attackType == Predalien.CRAWL_BITE) {
+            animationName = PredalienAnimationRefs.CRAWL_ATTACK_BITE_ANIMATION_NAME;
         } else {
             animationName = null;
         }

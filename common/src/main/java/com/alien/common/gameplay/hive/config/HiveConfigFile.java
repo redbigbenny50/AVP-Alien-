@@ -21,6 +21,28 @@ import java.util.Map;
  */
 public final class HiveConfigFile {
 
+    /** Settings removed in 0.2.9 because nothing read them. An old file holding them loads without warnings. */
+    private static final java.util.Set<String> REMOVED_FIELDS = java.util.Set.of(
+        "angryGraceTicks",
+        "reinforcementSpeedMultiplier",
+        "migrationSpeedMultiplier",
+        "raidSpeedMultiplier",
+        "resettleGraceTicks",
+        "migrationBiomassDecayTicks",
+        "baseRaidSize",
+        "raidSizePerClaimedChunk",
+        "raidEngageRadiusBlocks",
+        "localLeaderPickCadenceTicks",
+        "firewallStabilityScanIntervalTicks",
+        "foragerJoinTicks",
+        "claimActivityWindowTicks",
+        "perLocationClaimCooldownTicks",
+        "resinFullDensityTicks",
+        "loadedBiomassPerResinBlockPlaced",
+        "biomassDirtyThreshold",
+        "lastGrowthTickDirtyThreshold"
+    );
+
     private static final String FILE_NAME = "avp_alien-hive.json";
 
     private static final String CONFIG_DIR = "config";
@@ -53,6 +75,10 @@ public final class HiveConfigFile {
 
             for (var entry : flat.entrySet()) {
                 if (HiveConfigSchema.field(entry.getKey()) == null) {
+                    // Settings that were taken out: dropped quietly, the rewrite below removes them from the file.
+                    if (REMOVED_FIELDS.contains(entry.getKey())) {
+                        continue;
+                    }
                     // Log unknown fields, so a typo doesn't just look like the setting being ignored.
                     Alien.LOGGER.warn("Hive config: unknown field '{}' ignored", entry.getKey());
                     unknown++;
@@ -236,7 +262,7 @@ public final class HiveConfigFile {
 
     /**
      * Applies the same floors and ceilings as loading, for a value set on the settings screen, so unusable values (a
-     * population ratio of 0, 9 daughter queens) are corrected before use.
+     * population per chunk of 0, 9 daughter slots, a jelly time of 0) are corrected before use.
      */
     public static HiveConfig clampSetting(HiveConfig config) {
         return clamp(config);
@@ -296,7 +322,7 @@ public final class HiveConfigFile {
             config,
             "buildFreeJellyClusterAmount",
             config.buildFreeJellyClusterAmount(),
-            6,
+            9,
             "jelly vat clusters"
         );
         config = clampFloor(
@@ -440,6 +466,55 @@ public final class HiveConfigFile {
             6,
             "beachhead chunks an invader may hold"
         );
+        config = clampFloor(
+            config,
+            "royalJellyTicksPerProduction",
+            config.royalJellyTicksPerProduction(),
+            1L,
+            "jelly production divides by it, so 0 crashes the server tick"
+        );
+        config = clampFloor(
+            config,
+            "scourgeJellyTicksPerQueenProduction",
+            config.scourgeJellyTicksPerQueenProduction(),
+            1L,
+            "jelly production divides by it, so 0 crashes the server tick"
+        );
+        config = clampFloor(
+            config,
+            "scourgeJellyTicksPerHarbingerProduction",
+            config.scourgeJellyTicksPerHarbingerProduction(),
+            1L,
+            "jelly production divides by it, so 0 crashes the server tick"
+        );
+        config = clampFloor(
+            config,
+            "contestTickWindow",
+            config.contestTickWindow(),
+            1L,
+            "the hive code divides by it"
+        );
+        config = clampFloor(
+            config,
+            "lineageScanIntervalTicks",
+            config.lineageScanIntervalTicks(),
+            1L,
+            "the hive code divides by it"
+        );
+        config = clampFloor(
+            config,
+            "queenPromotionMoltTicks",
+            config.queenPromotionMoltTicks(),
+            1L,
+            "the hive code divides by it"
+        );
+        config = clampFloor(
+            config,
+            "empressMoltDurationTicks",
+            config.empressMoltDurationTicks(),
+            1L,
+            "the hive code divides by it"
+        );
         // No daughter clamp here for buildFreeQueenFoundsWherePlaced: it used to save 0 over the player's own value,
         // which then stayed 0 after they turned the option off. BuildFreeMode.daughterSlots already returns 0 at
         // runtime while it is on.
@@ -451,6 +526,15 @@ public final class HiveConfigFile {
      * which line caused it.
      */
     private static HiveConfig clampFloor(HiveConfig config, String field, int actual, int floor, String why) {
+        if (actual >= floor) {
+            return config;
+        }
+        Alien.LOGGER.warn("Hive config: {} was {}, raised to {} - {}.", field, actual, floor, why);
+        return HiveConfigSchema.withParsedValue(config, field, String.valueOf(floor));
+    }
+
+    /** As {@link #clampFloor}, for long values. */
+    private static HiveConfig clampFloor(HiveConfig config, String field, long actual, long floor, String why) {
         if (actual >= floor) {
             return config;
         }

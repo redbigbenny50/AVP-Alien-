@@ -43,8 +43,9 @@ public final class HostHuntPartyDispatch {
         }
 
         for (var party : location.parties()) {
-            if (party instanceof HiveParty.HostHunt) {
-                // One at a time per hive.
+            // One at a time per hive. An internal party (one drone fetching a mob already inside) doesn't count: it
+            // never leaves the hive, and holding this slot starved the surface hunt.
+            if (party instanceof HiveParty.HostHunt && !InternalHostPartyDispatch.isInternal(party)) {
                 return;
             }
         }
@@ -57,6 +58,9 @@ public final class HostHuntPartyDispatch {
         // Surface vents only: a captive is carried back through here, and a cave frontier vent isn't reachable with
         // one.
         var surfaceVents = PartyVentUtil.findSurfaceVents(serverLevel, location);
+        // Loaded vents only, as surface parties do: an unloaded one either loaded its chunk on the server thread (the
+        // Nether shelf scan) or found no spot and retried every second.
+        surfaceVents.removeIf(ventPos -> !serverLevel.hasChunk(ventPos.getX() >> 4, ventPos.getZ() >> 4));
         if (surfaceVents.isEmpty()) {
             return;
         }
@@ -211,11 +215,15 @@ public final class HostHuntPartyDispatch {
                 var jitterZ = emergePos.getZ() + 0.5 + (level.random.nextDouble() - 0.5) * 2.0;
                 entity.moveTo(jitterX, emergePos.getY(), jitterZ, level.random.nextFloat() * 360.0F, 0.0F);
                 if (entity instanceof Mob mob) {
+                    // Paid for by its own hive: landing in a rival's claim must not join it.
                     com.alien.common.gameplay.hive.spawning.ReserveSpawnUtil
-                        .finalizePrepaidSpawn(level, mob, spawnPos);
+                        .finalizePrepaidSpawn(level, mob, spawnPos, location);
                     mob.setPersistenceRequired();
                 }
                 level.addFreshEntityWithPassengers(entity);
+                if (level.getEntity(entity.getUUID()) != entity) {
+                    continue; // another mod cancelled the join: the member stays in the composition, refunded later
+                }
                 if (entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien) {
                     alien.setPartyMembership(new PartyMembership(party.sourceLocationId(), party.id()));
                 }
@@ -233,7 +241,10 @@ public final class HostHuntPartyDispatch {
     /** How far around the hive centre the dispatcher looks for loaded prey (full column height - tiers matter). */
     private static final double HOST_SCAN_RADIUS = 96.0D;
 
-    /** The loaded, living host nearest the hive centre, any tier - or null when none are loaded. */
+    /**
+     * The loaded host a party could actually take that is nearest the hive centre, any tier - or null when none are
+     * loaded. Captives already webbed in the hive, implanted hosts and creative players don't count.
+     */
     private static net.minecraft.core.BlockPos nearestLoadedHost(
         net.minecraft.server.level.ServerLevel serverLevel,
         HiveLocation location
@@ -250,15 +261,8 @@ public final class HostHuntPartyDispatch {
         net.minecraft.core.BlockPos best = null;
         var bestDist = Double.MAX_VALUE;
         for (var candidate : serverLevel.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, box)) {
-            if (!candidate.isAlive() || candidate.isPassenger() || candidate.isBaby()) {
-                continue; // dead, already on someone's back, or a baby (never capturable - see HostCaptureRules)
-            }
-            var type = candidate.getType();
-            if (
-                !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.HOSTS)
-                    && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.RUNNER_HOSTS)
-            ) {
-                continue;
+            if (!HostCaptureRules.isHuntable(candidate)) {
+                continue; // see HostCaptureRules (runner hosts are part of the hosts tag)
             }
             var dist = candidate.distanceToSqr(center.getX() + 0.5, center.getY(), center.getZ() + 0.5);
             if (dist < bestDist) {

@@ -81,6 +81,12 @@ public final class ConvoyArrival {
                 if (destinationLocation != null && destinationLocation.pendingFounderTag() != null && source.pendingFounderTag() == null) {
                     source.setPendingFounderTag(destinationLocation.pendingFounderTag());
                     destinationLocation.setPendingFounderTag(null);
+                    // The gone destination may be another lineage's now: save that one too, or a reload put the
+                    // founder back there as well.
+                    var lostFaction = Alien.MOD.factions().get(destinationLocation.lineageFactionId());
+                    if (lostFaction != null && lostFaction.data() instanceof LineageFactionData lostLineage) {
+                        lostLineage.markDirty();
+                    }
                 }
                 materializeFounderQueens(server, source, reinforcement.composition());
             }
@@ -133,6 +139,18 @@ public final class ConvoyArrival {
         ConvoyMemberTracker.recallMaterializedMembers(server, migration);
         var destination = HiveLocationRegistry.INSTANCE.get(migration.destinationLocationId());
 
+        // A dead destination, or one that now belongs to another lineage, counts as gone too (reinforcements already
+        // check this). Such a hive is still registered, so the carried empress's saved tag was never moved off it
+        // (LocationRemovalHelper moves it only when a hive is removed): it is taken back here.
+        com.alien.common.gameplay.hive.location.HiveLocation lostDestination = null;
+        if (
+            destination != null
+                && (!destination.isAlive() || !destination.lineageFactionId().equals(migration.lineageFactionId()))
+        ) {
+            lostDestination = destination;
+            destination = null;
+        }
+
         if (destination == null) {
             Alien.LOGGER.info(
                 "Migration {} arrived but destination location {} is gone — refunding composition to nearest surviving location",
@@ -142,9 +160,36 @@ public final class ConvoyArrival {
             var refundLocation = nearestAliveLocation(lineage, migration);
             refundToLocation(refundLocation, migration.composition(), migration.id().toString());
 
+            if (
+                migration.carriesEmpress()
+                    && lostDestination != null
+                    && lostDestination.pendingEmpressTag() != null
+                    && refundLocation != null
+                    && refundLocation.pendingEmpressTag() == null
+            ) {
+                refundLocation.setPendingEmpressTag(lostDestination.pendingEmpressTag());
+                lostDestination.setPendingEmpressTag(null);
+                // The lost hive may be another lineage's now: save that one too, or a reload put her tag back there
+                // as well and she could be seated twice.
+                var lostFaction = Alien.MOD.factions().get(lostDestination.lineageFactionId());
+                if (lostFaction != null && lostFaction.data() instanceof LineageFactionData lostLineage) {
+                    lostLineage.markDirty();
+                }
+            }
+
             // The biomass it carried goes there too; it was dropped.
             if (refundLocation != null && migration.biomassPayload() > 0) {
                 refundLocation.setBiomass(refundLocation.biomass() + migration.biomassPayload());
+            }
+            // Her saved tag moved to the nearest live hive when this one was removed (LocationRemovalHelper): seat her
+            // wherever it went.
+            if (migration.carriesEmpress()) {
+                for (var other : lineage.locationsById().values()) {
+                    if (other.isAlive() && other.pendingEmpressTag() != null) {
+                        seatCarriedEmpress(server, other);
+                        break;
+                    }
+                }
             }
             return;
         }
@@ -156,8 +201,8 @@ public final class ConvoyArrival {
             destination.setBiomass(destination.biomass() + migration.biomassPayload());
         }
 
-        // An empress carried by a succession convoy (EmpressSchism) is seated here as herself. An evacuated empress is
-        // exiled instead (see EmpressExileService), so only the succession convoy leaves her saved data here.
+        // An empress carried by a succession convoy (EmpressSchism) is seated here as herself. Her own seat never
+        // evacuates (it has a live founder), so only the succession convoy leaves her saved data here.
         if (migration.carriesEmpress() && destination.pendingEmpressTag() != null) {
             seatCarriedEmpress(server, destination);
         }
@@ -200,6 +245,11 @@ public final class ConvoyArrival {
         }
 
         var targetPlayer = server.getPlayerList().getPlayer(raid.targetPlayerId());
+        // No wave while the target is offline or in another dimension: there is no one here to spawn around, and the
+        // spawn search would run again every tick for nothing (see LineageConvoyTickTask.returnHomeReason).
+        if (targetPlayer == null || !targetPlayer.level().dimension().equals(raid.dimension())) {
+            return false;
+        }
         var breakStartedTick = raid.waveBreakStartedTick();
         var compositionCount = raid.composition().getCount();
         var nextWaveIndex = raid.nextWaveIndex();
@@ -238,7 +288,8 @@ public final class ConvoyArrival {
         ConvoyMemberTracker.recallMaterializedMembers(server, raid);
 
         var destination = raid.returnLocationId() == null ? null : HiveLocationRegistry.INSTANCE.get(raid.returnLocationId());
-        if (destination == null || !destination.isAlive()) {
+        // A home nuked into another lineage counts as gone, as for reinforcements: its bank refuses these members.
+        if (destination == null || !ownedBy(destination, raid)) {
             destination = nearestAliveLocation(lineage, raid);
         }
 
@@ -261,10 +312,10 @@ public final class ConvoyArrival {
     }
 
     /**
-     * Spawns any QUEENS-tagged member of an arriving composition as a real entity bound to the destination, removing
+     * Spawns every QUEENS-tagged member of an arriving composition as a real entity bound to the destination, removing
      * her from the composition before {@code addCompositionToLocation} runs. A living founder is never overwritten (a
-     * second royal joins as an ordinary member), and if the spawn fails she stays in the composition rather than being
-     * lost.
+     * second royal joins as an ordinary member). Queens can't be banked, so one whose spawn is refused is lost from the
+     * composition; a daughter's saved data (UUID, genes, name) is put back on the hive rather than thrown away.
      */
     private static void materializeFounderQueens(
         MinecraftServer server,
@@ -278,106 +329,120 @@ public final class ConvoyArrival {
         }
 
         for (var entityType : List.copyOf(composition.getAvailableEntityTypes())) {
-            if (!entityType.is(AlienEntityTypeTags.QUEENS) || composition.getCount(entityType) <= 0) {
+            if (!entityType.is(AlienEntityTypeTags.QUEENS)) {
                 continue;
             }
 
-            // A placeholder centre in open air is lowered onto the ground before she appears, but only while nothing is
-            // built: a hive with structures keeps its centre.
-            var groundCentre = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.loweredOrNull(
-                level,
-                destinationLocation.centerPos()
-            );
-            if (groundCentre != null && destinationLocation.structurePieceByChunk().isEmpty()) {
-                Alien.LOGGER.info(
-                    "Hive ground rule: daughter location {} had its centre {} blocks above the ground - lowered to {}",
-                    destinationLocation.id(),
-                    destinationLocation.centerPos().getY() - groundCentre.getY(),
-                    groundCentre
-                );
-                destinationLocation.setCenterPos(groundCentre);
-            }
-
-            var spawnPos = destinationLocation.centerPos();
-
-            // Built by hand rather than with EntityType.spawn, which returns the entity even when another mod
-            // refused to add it: addFreshEntity says whether she is really in the world. (getEntity can't tell: it
-            // only sees loaded chunks, and the site is usually unloaded.) A queen that never existed must not hold
-            // the founder seat, or the hive would never decay.
-            var created = entityType.create(level);
-            var added = false;
-            if (created instanceof Queen made) {
-                // A daughter handed off on the way arrives as herself (same UUID, genes, name); otherwise a new queen.
-                var saved = destinationLocation.pendingFounderTag();
-                destinationLocation.setPendingFounderTag(null);
-                if (saved != null) {
-                    made.load(saved);
+            // One pass per queen: a composition can carry two of the same type.
+            for (var remaining = composition.getCount(entityType); remaining > 0; remaining--) {
+                // A placeholder centre in open air is lowered onto the ground before she appears, but only while
+                // nothing is
+                // built: a hive with structures keeps its centre. Never for a build-free hive (by its own saved mode):
+                // its
+                // band is centred on the queen, wherever the map put her.
+                var groundCentre = com.alien.common.gameplay.hive.lifecycle.HiveGroundRule.loweredOrNull(level, destinationLocation);
+                if (groundCentre != null && destinationLocation.structurePieceByChunk().isEmpty()) {
+                    Alien.LOGGER.info(
+                        "Hive ground rule: daughter location {} had its centre {} blocks above the ground - lowered to {}",
+                        destinationLocation.id(),
+                        destinationLocation.centerPos().getY() - groundCentre.getY(),
+                        groundCentre
+                    );
+                    destinationLocation.setCenterPos(groundCentre);
                 }
-                made.moveTo(
-                    spawnPos.getX() + 0.5,
-                    spawnPos.getY(),
-                    spawnPos.getZ() + 0.5,
-                    level.random.nextFloat() * 360F,
-                    0F
-                );
-                if (saved == null) {
-                    made.finalizeSpawn(level, level.getCurrentDifficultyAt(spawnPos), MobSpawnType.STRUCTURE, null);
-                }
-                added = level.addFreshEntity(made);
-                // Her UUID can still be taken (a copy restored from an older save): she comes as a new queen instead.
-                if (!added && saved != null && !made.isRemoved()) {
-                    made.setUUID(java.util.UUID.randomUUID());
+
+                var spawnPos = destinationLocation.centerPos();
+
+                // Built by hand rather than with EntityType.spawn, which returns the entity even when another mod
+                // refused to add it: addFreshEntity says whether she is really in the world. (getEntity can't tell: it
+                // only sees loaded chunks, and the site is usually unloaded.) A queen that never existed must not hold
+                // the founder seat, or the hive would never decay.
+                var created = entityType.create(level);
+                var added = false;
+                net.minecraft.nbt.CompoundTag saved = null;
+                if (created instanceof Queen made) {
+                    // A daughter handed off on the way arrives as herself (same UUID, genes, name); otherwise a new
+                    // queen.
+                    saved = destinationLocation.pendingFounderTag();
+                    destinationLocation.setPendingFounderTag(null);
+                    if (saved != null) {
+                        made.load(saved);
+                    }
+                    made.moveTo(
+                        spawnPos.getX() + 0.5,
+                        spawnPos.getY(),
+                        spawnPos.getZ() + 0.5,
+                        level.random.nextFloat() * 360F,
+                        0F
+                    );
+                    if (saved == null) {
+                        made.finalizeSpawn(level, level.getCurrentDifficultyAt(spawnPos), MobSpawnType.STRUCTURE, null);
+                    }
                     added = level.addFreshEntity(made);
+                    // Her UUID can still be taken (a copy restored from an older save): she comes as a new queen
+                    // instead.
+                    if (!added && saved != null && !made.isRemoved()) {
+                        made.setUUID(java.util.UUID.randomUUID());
+                        added = level.addFreshEntity(made);
+                    }
                 }
-            }
-            if (!added || !(created instanceof Queen queen)) {
-                if (created != null && !created.isRemoved()) {
-                    created.discard();
+                if (!added || !(created instanceof Queen queen)) {
+                    if (created != null && !created.isRemoved()) {
+                        created.discard();
+                    }
+                    // Keep her saved data on the hive instead of throwing it away with the refused spawn.
+                    if (saved != null && destinationLocation.pendingFounderTag() == null) {
+                        destinationLocation.setPendingFounderTag(saved);
+                    }
+                    // Queens are never banked (see addCompositionToLocation), so she is lost; the daughter stays
+                    // founderless and decays like any queenless hive.
+                    composition.add(entityType, -1);
+                    Alien.LOGGER.warn(
+                        "Hive: founder convoy carried {} but it did not spawn as a Queen at {} - the daughter hive {} has "
+                            + "no queen",
+                        entityType,
+                        spawnPos,
+                        destinationLocation.id()
+                    );
+                    continue;
                 }
-                // Queens are never banked (see addCompositionToLocation), so she is lost; the daughter stays
-                // founderless and decays like any queenless hive.
+
+                // Use add(), not getBackingMap(), which is unmodifiable and throws. add() clamps at zero and zero
+                // entries
+                // are skipped, so decrementing is enough.
                 composition.add(entityType, -1);
-                Alien.LOGGER.warn(
-                    "Hive: founder convoy carried {} but it did not spawn as a Queen at {} - the daughter hive {} has "
-                        + "no queen",
-                    entityType,
-                    spawnPos,
-                    destinationLocation.id()
+
+                queen.setPersistenceRequired();
+                queen.getMoltingManager().skipToFullMaturity();
+
+                // Only claim the founder seat if it is genuinely vacant.
+                if (destinationLocation.founderId() == null) {
+                    destinationLocation.setFounderId(queen.getUUID());
+                }
+
+                LocationMembership.join(destinationLocation, queen);
+
+                // The location was minted at a placeholder Y with no queen chamber; tag her so DaughterHiveSiting picks
+                // a
+                // real underground site and commissions the chamber. Only when the seat is hers: a second royal (a
+                // convoy
+                // turned home to a hive that already has a founder) must not carry a tag for a hive she doesn't found,
+                // or
+                // her own hive would never get an eggsack.
+                if (queen.getUUID().equals(destinationLocation.founderId())) {
+                    queen.setPendingDaughterLocationId(destinationLocation.id().value().toString());
+                }
+
+                // A convoy daughter skips HiveLocationFoundingService, which announces the ones that found on foot.
+                com.alien.common.gameplay.hive.growth.DaughterQueenAnnouncements.announceArrival(level, queen);
+
+                Alien.LOGGER.info(
+                    "Hive: founder queen {} materialized at location {} ({}) - daughter hive is now alive",
+                    queen.getUUID(),
+                    destinationLocation.id(),
+                    spawnPos
                 );
-                continue;
             }
-
-            // Use add(), not getBackingMap(), which is unmodifiable and throws. add() clamps at zero and zero entries
-            // are skipped, so decrementing is enough.
-            composition.add(entityType, -1);
-
-            queen.setPersistenceRequired();
-            queen.getMoltingManager().skipToFullMaturity();
-
-            // Only claim the founder seat if it is genuinely vacant.
-            if (destinationLocation.founderId() == null) {
-                destinationLocation.setFounderId(queen.getUUID());
-            }
-
-            LocationMembership.join(destinationLocation, queen);
-
-            // The location was minted at a placeholder Y with no queen chamber; tag her so DaughterHiveSiting picks a
-            // real underground site and commissions the chamber. Only when the seat is hers: a second royal (a convoy
-            // turned home to a hive that already has a founder) must not carry a tag for a hive she doesn't found, or
-            // her own hive would never get an eggsack.
-            if (queen.getUUID().equals(destinationLocation.founderId())) {
-                queen.setPendingDaughterLocationId(destinationLocation.id().value().toString());
-            }
-
-            // A convoy daughter skips HiveLocationFoundingService, which announces the ones that found on foot.
-            com.alien.common.gameplay.hive.growth.DaughterQueenAnnouncements.announceArrival(level, queen);
-
-            Alien.LOGGER.info(
-                "Hive: founder queen {} materialized at location {} ({}) - daughter hive is now alive",
-                queen.getUUID(),
-                destinationLocation.id(),
-                spawnPos
-            );
         }
     }
 

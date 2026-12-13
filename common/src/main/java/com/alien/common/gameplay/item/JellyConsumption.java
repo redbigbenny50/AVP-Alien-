@@ -118,7 +118,10 @@ public final class JellyConsumption {
         advancement.grant(serverPlayer);
 
         for (var jellyAdvancement : EVERY_JELLY_ADVANCEMENT) {
-            if (!jellyAdvancement.isGranted(serverPlayer)) {
+            // A jelly whose advancement is not loaded (irradiated jelly without avp_human) is not asked for, so the
+            // set can still be finished in that pack. The jelly itself can still be eaten there; only its
+            // advancement is missing.
+            if (jellyAdvancement.getHolder(serverPlayer) != null && !jellyAdvancement.isGranted(serverPlayer)) {
                 return;
             }
         }

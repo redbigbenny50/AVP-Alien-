@@ -33,8 +33,9 @@ public class ProwlerAnimationDispatcher {
         .play(AzAlienAnimationUtil.BODY, ProwlerAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
+    // Prone and still: the authored crawl idle, the same pose the server's limb hitboxes use.
     private static final AzCommand<Prowler> CRAWL_HOLD = AzCommand.<Prowler>idempotent()
-        .play(AzAlienAnimationUtil.BODY, ProwlerAnimationRefs.CRAWL_ANIMATION_NAME, AzPlayBehaviors.HOLD_ON_LAST_FRAME)
+        .play(AzAlienAnimationUtil.BODY, ProwlerAnimationRefs.CRAWL_IDLE_ANIMATION_NAME, AzPlayBehaviors.LOOP)
         .build();
 
     private static final AzCommand<Prowler> IDLE = AzCommand.<Prowler>idempotent()

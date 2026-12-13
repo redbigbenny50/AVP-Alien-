@@ -83,16 +83,6 @@ public final class BuildFreeMode {
         return Math.max(0, Math.min(6, HiveLocationRegistry.INSTANCE.config().buildFreeInvasionBeachheadChunks()));
     }
 
-    /** How far beyond its own territory box a hive may reach to invade. */
-    public static int invasionReachChunks() {
-        return Math.max(0, HiveLocationRegistry.INSTANCE.config().buildFreeInvasionReachChunks());
-    }
-
-    /** Biomass the invader (not the defender) pays per beachhead chunk. */
-    public static int invasionClaimBiomassCost() {
-        return Math.max(0, HiveLocationRegistry.INSTANCE.config().buildFreeInvasionClaimBiomassCost());
-    }
-
     /** Whether the queen founds where she is placed instead of locating an anchor and digging to it. */
     public static boolean queenFoundsWherePlaced() {
         return isEnabled() && HiveLocationRegistry.INSTANCE.config().buildFreeQueenFoundsWherePlaced();

@@ -27,36 +27,48 @@ public class AdolescentAnimator extends AzEntityAnimator<Adolescent> {
 
     /**
      * The royal adolescent is the same entity and renderer with its own texture, geo and animation file. Clip names
-     * match between the two files, so one dispatcher drives both.
+     * match between the two files except the molt clips (the royal file has only praetorian/crusher), so one dispatcher
+     * drives both.
      */
     private static final ResourceLocation ROYAL_ANIMATION = AlienResources.entityAnimationLocation(ROYAL_NAME);
 
     /**
      * Plays the adolescent's molt. Unlike other castes the selectors are keyed by destination: each form it can become
-     * has its own enter/loop pair, read from {@code getCocoonManager().getTargetType()}. Enter-oriented, since the
-     * adolescent is only ever a molt source.
+     * has its own enter/loop pair, read from {@code getCocoonManager().getSyncedTargetPath()}. Enter-oriented, since
+     * the adolescent is only ever a molt source.
      */
     private final CocoonAnimationStateTracker<Adolescent> cocoonAnimationStateTracker = new CocoonAnimationStateTracker<>(
-        adolescent -> AdolescentAnimationRefs.moltLoopFor(moltFormOf(adolescent)),
-        adolescent -> AdolescentAnimationRefs.moltEnterFor(moltFormOf(adolescent)),
+        adolescent -> AdolescentAnimationRefs.moltLoopFor(moltFormOf(adolescent), moltFormsOf(adolescent)),
+        adolescent -> AdolescentAnimationRefs.moltEnterFor(moltFormOf(adolescent), moltFormsOf(adolescent)),
         true
     );
+
+    /** The forms the adolescent's own animation file has clips for (the royal one has only praetorian/crusher). */
+    private static java.util.List<String> moltFormsOf(Adolescent adolescent) {
+        return adolescent.isRoyal()
+            ? AdolescentAnimationRefs.ROYAL_ADOLESCENT_FORMS
+            : AdolescentAnimationRefs.ADOLESCENT_FORMS;
+    }
 
     /**
      * The bare caste name of what this adolescent is turning into ("spitter" for {@code avp_alien:nether_spitter}).
      * Clips are per form, not per strain; reuses {@code modelForEntityPath}'s prefix stripping.
      */
     private static String moltFormOf(Adolescent adolescent) {
-        var target = adolescent.getCocoonManager().getTargetType();
+        // The synced path: the target type itself is server-only and always null here.
+        var targetPath = adolescent.getCocoonManager().getSyncedTargetPath();
 
-        if (target == null) {
+        if (targetPath == null) {
             return null;
         }
 
         return AdultXenomorphHitboxCatalog
-            .modelForEntityPath(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(target).getPath())
+            .modelForEntityPath(targetPath)
             .orElse(null);
     }
+
+    /** The last attack id played, so each swing starts once. */
+    private int previousAttackId = Integer.MIN_VALUE;
 
     public AdolescentAnimator() {
         super(AzAnimatorConfig.defaultConfig());
@@ -142,6 +154,32 @@ public class AdolescentAnimator extends AzEntityAnimator<Adolescent> {
 
     private void runPassiveAnimations(Adolescent adolescent) {
         var dispatcher = adolescent.getAnimationDispatcher();
+
+        // Attacks: the server sets the synced attack type and id (JuvenileMeleeGoal, MoltFeeding). Play each new one
+        // once, sized to the synced length, and let it own the body until the attack ends.
+        var attackType = adolescent.attackType.get();
+
+        if (!attackType.isNone()) {
+            var attackId = adolescent.attackId.get();
+
+            if (attackId != previousAttackId) {
+                previousAttackId = attackId;
+
+                if (attackType == Adolescent.SWIPE) {
+                    dispatcher.rightClawAttack(calculateAttackSpeed(adolescent, AdolescentAnimationRefs.ATTACK_SWIPE_ANIMATION_NAME));
+                } else if (attackType == Adolescent.BITE) {
+                    if (adolescent.isUnderWater()) {
+                        dispatcher.swimBiteAttack(
+                            calculateAttackSpeed(adolescent, AdolescentAnimationRefs.SWIM_ATTACK_BITE_ANIMATION_NAME)
+                        );
+                    } else {
+                        dispatcher.biteAttack(calculateAttackSpeed(adolescent, AdolescentAnimationRefs.ATTACK_BITE_ANIMATION_NAME));
+                    }
+                }
+            }
+            return;
+        }
+
         var isMovingOnGround = adolescent.isMovingHorizontally.get() && adolescent.onGround();
         Runnable animFunction;
 
@@ -159,5 +197,23 @@ public class AdolescentAnimator extends AzEntityAnimator<Adolescent> {
         }
 
         animFunction.run();
+    }
+
+    /** Clip length over the synced attack length, so the swing ends when the server's attack does. */
+    private float calculateAttackSpeed(Adolescent adolescent, String animationName) {
+        var durationInTicks = adolescent.attackDurationInTicks.get();
+
+        if (durationInTicks <= 0) {
+            return 1.0f;
+        }
+
+        var animation = getAnimation(adolescent, animationName);
+
+        // A clip the loader discarded is null; never NPE the render thread.
+        if (animation == null) {
+            return 1.0f;
+        }
+
+        return (float) (animation.length() / durationInTicks);
     }
 }

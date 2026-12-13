@@ -37,7 +37,7 @@ public final class HiveLocationFoundingService {
      * Whether this position is too close to an existing hive to start a separate lineage. Chebyshev distance in chunks
      * to every live location's centre, the same metric as the territory radius; 0 disables it.
      */
-    static boolean isTooCloseToAnotherLineage(net.minecraft.world.level.Level level, BlockPos position) {
+    public static boolean isTooCloseToAnotherLineage(net.minecraft.world.level.Level level, BlockPos position) {
         var spacing = HiveLocationRegistry.INSTANCE.config().minLineageSpacingChunks();
 
         if (spacing <= 0) {
@@ -167,6 +167,12 @@ public final class HiveLocationFoundingService {
         // Same gate as foundNewLineage; its only caller (foundFromResult) already returns null for a block.
         if (!QueenCaptivity.mayFound(queen)) {
             Alien.LOGGER.debug("Founding refused for queen {} - captive, downed, or in her release grace", queen.getUUID());
+            return null;
+        }
+        // Same strain rule as foundNewLineage: an irradiated queen never founds, a new location of her lineage
+        // included.
+        if (IrradiatedHiveRules.isIrradiated(queen)) {
+            Alien.LOGGER.debug("Founding refused for irradiated queen {} - the strain does not found", queen.getUUID());
             return null;
         }
         var level = queen.level();

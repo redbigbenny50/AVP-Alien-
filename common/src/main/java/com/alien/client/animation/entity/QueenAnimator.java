@@ -42,9 +42,21 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
 
     private int previousAttackId = Integer.MIN_VALUE;
 
-    private int previousScreamId;
+    /**
+     * Edge detection for the scream; the id is bumped server-side each time she screams. Unset until the first look:
+     * the id is not reset, so a new animator (tracking range, relog, resource reload) seeds it instead of replaying an
+     * old scream.
+     */
+    private int previousScreamId = Integer.MIN_VALUE;
 
     private int screamHoldTicks;
+
+    /** Lengths of the incapacitation one-shots, in ticks (see queen.animation.json). EmpressAnimator keeps its own. */
+    private static final int INCAPACITATED_DROP_TICKS = 15;
+
+    private static final int INCAPACITATED_RISE_TICKS = 53;
+
+    private int incapacitatedHoldTicks;
 
     /**
      * Crawl-edge tracker for the posture transitions. Null until first observed so a mid-crawl load doesn't replay a
@@ -187,7 +199,9 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
         // nothing may animate over it.
         var screamId = queen.screamId.get();
 
-        if (screamId != previousScreamId) {
+        if (previousScreamId == Integer.MIN_VALUE) {
+            previousScreamId = screamId;
+        } else if (screamId != previousScreamId) {
             previousScreamId = screamId;
 
             if (screamId > 0) {
@@ -209,11 +223,18 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
         if (incapacitatedNow && !previousIncapacitated) {
             dispatcher.incapacitatedDrop();
             previousIncapacitated = true;
+            incapacitatedHoldTicks = INCAPACITATED_DROP_TICKS;
             return;
         }
         if (!incapacitatedNow && previousIncapacitated) {
             dispatcher.incapacitatedRise();
             previousIncapacitated = false;
+            incapacitatedHoldTicks = INCAPACITATED_RISE_TICKS;
+            return;
+        }
+        // Let the drop (0.75 s) and the rise (2.6 s) play out before the loop or the idle replaces them.
+        if (incapacitatedHoldTicks > 0) {
+            incapacitatedHoldTicks -= tickGate.step();
             return;
         }
         if (incapacitatedNow) {
@@ -330,7 +351,7 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
                 } else if (attackType == Queen.HEAD_RAM) {
                     dispatcher.headRamAttack(speed);
                 } else if (attackType == Queen.CRAWL_BITE) {
-                    dispatcher.crawlBiteAttack();
+                    dispatcher.crawlBiteAttack(speed);
                 } else if (attackType == Queen.BITE) {
                     dispatcher.biteAttack(speed);
                 }
@@ -342,7 +363,7 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
 
         // On a wall or ceiling, or dropping from one: the climb owns the body track (crawl / crawl.idle, then land or
         // crawl.rise on touchdown). Attacks and lunges above still win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(queen)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(queen, this)) {
             return;
         }
 
@@ -467,8 +488,9 @@ public class QueenAnimator extends AzEntityAnimator<Queen> {
     private static final String CHAIN_STRUGGLE_KEYFRAME = "queen_chain_struggle";
 
     /**
-     * Which of the two chain clips plays next, per queen. Keyed weakly so a despawned queen drops out on its own.
-     * Per-entity rather than a single flag because one animator instance serves every queen on screen.
+     * Which of the two chain clips plays next, per queen. Keyed weakly so a despawned queen drops out on its own. The
+     * keyframe callback is static and only gets the queen, so the toggle is looked up by queen here (each queen also
+     * has her own animator instance).
      */
     private static final Map<Queen, Boolean> CHAIN_SOUND_TOGGLE = Collections.synchronizedMap(new WeakHashMap<>());
 

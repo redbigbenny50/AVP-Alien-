@@ -98,8 +98,11 @@ public class SpitterAnimationRefs {
     // ###############################
 
     /**
-     * Emerge only; there is no {@code molt.enter}. The tracker is emerge-oriented and never reverses it, since a
-     * spitter is only a molt destination.
+     * Emerge only; there is no {@code molt.enter}. The tracker is emerge-oriented: it plays this forwards to emerge and
+     * backwards when a spitter is netted or put to sleep.
      */
     public static final String MOLT_EMERGE_ANIMATION_NAME = "molt.emerge";
+
+    /** The held in-cocoon pose, also used while netted or resonance-asleep. */
+    public static final String MOLT_LOOP_ANIMATION_NAME = "molt.loop";
 }

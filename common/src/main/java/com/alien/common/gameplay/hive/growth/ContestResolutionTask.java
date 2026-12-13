@@ -20,10 +20,11 @@ import java.util.HashMap;
 import java.util.List;
 
 /**
- * Resolves contested chunks. Every {@code contestTickWindow} (default 60 s) it scans each level's contested chunks;
- * same-lineage claimants are merged first. For each remaining chunk it counts loaded xenomorphs per claimant lineage,
- * and the side with more wins: the losers' claims on that chunk are removed. A tie, or nobody present, defers the
- * contest so an empty chunk doesn't flip back and forth.
+ * Resolves contested chunks. It runs with the lineage scan (lineageScanIntervalTicks, default 5 minutes; not
+ * contestTickWindow, which paces the war scan) and scans each level's contested chunks; same-lineage claimants are
+ * merged first. For each remaining chunk it counts loaded xenomorphs per claimant lineage, and the side with more wins:
+ * the losers' claims on that chunk are removed. A tie, or nobody present, defers the contest so an empty chunk doesn't
+ * flip back and forth.
  */
 public final class ContestResolutionTask {
 

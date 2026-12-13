@@ -92,6 +92,12 @@ public final class ThroneDefense {
     private static final java.util.Map<HiveLocation, java.util.Set<java.util.UUID>> GUARDS_DRAWN =
         Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
+    /**
+     * Saved on each drawn guard (entity tags are written with the mob), so the drawn set can be rebuilt after a
+     * restart. Without it a restart forgot every guard away from the throne and drew three more from the bank.
+     */
+    private static final String THRONE_GUARD_TAG = "avp_alien.throne_guard";
+
     /** Keeps a standing guard at the queen, drawn from the bank so an offensive never strips the throne room. */
     private static void holdTheThrone(ServerLevel level, HiveLocation location) {
         var throne = thronePos(level, location);
@@ -106,7 +112,28 @@ public final class ThroneDefense {
         // Count every guard drawn from the bank until it dies or leaves, not just those near the throne, or guards that
         // chased someone out are replaced every cycle and drain the bank.
         var drawn = GUARDS_DRAWN.computeIfAbsent(location, key -> Collections.synchronizedSet(new HashSet<>()));
-        drawn.removeIf(id -> !(level.getEntity(id) instanceof Mob guard) || !guard.isAlive());
+        var variant = location.lineageVariantOrNull();
+        // The set is memory only: take back any loaded member of a guard caste that carries the saved guard tag.
+        if (variant != null) {
+            for (var caste : GUARD_ORDER) {
+                var type = CasteResolver.entityTypeForCaste(variant, caste);
+                var loaded = type == null ? null : location.loadedMembersByType().get(type);
+                if (loaded == null) {
+                    continue;
+                }
+                for (var id : List.copyOf(loaded)) {
+                    if (
+                        !drawn.contains(id)
+                            && level.getEntity(id) instanceof Mob guard
+                            && guard.isAlive()
+                            && guard.getTags().contains(THRONE_GUARD_TAG)
+                    ) {
+                        drawn.add(id);
+                    }
+                }
+            }
+        }
+        drawn.removeIf(id -> isGone(level, location, id));
         for (var id : drawn) {
             if (!counted.contains(id)) {
                 standing++;
@@ -116,7 +143,6 @@ public final class ThroneDefense {
             return;
         }
 
-        var variant = location.lineageVariantOrNull();
         if (variant == null) {
             return;
         }
@@ -131,6 +157,7 @@ public final class ThroneDefense {
             var guard = HiveLoadedSpawner.trySpawnFromReserves(level, location, type, throne);
             if (guard instanceof Mob mob) {
                 drawn.add(mob.getUUID());
+                mob.addTag(THRONE_GUARD_TAG);
                 if (location.isInLastStand()) {
                     WarMobilization.applyLastStand(mob);
                 }
@@ -145,13 +172,34 @@ public final class ThroneDefense {
      */
     private static void revealHarbingers(ServerLevel level, HiveLocation location) {
         var revealed = REVEALED.computeIfAbsent(location, key -> Collections.synchronizedSet(new HashSet<>()));
-        revealed.removeIf(id -> !(level.getEntity(id) instanceof Mob harbinger) || !harbinger.isAlive());
+        revealed.removeIf(id -> isGone(level, location, id));
+
+        var variant = location.lineageVariantOrNull();
+        var type = variant == null ? null : CasteResolver.entityTypeForCaste(variant, AlienEntityTypeTags.HARBINGERS);
+
+        // This set is memory only, so a restart forgets who was revealed. Harbingers otherwise live in the bank, so one
+        // of ours standing in the world is one that came out: track it again so it can stand down later. Owned ones
+        // (named, leashed, ridden, held) are left loose on purpose and are not taken back. Nor are raiders and party
+        // members: their raid or party refunds them itself, so banking one here would count it twice.
+        if (type != null) {
+            var loose = location.loadedMembersByType().get(type);
+            if (loose != null) {
+                for (var id : List.copyOf(loose)) {
+                    if (
+                        level.getEntity(id) instanceof Mob harbinger
+                            && harbinger.isAlive()
+                            && !isOwned(harbinger)
+                            && !onOutingElsewhere(harbinger)
+                    ) {
+                        revealed.add(id);
+                    }
+                }
+            }
+        }
         if (!revealed.isEmpty()) {
             return; // One is already out; the hive doesn't stack them.
         }
 
-        var variant = location.lineageVariantOrNull();
-        var type = variant == null ? null : CasteResolver.entityTypeForCaste(variant, AlienEntityTypeTags.HARBINGERS);
         if (type == null || location.localReserves().getReliableCount(type) <= 0) {
             return; // None bred yet: the raid chamber has to have produced one.
         }
@@ -430,11 +478,9 @@ public final class ThroneDefense {
             }
 
             // Never bank a harbinger someone owns (named, leashed or ridden): banking discards the body. It is dropped
-            // from tracking instead and lives on as a loose member.
-            if (
-                harbinger.hasCustomName() || harbinger.isPassenger() || harbinger.isLeashed()
-                    || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(harbinger)
-            ) {
+            // from tracking instead and lives on as a loose member. One that joined a raid or party since is that
+            // outing's to refund.
+            if (isOwned(harbinger) || onOutingElsewhere(harbinger)) {
                 continue;
             }
 
@@ -464,6 +510,36 @@ public final class ThroneDefense {
             }
         }
         return members;
+    }
+
+    /** In a raid convoy or a party, which refunds it to the bank itself when it ends. */
+    private static boolean onOutingElsewhere(Mob mob) {
+        return mob instanceof com.alien.common.gameplay.entity.living.alien.Alien alien
+            && (alien.convoyMembership() != null || alien.partyMembership() != null);
+    }
+
+    /** Named, leashed, ridden or held: someone owns it, so it is never banked or tracked as revealed. */
+    private static boolean isOwned(Mob mob) {
+        return mob.hasCustomName() || mob.isPassenger() || mob.isLeashed()
+            || com.alien.common.gameplay.hive.location.HiveCaptives.mustStayInWorld(mob);
+    }
+
+    /**
+     * True once a tracked harbinger or guard is really gone. A loaded one counts while alive. One that isn't loaded
+     * (its chunk unloaded, or it walked out of range) is kept while the hive still knows it as a member: a death or
+     * discard drops it from the hive's known members, an unload does not.
+     */
+    private static boolean isGone(ServerLevel level, HiveLocation location, UUID id) {
+        var entity = level.getEntity(id);
+        if (entity != null) {
+            return !(entity instanceof Mob) || !entity.isAlive();
+        }
+        for (var members : location.knownMembersByType().values()) {
+            if (members.contains(id)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isOurs(HiveLocation location, Mob member) {

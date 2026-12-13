@@ -27,7 +27,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -60,11 +59,32 @@ public class RazorClaw extends Xenomorph implements GOAPUser<RazorClaw> {
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
         .build();
 
+    /**
+     * The underwater swipe uses both claws (swim.attack.claws), so it follows the double-claw rule: one arm is enough
+     * at half damage, and with no arms it can't swing at all.
+     */
     public static final AttackType SWIM_ATTACK = AttackType.builder("razor_claw_swim_attack")
-        .requiresTail()
+        .requiresAnyArm()
+        .activationCondition(xenomorph -> xenomorph.isUnderWater())
         .defaultDurationInTicks(15)
         .sound(AlienSoundEvents.ENTITY_XENOMORPH_ATTACK)
+        .damageApplicator(RazorClaw::applySwimAttackDamage)
         .build();
+
+    /** Damage share of the underwater swipe with one arm missing. */
+    private static final float SWIM_ATTACK_MISSING_ARM_PENALTY = 0.5F;
+
+    private static void applySwimAttackDamage(Xenomorph xenomorph, LivingEntity target) {
+        if (!ScaledDamage.canReach(xenomorph, target)) {
+            return;
+        }
+
+        var bothArms = !MirroredAttackSide.isArmDetached(xenomorph, true)
+            && !MirroredAttackSide.isArmDetached(xenomorph, false);
+
+        xenomorph.swing(InteractionHand.MAIN_HAND);
+        ScaledDamage.hurtScaled(xenomorph, target, bothArms ? 1.0F : SWIM_ATTACK_MISSING_ARM_PENALTY);
+    }
 
     // The dodge kit: a dodge on a close melee or gun attack takes no damage and grants a 60 s speed buff (2.5x for
     // movement and attacks). The flurry (quick) is only usable during the buff. Dodge cooldown 180 s.
@@ -100,9 +120,12 @@ public class RazorClaw extends Xenomorph implements GOAPUser<RazorClaw> {
      * The flurry: a both-arms quick attack whose clip plays 4 times in succession. Needs at least one arm
      * ({@code requiresAnyArm()}); one missing arm halves the damage in {@code applyQuickDamage}.
      */
-    private static final int QUICK_FLURRY_REPEATS = 4;
+    public static final int QUICK_FLURRY_REPEATS = 4;
 
-    /** Public: the animator needs it to know where each repeat boundary falls. */
+    /**
+     * One unbuffed repeat. Public with the repeat count: the animator splits the synced (buff-scaled) duration by the
+     * count and falls back to this before the duration arrives.
+     */
     public static final int QUICK_TICKS_PER_REPEAT = 8;
 
     private static final float QUICK_DAMAGE_FRACTION = 0.45F;
@@ -144,6 +167,7 @@ public class RazorClaw extends Xenomorph implements GOAPUser<RazorClaw> {
                 .addRegular(CLAW)
                 .addRegular(BITE)
                 .addRegular(TAIL)
+                .addRegular(SWIM_ATTACK)
                 .addRegular(QUICK)
                 .addTriggered(RazorClawSweepAttack.ATTACK)
                 .addTriggered(CHARGE)
@@ -346,8 +370,9 @@ public class RazorClaw extends Xenomorph implements GOAPUser<RazorClaw> {
     }
 
     /**
-     * Armour bypass comes from the damage type: vanilla {@code MAGIC} is in {@code bypasses_armor}, so armour and
-     * toughness are skipped while protection enchantments and resistance still apply.
+     * Armour bypass comes from the damage type, which is in BLib's {@code bypasses_armor_only}: armour and toughness
+     * are skipped while a raised shield, protection enchantments and resistance still apply. Vanilla MAGIC did this
+     * once, but it also passed through shields, let witches shrug most of it off and read "killed by magic".
      */
     private static void applyChargeDamage(Xenomorph xenomorph, LivingEntity target) {
         if (!ScaledDamage.canReach(xenomorph, target)) {
@@ -357,7 +382,10 @@ public class RazorClaw extends Xenomorph implements GOAPUser<RazorClaw> {
         xenomorph.swing(InteractionHand.MAIN_HAND);
 
         var registry = xenomorph.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE);
-        var piercing = new DamageSource(registry.getHolderOrThrow(DamageTypes.MAGIC), xenomorph);
+        var piercing = new DamageSource(
+            registry.getHolderOrThrow(com.alien.common.registry.key.AlienDamageTypeKeys.RAZOR_CLAW_CHARGE),
+            xenomorph
+        );
         var damage = (float) xenomorph.getAttributeValue(Attributes.ATTACK_DAMAGE) * CHARGE_DAMAGE_FRACTION;
 
         target.hurt(piercing, damage);

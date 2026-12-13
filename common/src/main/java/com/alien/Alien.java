@@ -161,6 +161,10 @@ public class Alien {
 
         MOD.events().postLevelTick().register(Alien::tickHiveRegistry);
         MOD.events().postLevelTick().register(Alien::tickQueenSpawnCooldown);
+        // Facehuggers that went through a portal or a logout with their player go back on the player's face.
+        MOD.events()
+            .postLevelTick()
+            .register(com.alien.common.gameplay.entity.living.alien.parasite.HuggerTravel::tickLevel);
         // Peaceful: every alien goes into stasis as data and comes back where it was afterwards.
         MOD.events().postLevelTick().register(com.alien.common.gameplay.hive.lifecycle.PeacefulStasis::tick);
         // A daughter frozen past the simulation distance is sent on by founder convoy, so she never sits in limbo.
@@ -173,11 +177,20 @@ public class Alien {
         MOD.events().onTagsUpdated().register(Alien::onTagsUpdated);
 
         MOD.events().onFactionsLoaded().register(Alien::rebuildHiveRegistryFromFactions);
-        MOD.events().onServerStopping().register(com.alien.common.network.handler.HiveStatsSidebarHandler::serverStopping);
         MOD.events().onServerStopping().register(server -> com.alien.common.network.handler.HiveRenderToggleHandler.clearAll());
+        // A diagnostic left running must not carry into the next single-player world; it ends with its report.
+        MOD.events().onServerStopping().register(server -> {
+            com.alien.common.gameplay.hive.diag.WideDiagProfiler.onServerStopping(server);
+            com.alien.common.gameplay.hive.diag.DiagProfiler.onServerStopping(server);
+        });
         MOD.events().onServerStarting().register(server -> SERVER_IN_THIS_JVM = true);
         MOD.events().onServerStopped().register(server -> SERVER_IN_THIS_JVM = false);
         MOD.events().onServerStopped().register(server -> HiveLocationRegistry.INSTANCE.clear());
+        MOD.events()
+            .onServerStopped()
+            .register(
+                server -> com.alien.common.gameplay.block.entity.jelly.JellyVatBlockEntity.clearAwaitingRegistry()
+            );
         MOD.events().onServerStopped().register(server -> com.alien.common.gameplay.hive.structure.HivePieceRegistry.INSTANCE.clear());
         // Read the 48 hive piece templates at server start, not on the first hive tick in play.
         MOD.events().onServerStarted().register(server -> com.alien.common.gameplay.hive.structure.HivePieceRegistry.get(server));
@@ -192,9 +205,6 @@ public class Alien {
             .register(server -> com.alien.common.gameplay.hive.convoy.ReinforcementDispatcher.clear());
         MOD.events()
             .onServerStopped()
-            .register(server -> com.alien.common.gameplay.hive.convoy.RaidDispatch.clear());
-        MOD.events()
-            .onServerStopped()
             .register(server -> com.alien.common.gameplay.hive.convoy.ConvoyBossBars.clear());
         MOD.events()
             .onServerStopped()
@@ -202,15 +212,18 @@ public class Alien {
         // Game-time caches that must not carry into the next single-player world.
         MOD.events().onServerStopped().register(server -> {
             com.alien.common.gameplay.resonance.Resonance.clear();
+            com.alien.common.gameplay.radiation.IrradiatedExposureTask.clear();
             com.alien.common.gameplay.hive.structure.HostEggFerryTask.clear();
             com.alien.common.gameplay.entity.living.alien.xenomorph.ai.egg.EggSpotClaims.clear();
             com.alien.common.gameplay.block.entity.capture.anchor.AnchorIndex.clear();
             com.alien.common.gameplay.hive.war.WarSimulation.clear();
+            com.alien.common.gameplay.hive.tick.HiveTerritoryAggroTask.clearForServerStop();
             com.alien.common.gameplay.item.JellyConsumption.clear();
             com.alien.common.gameplay.hive.containment.ContainmentDetector.clear();
             com.alien.common.gameplay.hive.command.HiveDebugCommands.clearPendingWipes();
             com.alien.common.gameplay.entity.living.alien.parasite.HuggerStruggle.clear();
             com.alien.common.gameplay.hive.party.HostStruggle.clear();
+            com.alien.common.gameplay.hive.party.AttackPartyDispatch.clearForServerStop();
             com.alien.common.gameplay.hive.economy.HiveBalanceTask.clear();
             com.alien.common.gameplay.hive.lifecycle.SpreadZoneCheck.clear();
             com.alien.common.gameplay.hive.lifecycle.TravellingDaughters.clear();
@@ -219,9 +232,13 @@ public class Alien {
             com.alien.common.gameplay.hive.lifecycle.IrradiatedConversionSweep.clearForServerStop();
             com.alien.common.gameplay.hive.empress.EmpressCandidatePicker.clearForServerStop();
             com.alien.common.gameplay.entity.living.alien.parasite.facehugger.Facehugger.clearBoundScent();
+            com.alien.common.gameplay.entity.living.alien.parasite.HuggerTravel.clear();
             com.alien.common.gameplay.capture.CaptureHoldManager.clear();
             com.alien.common.gameplay.capture.MobChainManager.clear();
             com.alien.common.gameplay.hive.empress.EndEmpressDuel.clear();
+            com.alien.common.gameplay.entity.living.alien.xenomorph.queen.QueenIncapacitationManager.clearForServerStop();
+            // Debug logging is per session: off again for the next single-player world.
+            com.alien.common.gameplay.hive.spawning.HiveLoadedSpawner.DEBUG_SPAWN_REJECTS = false;
             // Let go of the stopped server so a quit single-player world isn't kept in memory.
             configLoadedFor = null;
             currentServer = null;
@@ -230,6 +247,12 @@ public class Alien {
         // A player who logs out mid-struggle is never ticked again; end the struggle so the boss bar and the carrier's
         // slowdown are released.
         MOD.events().onEntityRemove().register((entity, reason) -> {
+            // A facehugger stays on the player's face through a dimension change or a logout (HuggerTravel). Runs
+            // before vanilla drops the player's passengers.
+            if (entity instanceof net.minecraft.server.level.ServerPlayer leavingPlayer) {
+                com.alien.common.gameplay.entity.living.alien.parasite.HuggerTravel.onPlayerRemoved(leavingPlayer, reason);
+            }
+
             if (
                 entity instanceof net.minecraft.server.level.ServerPlayer player
                     && reason == net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_WITH_PLAYER
@@ -238,26 +261,43 @@ public class Alien {
                 com.alien.common.gameplay.entity.living.alien.parasite.HuggerStruggle.end(player);
             }
 
-            // A queen leaving the world any way (discarded, handed to a convoy, captured, unloaded) takes her
-            // incapacitation bar off players' screens; only her death did.
+            // An alien unloading has already been saved with its stillness anchor (load() puts it back), so drop the
+            // in-memory copy; otherwise the map keeps one entry per alien that ever unloaded. Not on a dimension
+            // change: the copy in the new dimension has the same id and has already loaded its anchor.
+            if (
+                entity instanceof com.alien.common.gameplay.entity.living.alien.Alien unloadedAlien
+                    && !unloadedAlien.level().isClientSide
+                    && (reason == net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK
+                        || reason == net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_WITH_PLAYER)
+            ) {
+                com.alien.common.gameplay.hive.containment.ContainmentDetector.forget(unloadedAlien.getUUID());
+            }
+
+            // A queen or empress leaving the world any way (discarded, handed to a convoy, captured, unloaded, changing
+            // dimension) takes her incapacitation bar off players' screens; only her death did.
             if (
                 entity instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.queen.Queen queen
                     && !queen.level().isClientSide
             ) {
                 queen.getIncapacitationManager().onRemoved();
+            } else if (
+                entity instanceof com.alien.common.gameplay.entity.living.alien.xenomorph.empress.Empress empress
+                    && !empress.level().isClientSide
+            ) {
+                empress.getIncapacitationManager().onRemoved();
             }
         });
 
         // Variant-faction join for every alien loaded from disk (finalizeSpawn covers fresh spawns). Idempotent.
         MOD.events().onEntityLoad().register(Alien::onAlienEntityLoaded);
 
-        // Don't register a chunk-load listener: BLib's MixinChunkMap_ChunkLoadEvent calls level.getChunk synchronously
-        // inside DistanceManager.runAllUpdates, which throws ConcurrentModificationException. An empty listener list
-        // skips that path. Resin decoration polls from HiveLocationLoadedTickTask (ResinDecorator.sweepLoaded) instead.
+        // Chunk-load listeners are safe (BLib queues them to run between ticks), but resin decoration polls from
+        // HiveLocationLoadedTickTask (ResinDecorator.sweepLoaded) by choice rather than listening for chunk loads.
     }
 
     private static void onAlienEntityLoaded(net.minecraft.world.entity.Entity entity) {
         if (entity instanceof com.alien.common.gameplay.entity.living.alien.Alien alien) {
+            alien.applyPendingContainmentAnchor();
             alien.getHiveManager().ensureVariantFactionMembership();
             com.alien.common.gameplay.hive.migration.LegacyHiveRecovery.recoverLoadedAlien(entity);
         }
@@ -273,6 +313,8 @@ public class Alien {
             HiveLocationRegistry.INSTANCE.rebuildFromFactions();
         }
         HiveLocationRegistry.INSTANCE.repairTerritoryClaims(server);
+        // Vats in spawn and force-loaded chunks joined before this; give them their hive strain now.
+        com.alien.common.gameplay.block.entity.jelly.JellyVatBlockEntity.onHiveRegistryBuilt(server);
     }
 
     /** The server whose hive config has been read. Identity-compared, so a new server object re-reads the file. */
@@ -323,8 +365,14 @@ public class Alien {
             if (configLoadedFor != server) {
                 configLoadedFor = server;
                 com.alien.common.gameplay.hive.config.HiveConfigFile.load(server);
-                // Apply settings-screen changes that waited for this restart.
+                // Apply settings-screen changes that waited for this restart. Before anything reads the config, so the
+                // server starts on the saved values (old hives below take the build-free setting from them).
                 com.blib.api.common.settings.v1.BLibSettings.applyPending(server, "alien");
+                // Hives from saves made before each hive kept its own build-free mode take the current setting.
+                var buildFreeSetting = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
+                for (var legacy : HiveLocationRegistry.INSTANCE.all()) {
+                    legacy.resolveLegacyBuildFree(buildFreeSetting);
+                }
             }
 
             // Hives are dormant on peaceful: their members are in stasis, and a running hive would spawn aliens back.
@@ -333,7 +381,6 @@ public class Alien {
                 com.alien.common.gameplay.hive.bootstrap.RoyalBootstrapResolver.tick(server);
             }
             com.alien.common.network.handler.HiveRenderToggleHandler.tick(server);
-            com.alien.common.network.handler.HiveStatsSidebarHandler.tick(server);
             com.alien.common.gameplay.hive.migration.LegacyHiveRecovery.tickPlayerMessages(server);
         }
     }

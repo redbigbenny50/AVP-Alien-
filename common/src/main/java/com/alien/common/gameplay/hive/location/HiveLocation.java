@@ -83,6 +83,8 @@ public final class HiveLocation {
 
     private static final String NBT_LAST_SURFACE_PARTY_TICK = "LastSurfacePartyTick";
 
+    private static final String NBT_LAST_RAID_DISPATCH_TICK = "LastRaidDispatchTick";
+
     private static final String NBT_LAST_BIOMASS_PARTY_TICK = "LastBiomassPartyTick";
 
     private static final String NBT_LAST_HOST_HUNT_PARTY_TICK = "LastHostHuntPartyTick";
@@ -160,6 +162,10 @@ public final class HiveLocation {
     private static final String NBT_END_WORKER_VENTED_CHUNKS = "EndWorkerVentedChunks";
 
     private static final String NBT_SUPPORT_PILLAR_CHUNKS = "SupportPillarChunks";
+
+    private static final String NBT_SEALED_DOOR_CELLS = "SealedDoorCells";
+
+    private static final String NBT_OPENED_DOOR_CELLS = "OpenedDoorCells";
 
     private static final String NBT_END_STYLE_HIVE = "EndStyleHive";
 
@@ -249,6 +255,11 @@ public final class HiveLocation {
 
     private long lastAbstractSpreadTick;
 
+    /**
+     * Game time this hive last sent (or spent) a raid; saved so a restart doesn't reset the per-source raid cooldown.
+     */
+    private long lastRaidDispatchTick;
+
     /** Game time each throttled party type last went out. See PARTY_COOLDOWN_TICKS. */
     private long lastSurfacePartyTick;
 
@@ -274,9 +285,9 @@ public final class HiveLocation {
     private long noContactTicksAccrued;
 
     /**
-     * An exiled empress remnant: her seat fell, the lineage evacuated everything fungible, and she was left with
-     * whoever refused to leave. Still alive (there has to be something to fight) but no longer counted as one of the
-     * lineage's hives: not electable, not counted for emergence or spread caps, no convoys, no migration, no economy.
+     * An exiled empress remnant: her seat decayed and she was left with only her royal guard. Still alive (there has to
+     * be something to fight) but no longer counted as one of the lineage's hives: not electable, not counted for
+     * emergence or spread caps, no convoys, no migration, no economy.
      */
     private boolean exiled;
 
@@ -446,12 +457,58 @@ public final class HiveLocation {
      */
     private final java.util.Set<Long> supportPillarChunks = new java.util.HashSet<>();
 
+    /**
+     * Cells (BlockPos.asLong) of doorways the builder walled off because they lead nowhere. They sit in a piece's
+     * authored air, so upkeep must treat them as wall, and a re-stamp puts them back. See HiveStructureUpkeep.
+     */
+    private final java.util.Set<Long> sealedDoorCells = new java.util.HashSet<>();
+
+    /**
+     * Cells (BlockPos.asLong) of authored wall the router cut away to join a corridor to a hub's side. The piece's
+     * template still has wall there, so a re-stamp clears them again and upkeep does not count them as holes. The
+     * mirror of {@link #sealedDoorCells}. See HiveRouter.carveDoorway and HiveStructureUpkeep.
+     */
+    private final java.util.Set<Long> openedDoorCells = new java.util.HashSet<>();
+
     public java.util.Set<Long> endWorkerVentedChunks() {
         return endWorkerVentedChunks;
     }
 
     public java.util.Set<Long> supportPillarChunks() {
         return supportPillarChunks;
+    }
+
+    public java.util.Set<Long> sealedDoorCells() {
+        return sealedDoorCells;
+    }
+
+    public java.util.Set<Long> openedDoorCells() {
+        return openedDoorCells;
+    }
+
+    /**
+     * Forgets the seal on one doorway: the {@code doorSize} x {@code doorSize} opening centred on {@code face} of
+     * {@code chunk}, from the hive floor up (as the builder caps it). Called whenever the builder opens that doorway on
+     * purpose, or upkeep would see the new passage as a hole in the seal and wall it back up.
+     */
+    public void unsealDoorway(ChunkPos chunk, net.minecraft.core.Direction face, int doorSize) {
+        if (sealedDoorCells.isEmpty() || face.getAxis() == net.minecraft.core.Direction.Axis.Y) {
+            return;
+        }
+        int floorY = hiveFloorY();
+        int start = (16 - doorSize) / 2;
+        var pos = new BlockPos.MutableBlockPos();
+        for (int along = start; along < start + doorSize; along++) {
+            for (int y = floorY; y < floorY + doorSize; y++) {
+                switch (face) {
+                    case NORTH -> pos.set(chunk.getMinBlockX() + along, y, chunk.getMinBlockZ());
+                    case SOUTH -> pos.set(chunk.getMinBlockX() + along, y, chunk.getMaxBlockZ());
+                    case WEST -> pos.set(chunk.getMinBlockX(), y, chunk.getMinBlockZ() + along);
+                    default -> pos.set(chunk.getMaxBlockX(), y, chunk.getMinBlockZ() + along);
+                }
+                sealedDoorCells.remove(pos.asLong());
+            }
+        }
     }
 
     /**
@@ -489,8 +546,23 @@ public final class HiveLocation {
      */
     private boolean buildFree;
 
+    /**
+     * False only for a hive from a save made before hives kept their own mode, until {@link #resolveLegacyBuildFree}
+     * runs right after the config file is read. Hives load (with BLib's factions) before the config does, so reading
+     * the setting at load time got the default (or the previous world's setting in single player).
+     */
+    private boolean buildFreeKnown;
+
     public boolean isBuildFree() {
-        return buildFree;
+        return buildFreeKnown ? buildFree : com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
+    }
+
+    /** Gives an old-save hive the mode the config (now read) has, once; does nothing for a hive that has its own. */
+    public void resolveLegacyBuildFree(boolean configured) {
+        if (!buildFreeKnown) {
+            buildFree = configured;
+            buildFreeKnown = true;
+        }
     }
 
     /** Build-free invasion bookkeeping (InvasionDispatch): the party on its way, cooldowns, beachheads. Saved. */
@@ -643,6 +715,7 @@ public final class HiveLocation {
         this.founderId = founderId;
         // A new hive takes the mode the config has now and keeps it, so switching the setting later never breaks it.
         this.buildFree = com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
+        this.buildFreeKnown = true;
     }
 
     private HiveLocation(HiveLocationId id) {
@@ -656,6 +729,7 @@ public final class HiveLocation {
         this.lastPassiveClaimTick = 0L;
         this.lastAbstractSpreadTick = 0L;
         this.lastSurfacePartyTick = 0L;
+        this.lastRaidDispatchTick = 0L;
         this.lastBiomassPartyTick = 0L;
         this.lastHostHuntPartyTick = 0L;
         this.lastAbstractSpreadAttempt = AbstractSpreadAttemptDebug.none();
@@ -730,9 +804,10 @@ public final class HiveLocation {
     }
 
     /**
-     * Relocates this location's anchor. Founded hives never call this: their structures and slab are anchored to the
-     * centre. Only the inhibitor follow-chunk migrator uses it, for a single-chunk inhibited location whose claim
-     * follows its roaming queen.
+     * Relocates this location's anchor, before anything is built around it: founding lowers an open-air centre onto the
+     * ground (HiveStructureFounding, ConvoyArrival) and a daughter queen settles into her site (DaughterHiveSiting).
+     * The registry's centre index is not updated here, so every caller keeps the centre in the same chunk; a move to
+     * another chunk would have to re-register the location.
      */
     public void setCenterPos(BlockPos centerPos) {
         this.centerPos = centerPos;
@@ -745,7 +820,7 @@ public final class HiveLocation {
             return centerPos.getY() - com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.VERTICAL_SLAB_HALF_HEIGHT;
         }
         // Build-free: also centred on the queen, so a queen placed mid-structure still covers the floors below her.
-        if (buildFree) {
+        if (isBuildFree()) {
             return centerPos.getY() - com.alien.common.gameplay.hive.config.BuildFreeMode.slabHalfHeight();
         }
         return centerPos.getY();
@@ -758,7 +833,7 @@ public final class HiveLocation {
         if (endStyleHive) {
             return centerPos.getY() + com.alien.common.gameplay.hive.dimension.EndStyleHiveRules.VERTICAL_SLAB_HALF_HEIGHT;
         }
-        if (buildFree) {
+        if (isBuildFree()) {
             return centerPos.getY() + com.alien.common.gameplay.hive.config.BuildFreeMode.slabHalfHeight();
         }
         return centerPos.getY() + SLAB_HEIGHT;
@@ -778,7 +853,7 @@ public final class HiveLocation {
      * {@link #NO_GROUND}.
      */
     public int standingFloorY(net.minecraft.world.level.Level level, int x, int z) {
-        if (!buildFree || endStyleHive) {
+        if (!isBuildFree() || endStyleHive) {
             return hiveFloorY();
         }
         if (!level.hasChunk(x >> 4, z >> 4)) {
@@ -844,6 +919,8 @@ public final class HiveLocation {
 
     public void setFounderId(@Nullable UUID founderId) {
         this.founderId = founderId;
+        // The registry's founder lookup is built from this field; rebuild it on the next ask.
+        HiveLocationRegistry.INSTANCE.invalidateFounderIndex();
     }
 
     public long ageInTicks() {
@@ -890,6 +967,15 @@ public final class HiveLocation {
 
     public void setLastSurfacePartyTick(long tick) {
         this.lastSurfacePartyTick = Math.max(0L, tick);
+    }
+
+    /** Game time of this hive's last raid dispatch, or 0 if it never raided. */
+    public long lastRaidDispatchTick() {
+        return lastRaidDispatchTick;
+    }
+
+    public void setLastRaidDispatchTick(long tick) {
+        this.lastRaidDispatchTick = Math.max(0L, tick);
     }
 
     public long lastBiomassPartyTick() {
@@ -1090,9 +1176,9 @@ public final class HiveLocation {
     }
 
     /**
-     * Her queen is molting into an empress: not captured, not killed, so the hive must not replace her. Succession
-     * doesn't currently misfire without it (the molting queen stays loaded until the empress replaces her in the same
-     * tick), but this makes the state explicit. Saved, since the molt can span a save.
+     * Her queen is molting into an empress in place. A saved marker for inspection only: nothing gates on it, because
+     * succession never misfires during a molt (the molting queen stays loaded until the empress replaces her in the
+     * same tick). Set by evolve-in-place; cleared when the empress emerges or the molt is abandoned.
      */
     public boolean isQueenEvolving() {
         return queenEvolving;
@@ -1359,6 +1445,10 @@ public final class HiveLocation {
         structureRoleByChunk.put(chunk, role);
         if (pieceId != null && !pieceId.isBlank()) {
             structurePieceByChunk.put(chunk, pieceId);
+            // A new queen chamber brings new salvage containers: drop the cached list so they are used at once.
+            if (pieceId.contains("queen_chamber")) {
+                com.alien.common.gameplay.hive.structure.carve.HiveSalvage.invalidate(this);
+            }
         }
     }
 
@@ -1658,10 +1748,13 @@ public final class HiveLocation {
 
             var flaggedLevel = server.getLevel(dimension);
             if (flaggedLevel != null) {
-                var flaggedPlacement = builtPlacements.get(damagedChunk);
+                // Placements are keyed by the piece's origin chunk, not every chunk it covers: find the piece first.
+                var flaggedOrigin = com.alien.common.gameplay.hive.structure.HiveStructureUpkeep
+                    .originCovering(flaggedLevel, this, damagedChunk);
+                var flaggedPlacement = flaggedOrigin == null ? null : builtPlacements.get(flaggedOrigin);
                 if (flaggedPlacement != null) {
                     com.alien.common.gameplay.hive.structure.HiveStructureUpkeep
-                        .tickPiece(flaggedLevel, this, damagedChunk, flaggedPlacement);
+                        .tickPiece(flaggedLevel, this, flaggedOrigin, flaggedPlacement);
                 }
             }
         }
@@ -1736,6 +1829,9 @@ public final class HiveLocation {
         }
         if (lastSurfacePartyTick > 0L) {
             tag.putLong(NBT_LAST_SURFACE_PARTY_TICK, lastSurfacePartyTick);
+        }
+        if (lastRaidDispatchTick > 0L) {
+            tag.putLong(NBT_LAST_RAID_DISPATCH_TICK, lastRaidDispatchTick);
         }
         if (lastBiomassPartyTick > 0L) {
             tag.putLong(NBT_LAST_BIOMASS_PARTY_TICK, lastBiomassPartyTick);
@@ -1845,12 +1941,20 @@ public final class HiveLocation {
         // Saved unconditionally; inside the combat block above, a never-fought End-style hive lost it on every save.
         tag.putBoolean(NBT_END_STYLE_HIVE, endStyleHive);
         tag.putBoolean(NBT_FOUND_IN_PLACE, foundInPlace);
-        tag.putBoolean(NBT_BUILD_FREE, buildFree);
+        if (buildFreeKnown) {
+            tag.putBoolean(NBT_BUILD_FREE, buildFree);
+        }
         if (!invasion.isEmpty()) {
             tag.put(NBT_INVASION, invasion.save());
         }
         if (!supportPillarChunks.isEmpty()) {
             tag.putLongArray(NBT_SUPPORT_PILLAR_CHUNKS, supportPillarChunks.stream().mapToLong(Long::longValue).toArray());
+        }
+        if (!sealedDoorCells.isEmpty()) {
+            tag.putLongArray(NBT_SEALED_DOOR_CELLS, sealedDoorCells.stream().mapToLong(Long::longValue).toArray());
+        }
+        if (!openedDoorCells.isEmpty()) {
+            tag.putLongArray(NBT_OPENED_DOOR_CELLS, openedDoorCells.stream().mapToLong(Long::longValue).toArray());
         }
         if (siegeCombatTicks > 0L) {
             tag.putLong(NBT_SIEGE_COMBAT_TICKS, siegeCombatTicks);
@@ -2072,6 +2176,7 @@ public final class HiveLocation {
             : Math.max(0L, location.lastGrowthTick);
         location.lastAbstractSpreadTick = Math.max(0L, tag.getLong(NBT_LAST_ABSTRACT_SPREAD_TICK));
         location.lastSurfacePartyTick = Math.max(0L, tag.getLong(NBT_LAST_SURFACE_PARTY_TICK));
+        location.lastRaidDispatchTick = Math.max(0L, tag.getLong(NBT_LAST_RAID_DISPATCH_TICK));
         location.lastBiomassPartyTick = Math.max(0L, tag.getLong(NBT_LAST_BIOMASS_PARTY_TICK));
         location.lastHostHuntPartyTick = Math.max(0L, tag.getLong(NBT_LAST_HOST_HUNT_PARTY_TICK));
         location.lastAbstractSpreadAttempt = tag.contains(NBT_LAST_ABSTRACT_SPREAD_ATTEMPT)
@@ -2142,15 +2247,21 @@ public final class HiveLocation {
         }
         location.endStyleHive = tag.getBoolean(NBT_END_STYLE_HIVE);
         location.foundInPlace = tag.getBoolean(NBT_FOUND_IN_PLACE);
-        // Saves from before hives kept their own mode take the current setting once, then keep it.
-        location.buildFree = tag.contains(NBT_BUILD_FREE)
-            ? tag.getBoolean(NBT_BUILD_FREE)
-            : com.alien.common.gameplay.hive.config.BuildFreeMode.isEnabled();
+        // Saves from before hives kept their own mode take the configured setting once the config is read
+        // (resolveLegacyBuildFree, from Alien's config load), then keep it.
+        location.buildFreeKnown = tag.contains(NBT_BUILD_FREE);
+        location.buildFree = location.buildFreeKnown && tag.getBoolean(NBT_BUILD_FREE);
         if (tag.contains(NBT_INVASION, net.minecraft.nbt.Tag.TAG_COMPOUND)) {
             location.invasion.load(tag.getCompound(NBT_INVASION));
         }
         for (var packed : tag.getLongArray(NBT_SUPPORT_PILLAR_CHUNKS)) {
             location.supportPillarChunks.add(packed);
+        }
+        for (var packed : tag.getLongArray(NBT_SEALED_DOOR_CELLS)) {
+            location.sealedDoorCells.add(packed);
+        }
+        for (var packed : tag.getLongArray(NBT_OPENED_DOOR_CELLS)) {
+            location.openedDoorCells.add(packed);
         }
         location.siegeCombatTicks = Math.max(0L, tag.getLong(NBT_SIEGE_COMBAT_TICKS));
         location.buildFrozenForWarPrep = tag.getBoolean(NBT_BUILD_FROZEN_FOR_WAR_PREP);

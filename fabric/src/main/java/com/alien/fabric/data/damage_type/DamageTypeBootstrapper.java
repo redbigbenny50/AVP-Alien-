@@ -16,6 +16,7 @@ public class DamageTypeBootstrapper {
         registry.register(AlienDamageTypeKeys.RADIATION_SICKNESS, new DamageType("radiation_sickness", 0.1F));
         registry.register(AlienDamageTypeKeys.RAVAGER_CLAW, new DamageType("ravager_claw", 0.1F));
         registry.register(AlienDamageTypeKeys.RAVAGER_SPECIAL, new DamageType("ravager_special", 0.1F));
+        registry.register(AlienDamageTypeKeys.RAZOR_CLAW_CHARGE, new DamageType("razor_claw_charge", 0.1F));
         registry.register(AlienDamageTypeKeys.SMOTHERING, new DamageType("smothering", 0.1F));
     }
 }

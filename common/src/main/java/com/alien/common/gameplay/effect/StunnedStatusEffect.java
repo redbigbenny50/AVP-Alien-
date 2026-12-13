@@ -6,7 +6,7 @@ import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 
-/** Prevents a living entity from moving or running AI while the effect is active. */
+/** Stops a living entity walking, jumping and running AI while the effect is active; it still falls and floats. */
 public class StunnedStatusEffect extends MobEffect {
 
     private static final int DARK_GRAY_PARTICLE_COLOR = 0x4A4A4A;

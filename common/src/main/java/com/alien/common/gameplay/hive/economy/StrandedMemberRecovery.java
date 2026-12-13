@@ -11,8 +11,8 @@ import java.util.WeakHashMap;
 /**
  * Brings home a hive member that fell somewhere it can never walk back from, e.g. a fire-immune nether xeno in a lava
  * lake under the hive. It still counts as a member, so the census reports workers the hive can't use. Detection tracks
- * the best distance to the hive centre and gives up when it stops improving, rather than pathfinding, as
- * {@code DeliverHostAction} does for a stranded host carrier.
+ * the best distance to the hive centre and gives up when it stops improving while the xeno is failing to path or
+ * sitting in a fluid, as {@code DeliverHostAction} does for a stranded host carrier. Adult members only.
  */
 public final class StrandedMemberRecovery {
 
@@ -57,7 +57,7 @@ public final class StrandedMemberRecovery {
     ) {}
 
     /**
-     * Sweeps every loaded member of this hive with one query over the claim, then a membership test.
+     * Sweeps every loaded adult member of this hive with one query over the claim, then a membership test.
      */
     public static void sweep(ServerLevel level, HiveLocation location) {
         var claimed = location.claimedChunks();
@@ -88,29 +88,47 @@ public final class StrandedMemberRecovery {
             maxZ
         );
 
-        // "Nearest hive" is the membership test: a stranded alien is outside the structure, so BroodBankTask's interior
-        // test can't serve. It also stops a neighbouring hive banking someone else's stray.
-        // Eggs and facehuggers are not members that walk home: an egg in a far nursery was banked and removed.
+        // Only this hive's own adult xenomorphs. Eggs and facehuggers are not members that walk home, juveniles never
+        // come back out of the bank (every release path draws adult xenomorphs only), and a growth-suppressed specimen
+        // is a player's, not the hive's.
         for (
             var alien : level.getEntitiesOfClass(
                 Alien.class,
                 box,
-                a -> !(a instanceof com.alien.common.gameplay.entity.living.alien.ovomorph.Ovomorph)
-                    && !(a instanceof com.alien.common.gameplay.entity.living.alien.parasite.Parasite)
-                    && isOurs(level, location, a)
+                a -> isBankableType(a.getType()) && !a.isPoisoned() && isOurs(level, location, a)
             )
         ) {
             tick(alien, location);
         }
     }
 
+    /** Adult xenomorphs only: the same set the brood bank and the unload handler bank. */
+    private static boolean isBankableType(net.minecraft.world.entity.EntityType<?> type) {
+        return type.is(com.alien.common.registry.tag.AlienEntityTypeTags.XENOMORPHS)
+            && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.CHESTBURSTERS)
+            && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.PREDALIEN_CHESTBURSTERS)
+            && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.BURSTERS)
+            && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.CHRYSALISES)
+            && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.ADOLESCENTS)
+            && !type.is(com.alien.common.registry.tag.AlienEntityTypeTags.PREDALIEN_ADOLESCENTS);
+    }
+
+    /**
+     * A member of this hive (its own location faction, or its lineage with this as the nearest seat) and this is the
+     * nearest hive, so a neighbour never banks someone else's stray and a wild xeno in the box is left alone.
+     */
     private static boolean isOurs(ServerLevel level, HiveLocation location, Alien alien) {
         var nearest = com.alien.common.gameplay.hive.location.HiveLocationRegistry.INSTANCE.findNearestInDim(
             level.dimension(),
             alien.blockPosition()
         );
 
-        return nearest != null && nearest.id().equals(location.id());
+        if (nearest == null || !nearest.id().equals(location.id())) {
+            return false;
+        }
+
+        var home = com.alien.common.gameplay.hive.faction.HiveMemberLocationResolver.reserveReturnLocation(alien);
+        return home != null && home.id().equals(location.id());
     }
 
     /**
@@ -153,6 +171,12 @@ public final class StrandedMemberRecovery {
             return false;
         }
 
+        // Not getting closer is not enough on its own: an idle xeno never walks toward the centre. It must also be
+        // failing to path somewhere, or be sitting in a fluid (the lava lake under the hive).
+        if (!isStruggling(alien) && !alien.isInLiquid()) {
+            return false;
+        }
+
         return bankAndRemove(alien, location, level);
     }
 
@@ -162,6 +186,16 @@ public final class StrandedMemberRecovery {
      */
     private static boolean isRecoverable(Alien alien, ServerLevel level) {
         if (!alien.isAlive() || alien.isPassenger() || alien.hasCustomName() || alien.isLeashed()) {
+            return false;
+        }
+
+        // Royalty is never banked (a banked queen comes back out of reserves as a second queen), nor anything carrying
+        // a rider (a queen's eggsack, a held host or egg).
+        if (
+            alien.getType().is(com.alien.common.registry.tag.AlienEntityTypeTags.QUEENS)
+                || alien.getType().is(com.alien.common.registry.tag.AlienEntityTypeTags.EMPRESSES)
+                || alien.isVehicle()
+        ) {
             return false;
         }
 
@@ -189,7 +223,7 @@ public final class StrandedMemberRecovery {
         if (target != null && target.isAlive()) {
             return false;
         }
-        if (alien.getLastHurtByMob() != null && alien.tickCount - alien.getLastHurtByMobTimestamp() < RECENTLY_HURT_TICKS) {
+        if (alien.getLastHurtByMob() != null && alien.tickCount - alien.getLastHitByMobTimestamp() < RECENTLY_HURT_TICKS) {
             return false;
         }
 
@@ -217,7 +251,7 @@ public final class StrandedMemberRecovery {
         var target = alien.getTarget();
         if (
             target != null && target.isAlive()
-                || alien.getLastHurtByMob() != null && alien.tickCount - alien.getLastHurtByMobTimestamp() < RECENTLY_HURT_TICKS
+                || alien.getLastHurtByMob() != null && alien.tickCount - alien.getLastHitByMobTimestamp() < RECENTLY_HURT_TICKS
         ) {
             STILL.remove(alien);
             STRUGGLE.remove(alien);
@@ -412,7 +446,7 @@ public final class StrandedMemberRecovery {
             return false;
         }
 
-        if (alien.getLastHurtByMob() != null && alien.tickCount - alien.getLastHurtByMobTimestamp() < RECENTLY_HURT_TICKS) {
+        if (alien.getLastHurtByMob() != null && alien.tickCount - alien.getLastHitByMobTimestamp() < RECENTLY_HURT_TICKS) {
             return false;
         }
 
@@ -590,6 +624,16 @@ public final class StrandedMemberRecovery {
      * the centre.
      */
     private static boolean bankAndRemove(Alien alien, HiveLocation location, ServerLevel level) {
+        // Last and most expensive gates: an egg layer at work, or a specimen a player keeps visiting, stays put.
+        if (
+            com.alien.common.gameplay.hive.party.EggDutyGuard.isOnEggDuty(alien)
+                || com.alien.common.gameplay.hive.containment.ContainmentDetector.isContained(level, alien)
+        ) {
+            PROGRESS.remove(alien);
+            STILL.remove(alien);
+            return false;
+        }
+
         // Host-born and persistent xenos carry their own genes and data, so they bank whole (identity entries), as the
         // unload handler does; a plain count would give them the royal's genes when they come back out.
         var carriesUniqueGenes = alien.isPersistenceRequired() || alien.isHostBorn();

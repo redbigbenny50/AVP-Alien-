@@ -109,7 +109,7 @@ public final class QueenInhibitionService {
 
     /** Her personal inhibited location (founded by her, flagged inhibited), or {@code null} if she has none. */
     public static HiveLocation findInhibitedLocation(Queen queen) {
-        for (var location : HiveLocationRegistry.INSTANCE.all()) {
+        for (var location : HiveLocationRegistry.INSTANCE.foundedBy(queen.getUUID())) {
             if (location.isInhibited() && queen.getUUID().equals(location.founderId())) {
                 return location;
             }

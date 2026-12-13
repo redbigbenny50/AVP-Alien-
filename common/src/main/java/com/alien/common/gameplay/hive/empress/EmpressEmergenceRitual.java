@@ -238,7 +238,12 @@ public final class EmpressEmergenceRitual {
         // publish
         // one now.
         var electedId = lineage.empressId();
-        if (electedId == null) {
+        // A pretender (evolving in place while the lineage already has a sovereign) keeps her own id, as her pretender
+        // record has it. The lineage's empressId is the sovereign's: given to her, the molt either "finished" on the
+        // sitting sovereign at once or made a second entity with the sovereign's UUID.
+        if (lineage.pretenders().contains(queen.getUUID())) {
+            electedId = queen.getUUID();
+        } else if (electedId == null) {
             electedId = UUID.randomUUID();
             lineage.setEmpressId(electedId);
         }
@@ -327,6 +332,7 @@ public final class EmpressEmergenceRitual {
                 );
                 iterator.remove();
                 restoreQueen(server, state);
+                releaseCrownAfterAbort(serverLevel, queen, state);
                 continue;
             }
 
@@ -343,8 +349,45 @@ public final class EmpressEmergenceRitual {
                 );
                 iterator.remove();
                 restoreQueen(server, state);
+                releaseCrownAfterAbort(serverLevel, queen, state);
             }
         }
+    }
+
+    /**
+     * A molt that ended without an empress must not leave the lineage crowned with the id of an empress who never
+     * arrived: no election would run, the queen would get empire caps and annex neighbours as an empress seat, and the
+     * crown would outlive her. Releases the crown (and benches the elected seat so the same queen isn't re-elected into
+     * the same failed molt at once), drops her pretender record and clears her hive's "evolving" marker.
+     */
+    private static void releaseCrownAfterAbort(ServerLevel serverLevel, Queen queen, EmergenceState state) {
+        clearEvolvingMarker(queen);
+
+        var faction = Alien.MOD.factions().get(state.lineageFactionId());
+        if (faction == null || !(faction.data() instanceof LineageFactionData lineage)) {
+            return;
+        }
+
+        lineage.removePretender(state.queenId());
+
+        var crown = lineage.empressId();
+        var crownIsThisMolt = crown != null && (crown.equals(state.empressId()) || crown.equals(state.queenId()));
+        if (!crownIsThisMolt || serverLevel.getEntity(crown) instanceof Empress) {
+            return;
+        }
+
+        var seat = lineage.pendingEmpressSeatId();
+        if (seat != null) {
+            EmpressCandidatePicker.benchSeat(seat, serverLevel.getGameTime());
+        }
+        lineage.setPendingEmpressSeatId(null);
+        lineage.setEmpressId(null);
+        materializeWaits.remove(state.lineageFactionId());
+        Alien.LOGGER.info(
+            "Hive: released lineage {}'s crown - queen {}'s empress molt ended without an empress",
+            state.lineageFactionId(),
+            state.queenId()
+        );
     }
 
     /**
@@ -438,11 +481,16 @@ public final class EmpressEmergenceRitual {
      * can call it for an empress that finished unsupervised after a reload.
      */
     private static void adopt(LineageFactionData lineage, Empress empress, @Nullable UUID formerQueenId) {
-        lineage.setEmpressId(empress.getUUID());
-        lineage.setPendingEmpressEmergence(false);
-        // The body has caught up with the crown; the seat reservation has done its job.
-        lineage.setPendingEmpressSeatId(null);
-        materializeWaits.remove(lineage.factionId());
+        var sovereign = lineage.empressId();
+        // A pretender (crowned while a sovereign reigns) takes her own seat only: the lineage's crown and its election
+        // flags stay with the sovereign.
+        if (sovereign == null || sovereign.equals(empress.getUUID()) || !lineage.pretenders().contains(empress.getUUID())) {
+            lineage.setEmpressId(empress.getUUID());
+            lineage.setPendingEmpressEmergence(false);
+            // The body has caught up with the crown; the seat reservation has done its job.
+            lineage.setPendingEmpressSeatId(null);
+            materializeWaits.remove(lineage.factionId());
+        }
 
         // Hand the seat's founder pointer to the empress; leaving it on the replaced queen would name an entity that no
         // longer exists, which reads as "has a queen" to growth and economy and as a crownable seat to the next

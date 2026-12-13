@@ -21,7 +21,13 @@ public final class RoyalCandidateProgress {
     private RoyalCandidateProgress() {}
 
     public static void carryRoyalLineCandidate(Xenomorph source, Xenomorph destination) {
-        if (!source.getType().is(AlienEntityTypeTags.ROYAL_ALIENS) || !source.getType().is(AlienEntityTypeTags.ADOLESCENTS)) {
+        // From a royal juvenile: an adolescent, or a chestburster, which now molts straight into an adult. Only the
+        // adolescent counted, so most royals (those from chestbursters) could never take the 5-kill path.
+        if (
+            !source.getType().is(AlienEntityTypeTags.ROYAL_ALIENS)
+                || !(source.getType().is(AlienEntityTypeTags.ADOLESCENTS)
+                    || source.getType().is(AlienEntityTypeTags.CHESTBURSTERS))
+        ) {
             return;
         }
 

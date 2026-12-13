@@ -7,8 +7,8 @@ import org.jetbrains.annotations.Nullable;
  * An attack whose clip plays several times back to back, landing a hit each time.
  * <p>
  * {@code DefaultAttackExecutor} latches {@code damageDealt} after one hit, so this keeps a per-repeat counter instead.
- * The animator re-dispatches on {@code repeatStartedThisTick}, true for one tick per repeat; dispatching every tick
- * would freeze the clip on its opening frames.
+ * This runs on the server only. The client animator replays the clip itself, once per repeat, working the repeat length
+ * out from the synced attack duration (repeats times the scaled repeat), so speed buffs keep the two in step.
  */
 public class FlurryAttackExecutor implements AttackExecutor {
 
@@ -34,7 +34,7 @@ public class FlurryAttackExecutor implements AttackExecutor {
         this.ticksPerRepeat = Math.max(1, ticksPerRepeat);
     }
 
-    /** True for exactly one tick at the start of each repeat - the animator's cue to replay the clip. */
+    /** True for exactly one tick at the start of each repeat (server side; the client keeps its own count). */
     public boolean repeatStartedThisTick() {
         return repeatStartedThisTick;
     }

@@ -40,8 +40,56 @@ public class CreateVentAction {
 
     private static final StateKey<Boolean> KEY_HAS_PLACED = StateKey.sensed("vent_has_placed");
 
+    /**
+     * The last spot found per xeno, kept a few seconds. A success used to be thrown away: the sensor re-ran the whole
+     * 11x11x11 scan and its path searches every time the planner asked, and the action then ran it once more.
+     */
+    private record FoundSpot(
+        BlockPos spot,
+        BlockPos from,
+        int tick
+    ) {}
+
+    private static final java.util.Map<Xenomorph, FoundSpot> FOUND = new java.util.WeakHashMap<>();
+
+    /** How long a found spot is trusted, as long as the xeno has not wandered off from where it looked. */
+    private static final int FOUND_SPOT_TICKS = 100;
+
+    private static @Nullable BlockPos rememberedSpot(Xenomorph xenomorph) {
+        var found = FOUND.get(xenomorph);
+
+        if (
+            found == null
+                || xenomorph.tickCount - found.tick() > FOUND_SPOT_TICKS
+                || xenomorph.tickCount < found.tick()
+                || found.from().distSqr(xenomorph.blockPosition()) > 4
+                || !xenomorph.level().isEmptyBlock(found.spot())
+        ) {
+            FOUND.remove(xenomorph);
+            return null;
+        }
+
+        return found.spot();
+    }
+
+    private static @Nullable BlockPos findOrRememberVentSpot(Xenomorph xenomorph) {
+        var remembered = rememberedSpot(xenomorph);
+
+        if (remembered != null) {
+            return remembered;
+        }
+
+        var spot = findVentSpot(xenomorph);
+
+        if (spot != null) {
+            FOUND.put(xenomorph, new FoundSpot(spot.immutable(), xenomorph.blockPosition(), xenomorph.tickCount));
+        }
+
+        return spot;
+    }
+
     public static boolean hasVentTarget(Xenomorph xenomorph) {
-        return findVentSpot(xenomorph) != null;
+        return findOrRememberVentSpot(xenomorph) != null;
     }
 
     public static Action.Signal perform(Action.Context<? extends Xenomorph> context) {
@@ -54,7 +102,8 @@ public class CreateVentAction {
 
         var ventSpot = blackboard.getOrDefault(KEY_VENT_SPOT, (BlockPos) null);
         if (ventSpot == null) {
-            ventSpot = findVentSpot(xenomorph);
+            ventSpot = findOrRememberVentSpot(xenomorph);
+            FOUND.remove(xenomorph); // taken: a later attempt looks afresh
             if (ventSpot == null) {
                 recordVentTargetSearchFailure(xenomorph);
                 return Action.Signal.ABORT;
@@ -135,10 +184,6 @@ public class CreateVentAction {
     }
 
     /**
-     * An open cell that rests against a solid face, sits in real open space, is reachable, and is not right on top of a
-     * vent the hive already has.
-     */
-    /**
      * A hallway is not a cave mouth. Corridor cells pass every other filter in {@link #findVentSpot} (open, on a resin
      * face, enough open neighbours along the corridor), so drones littered hallways with webbed vents. Uses the same
      * structure-chunk + slab test as {@code HiveVents.classifyUntagged}; the slab check keeps cave mouths just above or
@@ -167,6 +212,10 @@ public class CreateVentAction {
         return com.alien.common.gameplay.hive.vent.BuildFreeVents.allows(location, pos);
     }
 
+    /**
+     * An open cell that rests against a solid face, sits in real open space, is reachable, and is not right on top of a
+     * vent the hive already has.
+     */
     private static @Nullable BlockPos findVentSpot(Xenomorph xenomorph) {
         var level = xenomorph.level();
         var origin = xenomorph.blockPosition();
@@ -234,12 +283,21 @@ public class CreateVentAction {
         return open >= MIN_OPEN_NEIGHBOURS;
     }
 
+    /**
+     * Whether a vent already sits near this spot. placeVent registers a vent with the builder's hive even when the spot
+     * is in an unclaimed chunk, so both the builder's hive and the spot's own hive are asked; asking only the spot's
+     * chunk let builders stack frontier vents side by side just outside the claim edge.
+     */
     private static boolean hasVentNearby(Xenomorph xenomorph, BlockPos pos) {
-        var owningLocation = HiveLocationRegistry.INSTANCE.getByChunk(
-            xenomorph.level().dimension(),
-            new ChunkPos(pos)
-        );
-        return owningLocation != null && !owningLocation.ventManager().getVentsWithinSection(pos).isEmpty();
+        var dimension = xenomorph.level().dimension();
+        var builderLocation = HiveLocationRegistry.INSTANCE.getByChunk(dimension, xenomorph.chunkPosition());
+        if (builderLocation != null && !builderLocation.ventManager().getVentsWithinSection(pos).isEmpty()) {
+            return true;
+        }
+        var spotLocation = HiveLocationRegistry.INSTANCE.getByChunk(dimension, new ChunkPos(pos));
+        return spotLocation != null
+            && spotLocation != builderLocation
+            && !spotLocation.ventManager().getVentsWithinSection(pos).isEmpty();
     }
 
     private static void recordVentTargetSearchFailure(Xenomorph xenomorph) {

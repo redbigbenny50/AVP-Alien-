@@ -24,8 +24,12 @@ public final class StrainTextures {
 
     private static final Map<String, Map<String, ResourceLocation[]>> BLOCK = new ConcurrentHashMap<>();
 
-    /** The first loaded pack when the cache was filled; a reload opens every pack anew, so this object changes. */
-    private static Object packsSeen;
+    /**
+     * The loaded packs when the cache was filled. Compared by identity: a reload reopens every pack from disk as a new
+     * object, and enabling or disabling one changes the list. Not just the first pack: that is the built-in vanilla
+     * pack, whose object survives every reload.
+     */
+    private static java.util.List<Object> packsSeen = java.util.List.of();
 
     private static long nextReloadCheckNanos;
 
@@ -43,13 +47,29 @@ public final class StrainTextures {
         }
 
         nextReloadCheckNanos = now + 1_000_000_000L;
-        Object first = Minecraft.getInstance().getResourceManager().listPacks().findFirst().orElse(null);
+        java.util.List<Object> packs = Minecraft.getInstance()
+            .getResourceManager()
+            .listPacks()
+            .map(pack -> (Object) pack)
+            .toList();
 
-        if (first != packsSeen) {
-            packsSeen = first;
+        if (!samePacks(packs, packsSeen)) {
+            packsSeen = packs;
             ENTITY.clear();
             BLOCK.clear();
         }
+    }
+
+    private static boolean samePacks(java.util.List<Object> a, java.util.List<Object> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i) != b.get(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** An entity texture for this strain; see the class doc. */

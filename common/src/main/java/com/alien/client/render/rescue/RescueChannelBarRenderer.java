@@ -26,9 +26,10 @@ public final class RescueChannelBarRenderer {
 
     /**
      * The xenomorphs channelling a rescue, found once per game tick rather than by walking every rendered entity every
-     * frame. Almost always empty.
+     * frame. Almost always empty. Weak: this is refreshed only from render, which stops once the player leaves the
+     * world, and each alien holds its level.
      */
-    private static java.util.List<Alien> channelling = java.util.List.of();
+    private static java.util.List<java.lang.ref.WeakReference<Alien>> channelling = java.util.List.of();
 
     private static long channellingTick = Long.MIN_VALUE / 2;
 
@@ -37,20 +38,22 @@ public final class RescueChannelBarRenderer {
 
     private RescueChannelBarRenderer() {}
 
-    private static java.util.List<Alien> channelling(net.minecraft.client.multiplayer.ClientLevel level) {
+    private static java.util.List<java.lang.ref.WeakReference<Alien>> channelling(
+        net.minecraft.client.multiplayer.ClientLevel level
+    ) {
         var now = level.getGameTime();
 
         if (now != channellingTick || channellingLevel.get() != level) {
             channellingTick = now;
             channellingLevel = new java.lang.ref.WeakReference<>(level);
-            java.util.List<Alien> found = java.util.List.of();
+            java.util.List<java.lang.ref.WeakReference<Alien>> found = java.util.List.of();
 
             for (var entity : level.entitiesForRendering()) {
                 if (entity instanceof Alien alien && alien.getRescueChannelProgress() > 0.0F) {
                     if (found.isEmpty()) {
                         found = new java.util.ArrayList<>(2);
                     }
-                    found.add(alien);
+                    found.add(new java.lang.ref.WeakReference<>(alien));
                 }
             }
 
@@ -72,8 +75,9 @@ public final class RescueChannelBarRenderer {
             return;
         }
 
-        for (var alien : found) {
-            if (alien.isRemoved()) {
+        for (var ref : found) {
+            var alien = ref.get();
+            if (alien == null || alien.isRemoved()) {
                 continue;
             }
             var progress = alien.getRescueChannelProgress();

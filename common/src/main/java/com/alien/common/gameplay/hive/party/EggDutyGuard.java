@@ -6,7 +6,8 @@ import net.minecraft.world.entity.Entity;
 /**
  * Guard for xenomorphs on egg or host duty. Party resolution refunds members and discards them, which would make a
  * carrier vanish mid-haul and drop its egg. A xenomorph carrying an egg is never drafted into a party or discarded by
- * one; it finishes the delivery (its reserve slot is still refunded).
+ * one; it finishes the delivery and stays in the world as an ordinary member. It is not banked when the party returns
+ * (PartyReturn skips it): banking it as well would duplicate it.
  */
 public final class EggDutyGuard {
 

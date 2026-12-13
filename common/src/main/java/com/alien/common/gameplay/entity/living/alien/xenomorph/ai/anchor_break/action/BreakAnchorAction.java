@@ -107,7 +107,9 @@ public final class BreakAnchorAction {
         return switch (result) {
             case MOVING, FINISHED -> Action.Signal.CONTINUE;
             default -> {
-                // Unreachable: forget it so the sensor can offer a different anchor.
+                // Unreachable: remember it for a while and forget it, so the sensor offers a different anchor (or none)
+                // instead of the same one on every re-plan.
+                AnchorBreakSensors.noteUnreachable(xenomorph, anchorTarget);
                 blackboard.set(KEY_TARGET_ANCHOR, null);
                 blackboard.set(KEY_WORK_START_TICK, -1);
                 yield Action.Signal.ABORT;

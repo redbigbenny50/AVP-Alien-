@@ -15,8 +15,19 @@ public enum CocoonSourceForm {
     PRAETORIAN,
     CRUSHER;
 
-    public static final Codec<CocoonSourceForm> PERSISTENT_CODEC =
-        Codec.STRING.xmap(CocoonSourceForm::valueOf, CocoonSourceForm::name);
+    public static final Codec<CocoonSourceForm> PERSISTENT_CODEC = Codec.STRING.xmap(
+        name -> {
+            // An unknown saved name (renamed or removed later, or edited data) reads as NONE instead of failing.
+            for (var value : CocoonSourceForm.values()) {
+                if (value.name().equals(name)) {
+                    return value;
+                }
+            }
+
+            return NONE;
+        },
+        CocoonSourceForm::name
+    );
 
     public static final StreamCodec<CocoonSourceForm> STREAM_CODEC = EnumStreamCodec.of(CocoonSourceForm.class, NONE);
 }

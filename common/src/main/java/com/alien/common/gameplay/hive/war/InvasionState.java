@@ -49,10 +49,16 @@ public final class InvasionState {
         this.pending = pending;
     }
 
-    /** Game tick of the last invasion between this hive and {@code other}, either way, or {@link Long#MIN_VALUE}. */
+    /**
+     * Game tick of the last invasion between this hive and {@code other}, either way, or {@link #NEVER}. Half of
+     * {@code Long.MIN_VALUE}, so {@code now - lastInvasionWith(...)} can't overflow into a negative number (which read
+     * as "still on cooldown" and stopped every first invasion).
+     */
     public long lastInvasionWith(ResourceLocation other) {
-        return lastInvasionTick.getOrDefault(other, Long.MIN_VALUE);
+        return lastInvasionTick.getOrDefault(other, NEVER);
     }
+
+    public static final long NEVER = Long.MIN_VALUE / 2;
 
     public void recordInvasionWith(ResourceLocation other, long tick) {
         lastInvasionTick.put(other, tick);

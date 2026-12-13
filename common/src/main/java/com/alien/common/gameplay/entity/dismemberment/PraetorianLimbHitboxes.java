@@ -81,7 +81,10 @@ public final class PraetorianLimbHitboxes {
         }
     }
 
-    /** Client debug rendering passes the frame's partial tick; firearm hit detection passes zero on the server tick. */
+    /**
+     * Client debug rendering passes the frame's partial tick; server hit detection passes
+     * {@link #SERVER_RENDER_POSE_LEAD_TICKS} (half a tick ahead).
+     */
     public static List<LimbHitboxVolume> volumes(Praetorian praetorian, double partialTick) {
         var animation = animationFor(praetorian, partialTick);
         return PROFILE.volumes(praetorian, animation.name(), animation.timeSeconds());

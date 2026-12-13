@@ -58,7 +58,9 @@ public class SpitterData implements NBTSerializable {
     @Override
     public void load(CompoundTag compoundTag) {
         if (compoundTag.contains(NBT_LAST_SPIT_TICK)) {
-            this.lastSpitTick = compoundTag.getInt(NBT_LAST_SPIT_TICK);
+            // A tickCount mark, and tickCount restarts at 0 on load: count it as long past, or the cooldown comes back
+            // once tickCount catches up with the old mark.
+            this.lastSpitTick = -SPIT_COOLDOWN_IN_TICKS;
         }
     }
 

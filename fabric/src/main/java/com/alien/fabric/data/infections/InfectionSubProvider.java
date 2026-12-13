@@ -11,9 +11,12 @@ import java.util.concurrent.TimeUnit;
 
 public class InfectionSubProvider extends InfectionDataProvider {
 
-    private static final int IMPREGNATION_DELAY_IN_TICKS = 3 * 20;
+    // These values mirror the timings the game actually uses (ParasiteAttachmentManager and AlienEmbryoUtil): the
+    // hugger implants after 20 s, falls off a mob about 12 s later (a player after 1.5 minutes), and every embryo
+    // bursts after 5 minutes. The owner chose to keep those fixed timings, so the data only documents them.
+    private static final int IMPREGNATION_DELAY_IN_TICKS = 20 * 20;
 
-    private static final int DETACH_DELAY_IN_TICKS = (int) TimeUnit.MINUTES.toSeconds(1) * 20;
+    private static final int DETACH_DELAY_IN_TICKS = (20 * 20) + (20 * 12);
 
     private static final int GESTATION_TIME_IN_TICKS = (int) TimeUnit.MINUTES.toSeconds(5) * 20;
 
@@ -58,7 +61,7 @@ public class InfectionSubProvider extends InfectionDataProvider {
                 Optional.of(new EntityTypePredicate.Tag(AlienEntityTypeTags.RUNNER_HOSTS)),
                 IMPREGNATION_DELAY_IN_TICKS,
                 DETACH_DELAY_IN_TICKS,
-                GESTATION_TIME_IN_TICKS / 2
+                GESTATION_TIME_IN_TICKS
             )
         );
         add(
@@ -69,7 +72,7 @@ public class InfectionSubProvider extends InfectionDataProvider {
                 Optional.of(new EntityTypePredicate.Tag(AlienEntityTypeTags.RUNNER_HOSTS)),
                 IMPREGNATION_DELAY_IN_TICKS,
                 DETACH_DELAY_IN_TICKS,
-                GESTATION_TIME_IN_TICKS / 2
+                GESTATION_TIME_IN_TICKS
             )
         );
     }
@@ -104,7 +107,7 @@ public class InfectionSubProvider extends InfectionDataProvider {
                 Optional.of(new EntityTypePredicate.Tag(AlienEntityTypeTags.RUNNER_HOSTS)),
                 IMPREGNATION_DELAY_IN_TICKS,
                 DETACH_DELAY_IN_TICKS,
-                GESTATION_TIME_IN_TICKS / 2
+                GESTATION_TIME_IN_TICKS
             )
         );
         add(
@@ -115,7 +118,7 @@ public class InfectionSubProvider extends InfectionDataProvider {
                 Optional.of(new EntityTypePredicate.Tag(AlienEntityTypeTags.RUNNER_HOSTS)),
                 IMPREGNATION_DELAY_IN_TICKS,
                 DETACH_DELAY_IN_TICKS,
-                GESTATION_TIME_IN_TICKS / 2
+                GESTATION_TIME_IN_TICKS
             )
         );
     }
@@ -150,7 +153,7 @@ public class InfectionSubProvider extends InfectionDataProvider {
                 Optional.of(new EntityTypePredicate.Tag(AlienEntityTypeTags.RUNNER_HOSTS)),
                 IMPREGNATION_DELAY_IN_TICKS,
                 DETACH_DELAY_IN_TICKS,
-                GESTATION_TIME_IN_TICKS / 2
+                GESTATION_TIME_IN_TICKS
             )
         );
         add(
@@ -161,7 +164,7 @@ public class InfectionSubProvider extends InfectionDataProvider {
                 Optional.of(new EntityTypePredicate.Tag(AlienEntityTypeTags.RUNNER_HOSTS)),
                 IMPREGNATION_DELAY_IN_TICKS,
                 DETACH_DELAY_IN_TICKS,
-                GESTATION_TIME_IN_TICKS / 2
+                GESTATION_TIME_IN_TICKS
             )
         );
     }

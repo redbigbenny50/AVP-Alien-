@@ -51,6 +51,17 @@ public record AttackType(
     }
 
     public boolean canUse(Xenomorph xenomorph) {
+        return canUse(xenomorph, true);
+    }
+
+    /**
+     * Whether an attack already running may go on: the same rules as starting one, minus the posture-transition gate.
+     */
+    public boolean canContinue(Xenomorph xenomorph) {
+        return canUse(xenomorph, false);
+    }
+
+    private boolean canUse(Xenomorph xenomorph, boolean starting) {
         // Crawl attacks are only usable while prone (crawling or holding a wall/ceiling). On the ground a crawling
         // caste may still use standing attacks.
         if (crawlAttack && !xenomorph.isProne()) {
@@ -65,7 +76,7 @@ public record AttackType(
         }
 
         // No new attack may start while a posture transition clip plays; running attacks are not cancelled.
-        if (xenomorph.getCrawlingManager().isPostureTransitioning()) {
+        if (starting && xenomorph.getCrawlingManager().isPostureTransitioning()) {
             return false;
         }
 

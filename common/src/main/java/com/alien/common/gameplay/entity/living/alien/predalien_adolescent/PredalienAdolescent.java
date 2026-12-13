@@ -138,6 +138,9 @@ public class PredalienAdolescent extends Xenomorph implements GOAPUser<Predalien
 
     @Override
     protected void registerGoals() {
+        // Stops wandering once a molt is due, so canStartMolting() (still, no path) can pass and the molt starts when
+        // it settles, not only at the forced-molt timeout. Below fighting and fleeing.
+        goalSelector.addGoal(5, new com.alien.common.gameplay.entity.living.alien.ai.SettleToMoltGoal(this));
         // Melee above avoid (see Adolescent.registerGoals); a target only exists if it is prey or has it cornered.
         goalSelector.addGoal(2, new JuvenileMeleeGoal(this, 1.1D));
         this.goalSelector.addGoal(

@@ -72,7 +72,13 @@ public final class HiveStrainNormalisation {
 
                     // copyProperties keeps slab halves, stair shapes, waterlogging and vent facing; defaultBlockState()
                     // would flatten them.
-                    level.setBlock(pos, copyProperties(state, replacement.defaultBlockState()), 2);
+                    // Keeps a node's cursors and a vent's kind and owner too.
+                    com.alien.common.gameplay.entity.living.alien.ResinManager.swapKeepingBlockEntity(
+                        level,
+                        pos.immutable(),
+                        copyProperties(state, replacement.defaultBlockState()),
+                        2
+                    );
                     converted++;
                 }
             }

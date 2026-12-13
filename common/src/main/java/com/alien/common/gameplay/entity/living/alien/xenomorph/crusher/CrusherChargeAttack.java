@@ -71,7 +71,7 @@ public final class CrusherChargeAttack {
 
     /**
      * Matches {@code Alien.maxUpStep()}, what vanilla collision will step the crusher over, so climbable rises aren't
-     * treated as walls. The chrysalis roll uses the same figure (ROLL_MAX_TERRAIN_STEP_UP) but keeps its own constant.
+     * treated as walls. The chrysalis roll uses its own, higher line (Chrysalis.ROLL_WALL_HEIGHT, 2.0).
      */
     private static final double MAX_TERRAIN_STEP_UP = 1.5D;
 
@@ -495,7 +495,17 @@ public final class CrusherChargeAttack {
 
         private static void applyKnockback(LivingEntity target, Vec3 direction, double strength) {
             target.knockback(strength, -direction.x, -direction.z);
-            target.setDeltaMovement(target.getDeltaMovement().add(0.0D, KNOCKBACK_VERTICAL_BOOST, 0.0D));
+            // The lift obeys knockback resistance like the shove does (Immovable stops crusher charges).
+            target.setDeltaMovement(
+                target.getDeltaMovement()
+                    .add(
+                        0.0D,
+                        KNOCKBACK_VERTICAL_BOOST * com.alien.common.gameplay.entity.living.alien.xenomorph.BackhandAttack.knockbackScale(
+                            target
+                        ),
+                        0.0D
+                    )
+            );
             target.hurtMarked = true;
         }
 

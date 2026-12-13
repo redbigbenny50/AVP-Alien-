@@ -12,8 +12,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Tells a contained xenomorph (a zoo exhibit) from a genuinely stuck one, so absorption into reserves doesn't delete
  * somebody's specimen. Still and recently visited by a player means contained; still and abandoned means stuck.
- * Stillness is max excursion from an anchor, so pacing counts. Anchors are in memory and reset on unload, which fails
- * toward not judging it contained.
+ * Stillness is max excursion from an anchor, so pacing counts. Anchors are kept in memory and saved on the alien, so a
+ * restart or relog does not start a caged specimen's stillness window over.
  */
 public final class ContainmentDetector {
 
@@ -102,7 +102,53 @@ public final class ContainmentDetector {
         return visitedRecently(level, entity.chunkPosition(), gameTime);
     }
 
-    /** Drops an entity's anchor. Called when it is absorbed or dies so the map cannot grow without bound. */
+    private static final String NBT_ANCHOR = "ContainmentAnchor";
+
+    /**
+     * Writes the entity's stillness anchor onto its save, so it survives a restart. An entity loaded but not yet in the
+     * world has no entry yet; its {@code pendingAnchor} (the copy read from its save) is written back instead.
+     */
+    public static void save(
+        net.minecraft.world.entity.Entity entity,
+        net.minecraft.nbt.CompoundTag tag,
+        @org.jetbrains.annotations.Nullable net.minecraft.nbt.CompoundTag pendingAnchor
+    ) {
+        var anchor = ANCHORS.get(entity.getUUID());
+        if (anchor == null) {
+            if (pendingAnchor != null) {
+                tag.put(NBT_ANCHOR, pendingAnchor.copy());
+            }
+            return;
+        }
+        var anchorTag = new net.minecraft.nbt.CompoundTag();
+        anchorTag.putLong("Pos", anchor.pos().asLong());
+        anchorTag.putLong("Since", anchor.sinceGameTime());
+        anchorTag.putDouble("MaxExcursionSqr", anchor.maxExcursionSqr());
+        tag.put(NBT_ANCHOR, anchorTag);
+    }
+
+    /**
+     * {@return the saved stillness anchor in an entity's save, or null} Only read here: it goes into the map through
+     * {@link #restore} once the entity is actually in the world, so a save loaded only to be measured, or loaded and
+     * then given a new UUID, never leaves an entry behind that nothing removes.
+     */
+    public static @org.jetbrains.annotations.Nullable net.minecraft.nbt.CompoundTag readAnchor(net.minecraft.nbt.CompoundTag tag) {
+        return tag.contains(NBT_ANCHOR, net.minecraft.nbt.Tag.TAG_COMPOUND) ? tag.getCompound(NBT_ANCHOR).copy() : null;
+    }
+
+    /** Restores a saved stillness anchor. Game time carries across restarts, so the window keeps counting. */
+    public static void restore(net.minecraft.world.entity.Entity entity, net.minecraft.nbt.CompoundTag anchorTag) {
+        ANCHORS.put(
+            entity.getUUID(),
+            new Anchor(
+                BlockPos.of(anchorTag.getLong("Pos")),
+                anchorTag.getLong("Since"),
+                anchorTag.getDouble("MaxExcursionSqr")
+            )
+        );
+    }
+
+    /** Drops an entity's anchor. Called when it dies, is discarded or unloads (the anchor is saved in its NBT). */
     public static void forget(UUID entityId) {
         ANCHORS.remove(entityId);
     }

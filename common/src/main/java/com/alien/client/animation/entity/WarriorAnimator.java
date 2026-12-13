@@ -82,6 +82,13 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
 
     private final com.alien.client.animation.AnimationTickGate tickGate = new com.alien.client.animation.AnimationTickGate();
 
+    /**
+     * Game ticks a one-shot (land, a crawl transition, ...) still owns the body, set to the clip's length when it is
+     * dispatched. Counted down every pass; the gait waits for it and an attack plays over it. Without it the gait
+     * replaced the one-shot the next frame.
+     */
+    private int oneShotHoldTicks;
+
     @Override
     public void setCustomAnimations(Warrior animatable, float partialTicks) {
         super.setCustomAnimations(animatable, partialTicks);
@@ -106,6 +113,10 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
     private void runPassiveAnimations(Warrior warrior) {
         var dispatcher = warrior.getAnimationDispatcher();
 
+        if (oneShotHoldTicks > 0) {
+            oneShotHoldTicks -= tickGate.step();
+        }
+
         // The lunge is a replay() one-shot: dispatch it once on the rising edge, since re-sending it every tick
         // restarts
         // it from frame 0 and freezes the pose.
@@ -123,6 +134,7 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
         var attackId = warrior.attackId.get();
 
         if (!attackType.isNone()) {
+            oneShotHoldTicks = 0; // a blow plays over a posture one-shot
             if (attackId != previousAttackId) {
                 var speed = calculateAttackSpeed(warrior, attackType);
 
@@ -146,7 +158,7 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
 
         // On a wall or ceiling, or dropping from one, the climb owns the body track (crawl / crawl.idle, then land or
         // crawl.rise on touchdown). Attacks and lunges above still win.
-        if (com.alien.client.animation.XenomorphClimbAnimation.tick(warrior)) {
+        if (com.alien.client.animation.XenomorphClimbAnimation.tick(warrior, this)) {
             return;
         }
 
@@ -154,16 +166,29 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
         // touchdown.
         // Requires real vertical motion, not just !onGround, or flickering ground contact on uneven floors would freeze
         // the pose on the held jump frame.
-        if (warrior.onGround() || Math.abs(warrior.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON) {
+        // Swimming and crawling never count as airborne: a swimming xeno is never onGround and dives fast enough to
+        // pass the vertical test, which would hold the jump frame over the swim clip.
+        if (
+            warrior.onGround()
+                || Math.abs(warrior.getDeltaMovement().y) <= AIRBORNE_VERTICAL_EPSILON
+                || warrior.isUnderWater()
+                || warrior.getCrawlingManager().isCrawling()
+        ) {
             if (jumpPlayed) {
                 dispatcher.land();
+                oneShotHoldTicks = com.alien.client.animation.AnimationTickGate.clipTicks(
+                    this,
+                    warrior,
+                    WarriorAnimationRefs.LAND_ANIMATION_NAME,
+                    1.0F
+                );
                 jumpPlayed = false;
             }
             airborneTicks = 0;
         } else {
             airborneTicks += tickGate.step();
 
-            if (airborneTicks == AIRBORNE_TICKS_BEFORE_JUMP && tickGate.isFirstFrameOfTick()) {
+            if (tickGate.crossed(airborneTicks, AIRBORNE_TICKS_BEFORE_JUMP)) {
                 dispatcher.jump();
                 jumpPlayed = true;
             }
@@ -175,6 +200,12 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
 
         var isMoving = warrior.isMovingHorizontally.get() && warrior.onGround();
         var isCrawling = warrior.getCrawlingManager().isCrawling();
+        // A one-shot (land, a crawl transition, ...) is still playing: the gait waits for it. Water ends it early,
+        // since the swim must take over.
+        if (oneShotHoldTicks > 0 && !warrior.isUnderWater()) {
+            return;
+        }
+
         Runnable animFunction;
 
         if (warrior.isUnderWater()) {
@@ -195,7 +226,7 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
                 animFunction = () -> dispatcher.walk(pace);
             }
         } else {
-            // TODO: idle crawl
+            // Prone and still: the crawl idle clip.
             if (isCrawling) {
                 animFunction = dispatcher::crawlHold;
             } else if (AzAlienAnimationUtil.isHauling(warrior)) {
@@ -228,6 +259,12 @@ public class WarriorAnimator extends AzEntityAnimator<Warrior> {
         }
 
         var animation = getAnimation(warrior, animationName);
+
+        // A missing clip must never NPE the render thread (as in the other castes' animators).
+        if (animation == null) {
+            return 1.0f;
+        }
+
         return (float) (animation.length() / durationInTicks);
     }
 }

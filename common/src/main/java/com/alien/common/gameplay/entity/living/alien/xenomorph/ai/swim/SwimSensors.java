@@ -29,8 +29,25 @@ public class SwimSensors {
             xenomorph.getFluidHeight(net.minecraft.tags.FluidTags.WATER),
             inLava ? xenomorph.getFluidHeight(net.minecraft.tags.FluidTags.LAVA) : 0.0D
         );
+        var needed = Math.max(SHALLOW_WATER_DEPTH, standingHeight(xenomorph) * 0.5D);
 
-        return depth > Math.max(SHALLOW_WATER_DEPTH, xenomorph.getBbHeight() * 0.5D);
+        if (depth > needed) {
+            return true;
+        }
+
+        // Under water the box shrinks, and fluid height only counts the blocks the box overlaps, so a small box inside
+        // one block reads at most 1.0 even in deep water. Probe the column at the depth the rule asks for instead.
+        var probe = net.minecraft.core.BlockPos.containing(xenomorph.getX(), xenomorph.getY() + needed, xenomorph.getZ());
+        var fluid = xenomorph.level().getFluidState(probe);
+        return fluid.is(net.minecraft.tags.FluidTags.WATER) || (inLava && fluid.is(net.minecraft.tags.FluidTags.LAVA));
+    }
+
+    /**
+     * The creature's full standing height. Its box shrinks under water (and while crawling), so anything that sizes a
+     * landing spot or a depth rule reads this rather than the current box.
+     */
+    public static double standingHeight(Xenomorph xenomorph) {
+        return xenomorph.getType().getDimensions().height() * xenomorph.getScale();
     }
 
     public static final Sensor.Mono<Xenomorph, Boolean> NEEDS_WATER_TO_LAND_TRANSITION = Sensors.map(
