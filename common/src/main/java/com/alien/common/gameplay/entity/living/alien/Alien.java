@@ -210,6 +210,9 @@ public abstract class Alien extends Monster implements DataUser {
 
         this.hostTypeOption = Option.ofNullable(getDefaultHostType(entityType));
         this.lastHurtTimeInTicks = 0;
+
+        // Records when it ran, so a held alien (no AI this tick) can level its own head; see tick().
+        this.lookControl = new AlienLookControl(this);
     }
 
     public abstract @Nullable EntityType<? extends Alien> getTypeForVariant(AlienVariant alienVariant);
@@ -523,6 +526,21 @@ public abstract class Alien extends Monster implements DataUser {
         }
     }
 
+    /**
+     * Vanilla levels a mob's head pitch at the start of every look control tick, but the look control only ticks while
+     * the AI runs. An alien held with no AI (asleep, netted, shackled, stunned, captive or noAi) kept the last pitch it
+     * was given, often by an attack aimed at a target above it, and looked up for good. When the look control did not
+     * run this tick, the pitch eases back to level here instead (HeldHeadLeveling; a frozen-solid alien keeps its
+     * pose).
+     */
+    private void levelHeadWhileAiHeld() {
+        if (getXRot() == 0.0F || !(lookControl instanceof AlienLookControl look) || look.ranAt(level().getGameTime())) {
+            return;
+        }
+
+        com.alien.common.util.HeldHeadLeveling.levelHead(this);
+    }
+
     /** No longer affected (it became immune): forget the exposure and wake. */
     public void clearResonance() {
         resonanceExposureStart = 0L;
@@ -757,6 +775,8 @@ public abstract class Alien extends Monster implements DataUser {
                 ? Math.min(SLEEP_TILT_TICKS, resonanceTiltTicks + 1)
                 : Math.max(0, resonanceTiltTicks - 1);
         } else {
+            levelHeadWhileAiHeld();
+
             if (
                 isResonanceAsleep() && tickCount % 10 == 0
                     && !com.alien.common.gameplay.resonance.Resonance.isFresh(level().getGameTime(), resonanceLastPulse)

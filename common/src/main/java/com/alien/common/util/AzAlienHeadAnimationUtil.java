@@ -9,13 +9,19 @@ import org.joml.Vector3f;
 
 public final class AzAlienHeadAnimationUtil {
 
+    /** The furthest the head look tilts up or down, in degrees. */
+    private static final float MAX_HEAD_PITCH = 60.0F;
+
     public static void applyHeadLookFromBindPose(
         LivingEntity entity,
         AzAnimationContext<?> context,
         float partialTicks,
         String headBoneName
     ) {
-        var headPitch = -Mth.lerp(partialTicks, entity.xRotO, entity.getXRot()) * Mth.DEG_TO_RAD;
+        // Clamped like a vanilla head: attacks aim the pitch straight at their target, which can be up to 90 degrees,
+        // and a neck bent that far reads as the head snapping back.
+        var headPitch = -Mth.clamp(Mth.lerp(partialTicks, entity.xRotO, entity.getXRot()), -MAX_HEAD_PITCH, MAX_HEAD_PITCH)
+            * Mth.DEG_TO_RAD;
         var lerpBodyRot = Mth.rotLerp(partialTicks, entity.yBodyRotO, entity.yBodyRot);
         var lerpHeadRot = Mth.rotLerp(partialTicks, entity.yHeadRotO, entity.yHeadRot);
         var netHeadYaw = -(lerpHeadRot - lerpBodyRot) * Mth.DEG_TO_RAD;

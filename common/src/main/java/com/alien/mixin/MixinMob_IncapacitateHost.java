@@ -50,6 +50,32 @@ public abstract class MixinMob_IncapacitateHost extends LivingEntity implements 
     @org.spongepowered.asm.mixin.Unique
     private boolean avp_alien$aggressiveBeforeFreedom;
 
+    /**
+     * A mob held by an alien (a facehugger on its face, stunned, carried home or webbed in a host chamber) runs no AI,
+     * so its look control never levels its head and it kept looking wherever it last looked. Aliens level their own
+     * (see Alien#tick); every other held mob is levelled here.
+     */
+    @Inject(at = @At("TAIL"), method = "tick")
+    private void avp_alien$levelHeldHead(CallbackInfo callbackInfo) {
+        if (
+            this.getXRot() == 0.0F || this.level().isClientSide
+                || (Object) this instanceof com.alien.common.gameplay.entity.living.alien.Alien
+        ) {
+            return;
+        }
+
+        var self = (Mob) (Object) this;
+
+        if (
+            avp_alien$hasParasitePassenger()
+                || self.hasEffect(com.alien.common.registry.init.AlienMobEffects.getStunnedHolder())
+                || com.alien.common.gameplay.hive.party.HostCaptureTask.isBeingCarriedHome(self)
+                || com.alien.common.gameplay.hive.structure.HostParking.isParked(self)
+        ) {
+            com.alien.common.util.HeldHeadLeveling.levelHead(self);
+        }
+    }
+
     @Inject(at = @At("TAIL"), method = "addAdditionalSaveData")
     private void avp_alien$doNotSaveFreedomSilence(net.minecraft.nbt.CompoundTag tag, CallbackInfo callbackInfo) {
         if (avp_alien$freedomSilenced) {
